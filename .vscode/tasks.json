@@ -20,9 +20,32 @@
       "presentation": { "reveal": "silent", "panel": "dedicated" }
     },
     {
+      "label": "showkit: Dev-Server mit Editor",
+      "type": "shell",
+      "command": "node",
+      "args": ["bin/showkit-dev.js", "examples/spec-demo", "-o"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "showkit",
+        "pattern": { "regexp": "." },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^.",
+          "endsPattern": "showkit dev:"
+        }
+      },
+      "presentation": { "reveal": "silent", "panel": "dedicated" }
+    },
+    {
       "label": "showkit: Export (Single-File-HTML)",
       "type": "shell",
       "command": "npm run export",
+      "problemMatcher": []
+    },
+    {
+      "label": "showkit: Export Spec-Deck",
+      "type": "shell",
+      "command": "npm run export-spec",
       "problemMatcher": []
     },
     {
