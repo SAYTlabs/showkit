@@ -4,7 +4,10 @@
   "description": "Zero-dependency framework for animated, auto-fitting 2D web presentations and dashboards with plug-and-play charts.",
   "type": "module",
   "main": "src/engine.js",
-  "bin": { "showkit-dev": "bin/showkit-dev.js", "showkit-export": "bin/showkit-export.js" },
+  "bin": {
+    "showkit-dev": "bin/showkit-dev.js",
+    "showkit-export": "bin/showkit-export.js"
+  },
   "scripts": {
     "dev": "node bin/showkit-dev.js examples/demo",
     "spec-demo": "node bin/showkit-dev.js examples/spec-demo",
@@ -12,9 +15,14 @@
     "export-spec": "node bin/showkit-export.js --spec examples/spec-demo/deck-spec.json dist/spec-demo.html",
     "test": "node test/engine.test.js && node test/spec.test.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "license": "MIT",
   "dependencies": {
-    "fabric": "^5.3.1"
+    "fabric": "^7.4.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
   }
 }

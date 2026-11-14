@@ -135,6 +135,9 @@ let selectedCategory = null;
 let dragStartHandler = null;
 let dragEndHandler = null;
 
+// Import modules at top level to avoid duplicate requires
+const modules = require('../core/modules');
+
 // ============================================================================
 // Initialization
 // ============================================================================
@@ -636,9 +639,6 @@ function handleCanvasDrop(e) {
  */
 function addModule(moduleId, x, y) {
   if (!canvas) return;
-  
-  // Get module creation function
-  const modules = require('../core/modules');
   
   // Create module
   const module = modules.createModule(moduleId, x, y);

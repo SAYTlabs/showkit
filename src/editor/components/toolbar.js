@@ -174,6 +174,16 @@ let isVisible = true;
 let isInitialized = false;
 let selectedObjects = [];
 
+// Import modules at top level to avoid duplicate requires
+const clipboard = require('../core/clipboard');
+const history = require('../core/history');
+const zoom = require('../utils/zoom');
+const modules = require('../core/modules');
+const importTools = require('../tools/import');
+const exportTools = require('../tools/export');
+const arrange = require('../tools/arrange');
+const align = require('../tools/align');
+
 // ============================================================================
 // Initialization
 // ============================================================================
@@ -606,7 +616,6 @@ function handleOpen() {
   console.log('Open file');
   
   // Trigger file open dialog
-  const importTools = require('../tools/import');
   importTools.openFilePicker();
 }
 
@@ -622,7 +631,6 @@ function handleSave() {
   const json = canvas.toJSON();
   
   // Trigger file save dialog
-  const exportTools = require('../tools/export');
   exportTools.saveToFile(JSON.stringify(json, null, 2), 'canvas.json', 'application/json');
 }
 
@@ -679,8 +687,6 @@ function createExportContent() {
 function exportAs(format) {
   if (!canvas) return;
   
-  const exportTools = require('../tools/export');
-  
   switch (format) {
     case 'png':
       exportTools.exportToPNG().then(dataURL => {
@@ -716,7 +722,6 @@ function exportAs(format) {
 function handleUndo() {
   if (!canvas) return;
   
-  const history = require('../core/history');
   history.undo();
   
   console.log('Undo');
@@ -728,7 +733,6 @@ function handleUndo() {
 function handleRedo() {
   if (!canvas) return;
   
-  const history = require('../core/history');
   history.redo();
   
   console.log('Redo');
@@ -740,7 +744,6 @@ function handleRedo() {
 function handleCut() {
   if (!canvas) return;
   
-  const clipboard = require('../core/clipboard');
   clipboard.cut();
   
   console.log('Cut');
@@ -752,7 +755,6 @@ function handleCut() {
 function handleCopy() {
   if (!canvas) return;
   
-  const clipboard = require('../core/clipboard');
   clipboard.copy();
   
   console.log('Copy');
@@ -764,7 +766,6 @@ function handleCopy() {
 function handlePaste() {
   if (!canvas) return;
   
-  const clipboard = require('../core/clipboard');
   clipboard.paste();
   
   console.log('Paste');
@@ -776,7 +777,6 @@ function handlePaste() {
 function handleDuplicate() {
   if (!canvas) return;
   
-  const clipboard = require('../core/clipboard');
   clipboard.duplicate();
   
   console.log('Duplicate');
@@ -803,7 +803,6 @@ function handleDelete() {
 function handleZoomIn() {
   if (!canvas) return;
   
-  const zoom = require('../utils/zoom');
   zoom.zoomIn();
   
   console.log('Zoom in');
@@ -815,7 +814,6 @@ function handleZoomIn() {
 function handleZoomOut() {
   if (!canvas) return;
   
-  const zoom = require('../utils/zoom');
   zoom.zoomOut();
   
   console.log('Zoom out');
@@ -827,7 +825,6 @@ function handleZoomOut() {
 function handleZoomReset() {
   if (!canvas) return;
   
-  const zoom = require('../utils/zoom');
   zoom.resetZoom();
   
   console.log('Zoom reset');
@@ -839,7 +836,6 @@ function handleZoomReset() {
 function handleZoomFit() {
   if (!canvas) return;
   
-  const zoom = require('../utils/zoom');
   zoom.zoomToFit();
   
   console.log('Zoom fit');
@@ -863,7 +859,6 @@ function handlePan() {
 function handleBringToFront() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.bringToFront();
   
   console.log('Bring to front');
@@ -875,7 +870,6 @@ function handleBringToFront() {
 function handleBringForward() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.bringForward();
   
   console.log('Bring forward');
@@ -887,7 +881,6 @@ function handleBringForward() {
 function handleSendBackward() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.sendBackward();
   
   console.log('Send backward');
@@ -899,7 +892,6 @@ function handleSendBackward() {
 function handleSendToBack() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.sendToBack();
   
   console.log('Send to back');
@@ -911,7 +903,6 @@ function handleSendToBack() {
 function handleGroup() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.group();
   
   console.log('Group');
@@ -923,7 +914,6 @@ function handleGroup() {
 function handleUngroup() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.ungroup();
   
   console.log('Ungroup');
@@ -935,7 +925,6 @@ function handleUngroup() {
 function handleAlignLeft() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignLeft();
   
   console.log('Align left');
@@ -947,7 +936,6 @@ function handleAlignLeft() {
 function handleAlignCenter() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignCenter();
   
   console.log('Align center');
@@ -959,7 +947,6 @@ function handleAlignCenter() {
 function handleAlignRight() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignRight();
   
   console.log('Align right');
@@ -971,7 +958,6 @@ function handleAlignRight() {
 function handleAlignTop() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignTop();
   
   console.log('Align top');
@@ -983,7 +969,6 @@ function handleAlignTop() {
 function handleAlignMiddle() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignMiddle();
   
   console.log('Align middle');
@@ -995,7 +980,6 @@ function handleAlignMiddle() {
 function handleAlignBottom() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignBottom();
   
   console.log('Align bottom');

@@ -109,6 +109,12 @@ let items = [];
 let selectedObjects = [];
 let clickHandler = null;
 
+// Import modules at top level to avoid duplicate requires
+const clipboard = require('../core/clipboard');
+const arrange = require('../tools/arrange');
+const align = require('../tools/align');
+const modules = require('../core/modules');
+
 // ============================================================================
 // Initialization
 // ============================================================================
@@ -498,7 +504,6 @@ function isMenuItemDisabled(item) {
 function handleCut() {
   if (!canvas) return;
   
-  const clipboard = require('../core/clipboard');
   clipboard.cut();
   
   console.log('Cut');
@@ -510,7 +515,6 @@ function handleCut() {
 function handleCopy() {
   if (!canvas) return;
   
-  const clipboard = require('../core/clipboard');
   clipboard.copy();
   
   console.log('Copy');
@@ -522,7 +526,6 @@ function handleCopy() {
 function handlePaste() {
   if (!canvas) return;
   
-  const clipboard = require('../core/clipboard');
   clipboard.paste();
   
   console.log('Paste');
@@ -534,7 +537,6 @@ function handlePaste() {
 function handleDuplicate() {
   if (!canvas) return;
   
-  const clipboard = require('../core/clipboard');
   clipboard.duplicate();
   
   console.log('Duplicate');
@@ -561,7 +563,6 @@ function handleDelete() {
 function handleBringToFront() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.bringToFront();
   
   console.log('Bring to front');
@@ -573,7 +574,6 @@ function handleBringToFront() {
 function handleBringForward() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.bringForward();
   
   console.log('Bring forward');
@@ -585,7 +585,6 @@ function handleBringForward() {
 function handleSendBackward() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.sendBackward();
   
   console.log('Send backward');
@@ -597,7 +596,6 @@ function handleSendBackward() {
 function handleSendToBack() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.sendToBack();
   
   console.log('Send to back');
@@ -609,7 +607,6 @@ function handleSendToBack() {
 function handleGroup() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.group();
   
   console.log('Group');
@@ -621,7 +618,6 @@ function handleGroup() {
 function handleUngroup() {
   if (!canvas) return;
   
-  const arrange = require('../tools/arrange');
   arrange.ungroup();
   
   console.log('Ungroup');
@@ -633,7 +629,6 @@ function handleUngroup() {
 function handleAlignLeft() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignLeft();
   
   console.log('Align left');
@@ -645,7 +640,6 @@ function handleAlignLeft() {
 function handleAlignCenter() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignCenter();
   
   console.log('Align center');
@@ -657,7 +651,6 @@ function handleAlignCenter() {
 function handleAlignRight() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignRight();
   
   console.log('Align right');
@@ -669,7 +662,6 @@ function handleAlignRight() {
 function handleAlignTop() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignTop();
   
   console.log('Align top');
@@ -681,7 +673,6 @@ function handleAlignTop() {
 function handleAlignMiddle() {
   if (!canvas) return;
   
-  const align = require('../tools/align');
   align.alignMiddle();
   
   console.log('Align middle');
@@ -692,8 +683,7 @@ function handleAlignMiddle() {
  */
 function handleAlignBottom() {
   if (!canvas) return;
-  
-  const align = require('../tools/align');
+
   align.alignBottom();
   
   console.log('Align bottom');

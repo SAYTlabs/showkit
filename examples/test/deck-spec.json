@@ -1,0 +1,122 @@
+{
+  "brand": "Test Deck",
+  "menuTitle": "Inhaltsverzeichnis",
+  "topics": [
+    {
+      "name": "Einführung",
+      "slides": [
+        {
+          "title": "Willkommen",
+          "modules": [
+            {
+              "type": "heading",
+              "text": "Willkommen zum Showkit Test",
+              "level": 1
+            },
+            {
+              "type": "paragraph",
+              "text": "Dies ist ein Test-Deck mit verschiedenen Modul-Typen zum Ausprobieren des WYSIWYG-Editors."
+            },
+            {
+              "type": "heading",
+              "text": "Überschrift",
+              "level": 3
+            },
+            {
+              "type": "paragraph",
+              "html": "Text ..."
+            },
+            {
+              "type": "heading",
+              "text": "Überschrift",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "title": "Datenvisualisierung",
+          "modules": [
+            {
+              "type": "heading",
+              "text": "Daten in Echtzeit",
+              "level": 2
+            },
+            {
+              "type": "kpiCards",
+              "cards": [
+                {
+                  "title": "Umsatz",
+                  "value": "123.456 €",
+                  "trend": "up"
+                },
+                {
+                  "title": "Kunden",
+                  "value": "1.234",
+                  "trend": "down"
+                }
+              ]
+            },
+            {
+              "type": "chart",
+              "kind": "gauge",
+              "cfg": {
+                "value": 75,
+                "min": 0,
+                "max": 100,
+                "label": "Auslastung"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Daten",
+      "slides": [
+        {
+          "title": "Tabelle & Liste",
+          "modules": [
+            {
+              "type": "heading",
+              "text": "Daten Darstellung",
+              "level": 2
+            },
+            {
+              "type": "table",
+              "headers": [
+                "Name",
+                "Wert",
+                "Status"
+              ],
+              "rows": [
+                [
+                  "Item 1",
+                  "100",
+                  "OK"
+                ],
+                [
+                  "Item 2",
+                  "200",
+                  "Warnung"
+                ],
+                [
+                  "Item 3",
+                  "300",
+                  "Fehler"
+                ]
+              ]
+            },
+            {
+              "type": "list",
+              "items": [
+                "Erstes Element",
+                "Zweites Element",
+                "Drittes Element"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
