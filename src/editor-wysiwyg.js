@@ -1689,48 +1689,8 @@ function renderInspector() {
     crumb.textContent = loc ? 'Modul: ' + SEL.type : '?';
     box.appendChild(crumb);
     
-    // Modul-spezifische Felder
-    if (SEL.type === 'heading') {
-      box.appendChild(field('Text', 'text', () => SEL.text, (v) => { SEL.text = v; }));
-      box.appendChild(field('Ebene', 'number', () => SEL.level || 3, (v) => { SEL.level = v; }));
-      box.appendChild(field('Farbe', 'color', () => SEL.color, (v) => { SEL.color = v; }));
-    } else if (SEL.type === 'paragraph') {
-      box.appendChild(field('HTML/Text', 'text', () => SEL.html, (v) => { SEL.html = v; }));
-      box.appendChild(field('Größe', 'number', () => SEL.fontSize, (v) => { SEL.fontSize = v; }));
-      box.appendChild(field('Farbe', 'color', () => SEL.color, (v) => { SEL.color = v; }));
-    } else if (SEL.type === 'panel') {
-      box.appendChild(field('Titel', 'text', () => SEL.title, (v) => { SEL.title = v; }));
-      box.appendChild(field('Breite', 'number', () => SEL.width, (v) => { SEL.width = v; }));
-      box.appendChild(field('Höhe', 'number', () => SEL.height, (v) => { SEL.height = v; }));
-      box.appendChild(field('Farbe', 'color', () => SEL.color, (v) => { SEL.color = v; }));
-    } else if (SEL.type === 'foot') {
-      box.appendChild(field('Text', 'text', () => SEL.html, (v) => { SEL.html = v; }));
-      box.appendChild(field('Farbe', 'color', () => SEL.color, (v) => { SEL.color = v; }));
-    } else if (SEL.type === 'list') {
-      if (!Array.isArray(SEL.items)) SEL.items = [];
-      box.appendChild(strListEditor(SEL.items, 'Eintraege', 'Punkt'));
-      box.appendChild(field('Nummeriert', 'bool', () => SEL.ordered, (v) => { SEL.ordered = v; }));
-    } else if (SEL.type === 'kpiCards') {
-      if (!Array.isArray(SEL.items)) SEL.items = [];
-      box.appendChild(el('div', 'ed-hint', 'KPI-Karten: ' + SEL.items.length + ' Elemente'));
-    } else if (SEL.type === 'chart') {
-      box.appendChild(field('Chart-Typ', 'text', () => SEL.kind, (v) => { SEL.kind = v; }));
-    } else if (SEL.type === 'table') {
-      box.appendChild(field('Tabellen-Titel', 'text', () => SEL.title, (v) => { SEL.title = v; }));
-    } else if (SEL.type === 'grid2') {
-      box.appendChild(el('div', 'ed-hint', 'Grid2: ' + (SEL.columns ? SEL.columns.length : 0) + ' Spalten'));
-    } else if (SEL.type === 'stackRow') {
-      box.appendChild(field('Name', 'text', () => SEL.name, (v) => { SEL.name = v; }));
-      box.appendChild(field('Total', 'number', () => SEL.total, (v) => { SEL.total = v; }));
-    } else {
-      box.appendChild(el('div', 'ed-hint', 'Modul: ' + SEL.type));
-    }
-    
-    // Gemeinsame Felder
-    box.appendChild(field('X-Position', 'number', () => SEL.x, (v) => { SEL.x = v; }));
-    box.appendChild(field('Y-Position', 'number', () => SEL.y, (v) => { SEL.y = v; }));
-    box.appendChild(field('Breite', 'number', () => SEL.width, (v) => { SEL.width = v; }));
-    box.appendChild(field('Höhe', 'number', () => SEL.height, (v) => { SEL.height = v; }));
+    // Generischer Modul-Eigenschaften-Editor
+    renderModuleProperties(box, SEL, 'Modul');
     
     // Operationen
     const ops = el('div', 'ed-row ed-ops');
@@ -1752,6 +1712,233 @@ function renderInspector() {
   box.appendChild(field('Titelfolie', 'bool', () => s.centered, (v) => { s.centered = v; }));
   box.appendChild(field('CountUp', 'bool', () => s.countUp, (v) => { s.countUp = v; }));
   box.appendChild(el('div', 'ed-hint', 'Module auf der Folie anklicken, um sie zu bearbeiten.'));
+}
+
+// ============================================================================
+// Generischer Modul-Eigenschaften-Editor (Aufgabe 15)
+// ============================================================================
+
+// Typ-Erkennung für bessere Editor-Auswahl
+function getValueType(value) {
+  if (value === null || value === undefined) return 'null';
+  if (Array.isArray(value)) return 'array';
+  if (typeof value === 'object') return 'object';
+  if (typeof value === 'boolean') return 'boolean';
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'string') {
+    // Prüfe ob es eine Farbe ist
+    if (/^#[0-9A-Fa-f]{3,6}$/.test(value) || /^rgba?\(/.test(value)) {
+      return 'color';
+    }
+    // Prüfe ob es HTML ist
+    if (value.includes('<') && value.includes('>')) {
+      return 'html';
+    }
+    return 'string';
+  }
+  return 'string';
+}
+
+// Sortierung der Properties für bessere UX
+const PROPERTY_ORDER = {
+  'type': 0,
+  'kind': 1,
+  'title': 2,
+  'text': 3,
+  'html': 4,
+  'name': 5,
+  'x': 10,
+  'y': 11,
+  'width': 12,
+  'height': 13,
+  'color': 15,
+  'level': 16,
+  'fontSize': 17,
+  'items': 20,
+  'columns': 21,
+  'rows': 22,
+  'data': 25,
+  'total': 30,
+  'ordered': 31,
+  'centered': 32,
+  'menuTitle': 33,
+  'brand': 34
+};
+
+function getPropertyOrder(key) {
+  return PROPERTY_ORDER[key] !== undefined ? PROPERTY_ORDER[key] : 50;
+}
+
+// Render Properties eines Objekts
+function renderModuleProperties(box, obj, prefix) {
+  if (!obj || typeof obj !== 'object') return;
+  
+  // Ignorierte Properties (interne Felder)
+  const IGNORE_PROPS = ['_edSpec', '_edId', '_edType'];
+  
+  // Sammle alle Properties
+  const props = [];
+  for (const key in obj) {
+    if (IGNORE_PROPS.includes(key)) continue;
+    if (key.startsWith('_')) continue; // Ignoriere private Felder
+    props.push(key);
+  }
+  
+  // Sortiere Properties
+  props.sort((a, b) => {
+    const orderA = getPropertyOrder(a);
+    const orderB = getPropertyOrder(b);
+    if (orderA !== orderB) return orderA - orderB;
+    return a.localeCompare(b);
+  });
+  
+  // Render jede Property
+  for (const key of props) {
+    const value = obj[key];
+    const type = getValueType(value);
+    
+    // Übersetzungen für deutsche Labels
+    const labels = {
+      'type': 'Typ',
+      'kind': 'Art',
+      'title': 'Titel',
+      'text': 'Text',
+      'html': 'HTML/Text',
+      'name': 'Name',
+      'x': 'X-Position',
+      'y': 'Y-Position',
+      'width': 'Breite',
+      'height': 'Höhe',
+      'color': 'Farbe',
+      'level': 'Ebene',
+      'fontSize': 'Schriftgröße',
+      'items': 'Elemente',
+      'columns': 'Spalten',
+      'rows': 'Zeilen',
+      'data': 'Daten',
+      'total': 'Gesamt',
+      'ordered': 'Nummeriert',
+      'centered': 'Zentriert',
+      'menuTitle': 'Menü-Titel',
+      'brand': 'Brand',
+      'from': 'Von',
+      'to': 'Bis',
+      'step': 'Schritt',
+      'unit': 'Einheit',
+      'prefix': 'Präfix',
+      'suffix': 'Suffix',
+      'decimals': 'Nachkommastellen'
+    };
+    
+    const label = labels[key] || key;
+    
+    switch (type) {
+      case 'array':
+        renderArrayProperty(box, obj, key, label);
+        break;
+      case 'object':
+        renderObjectProperty(box, obj, key, label);
+        break;
+      case 'boolean':
+        box.appendChild(field(label, 'bool', () => obj[key], (v) => { obj[key] = v; }));
+        break;
+      case 'number':
+        box.appendChild(field(label, 'number', () => obj[key], (v) => { obj[key] = v; }));
+        break;
+      case 'color':
+        box.appendChild(field(label, 'color', () => obj[key], (v) => { obj[key] = v; }));
+        break;
+      case 'html':
+      case 'string':
+        box.appendChild(field(label, 'text', () => obj[key], (v) => { obj[key] = v; }));
+        break;
+      case 'null':
+        // Ignorieren
+        break;
+    }
+  }
+}
+
+// Render Array-Property
+function renderArrayProperty(box, obj, key, label) {
+  const arr = obj[key];
+  if (!Array.isArray(arr)) {
+    obj[key] = [];
+  }
+  
+  // Spezialbehandlung für einfache String-Arrays (z.B. list.items)
+  const isSimpleArray = arr.length > 0 && arr.every(item => 
+    typeof item === 'string' || typeof item === 'number' || item === null
+  );
+  
+  if (isSimpleArray) {
+    box.appendChild(strListEditor(arr, label, label.slice(0, -1)));
+    return;
+  }
+  
+  // Komplexe Arrays (z.B. kpiCards.items, table.rows)
+  const group = el('div', 'ed-group');
+  group.appendChild(el('span', 'ed-lbl', label + ' (' + arr.length + ' Elemente)'));
+  
+  arr.forEach((item, index) => {
+    const itemGroup = el('div', 'ed-array-item');
+    const itemLabel = el('span', 'ed-array-label', 'Element ' + (index + 1) + ':');
+    itemGroup.appendChild(itemLabel);
+    
+    // Für Objekte: Properties anzeigen
+    if (item && typeof item === 'object') {
+      renderModuleProperties(itemGroup, item, label + '[' + index + ']');
+    } else {
+      // Für primitive Werte
+      const input = el('input');
+      input.type = 'text';
+      input.value = item == null ? '' : String(item);
+      input.addEventListener('input', () => {
+        arr[index] = input.value;
+        markDirty();
+      });
+      itemGroup.appendChild(input);
+    }
+    
+    const del = el('button', 'ed-btn ed-danger', 'x');
+    del.title = 'Element entfernen';
+    del.addEventListener('click', () => {
+      arr.splice(index, 1);
+      markDirty();
+      renderInspector();
+    });
+    itemGroup.appendChild(del);
+    group.appendChild(itemGroup);
+  });
+  
+  const add = el('button', 'ed-btn ed-add', '+ ' + label.slice(0, -1));
+  add.title = 'Neues Element hinzufügen';
+  add.addEventListener('click', () => {
+    // Versuche, den Typ des neuen Elements zu erraten
+    if (arr.length > 0 && typeof arr[0] === 'object') {
+      arr.push({});
+    } else {
+      arr.push('');
+    }
+    markDirty();
+    renderInspector();
+  });
+  group.appendChild(add);
+  box.appendChild(group);
+}
+
+// Render Object-Property
+function renderObjectProperty(box, obj, key, label) {
+  const nestedObj = obj[key];
+  if (!nestedObj || typeof nestedObj !== 'object') {
+    obj[key] = {};
+  }
+  
+  const group = el('div', 'ed-group ed-nested');
+  group.appendChild(el('span', 'ed-lbl', label));
+  
+  renderModuleProperties(group, nestedObj, label);
+  box.appendChild(group);
 }
 
 // ============================================================================
