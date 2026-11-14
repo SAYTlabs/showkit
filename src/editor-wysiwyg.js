@@ -1985,11 +1985,132 @@ function renderModuleProperties(box, obj, prefix) {
   }
 }
 
+// ============================================================================
+// Daten-Tabellen-Editor (Aufgabe 21)
+// ============================================================================
+
+// Spezialbehandlung für Tabellen
+function isTableModule(obj) {
+  return obj.type === 'table' && (obj.rows || obj.columns || obj.header);
+}
+
+// Tabellen-Editor
+function tableEditor(table) {
+  const container = el('div', 'ed-table-editor');
+  
+  // Initialisiere Tabellenstruktur
+  if (!table.rows) table.rows = [];
+  if (!table.header) table.header = [];
+  if (!table.columns) table.columns = [];
+  
+  // Tabellen-Titel
+  if (table.title) {
+    container.appendChild(el('div', 'ed-table-title', table.title));
+  }
+  
+  // Tabellen-Controls
+  const controls = el('div', 'ed-table-controls');
+  
+  const addRowBtn = el('button', 'ed-btn ed-add', '+ Zeile');
+  addRowBtn.addEventListener('click', () => {
+    const numCols = table.header.length || table.columns.length || 1;
+    const newRow = Array(numCols).fill('');
+    table.rows.push(newRow);
+    markDirty();
+    renderInspector();
+  });
+  controls.appendChild(addRowBtn);
+  
+  const addColBtn = el('button', 'ed-btn ed-add', '+ Spalte');
+  addColBtn.addEventListener('click', () => {
+    table.header.push('Spalte ' + (table.header.length + 1));
+    table.rows.forEach(row => {
+      if (row.length < table.header.length) {
+        row.push('');
+      }
+    });
+    markDirty();
+    renderInspector();
+  });
+  controls.appendChild(addColBtn);
+  
+  container.appendChild(controls);
+  
+  // Tabellen-Header
+  const thead = el('div', 'ed-table-head');
+  const headerRow = el('div', 'ed-table-row');
+  
+  table.header.forEach((col, ci) => {
+    const th = el('div', 'ed-table-cell ed-table-header-cell');
+    const input = el('input');
+    input.type = 'text';
+    input.value = col || 'Spalte ' + (ci + 1);
+    input.addEventListener('input', () => {
+      table.header[ci] = input.value;
+      markDirty();
+    });
+    th.appendChild(input);
+    
+    const delCol = el('button', 'ed-btn ed-danger ed-small', '×');
+    delCol.title = 'Spalte löschen';
+    delCol.addEventListener('click', () => {
+      table.header.splice(ci, 1);
+      table.rows.forEach(row => row.splice(ci, 1));
+      markDirty();
+      renderInspector();
+    });
+    th.appendChild(delCol);
+    headerRow.appendChild(th);
+  });
+  thead.appendChild(headerRow);
+  container.appendChild(thead);
+  
+  // Tabellen-Body
+  const tbody = el('div', 'ed-table-body');
+  
+  table.rows.forEach((row, ri) => {
+    const tr = el('div', 'ed-table-row');
+    
+    row.forEach((cell, ci) => {
+      const td = el('div', 'ed-table-cell');
+      const input = el('input');
+      input.type = 'text';
+      input.value = cell || '';
+      input.addEventListener('input', () => {
+        table.rows[ri][ci] = input.value;
+        markDirty();
+      });
+      td.appendChild(input);
+      tr.appendChild(td);
+    });
+    
+    const delRow = el('button', 'ed-btn ed-danger ed-small', '×');
+    delRow.title = 'Zeile löschen';
+    delRow.addEventListener('click', () => {
+      table.rows.splice(ri, 1);
+      markDirty();
+      renderInspector();
+    });
+    tr.appendChild(delRow);
+    tbody.appendChild(tr);
+  });
+  
+  container.appendChild(tbody);
+  
+  return container;
+}
+
 // Render Array-Property
 function renderArrayProperty(box, obj, key, label) {
   const arr = obj[key];
   if (!Array.isArray(arr)) {
     obj[key] = [];
+  }
+  
+  // Spezialbehandlung für Tabellen
+  if (key === 'rows' && isTableModule(obj)) {
+    box.appendChild(tableEditor(obj));
+    return;
   }
   
   // Spezialbehandlung für einfache String-Arrays (z.B. list.items)
