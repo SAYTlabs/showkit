@@ -1740,6 +1740,193 @@ function createColorPicker(get, set) {
   return container;
 }
 
+// ============================================================================
+// Chart-Daten-Overlay (Aufgabe 19)
+// ============================================================================
+
+// Chart-Daten-Editor
+function chartDataEditor(chart) {
+  const container = el('div', 'ed-chart-data-editor');
+  
+  // Initialisiere Chart-Daten
+  if (!chart.cfg) chart.cfg = {};
+  if (!chart.cfg.data) chart.cfg.data = {};
+  
+  const data = chart.cfg.data;
+  const kind = chart.kind || 'lineMulti';
+  
+  // Chart-Typ-Auswahl
+  const typeGroup = el('div', 'ed-group');
+  typeGroup.appendChild(el('span', 'ed-lbl', 'Chart-Typ'));
+  
+  const typeSelect = el('select', 'ed-chart-type-select');
+  ['lineMulti', 'gauge', 'bar', 'pie', 'doughnut', 'radar'].forEach(type => {
+    const option = el('option');
+    option.value = type;
+    option.textContent = type;
+    typeSelect.appendChild(option);
+  });
+  typeSelect.value = kind;
+  typeSelect.addEventListener('change', () => {
+    chart.kind = typeSelect.value;
+    markDirty();
+    renderInspector();
+  });
+  typeGroup.appendChild(typeSelect);
+  container.appendChild(typeGroup);
+  
+  // Chart-Titel
+  if (chart.cfg.title === undefined) chart.cfg.title = '';
+  container.appendChild(field('Titel', 'text', () => chart.cfg.title, (v) => { chart.cfg.title = v; }));
+  
+  // Chart-spezifische Daten-Editoren
+  switch (kind) {
+    case 'gauge':
+      renderGaugeDataEditor(container, data);
+      break;
+    case 'lineMulti':
+    case 'bar':
+      renderSeriesDataEditor(container, data, kind);
+      break;
+    case 'pie':
+    case 'doughnut':
+      renderPieDataEditor(container, data);
+      break;
+    default:
+      // Generischer Daten-Editor für unbekannte Chart-Typen
+      renderModuleProperties(container, data, 'Daten');
+  }
+  
+  return container;
+}
+
+// Gauge-spezifischer Daten-Editor
+function renderGaugeDataEditor(container, data) {
+  const group = el('div', 'ed-group');
+  group.appendChild(el('span', 'ed-lbl', 'Gauge-Daten'));
+  
+  if (data.value === undefined) data.value = 0;
+  if (data.min === undefined) data.min = 0;
+  if (data.max === undefined) data.max = 100;
+  if (data.label === undefined) data.label = '';
+  if (data.unit === undefined) data.unit = '';
+  
+  group.appendChild(field('Wert', 'number', () => data.value, (v) => { data.value = v; }));
+  group.appendChild(field('Minimum', 'number', () => data.min, (v) => { data.min = v; }));
+  group.appendChild(field('Maximum', 'number', () => data.max, (v) => { data.max = v; }));
+  group.appendChild(field('Label', 'text', () => data.label, (v) => { data.label = v; }));
+  group.appendChild(field('Einheit', 'text', () => data.unit, (v) => { data.unit = v; }));
+  
+  container.appendChild(group);
+}
+
+// Serien-Daten-Editor (für lineMulti, bar)
+function renderSeriesDataEditor(container, data, chartType) {
+  const group = el('div', 'ed-group');
+  group.appendChild(el('span', 'ed-lbl', 'Serien-Daten'));
+  
+  if (!data.series) data.series = [];
+  if (!data.labels) data.labels = [];
+  
+  // Labels
+  group.appendChild(el('span', 'ed-lbl', 'Kategorien (X-Achse)'));
+  group.appendChild(strListEditor(data.labels, 'Labels', 'Kategorie'));
+  
+  // Serien
+  data.series.forEach((series, si) => {
+    const seriesGroup = el('div', 'ed-series-group');
+    
+    if (!series.name) series.name = 'Serie ' + (si + 1);
+    if (!series.data) series.data = [];
+    if (!series.color) series.color = '#38bdf8';
+    
+    seriesGroup.appendChild(field('Serienname', 'text', () => series.name, (v) => { series.name = v; }));
+    seriesGroup.appendChild(field('Farbe', 'color', () => series.color, (v) => { series.color = v; }));
+    seriesGroup.appendChild(el('span', 'ed-lbl', 'Werte (Y-Achse)'));
+    seriesGroup.appendChild(strListEditor(series.data, 'Werte', 'Wert', true));
+    
+    const delSeries = el('button', 'ed-btn ed-danger', 'Serie löschen');
+    delSeries.addEventListener('click', () => {
+      data.series.splice(si, 1);
+      markDirty();
+      renderInspector();
+    });
+    seriesGroup.appendChild(delSeries);
+    group.appendChild(seriesGroup);
+  });
+  
+  const addSeries = el('button', 'ed-btn ed-add', '+ Serie hinzufügen');
+  addSeries.addEventListener('click', () => {
+    data.series.push({ name: 'Serie ' + (data.series.length + 1), data: [], color: '#38bdf8' });
+    markDirty();
+    renderInspector();
+  });
+  group.appendChild(addSeries);
+  
+  container.appendChild(group);
+}
+
+// Pie/Doughnut-spezifischer Daten-Editor
+function renderPieDataEditor(container, data) {
+  const group = el('div', 'ed-group');
+  group.appendChild(el('span', 'ed-lbl', 'Kuchen-Daten'));
+  
+  if (!data.labels) data.labels = [];
+  if (!data.values) data.values = [];
+  if (!data.colors) data.colors = [];
+  
+  // Labels und Values zusammen bearbeiten
+  data.labels.forEach((label, i) => {
+    const itemGroup = el('div', 'ed-pie-item');
+    
+    const labelInput = el('input');
+    labelInput.type = 'text';
+    labelInput.value = label || '';
+    labelInput.placeholder = 'Label';
+    labelInput.addEventListener('input', () => { data.labels[i] = labelInput.value; markDirty(); });
+    itemGroup.appendChild(labelInput);
+    
+    const valueInput = el('input');
+    valueInput.type = 'number';
+    valueInput.value = data.values[i] || 0;
+    valueInput.placeholder = 'Wert';
+    valueInput.addEventListener('input', () => { 
+      data.values[i] = valueInput.value === '' ? 0 : Number(valueInput.value); 
+      markDirty(); 
+    });
+    itemGroup.appendChild(valueInput);
+    
+    const colorInput = el('input');
+    colorInput.type = 'color';
+    colorInput.value = data.colors[i] || '#38bdf8';
+    colorInput.addEventListener('input', () => { data.colors[i] = colorInput.value; markDirty(); });
+    itemGroup.appendChild(colorInput);
+    
+    const del = el('button', 'ed-btn ed-danger ed-small', '×');
+    del.addEventListener('click', () => {
+      data.labels.splice(i, 1);
+      data.values.splice(i, 1);
+      data.colors.splice(i, 1);
+      markDirty();
+      renderInspector();
+    });
+    itemGroup.appendChild(del);
+    group.appendChild(itemGroup);
+  });
+  
+  const addItem = el('button', 'ed-btn ed-add', '+ Segment hinzufügen');
+  addItem.addEventListener('click', () => {
+    data.labels.push('Segment ' + (data.labels.length + 1));
+    data.values.push(0);
+    data.colors.push('#38bdf8');
+    markDirty();
+    renderInspector();
+  });
+  group.appendChild(addItem);
+  
+  container.appendChild(group);
+}
+
 // Clipboard für Copy/Paste
 let clipboard = null;
 
@@ -1994,6 +2181,11 @@ function isTableModule(obj) {
   return obj.type === 'table' && (obj.rows || obj.columns || obj.header);
 }
 
+// Spezialbehandlung für Charts
+function isChartModule(obj) {
+  return obj.type === 'chart' && obj.kind;
+}
+
 // Tabellen-Editor
 function tableEditor(table) {
   const container = el('div', 'ed-table-editor');
@@ -2110,6 +2302,12 @@ function renderArrayProperty(box, obj, key, label) {
   // Spezialbehandlung für Tabellen
   if (key === 'rows' && isTableModule(obj)) {
     box.appendChild(tableEditor(obj));
+    return;
+  }
+  
+  // Spezialbehandlung für Chart-Daten
+  if (key === 'data' && isChartModule(obj)) {
+    box.appendChild(chartDataEditor(obj));
     return;
   }
   
