@@ -1457,8 +1457,12 @@ function addModule(kind, x, y) {
 }
 
 // ============================================================================
-// Gliederung
 // ============================================================================
+// Thema-Editor (Aufgabe 23)
+// ============================================================================
+
+// Aktuell ausgewähltes Thema für Drag & Drop
+let draggedTopicIndex = null;
 
 function renderOutline() {
   const box = document.getElementById('ed-outline');
@@ -1467,9 +1471,100 @@ function renderOutline() {
   box.innerHTML = '';
   box.appendChild(el('span', 'ed-lbl', 'Gliederung'));
   
+  // Thema-Editor-Controls
+  const topicControls = el('div', 'ed-topic-controls');
+  
+  const addTopic = el('button', 'ed-btn ed-add', '+ Thema');
+  addTopic.addEventListener('click', () => {
+    SPEC.topics.push({ name: 'Neues Thema', slides: [{ title: 'Neue Folie', modules: [] }] });
+    markDirty();
+    goToSlide(SPEC.topics.length - 1, 0);
+    renderOutline();
+  });
+  topicControls.appendChild(addTopic);
+  
+  box.appendChild(topicControls);
+  
+  // Themen-Liste (Drag & Drop-fähig)
+  const topicsList = el('div', 'ed-topics-list');
+  topicsList.id = 'ed-topics-list';
+  
   SPEC.topics.forEach((t, ti) => {
     const row = el('div', 'ed-row ed-topic');
-    row.appendChild(el('span', 'ed-tname', t.name));
+    row.dataset.topicIndex = ti;
+    row.draggable = true;
+    
+    // Drag & Drop für Themen
+    row.addEventListener('dragstart', (e) => {
+      draggedTopicIndex = ti;
+      e.dataTransfer.effectAllowed = 'move';
+      row.classList.add('ed-dragging');
+    });
+    
+    row.addEventListener('dragend', () => {
+      draggedTopicIndex = null;
+      row.classList.remove('ed-dragging');
+    });
+    
+    row.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    });
+    
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (draggedTopicIndex !== null && draggedTopicIndex !== ti) {
+        // Thema verschieben
+        const draggedTopic = SPEC.topics[draggedTopicIndex];
+        SPEC.topics.splice(draggedTopicIndex, 1);
+        SPEC.topics.splice(ti, 0, draggedTopic);
+        
+        // Aktuelle Position anpassen
+        if (TI === draggedTopicIndex) {
+          TI = ti;
+        } else if (TI > draggedTopicIndex && TI <= ti) {
+          TI--;
+        } else if (TI < draggedTopicIndex && TI >= ti) {
+          TI++;
+        }
+        
+        markDirty();
+        renderOutline();
+      }
+    });
+    
+    // Thema-Name (editierbar)
+    const nameSpan = el('span', 'ed-tname ed-editable');
+    nameSpan.textContent = t.name;
+    nameSpan.title = 'Doppelklick zum Umbenennen';
+    nameSpan.addEventListener('dblclick', () => {
+      const input = el('input');
+      input.type = 'text';
+      input.value = t.name;
+      input.className = 'ed-topic-name-input';
+      
+      nameSpan.textContent = '';
+      nameSpan.appendChild(input);
+      input.focus();
+      
+      input.addEventListener('blur', () => {
+        t.name = input.value || 'Unbenanntes Thema';
+        markDirty();
+        renderOutline();
+      });
+      
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          input.blur();
+        } else if (e.key === 'Escape') {
+          renderOutline();
+        }
+      });
+    });
+    row.appendChild(nameSpan);
+    
+    // Thema-Buttons
+    const buttons = el('div', 'ed-topic-buttons');
     
     const addSlide = el('button', 'ed-btn', '+');
     addSlide.title = 'Folie hinzufügen';
@@ -1479,23 +1574,43 @@ function renderOutline() {
       goToSlide(ti, t.slides.length - 1);
       renderOutline();
     });
+    buttons.appendChild(addSlide);
+    
+    const dupTopic = el('button', 'ed-btn', '📋');
+    dupTopic.title = 'Thema duplizieren';
+    dupTopic.addEventListener('click', () => {
+      const newTopic = JSON.parse(JSON.stringify(t));
+      newTopic.name = t.name + ' (Kopie)';
+      SPEC.topics.splice(ti + 1, 0, newTopic);
+      markDirty();
+      renderOutline();
+    });
+    buttons.appendChild(dupTopic);
     
     const delTopic = el('button', 'ed-btn ed-danger', 'x');
     delTopic.title = 'Thema löschen';
     delTopic.addEventListener('click', () => {
       if (SPEC.topics.length <= 1) return;
       SPEC.topics.splice(ti, 1);
+      
+      // Aktuelle Position anpassen
+      if (TI >= ti) {
+        TI = Math.max(0, TI - 1);
+      }
+      
       markDirty();
-      goToSlide(0, 0);
+      goToSlide(TI, 0);
       renderOutline();
     });
+    buttons.appendChild(delTopic);
     
-    row.appendChild(addSlide);
-    row.appendChild(delTopic);
-    box.appendChild(row);
+    row.appendChild(buttons);
+    topicsList.appendChild(row);
     
+    // Folien-Liste
     t.slides.forEach((s, ri) => {
       const srow = el('div', 'ed-row ed-slide' + (ti === TI && ri === RI ? ' ed-active' : ''));
+      
       const btn = el('button', 'ed-slidebtn', s.title || '(ohne Titel)');
       btn.addEventListener('click', () => {
         goToSlide(ti, ri);
@@ -1518,15 +1633,9 @@ function renderOutline() {
     });
   });
   
-  const addTopic = el('button', 'ed-btn ed-add', '+ Thema');
-  addTopic.addEventListener('click', () => {
-    SPEC.topics.push({ name: 'Neues Thema', slides: [{ title: 'Neue Folie', modules: [] }] });
-    markDirty();
-    goToSlide(SPEC.topics.length - 1, 0);
-    renderOutline();
-  });
-  box.appendChild(addTopic);
+  box.appendChild(topicsList);
   
+  // Deck-Eigenschaften
   const dset = el('div', 'ed-group');
   dset.appendChild(el('span', 'ed-lbl', 'Deck'));
   dset.appendChild(field('Brand', 'text', () => SPEC.brand, (v) => { SPEC.brand = v; }));
