@@ -1569,10 +1569,7 @@ function field(label, kind, get, set) {
       w.appendChild(el('span', null, label));
       return w;
     case 'color':
-      input = el('input');
-      input.type = 'color';
-      try { input.value = get() || '#38bdf8'; } catch (_) {}
-      input.addEventListener('input', () => { set(input.value); markDirty(); });
+      input = createColorPicker(get, set);
       break;
   }
   
@@ -1612,6 +1609,135 @@ function strListEditor(list, label, placeholder) {
   box.appendChild(add);
   
   return box;
+}
+
+// ============================================================================
+// Farbenpicker (Aufgabe 22)
+// ============================================================================
+
+// Standard-Farbenpalette
+const COLOR_PALETTE = [
+  '#000000', '#333333', '#666666', '#999999', '#cccccc', '#ffffff',
+  '#ff0000', '#ff3333', '#ff6666', '#ff9999', '#ffcccc',
+  '#00ff00', '#33ff33', '#66ff66', '#99ff99', '#ccffcc',
+  '#0000ff', '#3333ff', '#6666ff', '#9999ff', '#ccccff',
+  '#ffff00', '#ffff33', '#ffff66', '#ffff99', '#ffffcc',
+  '#00ffff', '#33ffff', '#66ffff', '#99ffff', '#ccffff',
+  '#ff00ff', '#ff33ff', '#ff66ff', '#ff99ff', '#ffccff',
+  '#38bdf8', '#ef4444', '#22c55e', '#f59e0b', '#8b5cf6', '#ec4899'
+];
+
+// Hilfsfunktion: Farbstring parsen (hex, rgb, rgba)
+function parseColor(color) {
+  if (!color) return { r: 0, g: 0, b: 0, a: 1 };
+  
+  // Hex (z.B. #ff0000 oder #f00)
+  if (color.startsWith('#')) {
+    let hex = color.slice(1);
+    if (hex.length === 3) {
+      hex = hex.split('').map(c => c + c).join('');
+    }
+    return {
+      r: parseInt(hex.slice(0, 2), 16) / 255,
+      g: parseInt(hex.slice(2, 4), 16) / 255,
+      b: parseInt(hex.slice(4, 6), 16) / 255,
+      a: 1
+    };
+  }
+  
+  // rgb() oder rgba()
+  const rgbMatch = color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/);
+  if (rgbMatch) {
+    return {
+      r: Math.min(255, parseInt(rgbMatch[1])) / 255,
+      g: Math.min(255, parseInt(rgbMatch[2])) / 255,
+      b: Math.min(255, parseInt(rgbMatch[3])) / 255,
+      a: rgbMatch[4] ? Math.min(1, parseFloat(rgbMatch[4])) : 1
+    };
+  }
+  
+  return { r: 0, g: 0, b: 0, a: 1 };
+}
+
+// Hilfsfunktion: Farbobjekt zu String konvertieren
+function colorToString(rgba, format = 'hex') {
+  const r = Math.round(rgba.r * 255);
+  const g = Math.round(rgba.g * 255);
+  const b = Math.round(rgba.b * 255);
+  const a = rgba.a;
+  
+  if (format === 'hex') {
+    return '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
+  }
+  if (format === 'rgb') {
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+  if (format === 'rgba') {
+    return `rgba(${r}, ${g}, ${b}, ${a})`;
+  }
+  return '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
+}
+
+// Erstelle einen erweiterten Farbenpicker
+function createColorPicker(get, set) {
+  const container = el('div', 'ed-color-picker');
+  
+  const currentColor = get() || '#38bdf8';
+  const rgba = parseColor(currentColor);
+  
+  // Farbvorschau
+  const swatch = el('div', 'ed-color-swatch');
+  swatch.style.backgroundColor = currentColor;
+  container.appendChild(swatch);
+  
+  // Standard HTML5 Farbenpicker
+  const input = el('input');
+  input.type = 'color';
+  input.value = currentColor.startsWith('#') ? currentColor : colorToString(rgba, 'hex');
+  input.addEventListener('input', () => {
+    const hex = input.value;
+    set(hex);
+    swatch.style.backgroundColor = hex;
+    markDirty();
+  });
+  container.appendChild(input);
+  
+  // Farbformat-Auswahl
+  const formatSelect = el('select', 'ed-color-format');
+  ['hex', 'rgb', 'rgba'].forEach(format => {
+    const option = el('option');
+    option.value = format;
+    option.textContent = format.toUpperCase();
+    formatSelect.appendChild(option);
+  });
+  formatSelect.value = currentColor.startsWith('rgb') ? 
+    (currentColor.includes('a') ? 'rgba' : 'rgb') : 'hex';
+  formatSelect.addEventListener('change', () => {
+    const hex = input.value;
+    const rgba = parseColor(hex);
+    const newColor = colorToString(rgba, formatSelect.value);
+    set(newColor);
+    markDirty();
+  });
+  container.appendChild(formatSelect);
+  
+  // Farbpalette
+  const palette = el('div', 'ed-color-palette');
+  COLOR_PALETTE.forEach(color => {
+    const colorBtn = el('button', 'ed-color-btn');
+    colorBtn.style.backgroundColor = color;
+    colorBtn.title = color;
+    colorBtn.addEventListener('click', () => {
+      input.value = color;
+      set(color);
+      swatch.style.backgroundColor = color;
+      markDirty();
+    });
+    palette.appendChild(colorBtn);
+  });
+  container.appendChild(palette);
+  
+  return container;
 }
 
 // Clipboard für Copy/Paste
