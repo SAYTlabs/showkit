@@ -362,7 +362,7 @@ TypeScript-Deklarationen (JSDoc-first), Donut/Heatmap/Sparklines/Karten, PDF/PPT
 
 ```bash
 node test/engine.test.js     # 36 Assertions: Kern-Tests 1-8, Edge-Cases 9-11
-node test/spec.test.js       # 23 Assertions: Spec-Renderer, Modul-Registry, Editor-/Export-Bausteine
+node test/spec.test.js       # 24 Assertions: Spec-Renderer, Modul-Registry, Editor-/Export-Bausteine
 ```
 
 Abgedeckt: 2D-Navigation inkl. Richtungs-Klassen und Doppel-Show-Schutz, Auto-Fit-Unit-Fixtures (exakte Skala, Breitenschutz, Upscaling-Cap, SVG-Skip, Floor, Nachfit, animUntil-Fenster), ResizeObserver-Verdrahtung, Chart-Registry, Lazy-Build, degenerierte Chart-Configs, `nf`/`pct`/`countUp`/`cardsRow`-Robustheit, Bundler-Abbruch bei `export default`.

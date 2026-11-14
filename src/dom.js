@@ -3,7 +3,8 @@
  */
 
 /**
- * Erzeugt ein HTML-Element, setzt optional Klasse und innerHTML.
+ * Erzeugt ein HTML-Element, setzt optional Klasse(n) und innerHTML.
+ * cls darf mehrere, durch Leerzeichen getrennte Klassen enthalten.
  * @param {string} tag
  * @param {string} [cls]
  * @param {string} [html]
@@ -11,7 +12,7 @@
  */
 export function el(tag, cls, html) {
   const d = document.createElement(tag);
-  if (cls) d.classList.add(cls);
+  if (cls) String(cls).split(/\s+/).filter(Boolean).forEach((c) => d.classList.add(c));
   if (html != null) d.innerHTML = html;
   return d;
 }

@@ -8,6 +8,7 @@ import { mkEl } from './mock.js';
 import { renderSpec, validateSpec } from '../src/spec.js';
 import { renderModule, registerModule, getModule, moduleKinds } from '../src/modules.js';
 import { exportSpecHtml } from '../src/export.js';
+import { el } from '../src/dom.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -145,6 +146,17 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
   let threw2 = '';
   try { exportSpecHtml(path.join(tmp, 'bad.json')); } catch (e) { threw2 = e.message; }
   A('exp  kaputte Spec-JSON bricht ab mit klarer Meldung', threw2.indexOf('ungueltig') !== -1 || threw2.length > 0);
+}
+
+/* ------------------------------------------------ el() Mehrfach-Klassen */
+
+{
+  // Regression: el('button', 'ed-btn ed-primary') warf im echten Browser
+  // InvalidCharacterError (classList-Token mit Leerzeichen). Der Mock hat das
+  // damals nicht angezeigt; der Mock wirft jetzt ebenso wie der Browser.
+  let err = null;
+  try { el('button', 'ed-btn ed-primary'); } catch (e) { err = e; }
+  A('el   mehrere Klassen (Space-getrennt) ohne Fehler', err === null);
 }
 
 /* ------------------------------------------------ Zusammenfassung */

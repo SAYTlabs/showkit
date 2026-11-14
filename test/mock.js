@@ -26,7 +26,14 @@ function mkEl(tag) {
     title: '',
     className: '',
     classList: {
-      add(...cs) { cs.forEach((c) => c && el._class.add(c)); },
+      add(...cs) {
+        cs.forEach((c) => {
+          // Wie der echte Browser: Tokens mit Leerzeichen werfen InvalidCharacterError,
+          // damit Bugs wie der fruehere el('button', 'ed-btn ed-primary') in Tests auffallen.
+          if (/\s/.test(c)) throw new Error('InvalidCharacterError: classList-Token mit Leerzeichen: "' + c + '"');
+          if (c) el._class.add(c);
+        });
+      },
       remove(...cs) { cs.forEach((c) => el._class.delete(c)); },
       toggle(c, force) {
         const on = force === undefined ? !el._class.has(c) : !!force;
