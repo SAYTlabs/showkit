@@ -427,12 +427,32 @@ function enableZoomPan() {
     canvasEl.style.cursor = '';
   });
   
-  // Touch-Unterstützung für Zoom/Pan
+  // ============================================================================
+  // Mobile/Touch-Unterstützung (Aufgabe 24)
+  // ============================================================================
+  
+  // Touch-State
+  let touchStartTime = 0;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let isTouchDragging = false;
+  let touchDraggedObject = null;
   let touchStartDistance = 0;
   let touchStartZoom = 1;
   let touchStartPan = { x: 0, y: 0 };
   
+  // Long-Press-Dauer (ms) für Drag-Start
+  const LONG_PRESS_DURATION = 300;
+  
   canvasEl.addEventListener('touchstart', (e) => {
+    const touch = e.touches[0];
+    touchStartTime = Date.now();
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+    isTouchDragging = false;
+    touchDraggedObject = null;
+    
+    // Zwei-Finger: Zoom starten
     if (e.touches.length === 2) {
       e.preventDefault();
       const touch1 = e.touches[0];
@@ -444,9 +464,10 @@ function enableZoomPan() {
       touchStartZoom = zoomLevel;
       touchStartPan = { x: panOffset.x, y: panOffset.y };
     }
-  });
+  }, { passive: false });
   
   canvasEl.addEventListener('touchmove', (e) => {
+    // Zwei-Finger: Zoomen
     if (e.touches.length === 2) {
       e.preventDefault();
       const touch1 = e.touches[0];
@@ -478,26 +499,131 @@ function enableZoomPan() {
         
         applyZoomPan();
       }
-    } else if (e.touches.length === 1 && isPanning) {
-      e.preventDefault();
+      return;
+    }
+    
+    // Ein-Finger: Bewegung
+    if (e.touches.length === 1) {
       const touch = e.touches[0];
-      const dx = touch.clientX - lastX;
-      const dy = touch.clientY - lastY;
+      const dx = touch.clientX - touchStartX;
+      const dy = touch.clientY - touchStartY;
+      const distance = Math.hypot(dx, dy);
       
-      panOffset.x += dx;
-      panOffset.y += dy;
+      // Wenn Bewegung groß genug ist, als Drag betrachten
+      if (distance > 5) {
+        // Long-Press: Modul verschieben
+        if (touchDraggedObject) {
+          e.preventDefault();
+          const pointer = canvas.getPointer(e);
+          touchDraggedObject.set({ left: pointer.x, top: pointer.y });
+          
+          const data = fabricMap.get(touchDraggedObject);
+          if (data) {
+            data.spec.x = pointer.x;
+            data.spec.y = pointer.y;
+            markDirty();
+          }
+          canvas.renderAll();
+        } 
+        // Kurze Bewegung: Pan
+        else if (Date.now() - touchStartTime > LONG_PRESS_DURATION || distance > 10) {
+          e.preventDefault();
+          isPanning = true;
+          isTouchDragging = true;
+          lastX = touch.clientX;
+          lastY = touch.clientY;
+          
+          const dx = touch.clientX - lastX;
+          const dy = touch.clientY - lastY;
+          panOffset.x += dx;
+          panOffset.y += dy;
+          lastX = touch.clientX;
+          lastY = touch.clientY;
+          applyZoomPan();
+        }
+      }
+    }
+  }, { passive: false });
+  
+  canvasEl.addEventListener('touchend', (e) => {
+    // Ein-Finger-Tap: Modul auswählen oder Pan beenden
+    if (e.touches.length === 0) {
+      const touch = e.changedTouches[0];
+      const duration = Date.now() - touchStartTime;
+      const distance = Math.hypot(touch.clientX - touchStartX, touch.clientY - touchStartY);
       
-      lastX = touch.clientX;
-      lastY = touch.clientY;
+      // Kurzer Tap: Modul auswählen
+      if (duration < 300 && distance < 5) {
+        const pointer = new fabric.Point(touch.clientX, touch.clientY);
+        const obj = canvas.findTarget(pointer);
+        
+        if (obj) {
+          const data = fabricMap.get(obj);
+          if (data) {
+            SEL = data.spec;
+            canvas.setActiveObject(obj);
+            renderInspector();
+          }
+        } else {
+          SEL = null;
+          canvas.discardActiveObject();
+          renderInspector();
+        }
+      }
       
-      applyZoomPan();
+      // Drag beenden
+      if (touchDraggedObject) {
+        touchDraggedObject = null;
+        canvas.renderAll();
+      }
+      
+      isPanning = false;
+      isTouchDragging = false;
+      canvasEl.style.cursor = '';
     }
   });
   
-  canvasEl.addEventListener('touchend', () => {
-    isPanning = false;
-    canvasEl.style.cursor = '';
-  });
+  // Long-Press-Erkennung für Modul-Drag
+  canvasEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      const pointer = new fabric.Point(touch.clientX, touch.clientY);
+      const obj = canvas.findTarget(pointer);
+      
+      if (obj) {
+        const data = fabricMap.get(obj);
+        if (data) {
+          // Long-Press-Timer starten
+          const longPressTimer = setTimeout(() => {
+            touchDraggedObject = obj;
+            isTouchDragging = true;
+            canvas.setActiveObject(obj);
+            SEL = data.spec;
+            renderInspector();
+          }, LONG_PRESS_DURATION);
+          
+          // Timer beim touchend oder touchmove (wenn Bewegung) abbrechen
+          const clearTimer = () => clearTimeout(longPressTimer);
+          
+          const moveHandler = () => {
+            if (Math.hypot(e.touches[0].clientX - touchStartX, e.touches[0].clientY - touchStartY) > 5) {
+              clearTimer();
+              canvasEl.removeEventListener('touchmove', moveHandler);
+            }
+          };
+          
+          const endHandler = () => {
+            clearTimer();
+            canvasEl.removeEventListener('touchmove', moveHandler);
+            canvasEl.removeEventListener('touchend', endHandler);
+          };
+          
+          canvasEl.addEventListener('touchmove', moveHandler, { once: true });
+          canvasEl.addEventListener('touchend', endHandler, { once: true });
+        }
+      }
+    }
+  }, { passive: true });
 }
 
 function enableSnapping() {
