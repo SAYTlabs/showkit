@@ -20,6 +20,11 @@ export function registerChart(kind, factory) {
   REGISTRY.set(kind, factory);
 }
 
+/** @returns {string[]} alle registrierten Chart-Typen (fuer den Editor) */
+export function chartKinds() {
+  return Array.from(REGISTRY.keys());
+}
+
 /**
  * Erzeugt ein Diagramm. Wirft bei unbekanntem Typ laut.
  * @param {string} kind

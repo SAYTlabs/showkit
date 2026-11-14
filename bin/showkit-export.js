@@ -6,7 +6,7 @@
  * Usage: node bin/showkit-export.js <deck.js> <out.html> [--title "Text"]
  */
 
-import { exportHtml } from '../src/export.js';
+import { exportHtml, exportSpecHtml } from '../src/export.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -16,25 +16,29 @@ function die(msg) {
 }
 
 const args = process.argv.slice(2);
-let deck = null, out = null, title = null;
+let deck = null, out = null, title = null, specMode = false;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--title') { title = args[++i]; }
+  else if (a === '--spec') { specMode = true; }
   else if (a === '--help' || a === '-h') {
     console.log('Usage: node bin/showkit-export.js <deck.js> <out.html> [--title "Text"]');
+    console.log('       node bin/showkit-export.js --spec <deck-spec.json> <out.html> [--title "Text"]');
     process.exit(0);
   } else if (!deck) deck = a;
   else if (!out) out = a;
-  else die('zu viele Argumente (erwartet: <deck.js> <out.html> [--title "Text"])');
+  else die('zu viele Argumente (erwartet: <deck.js|deck-spec.json> <out.html> [--title "Text"])');
 }
-if (!deck || !out) die('erwartet: <deck.js> <out.html> [--title "Text"]');
+if (!deck || !out) die('erwartet: <deck.js|deck-spec.json> <out.html> [--title "Text"]');
 
 try {
-  const { html, modules } = exportHtml(deck, title);
+  const ok = specMode
+    ? exportSpecHtml(deck, title)
+    : exportHtml(deck, title);
   const outAbs = path.resolve(out);
   fs.mkdirSync(path.dirname(outAbs), { recursive: true });
-  fs.writeFileSync(outAbs, html);
-  console.log('showkit-export: ' + modules.length + ' Module, ' + (Buffer.byteLength(html) / 1024).toFixed(1) + ' KB -> ' + outAbs);
+  fs.writeFileSync(outAbs, ok.html);
+  console.log('showkit-export: ' + ok.modules.length + ' Module, ' + (Buffer.byteLength(ok.html) / 1024).toFixed(1) + ' KB -> ' + outAbs);
 } catch (e) {
   die(e.message);
 }

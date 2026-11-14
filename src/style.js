@@ -337,6 +337,16 @@ table.tbl td.num, table.tbl th.num { text-align: right }
   flex: 1 1 auto; min-height: 0;
 }
 
+/* ===== Modul-Container (Spec/Editor) ===== */
+
+.mod-col {
+  flex: 1 1 auto;
+  display: flex; flex-direction: column;
+  gap: 12px; min-height: 0; overflow: hidden;
+}
+ul.ed-list, ol.ed-list { margin: 0; padding-left: 22px }
+ul.ed-list li, ol.ed-list li { margin: 4px 0 }
+
 /* ===== Charts ===== */
 
 svg.chart { flex: 1 1 auto; min-height: 160px; width: 100% }

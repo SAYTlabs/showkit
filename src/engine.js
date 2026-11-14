@@ -523,6 +523,7 @@ export function createShow(o = {}) {
 
     if (!styleInjected) {
       const st = document.createElement('style');
+      st.id = 'showkit-base-css';
       st.textContent = BASE_CSS;
       document.head.appendChild(st);
       styleInjected = true;

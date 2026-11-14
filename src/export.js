@@ -11,6 +11,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const NAMED_IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]\s*;?\s*$/;
 
@@ -131,4 +133,51 @@ export function exportHtml(entry, title) {
     '<script>\n' + code + '\n</script>\n' +
     '</body>\n</html>\n';
   return { html, code, modules };
+}
+
+/**
+ * Erzeugt eine self-contained HTML-Datei aus einer Deck-Spec (deck-spec.json),
+ * ganz ohne eigenes deck.js. Bootstrapping: window.SHOWKIT_SPEC wird inline
+ * gesetzt, das generierte Bundle endet mit dem Aufruf von bootSpec().
+ * @param {string} specPath Pfad zur deck-spec.json
+ * @param {string} [title] Dokumenttitel
+ * @returns {{html: string, code: string, modules: Array}}
+ */
+export function exportSpecHtml(specPath, title) {
+  const specAbs = path.resolve(specPath);
+  let spec;
+  try {
+    spec = JSON.parse(fs.readFileSync(specAbs, 'utf8'));
+  } catch (e) {
+    throw new Error('showkit-export: ungueltige Spec-JSON (' + specAbs + '): ' + e.message);
+  }
+
+  // Laufzeit (src) in ein Temp-Verzeichnis spiegeln, damit alle relativen
+  // Importe konsistent bleiben, dann normal bundeln.
+  const srcDir = path.dirname(fileURLToPath(import.meta.url));
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-export-'));
+  try {
+    fs.cpSync(path.join(srcDir, '..'), tmpRoot, {
+      recursive: true,
+      filter: (s) => !/[\\\/]node_modules([\\\/]|$)/.test(s) && !/[\\\/]dist([\\\/]|$)/.test(s)
+    });
+    const entry = path.join(tmpRoot, 'deck-spec-entry.js');
+    fs.writeFileSync(entry, 'import { bootSpec } from \'./src/spec-deck.js\';\nbootSpec();\n');
+    const { code, modules } = bundleDeck(entry);
+    const specJson = JSON.stringify(spec).replace(/</g, '\\u003c');
+    const t = title || 'showkit Präsentation';
+    const html = '<!DOCTYPE html>\n' +
+      '<html lang="de">\n<head>\n' +
+      '<meta charset="utf-8">\n' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+      '<title>' + t.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c])) + '</title>\n' +
+      '</head>\n<body style="margin:0">\n' +
+      '<div id="show" style="height:100vh"></div>\n' +
+      '<script>window.SHOWKIT_SPEC = ' + specJson + ';</script>\n' +
+      '<script>\n' + code + '\n</script>\n' +
+      '</body>\n</html>\n';
+    return { html, code, modules };
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 }

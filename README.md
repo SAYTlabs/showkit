@@ -19,8 +19,11 @@ showkit ist ein generisches Framework ohne Bezug zu einem konkreten Deck. Das mi
 # Demo-Deck im Dev-Server (127.0.0.1:4173, Live-Reload)
 npm run dev
 
+# Spec-Demo-Deck (deck-spec.json, mit visuellem Editor nutzbar)
+npm run spec-demo
+
 # Tests (ohne Installation)
-npm test
+npm test && node test/spec.test.js
 
 # Single-File-HTML-Export
 npm run export
@@ -75,7 +78,95 @@ Folieneintritt: Klassen `fromL/fromR/fromD/fromU`, Austritt der alten Folie in G
 
 ---
 
-## Charts (src/charts.js)
+## Visueller Editor (kein JS noetig)
+
+Wer kein JavaScript schreiben will, baut das Deck als **deck-spec.json** und bearbeitet es im eingebauten WYSIWYG-Editor: Gliederung links, die echte gerenderte Folie in der Mitte (Module klickbar, per Drag & Drop umsortierbar), Inspector rechts, Modul-Palette unten.
+
+### Workflow
+
+```bash
+# 1. Ordner anlegen (leere deck-spec.json reicht, der Editor startet mit leerer Folie)
+mkdir examples/mein-deck
+
+# 2. Dev-Server mit Editor
+node bin/showkit-dev.js examples/mein-deck -o
+
+# 3. Im Browser http://127.0.0.1:4173/?edit=1 oeffnen (oder ?edit=1 anhaengen)
+
+# 4. Aenderungen: Strg+S / Cmd+S oder "Speichern"
+#    -> PUT /__save schreibt examples/mein-deck/deck-spec.json, Live-Reload folgt
+
+# 5. Präsentieren-Button (oder URL ohne ?edit=1) zeigt das fertige Deck
+```
+
+Neues Deck anlegen: einfach einen leeren Ordner kopieren oder neu erstellen; die deck-spec.json darf minimal beginnen (`{"topics":[{"name":"Thema 1","slides":[{"title":"Erste Folie","modules":[]}]}]}`), der Editor ergänzt den Rest beim Speichern.
+
+### Spec-Schema (deck-spec.json)
+
+```json
+{
+  "brand": "<b>Firma</b> · Reporting",   // optional, HTML im Topbar
+  "menuTitle": "Inhalt",                 // optional
+  "theme": { "blue": "#7dd3fc" },        // optional, Theme-Overrides
+  "fitDelay": 1800,                      // optional
+  "topics": [
+    {
+      "name": "Themenname",
+      "slides": [
+        {
+          "title": "Folientitel",
+          "centered": false,             // zentrierte Titelfolie
+          "menuTitle": "Kurztitel",      // optional, sonst title
+          "countUp": true,               // optional, countUp() beim Anzeigen
+          "modules": [ { "type": "...", ... } ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+`renderSpec(spec)` validiert die Spec mit Pfadangabe (z. B. `topics[1].slides[0].modules[2]: Unbekannter Modul-Typ "donut"`) und rendert sie auf die Engine. Fehlerhafte Specs brechen Dev-Server und Export laut ab.
+
+### Eingebaute Modul-Typen (9, in 3 Kategorien)
+
+| Typ | Kategorie | Felder |
+|---|---|---|
+| `heading` | Text | `text`, `level` (1..4) |
+| `paragraph` | Text | `html` (HTML-String) |
+| `list` | Text | `items: [...]`, `ordered: bool` |
+| `kpiCards` | Data | `items: [{ label, value, dec, unit, valueText?, delta?, invert?, extra? }]` (Karten mit Delta-Chips und Zaehler-Animation) |
+| `chart` | Data | `kind` (Chart-Typ), `cfg` (Chart-Config, siehe Chart-Abschnitt), `legend: [[name, farbe]]` optional |
+| `table` | Data | `headers: [...]`, `rows: [[...]]` |
+| `panel` | Layout | `title`, `modules: [...]` (Container, schachtelt weitere Module) |
+| `grid2` | Layout | `columns: [{ title, modules }]` (2-spaltiges Layout aus Panels) |
+| `foot` | Layout | `html` (Folien-Fusszeile) |
+
+Zwei JSON-Spezifika: `fmt` im Chart-Config darf als String-Shortcut `"k"` statt einer Funktion stehen (Tausender-Kurzform), und `kpiCards`-Eintraege koennen `valueText` statt `value`/`dec` setzen (fuer Textwerte wie "BBB").
+
+### Eigene Modul-Typen programmieren (optional)
+
+Wie bei Charts: eine Registry, kein Framework-Eingriff nötig.
+
+```js
+import { registerModule } from '../src/modules.js';
+
+registerModule('donut', {
+  category: 'Data',
+  render(spec) { return /* HTMLElement bauen */; }
+});
+```
+
+Der Typ erscheint danach automatisch in der Editor-Palette (Kategorie entscheidet die Gruppierung), und `renderSpec` akzeptiert ihn. Der Editor findet Containment (panel/grid2-Schachtelung) und Klick-Zuordnung ueber die `_edSpec`-Referenz, die `renderModule()` an jedes Element haengt.
+
+### Editor-Einschraenkungen
+
+- Kein Undo/Redo: einzelne Aenderungen im Inspector wirken sofort neu gerendert, eine Speicherung ist jederzeit moeglich, aber alte Staende gibt es nur aus der Dateihistorie (Git).
+- Drag & Drop sortiert innerhalb desselben Eltern-Containers um; Module zwischen verschiedenen Containern verschieben geht nicht (Modul loeschen und neu ziehen).
+- Große Aenderungen (Folien hinzufuegen/loeschen, Verschieben in der Gliederung) fuehren je nach Aktion zu einem Full-Rebuild der Show, im Editor spuerbar kurzer Neuaufbau, inhaltlich harmlos.
+- Die Charts-Configs im Inspector sind bewusst auf die haeufigsten Felder gegliedert; feine Konfiguration (u. a. vollst. `cfg`) bleibt im Inspector per JSON-Feld moeglich.
+
+---
 
 Alle Diagramme sind Inline-SVG (viewBox 1240 x 440..480) aus einem reinen Config-Objekt. Robustheit ist eingebaut: leere Labels/Series, `max: 0`, `min === max`, `values`-Lücken, Series kürzer als Labels werfen nicht.
 
@@ -207,6 +298,9 @@ node bin/showkit-dev.js examples/demo 5000 -o  # Port + Browser oeffnen
 
 ```bash
 node bin/showkit-export.js examples/demo/deck.js dist/demo.html [--title "Titel"]
+
+# Deck aus deck-spec.json exportieren (Spec-Renderer + Bundler):
+node bin/showkit-export.js --spec examples/spec-demo/deck-spec.json dist/spec.html
 ```
 
 Erzeugt eine einzige HTML-Datei mit einem `<script>` ohne Server und ohne Module. Regeln (laut scheitern):
@@ -217,6 +311,8 @@ Erzeugt eine einzige HTML-Datei mit einem `<script>` ohne Server und ohne Module
 - topologische Reihenfolge (Abhängigkeiten zuerst), zirkuläre Importe brechen ab
 - Konvention: keine überlappenden Top-Level-Namen zwischen Modulen
 - legt den Ausgabeordner bei Bedarf an, druckt Modulzahl und Größe
+
+Spec-Export (`--spec`): die Spec wird auf die Engine-Module gerendert, das Bundle enthaelt `window.SHOWKIT_SPEC` inline plus `bootSpec()`; die gleiche Modul-Teilmenge wie beim JS-Bundler gilt. Das Ergebnis ist eine einzelne HTML-Datei ohne Server.
 
 ---
 
@@ -260,12 +356,13 @@ Weitere Offene Entscheidungen dieses Neubaus:
 
 ## Roadmap (v2+, nicht Teil dieses Neubaus)
 
-Visueller Editor im Browser (Werte im Diagramm klicken/aendern), TypeScript-Deklarationen (JSDoc-first), Donut/Heatmap/Sparklines/Karten, PDF/PPTX-Export via Headless-Browser, mehrere Shows pro Seite (Chrome-IDs prefixen), Chart-Farben auf Theme umstellen.
+TypeScript-Deklarationen (JSDoc-first), Donut/Heatmap/Sparklines/Karten, PDF/PPTX-Export via Headless-Browser, mehrere Shows pro Seite (Chrome-IDs prefixen), Chart-Farben auf Theme umstellen.
 
 ## Tests
 
 ```bash
 node test/engine.test.js     # 36 Assertions: Kern-Tests 1-8, Edge-Cases 9-11
+node test/spec.test.js       # 23 Assertions: Spec-Renderer, Modul-Registry, Editor-/Export-Bausteine
 ```
 
 Abgedeckt: 2D-Navigation inkl. Richtungs-Klassen und Doppel-Show-Schutz, Auto-Fit-Unit-Fixtures (exakte Skala, Breitenschutz, Upscaling-Cap, SVG-Skip, Floor, Nachfit, animUntil-Fenster), ResizeObserver-Verdrahtung, Chart-Registry, Lazy-Build, degenerierte Chart-Configs, `nf`/`pct`/`countUp`/`cardsRow`-Robustheit, Bundler-Abbruch bei `export default`.

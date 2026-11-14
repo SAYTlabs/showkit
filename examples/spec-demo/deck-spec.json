@@ -1,0 +1,183 @@
+{
+  "brand": "<b>Demo AG</b> · Quartals-Reporting",
+  "menuTitle": "Inhaltsverzeichnis",
+  "topics": [
+    {
+      "name": "Überblick",
+      "slides": [
+        {
+          "title": "Demo AG",
+          "centered": true,
+          "menuTitle": "Titel",
+          "modules": [
+            { "type": "paragraph", "html": "<div class=\"kicker\">Quartals-Reporting</div><div class=\"big\">Sechs Quartale im Blick</div><p class=\"sub\">Fiktive Zahlen, ausschliesslich zur Demonstration der showkit-API.</p>" }
+          ]
+        },
+        {
+          "title": "Kennzahlen im Überblick",
+          "menuTitle": "Kennzahlen",
+          "countUp": true,
+          "modules": [
+            {
+              "type": "kpiCards",
+              "items": [
+                { "label": "Umsatz (EUR)", "value": 21362.23, "dec": 0, "unit": "EUR", "delta": 17914.68 },
+                { "label": "Gewinn (EUR)", "value": 1252.64, "dec": 0, "unit": "EUR", "delta": 1505.85 },
+                { "label": "Kasse (EUR)", "value": 3441.67, "dec": 0, "unit": "EUR", "delta": 20 },
+                { "label": "Eigenkapital (EUR)", "value": 5399.48, "dec": 0, "unit": "EUR", "delta": 4559.26 }
+              ]
+            },
+            {
+              "type": "kpiCards",
+              "items": [
+                { "label": "Marge (%)", "value": 5.9, "dec": 1, "unit": "%", "delta": 8.4 },
+                { "label": "Zufriedenheit (Index)", "value": 52.78, "dec": 1, "delta": 57.57 },
+                { "label": "Auslastung Mitarbeiter (%)", "value": 101.35, "dec": 1, "unit": "%", "delta": 95.72, "invert": true },
+                { "label": "Rating", "value": 0, "dec": 0, "valueText": "BBB", "extra": "seit Q5: BBB (vorher BB)" }
+              ]
+            },
+            { "type": "foot", "html": "Fiktive Demo-Zahlen. Kasse mit Warnschwelle 500 EUR: In Q1, Q3 und Q4 jeweils nur 20 EUR." }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Umsatz & Ergebnis",
+      "slides": [
+        {
+          "title": "Umsatz und Gewinn je Quartal",
+          "menuTitle": "Umsatz vs. Gewinn",
+          "modules": [
+            {
+              "type": "panel",
+              "title": "Umsatz (Balken, linke Achse) vs. Gewinn (Linie, rechte Achse)",
+              "modules": [
+                {
+                  "type": "chart",
+                  "kind": "comboBarLine",
+                  "legend": [["Umsatz (EUR)", "#38bdf8"], ["Gewinn (EUR)", "#fbbf24"]],
+                  "cfg": {
+                    "labels": ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"],
+                    "bars": { "name": "Umsatz", "values": [11000.0, 12320.0, 14599.45, 15637.21, 17914.68, 21362.23], "color": "#38bdf8" },
+                    "line": { "name": "Gewinn", "values": [420.97, 603.87, 1005.83, 829.95, 1505.85, 1252.64], "color": "#fbbf24" },
+                    "maxBar": 24000, "maxLine": 1800,
+                    "unitBar": "EUR", "unitLine": "EUR"
+                  }
+                }
+              ]
+            },
+            { "type": "foot", "html": "Fiktive Zahlen: Umsatz wächst in allen Quartalen, Gewinn macht in Q6 einen Rücklauf (1252.64 EUR)." }
+          ]
+        },
+        {
+          "title": "Von Umsatz zum Jahresergebnis",
+          "menuTitle": "GuV-Wasserfall",
+          "modules": [
+            {
+              "type": "panel",
+              "title": "GuV-Wasserfall (fiktiv, EUR)",
+              "modules": [
+                {
+                  "type": "chart",
+                  "kind": "waterfall",
+                  "cfg": {
+                    "steps": [
+                      { "label": "Umsatz", "v": 21362.23, "type": "base" },
+                      { "label": "Material", "v": -9535.84, "type": "down" },
+                      { "label": "Personal", "v": -7971.58, "type": "down" },
+                      { "label": "AfA", "v": -464.58, "type": "down" },
+                      { "label": "Sonstiges", "v": -2137.59, "type": "down" },
+                      { "label": "Jahresergebnis", "v": 1252.64, "type": "total" }
+                    ]
+                  }
+                }
+              ]
+            },
+            { "type": "foot", "html": "Material und Personal sind die groessten Posten; AfA und Sonstiges bleiben klein (fiktive Demo-Zahlen)." }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Märkte & Auslastung",
+      "slides": [
+        {
+          "title": "Umsatz je Region, Marktanteile",
+          "menuTitle": "Regionen & Marktanteile",
+          "modules": [
+            {
+              "type": "grid2",
+              "columns": [
+                {
+                  "title": "Umsatz je Region (EUR, 3 Jahre)",
+                  "modules": [
+                    {
+                      "type": "chart",
+                      "kind": "groupedBars",
+                      "cfg": {
+                        "labels": ["Nord", "Süd", "Ost", "West"],
+                        "series": [
+                          { "name": "Vorjahr 2", "values": [11922.4, 16204.1, 15100.5, 15637.21], "color": "#64748b" },
+                          { "name": "Vorjahr 1", "values": [14230.9, 17764.5, 16754.2, 17914.68], "color": "#818cf8" },
+                          { "name": "Aktuell", "values": [16904.5, 20112.9, 19105.3, 21362.23], "color": "#38bdf8" }
+                        ],
+                        "max": 24000,
+                        "fmt": "k"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "title": "Marktanteile (%)",
+                  "modules": [
+                    {
+                      "type": "chart",
+                      "kind": "hbars",
+                      "cfg": {
+                        "max": 30,
+                        "unit": "%",
+                        "rows": [
+                          { "label": "Produkt Basic", "v": 26.26, "color": "#38bdf8" },
+                          { "label": "Produkt Plus", "v": 22.78, "color": "#818cf8" },
+                          { "label": "Produkt Pro", "v": 23.46, "color": "#34d399" },
+                          { "label": "Produkt Enterprise", "v": 21.31, "color": "#a3e635" },
+                          { "label": "Zusatzmodul", "v": 12.0, "color": "#fbbf24" }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            { "type": "foot", "html": "Fiktive Demo-Zahlen: Ab 3 Serien werden keine Einzelwerte mehr beschriftet, der Chart bleibt lesbar." }
+          ]
+        },
+        {
+          "title": "Auslastung Anlagen und Mitarbeiter",
+          "menuTitle": "Auslastung",
+          "modules": [
+            {
+              "type": "grid2",
+              "columns": [
+                {
+                  "title": "Auslastung Anlagen (%)",
+                  "modules": [
+                    { "type": "chart", "kind": "gauge", "cfg": { "label": "Zielbereich 90 bis 100 %", "value": 98.93, "max": 120, "color": "#38bdf8", "dec": 1, "unit": "%" } }
+                  ]
+                },
+                {
+                  "title": "Auslastung Mitarbeiter (%)",
+                  "modules": [
+                    { "type": "chart", "kind": "gauge", "cfg": { "label": "Zielbereich 90 bis 100 %", "value": 101.35, "max": 120, "color": "#f87171", "dec": 1, "unit": "%" } }
+                  ]
+                }
+              ]
+            },
+            { "type": "paragraph", "html": "<div class=\"legend\"><span class=\"sw\"><i style=\"background:#38bdf8\"></i><span>unter 100 % (im Zielkorridor)</span></span><span class=\"sw\"><i style=\"background:#f87171\"></i><span>ueber 100 % (rot)</span></span></div>" },
+            { "type": "foot", "html": "Fiktive Demo-Zahlen: Mitarbeiter-Auslastung in Q6 mit 101.35 % ueber der Schwelle, daher rot." }
+          ]
+        }
+      ]
+    }
+  ]
+}
