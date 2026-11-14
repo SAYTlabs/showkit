@@ -80,7 +80,12 @@ Folieneintritt: Klassen `fromL/fromR/fromD/fromU`, Austritt der alten Folie in G
 
 ## Visueller Editor (kein JS noetig)
 
-Wer kein JavaScript schreiben will, baut das Deck als **deck-spec.json** und bearbeitet es im eingebauten WYSIWYG-Editor: Gliederung links, die echte gerenderte Folie in der Mitte (Module klickbar, per Drag & Drop umsortierbar), Inspector rechts, Modul-Palette unten.
+Wer kein JavaScript schreiben will, baut das Deck als **deck-spec.json** und bearbeitet es in einem der beiden eingebauten Editoren:
+
+| Editor | URL-Parameter | Beschreibung | Vorteile |
+|--------|---------------|--------------|----------|
+| **DOM-Editor** | `?edit=1` | Ursprünglicher Editor: Module in der DOM-Struktur, Klick zum Auswählen, Drag & Drop zum Umsortieren | Einfach, keine Dependencies |
+| **WYSIWYG-Editor** | `?edit=2` | **Neu:** Canvas-basiert mit Fabric.js, echte Drag & Drop-Positionierung, Resizing mit Handles, In-Place-Text-Editing | PowerPoint-ähnlich, präzise Kontrolle |
 
 ### Workflow
 
@@ -91,13 +96,29 @@ mkdir examples/mein-deck
 # 2. Dev-Server mit Editor
 node bin/showkit-dev.js examples/mein-deck -o
 
-# 3. Im Browser http://127.0.0.1:4173/?edit=1 oeffnen (oder ?edit=1 anhaengen)
+# 3. Editor auswaehlen:
+#    DOM-Editor:   http://127.0.0.1:4173/?edit=1
+#    WYSIWYG:      http://127.0.0.1:4173/?edit=2
 
 # 4. Aenderungen: Strg+S / Cmd+S oder "Speichern"
 #    -> PUT /__save schreibt examples/mein-deck/deck-spec.json, Live-Reload folgt
 
-# 5. Präsentieren-Button (oder URL ohne ?edit=1) zeigt das fertige Deck
+# 5. Präsentieren-Button (oder URL ohne ?edit=1/2) zeigt das fertige Deck
 ```
+
+**Hinweis zum WYSIWYG-Editor:** Benötigt Internetverbindung für das dynamische Laden von Fabric.js über CDN. Falls offline gearbeitet werden soll, verwenden Sie den DOM-Editor (`?edit=1`).
+
+### WYSIWYG-Editor Features (v0.1)
+
+- **Drag & Drop:** Module frei auf der Folie positionieren
+- **Resizing:** Größe der Module mit Handles anpassen
+- **In-Place-Editing:** Doppelklick auf Text → direkt bearbeiten
+- **Löschen:** Delete-Taste entfernt ausgewählte Module
+- **Undo/Redo:** Strg+Z / Strg+Y für Rückgängig/Wiederholen
+- **Palette:** Alle Modul-Typen (Text, Daten, Layout) per Klick hinzufügen
+- **Gliederung:** Themen und Folien verwalten (hinzufügen, löschen, umsortieren)
+- **Inspector:** Moduleigenschaften bearbeiten (Text, Farbe, Position, Größe)
+- **Speichern:** Strg+S oder Button → Änderungen werden persistiert
 
 Neues Deck anlegen: einfach einen leeren Ordner kopieren oder neu erstellen; die deck-spec.json darf minimal beginnen (`{"topics":[{"name":"Thema 1","slides":[{"title":"Erste Folie","modules":[]}]}]}`), der Editor ergänzt den Rest beim Speichern.
 
@@ -161,10 +182,23 @@ Der Typ erscheint danach automatisch in der Editor-Palette (Kategorie entscheide
 
 ### Editor-Einschraenkungen
 
+#### DOM-Editor (`?edit=1`)
 - Kein Undo/Redo: einzelne Aenderungen im Inspector wirken sofort neu gerendert, eine Speicherung ist jederzeit moeglich, aber alte Staende gibt es nur aus der Dateihistorie (Git).
 - Drag & Drop sortiert innerhalb desselben Eltern-Containers um; Module zwischen verschiedenen Containern verschieben geht nicht (Modul loeschen und neu ziehen).
 - Große Aenderungen (Folien hinzufuegen/loeschen, Verschieben in der Gliederung) fuehren je nach Aktion zu einem Full-Rebuild der Show, im Editor spuerbar kurzer Neuaufbau, inhaltlich harmlos.
 - Die Charts-Configs im Inspector sind bewusst auf die haeufigsten Felder gegliedert; feine Konfiguration (u. a. vollst. `cfg`) bleibt im Inspector per JSON-Feld moeglich.
+
+#### WYSIWYG-Editor (`?edit=2` - v0.1)
+- **Internet erforderlich:** Fabric.js wird über CDN geladen
+- **Kein Drag & Drop von Palette:** Module werden per Klick hinzugefügt (Position: Cursor)
+- **Kein Snapping:** Module rasten nicht am Raster oder anderen Modulen ein
+- **Kein Zoom/Pan:** Canvas kann nicht gezoomt oder verschoben werden
+- **Kein Copy/Paste:** Strg+C/Strg+V für Module noch nicht implementiert
+- **Kein Duplizieren:** Modul-Duplikation nur über Inspector (Duplizieren-Button)
+- **Kein Chart-Daten-Editing:** Chart-Konfigurationen müssen im Inspector als JSON bearbeitet werden
+- **Keine Farbenpicker:** Farben müssen als Hex-Code eingegeben werden
+
+**Hinweis:** Viele dieser Einschränkungen werden in Phase 2 behoben (siehe Roadmap in der WYSIWYG-Editor-Dokumentation).
 
 ---
 
@@ -366,6 +400,13 @@ node test/spec.test.js       # 24 Assertions: Spec-Renderer, Modul-Registry, Edi
 ```
 
 Abgedeckt: 2D-Navigation inkl. Richtungs-Klassen und Doppel-Show-Schutz, Auto-Fit-Unit-Fixtures (exakte Skala, Breitenschutz, Upscaling-Cap, SVG-Skip, Floor, Nachfit, animUntil-Fenster), ResizeObserver-Verdrahtung, Chart-Registry, Lazy-Build, degenerierte Chart-Configs, `nf`/`pct`/`countUp`/`cardsRow`-Robustheit, Bundler-Abbruch bei `export default`.
+
+---
+
+## Dokumentation
+
+- **[WYSIWYG-Editor Dokumentation](WYSIWYG-EDITOR-DOKUMENTATION.md)** - Ausführliche Anleitung zum neuen Canvas-basierten Editor
+- **[Roadmap & Todo-Liste](WYSIWYG-EDITOR-DOKUMENTATION.md#-roadmap)** - Geplante Features und Prioritäten
 
 ## Lizenz
 

@@ -33,7 +33,8 @@ for (const a of args) {
   if (a === '--open' || a === '-o') flags.add('open');
   else if (a === '--help' || a === '-h') {
     console.log('Usage: node bin/showkit-dev.js <deck-ordner> [port] [--open|-o]');
-    console.log('       Editor: http://127.0.0.1:<port>/?edit=1');
+    console.log('       DOM-Editor:    http://127.0.0.1:<port>/?edit=1');
+    console.log('       WYSIWYG-Editor: http://127.0.0.1:<port>/?edit=2');
     process.exit(0);
   } else pos.push(a);
 }
@@ -93,7 +94,9 @@ function esc(s) {
   return String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 }
 
-/** Start-HTML. mode: 'deck' (deck.js) | 'spec' (SHOWKIT_SPEC inline) */
+/** Start-HTML. mode: 'deck' (deck.js) | 'spec' (SHOWKIT_SPEC inline)
+ * editMode: null (normal), 1 (DOM-Editor), 2 (WYSIWYG-Editor)
+ */
 function indexHtml(editMode) {
   const title = path.basename(deckDir) + ' (showkit)';
   let boot;
@@ -101,13 +104,17 @@ function indexHtml(editMode) {
     // Spec-Deck: Spec inline, Erboot ohne Module-Loader-Abhaengigkeit vom Ordner
     const specJson = fs.readFileSync(specFile, 'utf8').replace(/<\//g, '<\\/');
     boot = '<script>window.SHOWKIT_SPEC = ' + specJson + ';</script>\n' +
-      (editMode
-        ? '<script type="module" src="/src/editor.js"></script>\n'
-        : '<script type="module">import { bootSpec } from \'/src/spec-deck.js\'; bootSpec();</script>\n');
+      (editMode === 2
+        ? '<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
+        : editMode === 1
+          ? '<script type="module" src="/src/editor.js"></script>\n'
+          : '<script type="module">import { bootSpec } from \'/src/spec-deck.js\'; bootSpec();</script>\n');
   } else {
-    boot = (editMode
-      ? '<script>window.SHOWKIT_SPEC = null;</script>\n<script type="module" src="/src/editor.js"></script>\n'
-      : '<script type="module" src="' + deckUrl + '"></script>\n');
+    boot = (editMode === 2
+      ? '<script>window.SHOWKIT_SPEC = null;</script>\n<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
+      : editMode === 1
+        ? '<script>window.SHOWKIT_SPEC = null;</script>\n<script type="module" src="/src/editor.js"></script>\n'
+        : '<script type="module" src="' + deckUrl + '"></script>\n');
   }
   return '<!DOCTYPE html>\n' +
     '<html lang="de">\n<head>\n<meta charset="utf-8">\n' +
@@ -251,7 +258,13 @@ const server = http.createServer((req, res) => {
 
   if (p === '/' || p === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(indexHtml(u.searchParams.has('edit')));
+    // edit=2: WYSIWYG, edit=1: DOM-Editor, sonst: normal
+    let editMode = null;
+    if (u.searchParams.has('edit')) {
+      const val = u.searchParams.get('edit');
+      editMode = val === '2' ? 2 : (val === '1' ? 1 : 1);
+    }
+    res.end(indexHtml(editMode));
     return;
   }
 
@@ -261,7 +274,7 @@ const server = http.createServer((req, res) => {
 server.listen(port, '127.0.0.1', () => {
   const url = 'http://127.0.0.1:' + port;
   console.log('showkit dev: ' + url);
-  console.log('showkit dev: Deck ' + (hasSpec ? 'deck-spec.json (Editor: ' + url + '/?edit=1)' : relDeck + ' (Repo-Root: ' + ROOT + ')'));
+  console.log('showkit dev: Deck ' + (hasSpec ? 'deck-spec.json (Editor: ' + url + '/?edit=1 | WYSIWYG: ' + url + '/?edit=2)' : relDeck + ' (Repo-Root: ' + ROOT + ')'));
   console.log('showkit dev: Strg+C beendet');
 
   if (flags.has('open')) {
