@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "showkit: Dev-Server (Hintergrund)",
+      "type": "shell",
+      "command": "node",
+      "args": ["bin/showkit-dev.js", "examples/demo"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "showkit",
+        "pattern": { "regexp": "." },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^.",
+          "endsPattern": "showkit dev:"
+        }
+      },
+      "runOptions": { "runOn": "folderOpen" },
+      "presentation": { "reveal": "silent", "panel": "dedicated" }
+    },
+    {
+      "label": "showkit: Export (Single-File-HTML)",
+      "type": "shell",
+      "command": "npm run export",
+      "problemMatcher": []
+    },
+    {
+      "label": "showkit: Tests",
+      "type": "shell",
+      "command": "npm test",
+      "problemMatcher": []
+    }
+  ]
+}

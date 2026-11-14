@@ -1,0 +1,374 @@
+/**
+ * @file style.js: BASE_CSS (Layoutvertrag, Chrome, Komponenten, Charts, Keyframes)
+ * und das Theme-System (CSS custom properties auf dem Root).
+ */
+
+/**
+ * Theme-Defaults: CSS-Custom-Property-Namen auf Default-Werte des Dark-Themes.
+ * @type {Record<string, string>}
+ */
+export const THEME_DEFAULTS = {
+  bg: '#070d1a',
+  panel: '#0f172a',
+  panel2: '#141f36',
+  line: '#22304d',
+  txt: '#e6edf7',
+  mut: '#93a4bf',
+  blue: '#38bdf8',
+  green: '#34d399',
+  lime: '#a3e635',
+  amber: '#fbbf24',
+  red: '#f87171',
+  purple: '#c084fc',
+  slate: '#64748b'
+};
+
+const rootVars = Object.keys(THEME_DEFAULTS)
+  .map((k) => '--' + k + ': ' + THEME_DEFAULTS[k] + ';')
+  .join('\n  ');
+
+/**
+ * Komplettes Basestylesheet. Der Layoutvertrag (html/body, #deck, .slide,
+ * .slide-fit mit transform-origin: 50% 0, .slide-body) ist fuer das Auto-Fit
+ * kritisch und darf nicht veraendert werden.
+ * @type {string}
+ */
+export const BASE_CSS = `
+:root {
+  ${rootVars}
+}
+
+* { box-sizing: border-box }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--txt);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#deck { position: absolute; inset: 0; perspective: 1500px }
+
+/* ===== Folien: Layoutvertrag (kritisch fuer Auto-Fit) ===== */
+
+.slide {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  padding: 66px 60px 96px;
+  overflow: hidden;
+  visibility: hidden; opacity: 0;
+  transform: translateX(60px);
+  contain: layout paint;
+}
+.slide.active { opacity: 1; visibility: visible; transform: none }
+.slide.anim { opacity: 1; visibility: visible; transform: none }
+
+.slide-fit {
+  flex: 1;
+  display: flex; flex-direction: column;
+  min-height: 0; width: 100%; max-width: 1560px; margin: 0 auto;
+  transform-origin: 50% 0;   /* ANKER OBEN, MITTIG (nicht veraendern!) */
+}
+.slide-body {
+  flex: 1;
+  display: flex; flex-direction: column;
+  gap: 16px; min-height: 0; overflow: hidden;
+}
+
+.topic-tag { color: var(--mut); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px }
+.topic-tag b { color: var(--blue); font-weight: 600 }
+.slide h1 { font-size: 30px; line-height: 1.2; margin: 0 0 18px; font-weight: 650 }
+
+.title-slide { justify-content: center; text-align: center }
+.title-slide .slide-fit { align-items: center; justify-content: center }
+.title-slide h1 { font-size: 54px; margin: 10px 0 0 }
+.kicker { color: var(--blue); text-transform: uppercase; letter-spacing: .35em; font-size: 14px; font-weight: 600 }
+.sub { color: var(--mut); margin-top: 14px; font-size: 17px }
+
+.detail-hint {
+  position: absolute; right: 60px; bottom: 68px;
+  color: var(--mut); font-size: 13px;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 14px;
+}
+.slide.active .detail-hint { animation: hintBounce 2.4s ease 1.2s infinite }
+
+/* ===== Chrome (fixiert ueber den Folien) ===== */
+
+#progress {
+  position: absolute; top: 0; left: 0; width: 100%; height: 4px;
+  background: var(--blue);
+  transform: scaleX(0.001); transform-origin: 0 50%;
+  transition: transform .45s ease;
+  z-index: 30;
+}
+
+#topbar {
+  position: absolute; top: 0; left: 0; right: 0; height: 52px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 60px; z-index: 20; pointer-events: none;
+}
+#topbar .brand { font-weight: 600; opacity: .9 }
+#topbar .brand b { color: var(--blue) }
+#menuBtn {
+  pointer-events: auto;
+  background: var(--panel); color: var(--txt);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer;
+}
+#menuBtn:hover { border-color: var(--blue) }
+
+#nav {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 58px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 24px; z-index: 20;
+  background: linear-gradient(rgba(7,13,26,0), rgba(7,13,26,.55));
+}
+#nav button {
+  background: var(--panel); color: var(--txt);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 13px; font: inherit; font-size: 14px; cursor: pointer;
+  flex: none;
+}
+#nav button:hover { border-color: var(--blue) }
+
+#topics {
+  display: flex; gap: 8px;
+  flex-wrap: nowrap; overflow-x: auto;
+  flex: 1 1 auto; min-width: 0;
+  scrollbar-width: none;
+}
+#topics::-webkit-scrollbar { display: none }
+#topics button { white-space: nowrap; font-size: 13px; color: var(--mut) }
+#topics button.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600 }
+
+#rowdots { display: flex; gap: 6px; flex: none }
+#rowdots button { width: 14px; height: 14px; padding: 0; border-radius: 50% }
+#rowdots button.on { background: var(--blue); border-color: var(--blue) }
+
+#cnt { color: var(--mut); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums }
+
+#menu {
+  position: absolute; inset: 0;
+  background: rgba(3, 8, 18, .74);
+  display: none; align-items: center; justify-content: center;
+  z-index: 40;
+}
+#menu.open { display: flex }
+#menuList {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 14px; padding: 16px 22px;
+  margin: 0; min-width: 440px; max-height: 78%; overflow: auto;
+}
+#menuList li {
+  list-style: none; padding: 7px 10px; border-radius: 8px; cursor: pointer;
+}
+#menuList li:hover { background: var(--panel2) }
+#menuList li.topic { font-weight: 600; margin-top: 10px; color: var(--txt) }
+#menuList li.topic b { color: var(--blue); margin-right: 10px; font-weight: 600 }
+#menuList li.detail { padding-left: 38px; color: var(--mut); font-size: 14px }
+#menuList li.on { background: var(--panel2); outline: 1px solid var(--line) }
+
+/* ===== Ein-/Ausblende-Animationen ===== */
+
+@keyframes slideInL { from { opacity: 0; transform: translateX(-60px) } to { opacity: 1; transform: none } }
+@keyframes slideInR { from { opacity: 0; transform: translateX(60px) } to { opacity: 1; transform: none } }
+@keyframes slideInD { from { opacity: 0; transform: translateY(48px) } to { opacity: 1; transform: none } }
+@keyframes slideInU { from { opacity: 0; transform: translateY(-48px) } to { opacity: 1; transform: none } }
+@keyframes slideOutL { from { opacity: 1; transform: none } to { opacity: 0; transform: translateX(-60px) } }
+@keyframes slideOutR { from { opacity: 1; transform: none } to { opacity: 0; transform: translateX(60px) } }
+@keyframes slideOutU { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(-48px) } }
+@keyframes slideOutD { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(48px) } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+@keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+@keyframes pop { from { opacity: 0; transform: translateY(12px) scale(.96) } to { opacity: 1; transform: none } }
+@keyframes rowIn { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+@keyframes hintBounce { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
+
+.slide.anim.fromL { animation: slideInL .5s cubic-bezier(.2,.8,.25,1) both }
+.slide.anim.fromR { animation: slideInR .5s cubic-bezier(.2,.8,.25,1) both }
+.slide.anim.fromD { animation: slideInD .5s cubic-bezier(.2,.8,.25,1) both }
+.slide.anim.fromU { animation: slideInU .5s cubic-bezier(.2,.8,.25,1) both }
+.slide.anim.exitL { animation: slideOutL .45s ease both }
+.slide.anim.exitR { animation: slideOutR .45s ease both }
+.slide.anim.exitU { animation: slideOutU .45s ease both }
+.slide.anim.exitD { animation: slideOutD .45s ease both }
+
+/* ===== Innere Animationen (nur unter .slide.active) ===== */
+
+.card { opacity: 0 }
+.slide.active .card { animation: pop .5s cubic-bezier(.2,.8,.25,1) both; animation-delay: calc(var(--i,0) * 70ms) }
+
+.tbl tbody tr { opacity: 0 }
+.slide.active .tbl tbody tr { animation: rowIn .45s ease both; animation-delay: calc(var(--i,0) * 60ms) }
+
+.slide .foot, .slide .notes { opacity: 0 }
+.slide.active .foot, .slide.active .notes { animation: fadeUp .6s ease .3s forwards }
+
+.vlab { opacity: 0 }
+.slide.active .vlab { animation: fadeIn .5s ease both; animation-delay: calc(var(--i,0) * 55ms) }
+
+.hbar { width: 0; transition: width .8s cubic-bezier(.2,.8,.25,1) }
+.slide.active .hbar { width: var(--w, 0%) }
+
+.bar { transform: scaleY(0); transform-origin: 50% 100%; transition: transform .7s cubic-bezier(.2,.8,.25,1); transition-delay: calc(var(--i,0) * 60ms) }
+.slide.active .bar { transform: scaleY(1) }
+
+.pbar { transform: scaleX(0); transform-origin: 0 50%; transition: transform .8s cubic-bezier(.2,.8,.25,1) }
+.slide.active .pbar { transform: scaleX(1) }
+
+.xbar { transform: scaleX(0); transform-origin: 0 50%; transition: transform .8s cubic-bezier(.2,.8,.25,1); transition-delay: calc(var(--i,0) * 60ms) }
+.slide.active .xbar { transform: scaleX(var(--x, 1)) }
+
+.garc { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); transition: stroke-dashoffset 1.1s cubic-bezier(.2,.8,.25,1) .25s }
+.slide.active .garc { stroke-dashoffset: var(--off, 0) }
+
+rect.cbar { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); transition: transform .7s cubic-bezier(.2,.8,.25,1); transition-delay: calc(var(--i,0) * 60ms) }
+.slide.active rect.cbar { transform: scaleY(1) }
+
+rect.hrect { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX(0); transition: transform .8s cubic-bezier(.2,.8,.25,1); transition-delay: calc(var(--i,0) * 60ms) }
+.slide.active rect.hrect { transform: scaleX(1) }
+
+.stackcol div { transform: scaleY(0); transform-origin: 50% 100%; transition: transform .6s cubic-bezier(.2,.8,.25,1); transition-delay: calc(var(--si,0) * 70ms) }
+.slide.active .stackcol div { transform: scaleY(1) }
+
+.ticker .t { opacity: 0 }
+.slide.active .ticker .t { animation: fadeUp .5s ease both; animation-delay: calc(var(--t,0) * 90ms) }
+
+.hints span { opacity: 0; display: inline-flex; align-items: center; gap: 8px }
+.slide.active .hints span { animation: fadeUp .5s ease both; animation-delay: calc(var(--si,0) * 80ms) }
+
+/* ===== Komponenten ===== */
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex; flex-direction: column;
+  min-height: 0; min-width: 0;
+}
+.p-title { font-size: 16px; font-weight: 650; margin: 0 0 10px; flex: none }
+.panel > :not(.p-title) { flex: 1 1 auto; min-height: 0 }
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  flex: none;
+}
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 13px 15px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.card .cl { color: var(--mut); font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.card .cv { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2 }
+.card .cx { min-height: 18px; font-size: 12.5px }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  border-radius: 999px; padding: 2px 9px;
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+}
+.chip.up { color: var(--green); border-color: rgba(52, 211, 153, .4); background: rgba(52, 211, 153, .08) }
+.chip.down { color: var(--red); border-color: rgba(248, 113, 113, .4); background: rgba(248, 113, 113, .08) }
+.chip.mut { color: var(--mut) }
+
+table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+table.tbl th {
+  text-align: left; font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--mut); padding: 7px 10px; border-bottom: 1px solid var(--line);
+}
+table.tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line) }
+table.tbl tbody tr:last-child td { border-bottom: none }
+table.tbl td.num, table.tbl th.num { text-align: right }
+
+.foot {
+  margin-top: auto; flex: none;
+  padding-top: 10px; padding-right: 340px;   /* Ausweichraum fuer Overlay-Chips (Design-Entscheidung) */
+  color: var(--mut); font-size: 13px;
+  border-top: 1px solid var(--line);
+}
+.notes { margin-top: auto; color: var(--mut); font-size: 14px }
+
+.legend { display: flex; flex-wrap: wrap; gap: 14px; flex: none; font-size: 13px; color: var(--mut) }
+.legend .sw {
+  display: inline-flex; align-items: center; gap: 7px;
+}
+.legend i {
+  width: 11px; height: 11px; border-radius: 3px; display: inline-block; flex: none;
+}
+
+.srow {
+  display: flex; align-items: center; gap: 12px;
+}
+.srow .sname { width: 170px; flex: none; color: var(--txt); font-size: 14px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hbar-track { flex: 1 1 auto; display: flex; min-width: 0; height: 14px; border-radius: 7px; overflow: hidden }
+.hbar { height: 100%; flex: none }
+.srow .sval { flex: none; min-width: 76px; text-align: right; color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums }
+
+.stair { display: flex; flex-direction: column; gap: 10px }
+
+.stackcol {
+  display: flex; flex-direction: column;
+  width: 100%; border-radius: 10px; overflow: hidden;
+  flex: none;
+}
+.stackcol div { min-height: 2px }
+
+.hints { display: flex; flex-wrap: wrap; gap: 12px; flex: none; font-size: 13px; color: var(--mut) }
+.hints i { width: 11px; height: 11px; border-radius: 3px; display: inline-block }
+
+.big { font-size: 34px ; font-weight: 700 }
+
+/* ===== Grid-Layouts ===== */
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  flex: 1 1 auto; min-height: 0;
+}
+
+/* ===== Charts ===== */
+
+svg.chart { flex: 1 1 auto; min-height: 160px; width: 100% }
+svg text { font-family: inherit }
+svg .axis { color: var(--mut) }
+
+/* ===== Media Query < 900px ===== */
+
+@media (max-width: 899px) {
+  .slide { padding: 46px 22px 92px }
+  #topbar { padding: 0 22px }
+  .cards { grid-template-columns: repeat(2, 1fr) }
+  .grid2 { grid-template-columns: 1fr }
+  .slide h1 { font-size: 24px }
+  .title-slide h1 { font-size: 36px }
+  #topics { display: none }
+  #cnt { display: none }
+  .foot { padding-right: 0 }
+  .detail-hint { right: 22px; bottom: 66px }
+}
+`;
+
+/**
+ * Wendet Theme-Overrides als CSS-Custom-Properties auf ein Element an.
+ * @param {HTMLElement} root Ziel-Element (.Show-Root)
+ * @param {Record<string, string>|null|undefined} theme Mapping Custom-Prop-Name -> Wert
+ */
+export function applyTheme(root, theme) {
+  if (!root || !theme) return;
+  for (const k in theme) {
+    if (Object.prototype.hasOwnProperty.call(THEME_DEFAULTS, k)) {
+      root.style.setProperty('--' + k, theme[k]);
+    }
+  }
+}

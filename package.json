@@ -1,0 +1,15 @@
+{
+  "name": "showkit",
+  "version": "0.1.0",
+  "description": "Zero-dependency framework for animated, auto-fitting 2D web presentations and dashboards with plug-and-play charts.",
+  "type": "module",
+  "main": "src/engine.js",
+  "bin": { "showkit-dev": "bin/showkit-dev.js", "showkit-export": "bin/showkit-export.js" },
+  "scripts": {
+    "dev": "node bin/showkit-dev.js examples/demo",
+    "export": "node bin/showkit-export.js examples/demo/deck.js dist/demo.html",
+    "test": "node test/engine.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}

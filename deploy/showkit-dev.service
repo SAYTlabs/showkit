@@ -1,0 +1,25 @@
+# showkit-dev: systemd-User-Unit fuer Dauerbetrieb ohne offenes Terminal.
+#
+# Installation:
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/showkit-dev.service ~/.config/systemd/user/
+#   # Pfad anpassen, falls das Repo nicht unter ~/showkit liegt
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now showkit-dev
+# Status/Logs:
+#   systemctl --user status showkit-dev
+#   journalctl --user -u showkit-dev -f
+# (Auf Headless-Servern zuvor einmalig: sudo loginctl enable-linger $USER)
+
+[Unit]
+Description=showkit dev server
+After=network.target
+
+[Service]
+WorkingDirectory=%h/showkit
+ExecStart=/usr/bin/env node bin/showkit-dev.js examples/demo 4173
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
