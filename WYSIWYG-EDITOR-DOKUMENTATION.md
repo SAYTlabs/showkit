@@ -72,8 +72,8 @@ Erstellung eines **vollwertigen WYSIWYG-Editors** für showkit, der:
 
 | Meilenstein | Status | Datum | Beschreibung |
 |-------------|--------|-------|--------------|
-| **MS1** | ✅ **ERREICHT** | Jetzt | Grundlegende Bearbeitung (Verschieben, Skalieren, Text ändern, Löschen) |
-| **MS2** | ⏳ | - | Palette + Drag & Drop von Modulen |
+| **MS1** | ✅ **ERREICHT** | Phase 1 | Grundlegende Bearbeitung (Verschieben, Skalieren, Text ändern, Löschen) |
+| **MS2** | ✅ **ERREICHT** | Phase 2 | Palette + Drag & Drop, Snapping, Zoom/Pan, Copy/Paste/Duplizieren |
 | **MS3** | ⏳ | - | Vollwertiger WYSIWYG-Editor mit allen Features |
 
 ### Teststatus
@@ -195,7 +195,7 @@ Alle showkit-Modul-Typen werden als Fabric-Objekte dargestellt:
 | `grid2` | `fabric.Group` | Spalten, Titel |
 | `stackRow` | `fabric.Group` | Name, Total, Parts |
 
-### 3. Drag & Drop
+### 3. Drag & Drop (Canvas-Objekte)
 - **Verschieben:** Module können auf der Folie verschoben werden
 - **Positionsspeicherung:** X/Y-Koordinaten werden im SPEC gespeichert
 - **Echtzeit-Update:** Änderungen werden sofort sichtbar
@@ -205,7 +205,53 @@ Alle showkit-Modul-Typen werden als Fabric-Objekte dargestellt:
 - **Größenspeicherung:** Breite/Höhe werden im SPEC gespeichert
 - **Proportional:** Behält die Proportionen bei (optional)
 
-### 5. In-Place-Text-Editing
+### 5. Drag & Drop von Palette ✅ (Aufgabe 13)
+- **Beschreibung:** Module können per Drag & Drop von der Palette auf den Canvas gezogen werden
+- **Funktionen:**
+  - Jeder Paletten-Button ist dragbar
+  - Drop-Position wird als Modul-Position verwendet
+  - Modul wird sofort nach dem Drop hinzugefügt und ausgewählt
+- **Technische Details:**
+  - `dragstart`-Event auf Paletten-Buttons
+  - `dragover`/`drop`-Events auf Canvas-Element
+  - Modul wird mit `addModule(kind, x, y)` an der Drop-Position erstellt
+
+### 6. Snapping ✅ (Aufgabe 14)
+- **Beschreibung:** Module rasten am Raster und an anderen Modulen ein
+- **Funktionen:**
+  - Raster-Snapping (20px Grid)
+  - Ausrichtung an anderen Modulen (Kanten-Snapping)
+  - Snapping-Distanz: 10px
+- **Technische Details:**
+  - `object:moving`-Event-Handler
+  - Berechnet Distanzen zu allen anderen Objekten
+  - Wählt die nächste Snapping-Position
+
+### 7. Zoom/Pan ✅ (Aufgabe 17)
+- **Beschreibung:** Canvas kann gezoomt und verschoben werden
+- **Funktionen:**
+  - **Zoom:** Mouse Wheel (10% Schritte, Min: 0.1x, Max: 3x)
+  - **Pan:** Mittlere Maustaste oder Leertaste + Drag
+  - **Touch:** Zwei-Finger-Geste zum Zoomen, Ein-Finger-Drag zum Pannen
+  - Zoom zentriert auf Mausposition
+- **Technische Details:**
+  - `wheel`-Event mit `preventDefault()`
+  - `mousedown`/`mousemove`/`mouseup` für Panning
+  - `touchstart`/`touchmove` für Touch-Unterstützung
+  - `viewportTransform` für effiziente Rendering
+
+### 8. Copy/Paste/Duplizieren ✅ (Aufgabe 18)
+- **Beschreibung:** Module können kopiert, eingefügt und dupliziert werden
+- **Shortcuts:**
+  - **Strg+C:** Kopieren (in internen Clipboard)
+  - **Strg+V:** Einfügen (an aktueller Position +20px Offset)
+  - **Strg+D:** Duplizieren (Kopie +20px Offset)
+- **Technische Details:**
+  - `clipboard`-Variable für temporäre Speicherung
+  - `JSON.parse(JSON.stringify())` für tiefes Kopieren
+  - Position wird leicht versetzt, um Überlappung zu vermeiden
+
+### 9. In-Place-Text-Editing
 - **Aktivierung:** Doppelklick auf Text-Module
 - **Feld:** Input-Feld erscheint an der Cursor-Position
 - **Speicherung:** Änderungen werden im SPEC gespeichert
@@ -216,7 +262,7 @@ Alle showkit-Modul-Typen werden als Fabric-Objekte dargestellt:
 - **Ziel:** Aktuell ausgewähltes Modul
 - **Bestätigung:** Keine (sofortige Löschung)
 
-### 7. Undo/Redo
+### 11. Undo/Redo
 - **Implementierung:** SPEC-Snapshots als JSON-Strings
 - **Stacks:** History-Stack (Undo) + Redo-Stack
 - **Shortcuts:** Strg+Z (Undo), Strg+Y (Redo)
@@ -560,10 +606,10 @@ Das Demo-Deck (`examples/spec-demo/deck-spec.json`) enthält:
 | Einschränkung | Auswirkung | Geplante Lösung |
 |---------------|------------|-----------------|
 | **Fabric.js CDN-Abhängigkeit** | WYSIWYG-Editor benötigt Internet | Lokale Fallback-Option |
-| **Kein Drag & Drop von Palette** | Module werden nur per Klick hinzugefügt | Aufgabe 13 |
-| **Kein Snapping** | Module rasten nicht am Raster ein | Aufgabe 14 |
-| **Kein Zoom/Pan** | Canvas kann nicht gezoomt werden | Aufgabe 17 |
-| **Kein Copy/Paste** | Strg+C/V funktioniert noch nicht | Aufgabe 18 |
+| **Kein Drag & Drop von Palette** | Module werden nur per Klick hinzugefügt | ✅ **Gelöst** |
+| **Kein Snapping** | Module rasten nicht am Raster ein | ✅ **Gelöst** |
+| **Kein Zoom/Pan** | Canvas kann nicht gezoomt werden | ✅ **Gelöst** |
+| **Kein Copy/Paste** | Strg+C/V funktioniert noch nicht | ✅ **Gelöst** |
 | **Kein Duplizieren** | Kein Shortcut für Modul-Duplikation | Aufgabe 18 |
 | **Kein Chart-Editing** | Chart-Daten können nicht visuell bearbeitet werden | Aufgabe 20 |
 | **Keine Farbenpicker** | Farben müssen manuell als Hex-Code eingegeben werden | Aufgabe 22 |
@@ -586,11 +632,11 @@ Das Demo-Deck (`examples/spec-demo/deck-spec.json`) enthält:
 
 | Aufgabe | Beschreibung | Aufwand | Status |
 |---------|--------------|---------|--------|
-| **13** | Drag & Drop von Palette auf Canvas | 4 Std | ⏳ |
-| **14** | Snapping (Raster, Ausrichtung) | 4 Std | ⏳ |
-| **17** | Zoom/Pan für Canvas | 4 Std | ⏳ |
-| **18** | Shortcuts (Strg+C/V, Strg+D) | 4 Std | ⏳ |
-| **15** | **MEILENSTEIN 2** | - | ⏳ |
+| **13** | Drag & Drop von Palette auf Canvas | 4 Std | ✅ **FERTIG** |
+| **14** | Snapping (Raster, Ausrichtung) | 4 Std | ✅ **FERTIG** |
+| **17** | Zoom/Pan für Canvas | 4 Std | ✅ **FERTIG** |
+| **18** | Shortcuts (Strg+C/V, Strg+D) | 4 Std | ✅ **FERTIG** |
+| **15** | **MEILENSTEIN 2** | - | ✅ **ERREICHT** |
 
 ### Phase 3: Spezial-Editing (Priorität: MITTEL)
 

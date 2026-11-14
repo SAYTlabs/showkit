@@ -514,9 +514,11 @@ function enableSnapping() {
     const gridX = Math.round(obj.left / SNAP_GRID) * SNAP_GRID;
     const gridY = Math.round(obj.top / SNAP_GRID) * SNAP_GRID;
     
-    // Snapping an andere Objekte
-    let snapX = null;
-    let snapY = null;
+    // Snapping an andere Objekte - alle Kandidaten sammeln und beste auswählen
+    let bestSnapX = null;
+    let bestSnapY = null;
+    let minDistX = SNAP_DISTANCE;
+    let minDistY = SNAP_DISTANCE;
     
     canvas.getObjects().forEach((other) => {
       if (other === obj || !other.data) return;
@@ -530,14 +532,21 @@ function enableSnapping() {
       const distLeftOther = Math.abs(obj.left + obj.width - other.left);
       const distRightOther = Math.abs(obj.left - (other.left + other.width));
       
-      if (distLeft < SNAP_DISTANCE) {
-        snapX = other.left;
-      } else if (distRight < SNAP_DISTANCE) {
-        snapX = other.left + other.width - obj.width;
-      } else if (distLeftOther < SNAP_DISTANCE) {
-        snapX = other.left - obj.width;
-      } else if (distRightOther < SNAP_DISTANCE) {
-        snapX = other.left + other.width;
+      if (distLeft < minDistX) {
+        minDistX = distLeft;
+        bestSnapX = other.left;
+      }
+      if (distRight < minDistX) {
+        minDistX = distRight;
+        bestSnapX = other.left + other.width - obj.width;
+      }
+      if (distLeftOther < minDistX) {
+        minDistX = distLeftOther;
+        bestSnapX = other.left - obj.width;
+      }
+      if (distRightOther < minDistX) {
+        minDistX = distRightOther;
+        bestSnapX = other.left + other.width;
       }
       
       // Vertikales Snapping (obere/untere Kante)
@@ -546,26 +555,33 @@ function enableSnapping() {
       const distTopOther = Math.abs(obj.top + obj.height - other.top);
       const distBottomOther = Math.abs(obj.top - (other.top + other.height));
       
-      if (distTop < SNAP_DISTANCE) {
-        snapY = other.top;
-      } else if (distBottom < SNAP_DISTANCE) {
-        snapY = other.top + other.height - obj.height;
-      } else if (distTopOther < SNAP_DISTANCE) {
-        snapY = other.top - obj.height;
-      } else if (distBottomOther < SNAP_DISTANCE) {
-        snapY = other.top + other.height;
+      if (distTop < minDistY) {
+        minDistY = distTop;
+        bestSnapY = other.top;
+      }
+      if (distBottom < minDistY) {
+        minDistY = distBottom;
+        bestSnapY = other.top + other.height - obj.height;
+      }
+      if (distTopOther < minDistY) {
+        minDistY = distTopOther;
+        bestSnapY = other.top - obj.height;
+      }
+      if (distBottomOther < minDistY) {
+        minDistY = distBottomOther;
+        bestSnapY = other.top + other.height;
       }
     });
     
-    // Snapping anwenden (Raster hat Priorität, wenn kein Objekt-Snapping aktiv)
-    if (snapX !== null) {
-      obj.set({ left: snapX });
+    // Snapping anwenden (Objekt-Snapping hat Priorität über Raster)
+    if (bestSnapX !== null && minDistX < SNAP_DISTANCE) {
+      obj.set({ left: bestSnapX });
     } else if (Math.abs(obj.left - gridX) < SNAP_DISTANCE) {
       obj.set({ left: gridX });
     }
     
-    if (snapY !== null) {
-      obj.set({ top: snapY });
+    if (bestSnapY !== null && minDistY < SNAP_DISTANCE) {
+      obj.set({ top: bestSnapY });
     } else if (Math.abs(obj.top - gridY) < SNAP_DISTANCE) {
       obj.set({ top: gridY });
     }
