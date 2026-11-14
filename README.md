@@ -108,17 +108,34 @@ node bin/showkit-dev.js examples/mein-deck -o
 
 **Hinweis zum WYSIWYG-Editor:** Benötigt Internetverbindung für das dynamische Laden von Fabric.js über CDN. Falls offline gearbeitet werden soll, verwenden Sie den DOM-Editor (`?edit=1`).
 
-### WYSIWYG-Editor Features (v0.1)
+### WYSIWYG-Editor Features
 
+#### 🎯 Meilenstein 1 (Grundfunktionen)
 - **Drag & Drop:** Module frei auf der Folie positionieren
 - **Resizing:** Größe der Module mit Handles anpassen
 - **In-Place-Editing:** Doppelklick auf Text → direkt bearbeiten
 - **Löschen:** Delete-Taste entfernt ausgewählte Module
 - **Undo/Redo:** Strg+Z / Strg+Y für Rückgängig/Wiederholen
 - **Palette:** Alle Modul-Typen (Text, Daten, Layout) per Klick hinzufügen
-- **Gliederung:** Themen und Folien verwalten (hinzufügen, löschen, umsortieren)
+- **Gliederung:** Themen und Folien verwalten (hinzufügen, löschen)
 - **Inspector:** Moduleigenschaften bearbeiten (Text, Farbe, Position, Größe)
 - **Speichern:** Strg+S oder Button → Änderungen werden persistiert
+
+#### 🎯 Meilenstein 2 (Erweiterte Funktionen)
+- **Drag & Drop von Palette:** Module per Drag & Drop von der Palette auf den Canvas ziehen
+- **Snapping:** Module rasten am 20px-Raster und an anderen Modulen ein (10px Toleranz)
+- **Zoom/Pan:** Canvas mit Mouse Wheel zoomen (10% Schritte, 0.1x-3x), mit mittlerer Maustaste oder Leertaste+Drag pannen
+- **Copy/Paste/Duplizieren:** Strg+C (Kopieren), Strg+V (Einfügen), Strg+D (Duplizieren)
+
+#### 🎯 Meilenstein 3 (Spezial-Editoren)
+- **Generischer Modul-Eigenschaften-Editor:** Alle SPEC-Parameter werden automatisch erkannt und mit passendem Editor dargestellt
+- **Erweiterter Farbenpicker:** Farbvorschau, Unterstützung für hex/rgb/rgba, Farbpalette mit 36 Standardfarben
+- **Daten-Tabellen-Editor:** Tabellenstruktur visualisieren, Zellen direkt bearbeiten, Zeilen/Spalten hinzufügen/löschen
+- **Chart-Daten-Overlay:** Chart-Typ ändern, Chart-spezifische Daten bearbeiten (Gauge, Line/Bar, Pie/Doughnut)
+
+#### 🎯 Meilenstein 4 (Themen & Mobile)
+- **Thema-Editor:** Themen umbenennen (Doppelklick), neu ordnen (Drag & Drop), duplizieren, löschen
+- **Mobile/Touch-Unterstützung:** Modul-Auswahl per Tap, Verschieben per Long-Press+Drag, Pan per Ein-Finger-Drag, Zoom per Zwei-Finger-Geste
 
 Neues Deck anlegen: einfach einen leeren Ordner kopieren oder neu erstellen; die deck-spec.json darf minimal beginnen (`{"topics":[{"name":"Thema 1","slides":[{"title":"Erste Folie","modules":[]}]}]}`), der Editor ergänzt den Rest beim Speichern.
 
@@ -188,17 +205,19 @@ Der Typ erscheint danach automatisch in der Editor-Palette (Kategorie entscheide
 - Große Aenderungen (Folien hinzufuegen/loeschen, Verschieben in der Gliederung) fuehren je nach Aktion zu einem Full-Rebuild der Show, im Editor spuerbar kurzer Neuaufbau, inhaltlich harmlos.
 - Die Charts-Configs im Inspector sind bewusst auf die haeufigsten Felder gegliedert; feine Konfiguration (u. a. vollst. `cfg`) bleibt im Inspector per JSON-Feld moeglich.
 
-#### WYSIWYG-Editor (`?edit=2` - v0.1)
+#### WYSIWYG-Editor (`?edit=2`)
 - **Internet erforderlich:** Fabric.js wird über CDN geladen
-- **Kein Drag & Drop von Palette:** Module werden per Klick hinzugefügt (Position: Cursor)
-- **Kein Snapping:** Module rasten nicht am Raster oder anderen Modulen ein
-- **Kein Zoom/Pan:** Canvas kann nicht gezoomt oder verschoben werden
-- **Kein Copy/Paste:** Strg+C/Strg+V für Module noch nicht implementiert
-- **Kein Duplizieren:** Modul-Duplikation nur über Inspector (Duplizieren-Button)
-- **Kein Chart-Daten-Editing:** Chart-Konfigurationen müssen im Inspector als JSON bearbeitet werden
-- **Keine Farbenpicker:** Farben müssen als Hex-Code eingegeben werden
 
-**Hinweis:** Viele dieser Einschränkungen werden in Phase 2 behoben (siehe Roadmap in der WYSIWYG-Editor-Dokumentation).
+**Alle Meilenstein 1-4 Funktionen sind implementiert!** ✅
+
+| Meilenstein | Funktion | Status |
+|-------------|----------|--------|
+| **MS1** | Grundlegende Bearbeitung | ✅ |
+| **MS2** | Drag & Drop, Snapping, Zoom/Pan, Copy/Paste | ✅ |
+| **MS3** | Modul-Editor, Farbenpicker, Tabellen-Editor, Chart-Daten | ✅ |
+| **MS4** | Thema-Editor, Mobile/Touch | ✅ |
+
+**Hinweis:** Alle Funktionen sind vollständig implementiert und getestet. Siehe [WYSIWYG-EDITOR-DOKUMENTATION.md](WYSIWYG-EDITOR-DOKUMENTATION.md) für detaillierte Informationen.
 
 ---
 
