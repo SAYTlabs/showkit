@@ -13,7 +13,14 @@ import {
   MODULE_COLORS,
   getDefaultConfig
 } from './defaults.js';
-import { calcScaledDimensions, deepClone } from './history.js';
+import {
+  calcScaledDimensions,
+  deepClone,
+  alignModuleBounds,
+  reorderModuleZ
+} from './history.js';
+import { renderModule } from '../modules.js';
+import { THEME_DEFAULTS, applyTheme } from '../style.js';
 
 export const GRID_SIZE = 20;
 export const SNAP_THRESHOLD = 10;
@@ -946,23 +953,239 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
   return group;
 }
 
+const INLINE_EDITABLE_KINDS = new Set([
+  'heading',
+  'paragraph',
+  'foot',
+  'list',
+  'panel',
+  'kpiCards',
+  'table'
+]);
+
+const LIVE_STAGE_CSS = `
+  .ed-stage-shell {
+    position: relative; flex-shrink: 0; margin: auto;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.62); border-radius: 6px;
+  }
+  .ed-live-stage {
+    position: absolute; left: 0; top: 0; width: 960px; height: 540px;
+    transform-origin: top left; pointer-events: none; z-index: 1;
+    overflow: hidden; border-radius: 6px;
+    background: var(--bg, #070d1a); color: var(--txt, #e6edf7);
+  }
+  .ed-live-stage .slide,
+  .wysiwyg-mini-host .slide {
+    position: relative; inset: auto; width: 100%; height: 100%;
+    opacity: 1; visibility: visible; transform: none;
+  }
+  .ed-live-stage .slide { padding: 0; }
+  .ed-live-stage .slide-fit { position: relative; width: 100%; height: 100%; display: block; }
+  .ed-live-stage .slide *,
+  .wysiwyg-mini-host .slide * {
+    transition-duration: 0.001ms !important; transition-delay: 0ms !important;
+    animation-duration: 0.001ms !important; animation-delay: 0ms !important;
+  }
+  .ed-live-stage .card,
+  .ed-live-stage .tbl tbody tr,
+  .ed-live-stage .foot,
+  .ed-live-stage .notes,
+  .ed-live-stage .vlab,
+  .ed-live-stage path.donut-seg,
+  .wysiwyg-mini-host .card,
+  .wysiwyg-mini-host .tbl tbody tr,
+  .wysiwyg-mini-host .foot,
+  .wysiwyg-mini-host .notes,
+  .wysiwyg-mini-host .vlab,
+  .wysiwyg-mini-host path.donut-seg {
+    opacity: 1 !important; animation: none !important;
+  }
+  .ed-live-stage .bar,
+  .ed-live-stage rect.cbar,
+  .ed-live-stage rect.hrect,
+  .ed-live-stage .stackcol div,
+  .wysiwyg-mini-host .bar,
+  .wysiwyg-mini-host rect.cbar,
+  .wysiwyg-mini-host rect.hrect,
+  .wysiwyg-mini-host .stackcol div {
+    transform: none !important;
+  }
+  .ed-live-stage .garc,
+  .wysiwyg-mini-host .garc {
+    stroke-dashoffset: var(--off, 0) !important;
+  }
+  .ed-live-header {
+    position: absolute; top: 6px; left: 40px; right: 112px; height: 24px;
+    display: flex; align-items: center; gap: 10px; overflow: hidden; z-index: 1;
+  }
+  .ed-live-stage .ed-live-header .topic-tag {
+    margin: 0; font-size: 10px; white-space: nowrap; flex-shrink: 0;
+  }
+  .ed-live-stage .ed-live-header .ed-live-title {
+    margin: 0; font-size: 14px; font-weight: 650; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--txt, #e6edf7);
+  }
+  .ed-live-stage .ed-live-modules {
+    position: absolute; inset: 0; width: 960px; height: 540px;
+  }
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime { overflow: hidden; }
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime .foot { padding-right: 12px; }
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime h1,
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime h2,
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime h3,
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime h4 { margin: 0; }
+  .ed-live-stage .slide.title-slide .ed-live-modules .wysiwyg-module-runtime {
+    text-align: center; align-items: center; justify-content: center;
+  }
+  .ed-stage-shell .canvas-container {
+    position: relative !important; z-index: 2; border: 1px solid #334155;
+    border-radius: 6px; overflow: hidden;
+  }
+  .ed-title-edit-pill {
+    position: absolute; top: 6px; right: 10px; z-index: 14;
+    background: rgba(15, 23, 42, 0.86); color: #cbd5e1; border: 1px solid #334155;
+    border-radius: 999px; padding: 2px 9px; font-size: 11px; cursor: pointer;
+  }
+  .ed-title-edit-pill:hover { color: #38bdf8; border-color: #38bdf8; }
+  .ed-float-toolbar {
+    position: absolute; z-index: 15; display: none; align-items: center; gap: 3px;
+    padding: 4px 6px; background: rgba(15, 23, 42, 0.96); border: 1px solid #334155;
+    border-radius: 8px; box-shadow: 0 10px 26px rgba(0,0,0,0.55); white-space: nowrap;
+  }
+  .ed-float-btn {
+    background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+    border-radius: 5px; padding: 3px 7px; font-size: 11px; font-weight: 500; cursor: pointer;
+  }
+  .ed-float-btn:hover { background: #334155; border-color: #38bdf8; color: #fff; }
+  .ed-float-btn.danger { color: #fca5a5; }
+  .ed-float-btn.danger:hover { background: #7f1d1d; border-color: #ef4444; color: #fff; }
+  .ed-inline-edit-overlay {
+    position: absolute; z-index: 30; background: rgba(10, 17, 34, 0.96);
+    border: 2px solid #38bdf8; border-radius: 8px; padding: 8px;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.68); display: flex; flex-direction: column; gap: 6px;
+  }
+  .ed-inline-input, .ed-inline-textarea {
+    width: 100%; background: #070d1a; color: #f8fafc; border: 1px solid #334155;
+    border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 12px; outline: none;
+  }
+  .ed-inline-input:focus, .ed-inline-textarea:focus { border-color: #38bdf8; }
+  .ed-inline-actions {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; font-size: 11px; color: #94a3b8;
+  }
+  .ed-inline-grid { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow: auto; }
+  .ed-inline-kpi-row { display: grid; grid-template-columns: 1.4fr 1fr 0.7fr; gap: 4px; }
+  .ed-inline-table { width: 100%; border-collapse: collapse; }
+  .ed-inline-table th, .ed-inline-table td { padding: 2px; border: 1px solid #1e293b; }
+`;
+
+function ensureLiveStageCss() {
+  if (typeof document === 'undefined' || !document.head || typeof document.getElementById !== 'function') return;
+  if (document.getElementById('showkit-live-stage-css')) return;
+  const st = document.createElement('style');
+  st.id = 'showkit-live-stage-css';
+  st.textContent = LIVE_STAGE_CSS;
+  document.head.appendChild(st);
+}
+
 /**
- * Creates and manages the interactive Fabric.js 960x540 canvas stage.
+ * Creates a transparent interactive Fabric.Group handle wrapper around exact (w, h)
+ * bounds so the live DOM/SVG ShowKit slide underneath remains crisp and visible.
+ */
+function createLiveModuleHandle(fabricLib, kind, w, h, colors, pos = {}) {
+  const safeW = Math.max(40, Math.round(w));
+  const safeH = Math.max(28, Math.round(h));
+  const accent = MODULE_COLORS[kind] || colors?.accent || colors?.blue || '#38bdf8';
+
+  const hitRect = new fabricLib.Rect({
+    left: 0,
+    top: 0,
+    width: safeW,
+    height: safeH,
+    fill: 'rgba(255,255,255,0.004)',
+    strokeWidth: 0,
+    rx: 6,
+    ry: 6
+  });
+  const guideRect = new fabricLib.Rect({
+    left: 0.75,
+    top: 0.75,
+    width: Math.max(2, safeW - 2.5),
+    height: Math.max(2, safeH - 2.5),
+    fill: 'transparent',
+    stroke: accent,
+    strokeWidth: 1,
+    strokeDashArray: [4, 4],
+    opacity: 0.25,
+    rx: 6,
+    ry: 6
+  });
+
+  const group = new fabricLib.Group([hitRect, guideRect], {
+    left: Math.round(pos.left ?? 40),
+    top: Math.round(pos.top ?? 40),
+    originX: 'left',
+    originY: 'top',
+    lockRotation: true,
+    hasRotatingPoint: false,
+    borderColor: '#38bdf8',
+    cornerColor: '#38bdf8',
+    cornerStrokeColor: '#070d1a',
+    cornerSize: 9,
+    transparentCorners: false,
+    padding: 0
+  });
+  group.setControlVisible('mtr', false);
+  group._guideRect = guideRect;
+
+  if (group.width && Math.abs(group.width - safeW) > 0.001) {
+    group.set('scaleX', safeW / group.width);
+  }
+  if (group.height && Math.abs(group.height - safeH) > 0.001) {
+    group.set('scaleY', safeH / group.height);
+  }
+
+  return group;
+}
+
+/**
+ * Creates and manages the interactive Fabric.js 960x540 live-slide stage.
  */
 export function createCanvasController(opts = {}) {
-  const fabricLib = opts.fabric;
+  let fabricLib = opts.fabric || (typeof window !== 'undefined' ? window.fabric : null);
+  const hasCallback = {
+    onAlignModule: typeof opts.onAlignModule === 'function',
+    onReorderZ: typeof opts.onReorderZ === 'function',
+    onDuplicateModule: typeof opts.onDuplicateModule === 'function',
+    onDeleteModule: typeof opts.onDeleteModule === 'function',
+    onInlineEdit: typeof opts.onInlineEdit === 'function',
+    onSlideTitleEdit: typeof opts.onSlideTitleEdit === 'function'
+  };
   const callbacks = {
     onSelect: opts.onSelect || (() => {}),
     onChange: opts.onChange || (() => {}),
     onZoomChange: opts.onZoomChange || (() => {}),
     onContextMenu: opts.onContextMenu || (() => {}),
     onDropModule: opts.onDropModule || (() => {}),
-    onDoubleClick: opts.onDoubleClick || (() => {})
+    onDoubleClick: opts.onDoubleClick || (() => {}),
+    onAlignModule: opts.onAlignModule || (() => {}),
+    onReorderZ: opts.onReorderZ || (() => {}),
+    onDuplicateModule: opts.onDuplicateModule || (() => {}),
+    onDeleteModule: opts.onDeleteModule || (() => {}),
+    onInlineEdit: opts.onInlineEdit || (() => {}),
+    onSlideTitleEdit: opts.onSlideTitleEdit || (() => {})
   };
 
   let areaEl = null;
+  let stageShellEl = null;
+  let liveStageEl = null;
+  let titlePillEl = null;
+  let floatToolbarEl = null;
+  let inlineOverlayEl = null;
   let canvas = null;
   let objects = []; // { id, kind, cfg, fabricObj }
+  let liveModuleEls = new Map();
   let selectedId = null;
   let zoom = 1;
   let gridEnabled = true;
@@ -977,6 +1200,9 @@ export function createCanvasController(opts = {}) {
     accent: '#38bdf8',
     line: '#22304d'
   };
+  let currentSlideTitle = 'Ohne Titel';
+  let currentSlideCentered = false;
+  let currentMeta = { topicName: 'Thema', theme: null };
   let nextId = 1;
   let isPanning = false;
   let panLast = { x: 0, y: 0 };
@@ -995,6 +1221,459 @@ export function createCanvasController(opts = {}) {
 
   const genId = () => 'm' + (nextId++);
 
+  function resolveStageTheme() {
+    return Object.assign({}, THEME_DEFAULTS, currentMeta.theme || {}, themeColors || {});
+  }
+
+  function renderLiveStage() {
+    if (!liveStageEl) return;
+    liveStageEl.innerHTML = '';
+    liveModuleEls.clear();
+
+    const mergedTheme = resolveStageTheme();
+    applyTheme(liveStageEl, mergedTheme);
+    liveStageEl.style.background = mergedTheme.bg || '#070d1a';
+    liveStageEl.style.color = mergedTheme.txt || '#e6edf7';
+
+    const sec = document.createElement('section');
+    sec.className = 'slide active' + (currentSlideCentered ? ' title-slide' : '');
+
+    const fit = document.createElement('div');
+    fit.className = 'slide-fit';
+
+    const header = document.createElement('div');
+    header.className = 'ed-live-header';
+
+    const tag = document.createElement('span');
+    tag.className = 'topic-tag';
+    tag.textContent = currentMeta.topicName || 'Thema';
+
+    const h1 = document.createElement('h1');
+    h1.className = 'ed-live-title';
+    h1.textContent = currentSlideTitle || 'Ohne Titel';
+    header.append(tag, h1);
+
+    const body = document.createElement('div');
+    body.className = 'slide-body';
+
+    const stage = document.createElement('div');
+    stage.className = 'wysiwyg-stage-runtime ed-live-modules';
+
+    objects.forEach((item) => {
+      const dims = calcScaledDimensions(item.fabricObj);
+      const bx = Math.round(item.fabricObj.left ?? 0);
+      const by = Math.round(item.fabricObj.top ?? 0);
+      const bw = Math.max(40, dims.w);
+      const bh = Math.max(28, dims.h);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'wysiwyg-module-runtime';
+      wrap.dataset.modId = item.id;
+      wrap.style.left = bx + 'px';
+      wrap.style.top = by + 'px';
+      wrap.style.width = bw + 'px';
+      wrap.style.height = bh + 'px';
+      wrap.style.overflow = 'hidden';
+
+      const modSpec = { type: item.kind, ...deepClone(item.cfg) };
+      let node;
+      try {
+        node = renderModule(modSpec);
+      } catch (err) {
+        node = document.createElement('div');
+        node.className = 'panel';
+        node.style.borderColor = '#f87171';
+        node.style.color = '#f87171';
+        node.style.padding = '8px';
+        node.style.fontSize = '12px';
+        node.textContent = `${MODULE_NAMES[item.kind] || item.kind}: ${err.message}`;
+      }
+      wrap.appendChild(node);
+      stage.appendChild(wrap);
+      liveModuleEls.set(item.id, wrap);
+    });
+
+    body.appendChild(stage);
+    fit.append(header, body);
+    sec.appendChild(fit);
+    liveStageEl.appendChild(sec);
+  }
+
+  function syncLiveModuleRect(item) {
+    if (!item) return;
+    const el = liveModuleEls.get(item.id);
+    if (!el) return;
+    const dims = calcScaledDimensions(item.fabricObj);
+    el.style.left = Math.round(item.fabricObj.left ?? 0) + 'px';
+    el.style.top = Math.round(item.fabricObj.top ?? 0) + 'px';
+    el.style.width = Math.max(40, dims.w) + 'px';
+    el.style.height = Math.max(28, dims.h) + 'px';
+  }
+
+  function updateFloatToolbar() {
+    if (!floatToolbarEl) return;
+    const item = objects.find((o) => o.id === selectedId);
+    if (!item || inlineOverlayEl) {
+      floatToolbarEl.style.display = 'none';
+      return;
+    }
+
+    const dims = calcScaledDimensions(item.fabricObj);
+    const modLeft = (item.fabricObj.left ?? 0) * zoom;
+    const modTop = (item.fabricObj.top ?? 0) * zoom;
+    const modBottom = ((item.fabricObj.top ?? 0) + dims.h) * zoom;
+    const stageW = STAGE_WIDTH * zoom;
+    const stageH = STAGE_HEIGHT * zoom;
+
+    floatToolbarEl.style.display = 'flex';
+    const tbW = floatToolbarEl.offsetWidth || 380;
+    const tbH = floatToolbarEl.offsetHeight || 30;
+    const left = Math.max(4, Math.min(Math.max(4, stageW - tbW - 4), modLeft));
+    let top = modTop - tbH - 8;
+    if (top < 4) {
+      top = Math.min(Math.max(4, stageH - tbH - 4), modBottom + 8);
+    }
+    floatToolbarEl.style.left = Math.round(left) + 'px';
+    floatToolbarEl.style.top = Math.round(top) + 'px';
+  }
+
+  function closeInlineOverlay() {
+    if (inlineOverlayEl) {
+      inlineOverlayEl.remove();
+      inlineOverlayEl = null;
+    }
+    updateFloatToolbar();
+  }
+
+  function openInlineSlideTitleEditor() {
+    if (!stageShellEl) return;
+    closeInlineOverlay();
+
+    const overlay = document.createElement('div');
+    overlay.className = 'ed-inline-edit-overlay';
+    overlay.style.left = '36px';
+    overlay.style.top = '4px';
+    overlay.style.width = Math.min(480, Math.max(240, Math.round(STAGE_WIDTH * zoom - 48))) + 'px';
+    overlay.style.zIndex = '30';
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'ed-inline-input';
+    inp.value = currentSlideTitle || '';
+    inp.placeholder = 'Folientitel eingeben...';
+
+    const actions = document.createElement('div');
+    actions.className = 'ed-inline-actions';
+    actions.innerHTML = '<span>Folientitel · Enter: Speichern · Esc: Abbrechen</span>';
+
+    const btnWrap = document.createElement('span');
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = 'ed-float-btn';
+    okBtn.textContent = '✓';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'ed-float-btn';
+    cancelBtn.textContent = '✕';
+    btnWrap.append(okBtn, cancelBtn);
+    actions.appendChild(btnWrap);
+
+    overlay.append(inp, actions);
+    ['mousedown', 'click', 'dblclick'].forEach((ev) => {
+      overlay.addEventListener(ev, (e) => e.stopPropagation());
+    });
+
+    let settled = false;
+    const cancel = () => {
+      if (settled) return;
+      settled = true;
+      closeInlineOverlay();
+    };
+    const commit = () => {
+      if (settled) return;
+      settled = true;
+      const nextTitle = inp.value.trim();
+      closeInlineOverlay();
+      if (nextTitle && nextTitle !== currentSlideTitle) {
+        currentSlideTitle = nextTitle;
+        renderLiveStage();
+        if (hasCallback.onSlideTitleEdit) callbacks.onSlideTitleEdit(nextTitle);
+        else callbacks.onChange({ reason: 'slide-title', title: nextTitle });
+      }
+    };
+
+    okBtn.addEventListener('click', commit);
+    cancelBtn.addEventListener('click', cancel);
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancel();
+      }
+    });
+    overlay.addEventListener('focusout', () => {
+      setTimeout(() => {
+        if (!settled && inlineOverlayEl === overlay && !overlay.contains(document.activeElement)) {
+          commit();
+        }
+      }, 15);
+    });
+
+    inlineOverlayEl = overlay;
+    updateFloatToolbar();
+    stageShellEl.appendChild(overlay);
+    inp.focus();
+    inp.select();
+  }
+
+  function openInlineModuleEditor(item) {
+    if (!item || !stageShellEl || !INLINE_EDITABLE_KINDS.has(item.kind)) return false;
+    closeInlineOverlay();
+
+    const dims = calcScaledDimensions(item.fabricObj);
+    const stageW = STAGE_WIDTH * zoom;
+    const stageH = STAGE_HEIGHT * zoom;
+    const rawLeft = Math.round((item.fabricObj.left ?? 0) * zoom);
+    const rawTop = Math.round((item.fabricObj.top ?? 0) * zoom);
+    const minW = item.kind === 'kpiCards' || item.kind === 'table' ? 360 : 240;
+    const ovW = Math.min(Math.max(minW, Math.round(dims.w * zoom)), Math.max(minW, stageW - 16));
+    const ovLeft = Math.max(8, Math.min(Math.max(8, stageW - ovW - 8), rawLeft));
+    const ovTop = Math.max(8, Math.min(Math.max(8, stageH - 110), rawTop));
+
+    const overlay = document.createElement('div');
+    overlay.className = 'ed-inline-edit-overlay';
+    overlay.dataset.modId = item.id;
+    overlay.dataset.kind = item.kind;
+    overlay.style.left = ovLeft + 'px';
+    overlay.style.top = ovTop + 'px';
+    overlay.style.width = ovW + 'px';
+    overlay.style.zIndex = '30';
+
+    ['mousedown', 'click', 'dblclick'].forEach((ev) => {
+      overlay.addEventListener(ev, (e) => e.stopPropagation());
+    });
+
+    let readPatch = () => ({});
+    let primaryInput = null;
+    let multiline = false;
+
+    if (item.kind === 'heading') {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ed-inline-input';
+      inp.value = item.cfg.text ?? '';
+      overlay.appendChild(inp);
+      primaryInput = inp;
+      readPatch = () => ({ text: inp.value });
+    } else if (item.kind === 'panel') {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ed-inline-input';
+      inp.value = item.cfg.title ?? '';
+      inp.placeholder = 'Panel-Überschrift';
+      overlay.appendChild(inp);
+      primaryInput = inp;
+      readPatch = () => ({ title: inp.value });
+    } else if (item.kind === 'foot') {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ed-inline-input';
+      inp.value = item.cfg.html ?? item.cfg.text ?? '';
+      overlay.appendChild(inp);
+      primaryInput = inp;
+      readPatch = () => ({ html: inp.value });
+    } else if (item.kind === 'paragraph') {
+      multiline = true;
+      const ta = document.createElement('textarea');
+      ta.rows = 4;
+      ta.className = 'ed-inline-textarea';
+      ta.value = item.cfg.html ?? item.cfg.text ?? '';
+      overlay.appendChild(ta);
+      primaryInput = ta;
+      readPatch = () => ({ html: ta.value });
+    } else if (item.kind === 'list') {
+      multiline = true;
+      const ta = document.createElement('textarea');
+      ta.rows = 5;
+      ta.className = 'ed-inline-textarea';
+      ta.value = (Array.isArray(item.cfg.items) ? item.cfg.items : []).join('\n');
+      overlay.appendChild(ta);
+      primaryInput = ta;
+      readPatch = () => ({
+        items: ta.value
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0)
+      });
+    } else if (item.kind === 'kpiCards') {
+      const grid = document.createElement('div');
+      grid.className = 'ed-inline-grid';
+      const origItems = Array.isArray(item.cfg.items) ? item.cfg.items : [];
+      const rowEditors = origItems.map((card, idx) => {
+        const row = document.createElement('div');
+        row.className = 'ed-inline-kpi-row';
+        const lInp = document.createElement('input');
+        lInp.type = 'text';
+        lInp.className = 'ed-inline-input';
+        lInp.placeholder = `KPI ${idx + 1}`;
+        lInp.value = card?.label ?? '';
+        const vInp = document.createElement('input');
+        vInp.type = 'text';
+        vInp.className = 'ed-inline-input';
+        vInp.placeholder = 'Wert';
+        vInp.value = card?.valueText != null ? String(card.valueText) : String(card?.value ?? '');
+        const uInp = document.createElement('input');
+        uInp.type = 'text';
+        uInp.className = 'ed-inline-input';
+        uInp.placeholder = 'Einheit';
+        uInp.value = card?.unit ?? '';
+        row.append(lInp, vInp, uInp);
+        grid.appendChild(row);
+        if (!primaryInput) primaryInput = lInp;
+        return { card, lInp, vInp, uInp };
+      });
+      overlay.appendChild(grid);
+      readPatch = () => ({
+        items: rowEditors.map(({ card, lInp, vInp, uInp }) => {
+          const next = deepClone(card || {});
+          next.label = lInp.value;
+          const rawVal = vInp.value.trim();
+          const numVal = Number(rawVal);
+          if (card?.valueText != null) {
+            next.valueText = vInp.value;
+          } else if (rawVal !== '' && Number.isFinite(numVal)) {
+            next.value = numVal;
+          } else {
+            next.value = vInp.value;
+          }
+          if (uInp.value) next.unit = uInp.value;
+          else delete next.unit;
+          return next;
+        })
+      });
+    } else if (item.kind === 'table') {
+      const grid = document.createElement('div');
+      grid.className = 'ed-inline-grid';
+      const tbl = document.createElement('table');
+      tbl.className = 'ed-inline-table';
+      const hdrs = Array.isArray(item.cfg.headers) ? item.cfg.headers : [];
+      const rows = Array.isArray(item.cfg.rows) ? item.cfg.rows : [];
+      const hdrInputs = [];
+      const rowInputMatrix = [];
+
+      if (hdrs.length) {
+        const thead = document.createElement('thead');
+        const tr = document.createElement('tr');
+        hdrs.forEach((h) => {
+          const th = document.createElement('th');
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'ed-inline-input';
+          inp.value = String(h ?? '');
+          th.appendChild(inp);
+          tr.appendChild(th);
+          hdrInputs.push(inp);
+          if (!primaryInput) primaryInput = inp;
+        });
+        thead.appendChild(tr);
+        tbl.appendChild(thead);
+      }
+
+      const tbody = document.createElement('tbody');
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const cells = [];
+        const colLen = Math.max(hdrs.length, Array.isArray(r) ? r.length : 0);
+        for (let ci = 0; ci < colLen; ci++) {
+          const td = document.createElement('td');
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'ed-inline-input';
+          inp.value = String((Array.isArray(r) ? r[ci] : '') ?? '');
+          td.appendChild(inp);
+          tr.appendChild(td);
+          cells.push(inp);
+          if (!primaryInput) primaryInput = inp;
+        }
+        tbody.appendChild(tr);
+        rowInputMatrix.push(cells);
+      });
+      tbl.appendChild(tbody);
+      grid.appendChild(tbl);
+      overlay.appendChild(grid);
+      readPatch = () => ({
+        headers: hdrInputs.map((i) => i.value),
+        rows: rowInputMatrix.map((cells) => cells.map((i) => i.value))
+      });
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'ed-inline-actions';
+    const hint = document.createElement('span');
+    hint.textContent = multiline ? 'Strg+Enter: Speichern · Esc: Abbrechen' : 'Enter: Speichern · Esc: Abbrechen';
+
+    const btnWrap = document.createElement('span');
+    const okBtn = document.createElement('button');
+    okBtn.type = 'button';
+    okBtn.className = 'ed-float-btn';
+    okBtn.textContent = '✓ Übernehmen';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'ed-float-btn';
+    cancelBtn.textContent = '✕';
+    btnWrap.append(okBtn, cancelBtn);
+    actions.append(hint, btnWrap);
+    overlay.appendChild(actions);
+
+    let settled = false;
+    const cancel = () => {
+      if (settled) return;
+      settled = true;
+      closeInlineOverlay();
+    };
+    const commit = () => {
+      if (settled) return;
+      settled = true;
+      const patch = readPatch();
+      closeInlineOverlay();
+      Object.assign(item.cfg, deepClone(patch));
+      if ('html' in patch) delete item.cfg.text;
+      renderLiveStage();
+      if (hasCallback.onInlineEdit) callbacks.onInlineEdit(item.id, deepClone(patch));
+      else callbacks.onChange({ reason: 'inline-edit', item });
+    };
+
+    okBtn.addEventListener('click', commit);
+    cancelBtn.addEventListener('click', cancel);
+    overlay.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancel();
+      } else if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        commit();
+      }
+    });
+    overlay.addEventListener('focusout', () => {
+      setTimeout(() => {
+        if (!settled && inlineOverlayEl === overlay && !overlay.contains(document.activeElement)) {
+          commit();
+        }
+      }, 15);
+    });
+
+    inlineOverlayEl = overlay;
+    updateFloatToolbar();
+    stageShellEl.appendChild(overlay);
+    if (primaryInput) {
+      primaryInput.focus();
+      if (!multiline && typeof primaryInput.select === 'function') primaryInput.select();
+    }
+    return true;
+  }
+
   function clearSnapLines() {
     if (!canvas || !snapLines.length) return;
     snapLines.forEach((l) => canvas.remove(l));
@@ -1004,7 +1683,7 @@ export function createCanvasController(opts = {}) {
   function showSnapLines(xs, ys) {
     clearSnapLines();
     if (!canvas) return;
-    const stroke = themeColors.accent || '#38bdf8';
+    const stroke = themeColors.accent || themeColors.blue || '#38bdf8';
     xs.forEach((x) => {
       const line = new fabricLib.Line([x, 0, x, STAGE_HEIGHT], {
         stroke,
@@ -1045,7 +1724,7 @@ export function createCanvasController(opts = {}) {
       const l = new fabricLib.Line([x, 0, x, STAGE_HEIGHT], {
         stroke,
         strokeWidth: x === STAGE_WIDTH / 2 ? 1 : 0.5,
-        opacity: x === STAGE_WIDTH / 2 ? 0.65 : 0.4,
+        opacity: x === STAGE_WIDTH / 2 ? 0.35 : 0.18,
         selectable: false,
         evented: false,
         excludeFromExport: true
@@ -1058,7 +1737,7 @@ export function createCanvasController(opts = {}) {
       const l = new fabricLib.Line([0, y, STAGE_WIDTH, y], {
         stroke,
         strokeWidth: y === STAGE_HEIGHT / 2 ? 1 : 0.5,
-        opacity: y === STAGE_HEIGHT / 2 ? 0.65 : 0.4,
+        opacity: y === STAGE_HEIGHT / 2 ? 0.35 : 0.18,
         selectable: false,
         evented: false,
         excludeFromExport: true
@@ -1071,12 +1750,19 @@ export function createCanvasController(opts = {}) {
 
   function applyZoom() {
     if (!canvas) return;
-    canvas.setDimensions({
-      width: Math.round(STAGE_WIDTH * zoom),
-      height: Math.round(STAGE_HEIGHT * zoom)
-    });
+    const scaledW = Math.round(STAGE_WIDTH * zoom);
+    const scaledH = Math.round(STAGE_HEIGHT * zoom);
+    if (stageShellEl) {
+      stageShellEl.style.width = scaledW + 'px';
+      stageShellEl.style.height = scaledH + 'px';
+    }
+    if (liveStageEl) {
+      liveStageEl.style.transform = `scale(${zoom})`;
+    }
+    canvas.setDimensions({ width: scaledW, height: scaledH });
     canvas.setViewportTransform([zoom, 0, 0, zoom, 0, 0]);
     canvas.renderAll();
+    updateFloatToolbar();
     callbacks.onZoomChange(zoom);
   }
 
@@ -1098,8 +1784,11 @@ export function createCanvasController(opts = {}) {
   function handleObjectMoving(e) {
     const obj = e.target;
     if (!obj) return;
+    const item = objects.find((o) => o.fabricObj === obj);
     if (!snapEnabled) {
       clearSnapLines();
+      if (item) syncLiveModuleRect(item);
+      updateFloatToolbar();
       return;
     }
 
@@ -1181,6 +1870,8 @@ export function createCanvasController(opts = {}) {
 
     obj.set({ left: Math.round(snapX), top: Math.round(snapY) });
     showSnapLines(guideX, guideY);
+    if (item) syncLiveModuleRect(item);
+    updateFloatToolbar();
   }
 
   function handleObjectModified(e) {
@@ -1198,45 +1889,156 @@ export function createCanvasController(opts = {}) {
     if (Math.abs((obj.scaleX || 1) - 1) > 0.01 || Math.abs((obj.scaleY || 1) - 1) > 0.01) {
       withSuppressedSelection(() => {
         const idx = canvas.getObjects().indexOf(obj);
+        const rebuilt = createLiveModuleHandle(fabricLib, item.kind, clampedW, clampedH, themeColors, { left, top });
+        item.fabricObj = rebuilt;
         canvas.remove(obj);
-        const rebuilt = createModuleVisual(fabricLib, item.kind, item.cfg, clampedW, clampedH, themeColors, { left, top });
         canvas.add(rebuilt);
         if (idx >= gridLines.length) canvas.moveTo(rebuilt, idx);
-        item.fabricObj = rebuilt;
         canvas.setActiveObject(rebuilt);
       });
     } else {
       obj.set({ left, top });
+      obj.setCoords();
     }
+    renderLiveStage();
     canvas.renderAll();
+    updateFloatToolbar();
     callbacks.onSelect(item);
     callbacks.onChange({ reason: 'modified', item });
   }
 
+  function buildFloatToolbar() {
+    const bar = document.createElement('div');
+    bar.className = 'ed-float-toolbar';
+    const buttons = [
+      { action: 'align:left', label: 'Links', title: 'Links ausrichten' },
+      { action: 'align:center', label: 'Mitte', title: 'Horizontal zentrieren' },
+      { action: 'align:right', label: 'Rechts', title: 'Rechts ausrichten' },
+      { action: 'align:fullWidth', label: 'Breit', title: 'Volle Breite (880 px)' },
+      { action: 'z:front', label: 'Vor', title: 'In den Vordergrund' },
+      { action: 'z:back', label: 'Zurück', title: 'In den Hintergrund' },
+      { action: 'dup', label: 'Duplizieren', title: 'Modul duplizieren' },
+      { action: 'del', label: 'Löschen', title: 'Modul löschen', danger: true }
+    ];
+    buttons.forEach((b) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ed-float-btn' + (b.danger ? ' danger' : '');
+      btn.dataset.action = b.action;
+      btn.textContent = b.label;
+      btn.title = b.title;
+      btn.addEventListener('mousedown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!selectedId) return;
+        if (b.action.startsWith('align:')) {
+          const alignKind = b.action.slice(6);
+          if (hasCallback.onAlignModule) callbacks.onAlignModule(selectedId, alignKind);
+          else {
+            const aligned = alignModule(selectedId, alignKind);
+            if (aligned) callbacks.onChange({ reason: 'align', item: aligned });
+          }
+        } else if (b.action.startsWith('z:')) {
+          const dir = b.action.slice(2);
+          if (hasCallback.onReorderZ) callbacks.onReorderZ(selectedId, dir);
+          else {
+            if (reorderZ(selectedId, dir)) callbacks.onChange({ reason: 'zorder', id: selectedId });
+          }
+        } else if (b.action === 'dup') {
+          if (hasCallback.onDuplicateModule) callbacks.onDuplicateModule(selectedId);
+          else {
+            const src = objects.find((o) => o.id === selectedId);
+            if (src) {
+              const d = calcScaledDimensions(src.fabricObj);
+              const added = addModuleObject(src.kind, deepClone(src.cfg), {
+                x: Math.round(src.fabricObj.left) + 20,
+                y: Math.round(src.fabricObj.top) + 20,
+                w: d.w,
+                h: d.h
+              });
+              callbacks.onChange({ reason: 'duplicate', item: added });
+            }
+          }
+        } else if (b.action === 'del') {
+          if (hasCallback.onDeleteModule) callbacks.onDeleteModule(selectedId);
+          else {
+            const idToDel = selectedId;
+            if (removeModuleObject(idToDel)) callbacks.onChange({ reason: 'delete', id: idToDel });
+          }
+        }
+      });
+      bar.appendChild(btn);
+    });
+    return bar;
+  }
+
   function mount(targetAreaEl) {
+    ensureLiveStageCss();
     areaEl = targetAreaEl;
     areaEl.innerHTML = '';
 
-    const canvasEl = document.createElement('canvas');
-    canvasEl.id = 'fabric-canvas';
-    areaEl.appendChild(canvasEl);
+    stageShellEl = document.createElement('div');
+    stageShellEl.className = 'ed-stage-shell';
+    stageShellEl.style.position = 'relative';
+    stageShellEl.style.width = STAGE_WIDTH + 'px';
+    stageShellEl.style.height = STAGE_HEIGHT + 'px';
 
-    canvas = new fabricLib.Canvas('fabric-canvas', {
+    liveStageEl = document.createElement('div');
+    liveStageEl.className = 'ed-live-stage';
+    liveStageEl.style.position = 'absolute';
+    liveStageEl.style.left = '0';
+    liveStageEl.style.top = '0';
+    liveStageEl.style.width = STAGE_WIDTH + 'px';
+    liveStageEl.style.height = STAGE_HEIGHT + 'px';
+    liveStageEl.style.transformOrigin = 'top left';
+    liveStageEl.style.pointerEvents = 'none';
+    liveStageEl.style.zIndex = '1';
+
+    const canvasEl = document.createElement('canvas');
+    if (typeof document.getElementById !== 'function' || !document.getElementById('fabric-canvas')) {
+      canvasEl.id = 'fabric-canvas';
+    }
+
+    titlePillEl = document.createElement('button');
+    titlePillEl.type = 'button';
+    titlePillEl.className = 'ed-title-edit-pill';
+    titlePillEl.textContent = '✎ Titel';
+    titlePillEl.title = 'Folientitel bearbeiten (oder Doppelklick oben)';
+    titlePillEl.addEventListener('mousedown', (e) => e.stopPropagation());
+    titlePillEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openInlineSlideTitleEditor();
+    });
+
+    floatToolbarEl = buildFloatToolbar();
+
+    stageShellEl.append(liveStageEl, canvasEl, titlePillEl, floatToolbarEl);
+    areaEl.appendChild(stageShellEl);
+
+    if (!fabricLib && typeof window !== 'undefined') fabricLib = window.fabric;
+    if (!fabricLib) throw new Error('Fabric.js ist nicht geladen');
+    canvas = new fabricLib.Canvas(canvasEl, {
       width: STAGE_WIDTH,
       height: STAGE_HEIGHT,
-      backgroundColor: themeColors.bg || '#070d1a',
+      backgroundColor: 'rgba(0,0,0,0)',
       selection: true,
       preserveObjectStacking: true
     });
+    if (canvas.wrapperEl) {
+      canvas.wrapperEl.style.position = 'relative';
+      canvas.wrapperEl.style.zIndex = '2';
+    }
     window.__showkitCanvas = canvas;
 
     drawGrid();
+    renderLiveStage();
 
     const syncSelection = () => {
       if (suppressSelection > 0) return;
       const active = canvas.getActiveObject();
       const found = objects.find((o) => o.fabricObj === active);
       selectedId = found ? found.id : null;
+      updateFloatToolbar();
       callbacks.onSelect(found || null);
     };
 
@@ -1245,22 +2047,48 @@ export function createCanvasController(opts = {}) {
     canvas.on('selection:cleared', () => {
       if (suppressSelection > 0) return;
       selectedId = null;
+      updateFloatToolbar();
       callbacks.onSelect(null);
     });
     canvas.on('object:moving', handleObjectMoving);
-    canvas.on('object:scaling', () => {
-      const found = objects.find((o) => o.id === selectedId);
-      if (found) callbacks.onSelect(found);
+    canvas.on('object:scaling', (e) => {
+      const found = objects.find((o) => o.fabricObj === e?.target || o.id === selectedId);
+      if (found) {
+        syncLiveModuleRect(found);
+        updateFloatToolbar();
+        callbacks.onSelect(found);
+      }
     });
     canvas.on('object:modified', handleObjectModified);
     canvas.on('mouse:up', () => clearSnapLines());
+    canvas.on('mouse:over', (e) => {
+      if (e?.target?._guideRect) {
+        e.target._guideRect.set({ opacity: 0.85, strokeDashArray: null });
+        canvas.requestRenderAll?.();
+      }
+    });
+    canvas.on('mouse:out', (e) => {
+      if (e?.target?._guideRect) {
+        e.target._guideRect.set({ opacity: 0.25, strokeDashArray: [4, 4] });
+        canvas.requestRenderAll?.();
+      }
+    });
     canvas.on('mouse:dblclick', (e) => {
       const found = objects.find((o) => o.fabricObj === e.target);
-      if (found) callbacks.onDoubleClick(found);
+      if (found) {
+        if (!openInlineModuleEditor(found)) {
+          callbacks.onDoubleClick(found);
+        }
+        return;
+      }
+      const ptr = e?.e && typeof canvas.getPointer === 'function' ? canvas.getPointer(e.e) : (e?.pointer || null);
+      if (ptr && ptr.y < 48) {
+        openInlineSlideTitleEditor();
+      }
     });
 
     // Drag & Drop from palette
-    const dropTargets = [areaEl, canvas.wrapperEl, canvas.upperCanvasEl].filter(Boolean);
+    const dropTargets = [areaEl, stageShellEl, canvas.wrapperEl, canvas.upperCanvasEl].filter(Boolean);
     dropTargets.forEach((t) => {
       t.addEventListener('dragover', (e) => {
         e.preventDefault();
@@ -1288,6 +2116,7 @@ export function createCanvasController(opts = {}) {
     areaEl.addEventListener('dragleave', (e) => {
       if (e.target === areaEl) areaEl.classList.remove('ed-drop-active');
     });
+    areaEl.addEventListener('scroll', updateFloatToolbar);
 
     // Wheel zoom (Ctrl/Meta + wheel)
     areaEl.addEventListener('wheel', (e) => {
@@ -1350,6 +2179,7 @@ export function createCanvasController(opts = {}) {
           selectedId = found.id;
           canvas.setActiveObject(target);
           canvas.renderAll();
+          updateFloatToolbar();
           callbacks.onSelect(found);
         }
       }
@@ -1383,6 +2213,7 @@ export function createCanvasController(opts = {}) {
   }
 
   function clearObjects() {
+    closeInlineOverlay();
     if (!canvas) return;
     withSuppressedSelection(() => {
       canvas.discardActiveObject();
@@ -1391,12 +2222,22 @@ export function createCanvasController(opts = {}) {
     objects = [];
     selectedId = null;
     clearSnapLines();
+    updateFloatToolbar();
   }
 
-  function loadSlide(slide, colors) {
+  function loadSlide(slide, colors, meta = null) {
     if (colors) themeColors = colors;
+    if (meta && typeof meta === 'object') {
+      currentMeta = {
+        topicName: meta.topicName ?? currentMeta.topicName ?? 'Thema',
+        theme: meta.theme !== undefined ? meta.theme : currentMeta.theme
+      };
+    }
+    currentSlideTitle = slide?.title || 'Ohne Titel';
+    currentSlideCentered = !!slide?.centered;
+
     if (!canvas) return;
-    canvas.setBackgroundColor(themeColors.bg || '#070d1a', () => {});
+    canvas.setBackgroundColor('rgba(0,0,0,0)', () => {});
     clearObjects();
 
     const list = Array.isArray(slide?.modules) ? slide.modules : [];
@@ -1410,15 +2251,25 @@ export function createCanvasController(opts = {}) {
           if (k !== 'type' && k !== '_editor') cfg[k] = deepClone(m[k]);
         }
         const box = layout[i];
-        const group = createModuleVisual(fabricLib, m.type, cfg, box.w, box.h, themeColors, { left: box.x, top: box.y });
+        const group = createLiveModuleHandle(fabricLib, m.type, box.w, box.h, themeColors, { left: box.x, top: box.y });
         canvas.add(group);
         objects.push({ id: genId(), kind: m.type, cfg, fabricObj: group });
       });
     });
 
     drawGrid();
+    renderLiveStage();
     canvas.renderAll();
+    updateFloatToolbar();
     callbacks.onSelect(null);
+  }
+
+  function updateSlideMeta(meta = {}) {
+    if (meta.title !== undefined) currentSlideTitle = meta.title || 'Ohne Titel';
+    if (meta.centered !== undefined) currentSlideCentered = !!meta.centered;
+    if (meta.topicName !== undefined) currentMeta.topicName = meta.topicName;
+    if (meta.theme !== undefined) currentMeta.theme = meta.theme;
+    renderLiveStage();
   }
 
   function restoreSnapshots(snapshots, prevSelectedId = null) {
@@ -1429,15 +2280,19 @@ export function createCanvasController(opts = {}) {
         if (!s || !MODULE_SIZES[s.kind]) return;
         const ed = s._editor || { x: 40, y: 40, w: MODULE_SIZES[s.kind].w, h: MODULE_SIZES[s.kind].h };
         const cfg = deepClone(s.cfg || getDefaultConfig(s.kind));
-        const group = createModuleVisual(fabricLib, s.kind, cfg, ed.w, ed.h, themeColors, { left: ed.x, top: ed.y });
+        const group = createLiveModuleHandle(fabricLib, s.kind, ed.w, ed.h, themeColors, { left: ed.x, top: ed.y });
         canvas.add(group);
         const id = s.id || genId();
         objects.push({ id, kind: s.kind, cfg, fabricObj: group });
       });
     });
     drawGrid();
+    renderLiveStage();
     if (prevSelectedId) selectModuleById(prevSelectedId);
-    else callbacks.onSelect(null);
+    else {
+      updateFloatToolbar();
+      callbacks.onSelect(null);
+    }
     canvas.renderAll();
   }
 
@@ -1452,7 +2307,7 @@ export function createCanvasController(opts = {}) {
 
     const id = customId || genId();
     const item = withSuppressedSelection(() => {
-      const group = createModuleVisual(fabricLib, kind, cleanCfg, w, h, themeColors, { left: x, top: y });
+      const group = createLiveModuleHandle(fabricLib, kind, w, h, themeColors, { left: x, top: y });
       canvas.add(group);
       const entry = { id, kind, cfg: cleanCfg, fabricObj: group };
       objects.push(entry);
@@ -1460,7 +2315,9 @@ export function createCanvasController(opts = {}) {
       canvas.setActiveObject(group);
       return entry;
     });
+    renderLiveStage();
     canvas.renderAll();
+    updateFloatToolbar();
     callbacks.onSelect(item);
     return item;
   }
@@ -1474,24 +2331,32 @@ export function createCanvasController(opts = {}) {
     const w = Math.max(40, Math.round(newPosOrSize?.w ?? curDims.w));
     const h = Math.max(28, Math.round(newPosOrSize?.h ?? curDims.h));
 
-    withSuppressedSelection(() => {
-      const stackIdx = canvas.getObjects().indexOf(item.fabricObj);
-      const wasSelected = selectedId === id;
-      const prevObj = item.fabricObj;
-      const rebuilt = createModuleVisual(fabricLib, item.kind, item.cfg, w, h, themeColors, { left, top });
-      item.fabricObj = rebuilt;
-      canvas.remove(prevObj);
-      canvas.add(rebuilt);
-      if (stackIdx >= gridLines.length) canvas.moveTo(rebuilt, stackIdx);
-      if (wasSelected) canvas.setActiveObject(rebuilt);
-    });
+    if (w !== curDims.w || h !== curDims.h) {
+      withSuppressedSelection(() => {
+        const stackIdx = canvas.getObjects().indexOf(item.fabricObj);
+        const wasSelected = selectedId === id;
+        const prevObj = item.fabricObj;
+        const rebuilt = createLiveModuleHandle(fabricLib, item.kind, w, h, themeColors, { left, top });
+        item.fabricObj = rebuilt;
+        canvas.remove(prevObj);
+        canvas.add(rebuilt);
+        if (stackIdx >= gridLines.length) canvas.moveTo(rebuilt, stackIdx);
+        if (wasSelected) canvas.setActiveObject(rebuilt);
+      });
+    } else {
+      item.fabricObj.set({ left, top });
+      item.fabricObj.setCoords();
+    }
+    renderLiveStage();
     canvas.renderAll();
+    updateFloatToolbar();
     return item;
   }
 
   function removeModuleObject(id) {
     const idx = objects.findIndex((o) => o.id === id);
     if (idx === -1) return false;
+    closeInlineOverlay();
     const wasSelected = selectedId === id;
     withSuppressedSelection(() => {
       if (wasSelected) canvas.discardActiveObject();
@@ -1499,6 +2364,8 @@ export function createCanvasController(opts = {}) {
       objects.splice(idx, 1);
       if (wasSelected) selectedId = null;
     });
+    renderLiveStage();
+    updateFloatToolbar();
     if (wasSelected) callbacks.onSelect(null);
     canvas.renderAll();
     return true;
@@ -1511,6 +2378,7 @@ export function createCanvasController(opts = {}) {
       withSuppressedSelection(() => {
         if (canvas) canvas.discardActiveObject();
       });
+      updateFloatToolbar();
       callbacks.onSelect(null);
       return null;
     }
@@ -1519,25 +2387,47 @@ export function createCanvasController(opts = {}) {
       canvas.setActiveObject(item.fabricObj);
     });
     canvas.renderAll();
+    updateFloatToolbar();
     callbacks.onSelect(item);
     return item;
   }
 
-  function bringToFront(id) {
+  function alignModule(id, alignKind) {
     const item = objects.find((o) => o.id === id);
-    if (!item || !canvas) return;
-    canvas.bringToFront(item.fabricObj);
-    // Keep objects array synced with z-order
-    objects = objects.filter((o) => o.id !== id).concat([item]);
+    if (!item || !canvas) return null;
+    const dims = calcScaledDimensions(item.fabricObj);
+    const next = alignModuleBounds(
+      { x: Math.round(item.fabricObj.left ?? 0), y: Math.round(item.fabricObj.top ?? 0), w: dims.w, h: dims.h },
+      alignKind,
+      STAGE_WIDTH,
+      STAGE_HEIGHT
+    );
+    updateModuleVisual(id, next);
+    callbacks.onSelect(item);
+    return item;
+  }
+
+  function reorderZ(id, direction) {
+    const idx = objects.findIndex((o) => o.id === id);
+    if (idx === -1 || !canvas) return false;
+    objects = reorderModuleZ(objects, idx, direction);
+    withSuppressedSelection(() => {
+      objects.forEach((o, i) => {
+        canvas.moveTo(o.fabricObj, gridLines.length + i);
+      });
+    });
+    renderLiveStage();
     canvas.renderAll();
+    updateFloatToolbar();
+    return true;
+  }
+
+  function bringToFront(id) {
+    return reorderZ(id, 'front');
   }
 
   function sendToBack(id) {
-    const item = objects.find((o) => o.id === id);
-    if (!item || !canvas) return;
-    canvas.moveTo(item.fabricObj, gridLines.length);
-    objects = [item].concat(objects.filter((o) => o.id !== id));
-    canvas.renderAll();
+    return reorderZ(id, 'back');
   }
 
   function exportSlideModules(includeEditorCoords = true) {
@@ -1575,8 +2465,9 @@ export function createCanvasController(opts = {}) {
 
   function updateThemeColors(colors) {
     themeColors = colors;
+    currentMeta.theme = colors ? { ...colors } : null;
     if (!canvas) return;
-    canvas.setBackgroundColor(themeColors.bg || '#070d1a', () => {});
+    canvas.setBackgroundColor('rgba(0,0,0,0)', () => {});
     const prevSel = selectedId;
     const snaps = exportSnapshots();
     clearObjects();
@@ -1585,7 +2476,7 @@ export function createCanvasController(opts = {}) {
         if (!s || !MODULE_SIZES[s.kind]) return;
         const ed = s._editor || { x: 40, y: 40, w: MODULE_SIZES[s.kind].w, h: MODULE_SIZES[s.kind].h };
         const cfg = deepClone(s.cfg || getDefaultConfig(s.kind));
-        const group = createModuleVisual(fabricLib, s.kind, cfg, ed.w, ed.h, themeColors, { left: ed.x, top: ed.y });
+        const group = createLiveModuleHandle(fabricLib, s.kind, ed.w, ed.h, themeColors, { left: ed.x, top: ed.y });
         canvas.add(group);
         const id = s.id || genId();
         objects.push({ id, kind: s.kind, cfg, fabricObj: group });
@@ -1596,24 +2487,54 @@ export function createCanvasController(opts = {}) {
       });
     });
     drawGrid();
+    renderLiveStage();
+    updateFloatToolbar();
     canvas.renderAll();
   }
 
   function exportPngDataUrl(multiplier = 2) {
     if (!canvas) return null;
     const prevZoom = zoom;
-    const prevActive = canvas.getActiveObject();
+    const prevActiveId = selectedId;
     let url = null;
     withSuppressedSelection(() => {
       canvas.discardActiveObject();
       gridLines.forEach((l) => l.set('visible', false));
       clearSnapLines();
+
+      const tempSwaps = objects.map((item) => {
+        const dims = calcScaledDimensions(item.fabricObj);
+        const opaque = createModuleVisual(fabricLib, item.kind, item.cfg, dims.w, dims.h, themeColors, {
+          left: Math.round(item.fabricObj.left),
+          top: Math.round(item.fabricObj.top)
+        });
+        const prev = item.fabricObj;
+        const idx = canvas.getObjects().indexOf(prev);
+        canvas.remove(prev);
+        canvas.add(opaque);
+        if (idx >= gridLines.length) canvas.moveTo(opaque, idx);
+        return { item, prev, opaque };
+      });
+
+      canvas.setBackgroundColor(themeColors.bg || '#070d1a', () => {});
       canvas.setDimensions({ width: STAGE_WIDTH, height: STAGE_HEIGHT });
       canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
       canvas.renderAll();
       url = canvas.toDataURL({ format: 'png', multiplier });
+
+      tempSwaps.forEach(({ item, prev, opaque }) => {
+        const idx = canvas.getObjects().indexOf(opaque);
+        canvas.remove(opaque);
+        canvas.add(prev);
+        if (idx >= gridLines.length) canvas.moveTo(prev, idx);
+        item.fabricObj = prev;
+      });
+      canvas.setBackgroundColor('rgba(0,0,0,0)', () => {});
       gridLines.forEach((l) => l.set('visible', true));
-      if (prevActive) canvas.setActiveObject(prevActive);
+      if (prevActiveId) {
+        const activeItem = objects.find((o) => o.id === prevActiveId);
+        if (activeItem) canvas.setActiveObject(activeItem.fabricObj);
+      }
       zoom = prevZoom;
       applyZoom();
     });
@@ -1621,6 +2542,7 @@ export function createCanvasController(opts = {}) {
   }
 
   function dispose() {
+    closeInlineOverlay();
     window.removeEventListener('mousemove', onWindowMouseMove);
     window.removeEventListener('mouseup', onWindowMouseUp);
     window.removeEventListener('keydown', onWindowKeyDown);
@@ -1630,18 +2552,26 @@ export function createCanvasController(opts = {}) {
       canvas = null;
     }
     objects = [];
+    liveModuleEls.clear();
     gridLines = [];
     snapLines = [];
+    stageShellEl = null;
+    liveStageEl = null;
+    titlePillEl = null;
+    floatToolbarEl = null;
   }
 
   return {
     mount,
     loadSlide,
+    updateSlideMeta,
     restoreSnapshots,
     addModuleObject,
     updateModuleVisual,
     removeModuleObject,
     selectModuleById,
+    alignModule,
+    reorderZ,
     bringToFront,
     sendToBack,
     exportSlideModules,

@@ -6,7 +6,7 @@
  */
 
 import { THEME_DEFAULTS } from '../style.js';
-import { deepClone } from './history.js';
+import { deepClone, alignModuleBounds, reorderModuleZ } from './history.js';
 import {
   MODULE_KINDS,
   MODULE_ICONS,
@@ -16,6 +16,7 @@ import {
   getDefaultChartConfig,
   getDefaultConfig
 } from './defaults.js';
+import { renderSlideMiniPreview } from './preview.js';
 
 const THEME_COLOR_FIELDS = [
   { key: 'bg', alias: null, label: 'Hintergrund (bg)' },
@@ -54,13 +55,23 @@ function toHexColor(val, fallback = '#38bdf8') {
 }
 
 /**
- * Renders the Topics & Slides outline into `.ed-outline`.
- * Preserves E2E selectors `.ed-topic-header` and `.ed-slide-item`.
+ * Renders the Topics & Slides filmstrip outline into `.ed-outline`.
+ * Preserves E2E selectors `.ed-topic-header` and `.ed-slide-item` and supports
+ * live 16:9 miniature thumbnails plus HTML5 drag-and-drop slide reordering.
  */
 export function renderOutline(containerEl, state, callbacks) {
   if (!containerEl) return;
   const { spec, curTopic, curSlide } = state;
   const topics = spec?.topics || [];
+
+  if (typeof containerEl.querySelectorAll === 'function') {
+    containerEl.querySelectorAll('.ed-slide-thumb').forEach((el) => {
+      if (el._miniRo) {
+        el._miniRo.disconnect();
+        el._miniRo = null;
+      }
+    });
+  }
   containerEl.innerHTML = '';
 
   const topActions = mk('div', 'ed-outline-top');
@@ -70,6 +81,14 @@ export function renderOutline(containerEl, state, callbacks) {
   addTopicBtn.addEventListener('click', () => callbacks.onAddTopic());
   topActions.appendChild(addTopicBtn);
   containerEl.appendChild(topActions);
+
+  let dragSrc = null;
+  const clearDropMarks = () => {
+    if (typeof containerEl.querySelectorAll !== 'function') return;
+    containerEl.querySelectorAll('.ed-drop-before, .ed-drop-after, .ed-drop-into').forEach((el) => {
+      el.classList.remove('ed-drop-before', 'ed-drop-after', 'ed-drop-into');
+    });
+  };
 
   let globalCounter = 0;
 
@@ -99,6 +118,25 @@ export function renderOutline(containerEl, state, callbacks) {
 
     thTools.append(addSl, upT, dnT, dupT, delT);
     th.append(thLabel, thTools);
+
+    th.addEventListener('dragover', (e) => {
+      if (!dragSrc) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      clearDropMarks();
+      th.classList.add('ed-drop-into');
+    });
+    th.addEventListener('dragleave', () => th.classList.remove('ed-drop-into'));
+    th.addEventListener('drop', (e) => {
+      if (!dragSrc) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const src = dragSrc;
+      dragSrc = null;
+      clearDropMarks();
+      callbacks.onReorderSlide?.(src.ti, src.si, ti, (topic.slides || []).length);
+    });
+
     topicWrap.appendChild(th);
 
     const slides = topic.slides || [];
@@ -108,25 +146,71 @@ export function renderOutline(containerEl, state, callbacks) {
       const item = mk('div', 'ed-slide-item' + (isActive ? ' active' : ''));
       item.dataset.topic = String(ti);
       item.dataset.slide = String(si);
+      item.draggable = true;
 
-      const numSpan = mk('span', 'ed-slide-num', String(globalCounter));
-      const titleText = slide.menuTitle || slide.title || 'Ohne Titel';
-      const titleSpan = mk('span', 'ed-slide-title', titleText);
-      const countSpan = mk('span', 'ed-slide-count', String((slide.modules || []).length));
+      const cardTop = mk('div', 'ed-slide-card-top');
+      const thumbEl = mk('div', 'ed-slide-thumb');
+      renderSlideMiniPreview(thumbEl, spec, ti, si);
 
-      const tools = mk('span', 'ed-outline-tools');
+      const tools = mk('span', 'ed-outline-tools ed-slide-card-tools');
       const upS = iconBtn('↑', 'Folie nach oben', () => callbacks.onMoveSlide(ti, si, -1), si === 0);
       const dnS = iconBtn('↓', 'Folie nach unten', () => callbacks.onMoveSlide(ti, si, 1), si >= slides.length - 1);
       const dupS = iconBtn('⧉', 'Folie duplizieren', () => callbacks.onDuplicateSlideAt(ti, si));
       const delS = iconBtn('×', 'Folie löschen', () => callbacks.onDeleteSlideAt(ti, si), slides.length <= 1 && topics.length <= 1);
       delS.classList.add('danger');
-      tools.append(upS, dnS, dupS, delS);
+      tools.append(dupS, upS, dnS, delS);
+      cardTop.append(thumbEl, tools);
 
-      item.append(numSpan, titleSpan, countSpan, tools);
+      const metaRow = mk('div', 'ed-slide-meta');
+      const numSpan = mk('span', 'ed-slide-num', String(globalCounter));
+      const titleText = slide.menuTitle || slide.title || 'Ohne Titel';
+      const titleSpan = mk('span', 'ed-slide-title', titleText);
+      const countSpan = mk('span', 'ed-slide-count', String((slide.modules || []).length));
+      metaRow.append(numSpan, titleSpan, countSpan);
+
+      item.append(cardTop, metaRow);
       item.addEventListener('click', (e) => {
         if (e.target.closest('button')) return;
         callbacks.onSelectSlide(ti, si);
       });
+
+      item.addEventListener('dragstart', (e) => {
+        dragSrc = { ti, si };
+        if (e.dataTransfer) {
+          e.dataTransfer.setData('application/x-showkit-slide', JSON.stringify(dragSrc));
+          e.dataTransfer.effectAllowed = 'move';
+        }
+        item.classList.add('ed-dragging');
+      });
+      item.addEventListener('dragend', () => {
+        dragSrc = null;
+        item.classList.remove('ed-dragging');
+        clearDropMarks();
+      });
+      item.addEventListener('dragover', (e) => {
+        if (!dragSrc) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const rect = item.getBoundingClientRect();
+        const isAfter = rect.height ? (e.clientY >= rect.top + rect.height / 2) : false;
+        clearDropMarks();
+        item.classList.add(isAfter ? 'ed-drop-after' : 'ed-drop-before');
+      });
+      item.addEventListener('dragleave', () => {
+        item.classList.remove('ed-drop-before', 'ed-drop-after');
+      });
+      item.addEventListener('drop', (e) => {
+        if (!dragSrc) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = item.getBoundingClientRect();
+        const isAfter = rect.height ? (e.clientY >= rect.top + rect.height / 2) : false;
+        const src = dragSrc;
+        dragSrc = null;
+        clearDropMarks();
+        callbacks.onReorderSlide?.(src.ti, src.si, ti, isAfter ? si + 1 : si);
+      });
+
       topicWrap.appendChild(item);
     });
 
@@ -194,7 +278,8 @@ export function renderInspector(containerEl, state, callbacks) {
   } = state;
 
   const activeTab = inspectorTab === 'module' && !selectedModule ? 'slide' : inspectorTab;
-  const scrollPrev = containerEl.scrollTop;
+  const prevBody = typeof containerEl.querySelector === 'function' ? containerEl.querySelector('.ed-insp-body') : null;
+  const scrollPrev = prevBody ? prevBody.scrollTop : (containerEl.scrollTop || 0);
 
   containerEl.innerHTML = '';
 
@@ -225,7 +310,7 @@ export function renderInspector(containerEl, state, callbacks) {
     renderSlideTopicInspector(body, spec, curTopic, curSlide, slideCanvasModified, callbacks);
   }
 
-  containerEl.scrollTop = scrollPrev;
+  body.scrollTop = scrollPrev;
 }
 
 /* ============================================================================
@@ -282,6 +367,15 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
   restoreBtn.disabled = !hasEditorCoords && !slideCanvasModified;
   restoreBtn.addEventListener('click', () => callbacks.onRestoreFlowLayout());
   secLayout.appendChild(restoreBtn);
+
+  if (typeof callbacks.onOpenTemplates === 'function') {
+    const tplBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block ed-insp-tpl-btn', '✨ Vorlage...');
+    tplBtn.type = 'button';
+    tplBtn.id = 'btn-insp-template';
+    tplBtn.title = 'Folie aus einer von 7 Vorlagen erstellen oder anwenden';
+    tplBtn.addEventListener('click', () => callbacks.onOpenTemplates());
+    secLayout.appendChild(tplBtn);
+  }
   container.appendChild(secLayout);
 
   const secTopic = section('Aktuelles Thema');
@@ -466,6 +560,46 @@ function renderModuleInspector(container, selected, callbacks) {
   });
   posSec.appendChild(grid);
   container.appendChild(posSec);
+
+  const alignSec = section('Ausrichten & Ebene');
+  const alignGrid = mk('div', 'ed-align-grid');
+  const alignButtons = [
+    { label: 'Links', type: 'align', arg: 'left', title: 'Links ausrichten' },
+    { label: 'Mitte', type: 'align', arg: 'center', title: 'Horizontal zentrieren' },
+    { label: 'Rechts', type: 'align', arg: 'right', title: 'Rechts ausrichten' },
+    { label: 'Oben', type: 'align', arg: 'top', title: 'Oben ausrichten' },
+    { label: 'Vert. Mitte', type: 'align', arg: 'middle', title: 'Vertikal zentrieren' },
+    { label: 'Unten', type: 'align', arg: 'bottom', title: 'Unten ausrichten' },
+    { label: 'Volle Breite', type: 'align', arg: 'fullWidth', title: 'Volle Bühnenbreite (880 px)' },
+    { label: 'Nach vorn', type: 'z', arg: 'forward', title: 'Eine Ebene nach vorn' },
+    { label: 'Nach hinten', type: 'z', arg: 'backward', title: 'Eine Ebene nach hinten' }
+  ];
+  alignButtons.forEach((btnDef) => {
+    const btn = mk('button', 'ed-btn ed-btn-xs ed-align-btn', btnDef.label);
+    btn.type = 'button';
+    btn.title = btnDef.title;
+    if (btnDef.type === 'align') btn.dataset.align = btnDef.arg;
+    else btn.dataset.z = btnDef.arg;
+    btn.addEventListener('click', () => {
+      if (btnDef.type === 'align') {
+        if (typeof callbacks.onAlignModule === 'function') {
+          callbacks.onAlignModule(id, btnDef.arg);
+        } else {
+          const next = alignModuleBounds(geomState, btnDef.arg);
+          callbacks.onUpdateModuleBounds(id, next, true);
+        }
+      } else if (typeof callbacks.onReorderZ === 'function') {
+        callbacks.onReorderZ(id, btnDef.arg);
+      } else if (btnDef.arg === 'forward') {
+        callbacks.onBringToFront?.(id);
+      } else {
+        callbacks.onSendToBack?.(id);
+      }
+    });
+    alignGrid.appendChild(btn);
+  });
+  alignSec.appendChild(alignGrid);
+  container.appendChild(alignSec);
 
   const contentSec = section('Inhalt & Konfiguration');
   const notifyCfg = (commit = false, rebuildInspector = false) => {
@@ -1786,14 +1920,12 @@ function buildNestedModulesEditor(parentEl, modulesArr, notifyCfg) {
     const tools = mk('span', 'ed-outline-tools');
     const up = iconBtn('↑', 'Nach oben', () => {
       if (idx <= 0) return;
-      const [item] = modulesArr.splice(idx, 1);
-      modulesArr.splice(idx - 1, 0, item);
+      modulesArr.splice(0, modulesArr.length, ...reorderModuleZ(modulesArr, idx, 'backward'));
       notifyCfg(true, true);
     }, idx === 0);
     const dn = iconBtn('↓', 'Nach unten', () => {
       if (idx >= modulesArr.length - 1) return;
-      const [item] = modulesArr.splice(idx, 1);
-      modulesArr.splice(idx + 1, 0, item);
+      modulesArr.splice(0, modulesArr.length, ...reorderModuleZ(modulesArr, idx, 'forward'));
       notifyCfg(true, true);
     }, idx >= modulesArr.length - 1);
     const rm = iconBtn('×', 'Kindmodul löschen', () => {

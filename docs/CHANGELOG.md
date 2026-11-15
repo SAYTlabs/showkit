@@ -4,6 +4,43 @@ Alle wesentlichen Änderungen an ShowKit werden in dieser Datei im Format nach [
 
 ---
 
+## [2.0.0] - 2026-11-15
+
+Großes Studio-Upgrade von ShowKit: Vereinheitlichung auf einen einzigen **Unified Studio Editor** (`/?edit`, `/?edit=1`, `/?edit=2`), Canva/PowerPoint-ähnliche **Live-Slide-Hauptbühne** mit schwebender Schnell-Toolbar, Doppelklick-Inline-Bearbeitung, visuellem Folien-Filmstreifen, **7 Folien-Vorlagen**, **Ausrichtungs-/Ebenen-Werkzeugen**, **Auto-Save**, **Tastenkürzel-Hilfe**, **integrierter Git-Versionierung (`/__git`)** sowie **automatischem Port-Fallback**.
+
+### Added
+- **Präsentation-zu-Editor-Wechsel & Deep-Linking (`src/engine.js`, `src/spec-deck.js`, `src/editor-wysiwyg.js`):**
+  - Neuer Button **`✎ Bearbeiten`** (`#editBtn`) in `#topbar` neben `#menuBtn` sowie Taste **`E`** im Präsentationsmodus für Spec-Decks (`setEditHandler`, `globalIdx()`), um direkt auf der aktuellen Folie in den Editor zu springen (`/?edit=1&s=<globalIdx>`).
+  - Unterstützung für `?s=<globalSlideIdx>` sowohl in `bootSpec()` (`mapGlobalSlideIndex()`) als auch beim Start des Studio Editors (`mountWysiwygEditor`).
+- **Live-Slide-Hauptbühne (`src/wysiwyg/canvas.js`):**
+  - Zwei-Ebenen-Stage in `.ed-stage-shell`: `.ed-live-stage` (`960x540`) rendert die echte ShowKit-Folie (`.topic-tag`, `.ed-live-title`, `applyTheme`, reale SVG-Charts, KPIs, Tabellen und Module) direkt hinter dem transparenten Fabric-Layer (`#fabric-canvas` mit 8 Resize-Handles, `20px`-Grid und `10px`-Smart-Snap).
+  - Temporär opaker Render-Pfad in `exportPngDataUrl(2)` für verlustfreie `2x`-PNG-Exports.
+  - Schwebende Schnell-Toolbar (`.ed-float-toolbar`) direkt am ausgewählten Element mit `Links`, `Mitte`, `Rechts`, `Breit`, `Vor`, `Zurück`, `Duplizieren` und `Löschen`.
+  - Doppelklick-Inline-Textbearbeitung (`.ed-inline-edit-overlay`) direkt auf Modulen (`heading`, `paragraph`, `foot`, `list`, `panel`, `kpiCards`, `table` -> `onInlineEdit`) sowie auf dem Folientitel (`y < 48` oder `.ed-title-edit-pill` -> `onSlideTitleEdit`).
+- **Ausrichtungs- & Ebenen-Werkzeuge (`src/wysiwyg/history.js`, `src/wysiwyg/inspector.js`):**
+  - Pure Geometrie- & Z-Order-Helfer `alignModuleBounds()` (`left`, `center`, `right`, `top`, `middle`, `bottom`, `fullWidth`) und `reorderModuleZ()` (`front`, `back`, `forward`, `backward`).
+  - 9-Button-Grid **Ausrichten & Ebene** (`.ed-align-grid`) im Modul-Inspector sowie `reorderModuleZ`-Unterstützung in verschachtelten Listen.
+- **Visueller Folien-Filmstreifen mit Drag & Drop (`src/wysiwyg/preview.js`, `src/wysiwyg/inspector.js`):**
+  - `renderSlideMiniPreview(container, spec, topicIdx, slideIdx)` rendert echte skalierte 16:9-Miniaturvorschauen mit `ResizeObserver` in jeder `.ed-slide-item`-Karte.
+  - HTML5 Drag & Drop zum Umsortieren von Folien innerhalb eines Topics oder zwischen Topics.
+- **7 Folien-Vorlagen (`src/wysiwyg/defaults.js`, `src/editor-wysiwyg.js`):**
+  - `SLIDE_TEMPLATES` & `createSlideFromTemplate(id)`: `blank` (*Leere Folie*), `title` (*Titelfolie / Kapitel*), `kpi-dashboard` (*KPI-Dashboard*), `two-col` (*2-Spalten-Vergleich*), `chart-insights` (*Chart & Kernaussagen*), `table-summary` (*Datentabelle & Fazit*) und `architecture` (*Architektur & Prozess*).
+  - Vorlagen-Picker-Modal (`#template-modal`) über **`✨ Vorlage...`** (`#btn-template`, Taste `T`, sowie `#btn-insp-template` im Folien-Inspector) mit Live-Miniaturen.
+- **Auto-Save & Tastenkürzel-Hilfe (`src/editor-wysiwyg.js`):**
+  - Toggle **`Auto-Save`** (`#btn-autosave`) mit debouncetem `PUT /__save` (`1200 ms`) und Bestätigung `Auto-Save ✓`.
+  - Hilfe-Modal (`#help-modal`) über Button **`?`** (`#btn-help`) oder Taste **`?`**.
+- **Integrierte Git-Versionierung & Port-Fallback (`bin/showkit-dev.js`, `src/editor-wysiwyg.js`):**
+  - Sichere Dev-Server-Endpunkte `GET /__git` und `POST /__git` (`commit`, `restore`) über `execFileSync('git', ...)` ohne Shell-Interpolation und mit Hash-Validierung (`/^[0-9a-f]{4,40}$/i`).
+  - **`Git-Versionen`**-Modal (`#btn-git` -> `#git-modal`) für Branch-/Status-Anzeige, Snapshot-Commits und Ein-Klick-Wiederherstellung in-place (`applyLoadedSpec`), inklusive sauberer Anzeige ohne Git-Repo.
+  - Automatischer `EADDRINUSE`-Port-Fallback (`MAX_PORT_ATTEMPTS = 15`, z. B. `4173 -> 4174`).
+
+### Changed
+- **Einheitlicher Studio Editor (`bin/showkit-dev.js`, `src/editor.js`, `src/editor-wysiwyg.js`):** `/?edit`, `/?edit=1` und `/?edit=2` booten nun einheitlich `/src/editor-wysiwyg.js`; [`src/editor.js`](../src/editor.js) wurde durch eine reine ES-Modul-Re-Export-Brücke (`export * from './editor-wysiwyg.js'`) ersetzt.
+- **Paket-Metadaten (`package.json`):** Version auf `2.0.0` angehoben und Beschreibung auf Unified Studio Editor & Git-Versionierung aktualisiert.
+- **Dokumentation:** Alle 8 Markdown-Dateien auf ShowKit v2.0.0 aktualisiert.
+
+---
+
 ## [1.0.0] - 2026-11-15
 
 Vollständige Konsolidierung und Überarbeitung auf Basis des Branches `rework-wysiwyg`: modulare WYSIWYG-Architektur, Hybrid-Layout, vollständige 13 Spec-Module & 11 Chart-Typen, `dispose()`-Lifecycle sowie HTML-, PDF- und PPTX-Export.
@@ -18,7 +55,7 @@ Vollständige Konsolidierung und Überarbeitung auf Basis des Branches `rework-w
   - Aufgeteilt in `defaults.js`, `history.js`, `canvas.js`, `inspector.js` und `preview.js`.
   - Lokal vendoriertes [`vendor/fabric.min.js`](../vendor/fabric.min.js) (`5.3.1`, offline-fähig, CDN nur als Fallback).
   - Echte ShowKit-Live-Vorschau (`renderModule()` + `applyTheme()`) in Split-Panel (`P`) und Vollbild-Modal inklusive Markdown-Vorschau (`specToMarkdown`) und Direktstart `Präsentieren` (`/?s=<index>`).
-  - Verlustfreie pro-Folie Undo-/Redo-History (bis 50 Einträge) und Zwischenablage (`Ctrl+C/V/D` mit `+20px` Paste-Offset).
+  - Verlustfreie pro-Folie Undo-/Redo-History (bis 50 Einträge) und Clipboard (`Ctrl+C/V/D` mit `+20px` Paste-Offset).
   - Visueller Chart-Editor mit Live-Typkonvertierung (`adaptChartConfig`) für alle 11 Diagrammtypen, visueller Tabellen-Editor und rekursiver `buildNestedModulesEditor` für verschachtelte Kindmodule in `panel` und `grid2`.
   - Deck-Meta-Editor, Live-7-Farben-Theme-Inspector und `"Flow-Layout wiederherstellen"`-Aktion.
   - Export-Menü im Editor für PNG (`2x`), JSON, HTML, PDF und PPTX.

@@ -1,65 +1,58 @@
-# ShowKit v1.0.0 - Umsetzungsplan (`rework-wysiwyg`)
+# ShowKit v2.0.0 - Umsetzungsplan (Unified Studio Editor)
 
 **Status:** Abgeschlossen (November 2026)
-**Branch:** `rework-wysiwyg`
-**Ziel:** Konsolidierung der ShowKit-Engine, Vervollständigung des JSON-Spec- & Chart-Ökosystems, vollständige Modularisierung des WYSIWYG-Editors (`?edit=2`), Offline-Bereitstellung von Fabric.js, Multi-Format-Export (HTML/PDF/PPTX) sowie Absicherung durch Unit-, Integrations- und E2E-Tests.
+**Branch:** `feat/unified-studio-editor` (Release `v2.0.0`)
+**Ziel:** Ablösung der zweigleisigen Editor-Architektur (`?edit=1` vs. `?edit=2`) durch einen einzigen **Unified Studio Editor**, Aufwertung zur echten Canva/PowerPoint-Live-Slide-Hauptbühne mit Inline-Bearbeitung, 7 Vorlagen, Ausrichtungs-Werkzeugen und Filmstreifen sowie integrierter Git-Versionierung (`/__git`) und robustem Dev-Server-Port-Fallback.
 
 ---
 
-## Architektur-Entscheidungen
+## Architektur-Entscheidungen (v2.0.0)
 
-| Bereich | Ziel in v1.0.0 | Umsetzung im Repository |
+| Bereich | Ziel in v2.0.0 | Umsetzung im Repository |
 |---|---|---|
-| **Runtime-Abhängigkeiten** | Zero Runtime Dependencies, Offline-Editor | `package.json` ohne `dependencies`; `fabric.min.js` (`5.3.1`) in [`vendor/fabric.min.js`](../vendor/fabric.min.js); `playwright` nur als `devDependency` |
-| **Module-Format** | Einheitliche ES-Module (Node >= 20, Browser) | Sämtlicher Code in `src/` und `bin/` als ES-Module (`"type": "module"`) statt CommonJS-Mischung |
-| **WYSIWYG-Editor** | Modulare 5-Datei-Subarchitektur + Orchestrator | [`src/editor-wysiwyg.js`](../src/editor-wysiwyg.js) + `src/wysiwyg/{defaults,history,canvas,inspector,preview}.js` |
-| **Layout-Modell** | Hybrid: Flow-Default + optionale 16:9 Canvas Stage | `src/spec.js` & `src/style.js`: Flow ohne `_editor`, `.wysiwyg-stage-runtime` bei `_editor` |
-| **Test-Runner** | Schnelle Zero-Dep Node-Tests + Playwright E2E | `node test/*.test.{js,mjs}` via `npm test` + `node test/e2e/wysiwyg.spec.mjs` via `npm run test:e2e` |
+| **Einheitliches Routing** | Ein einziger Studio Editor für `?edit`, `?edit=1`, `?edit=2` | [`bin/showkit-dev.js`](../bin/showkit-dev.js) prüft `searchParams.has('edit')`; [`src/editor.js`](../src/editor.js) re-exportiert [`src/editor-wysiwyg.js`](../src/editor-wysiwyg.js) |
+| **Präsentations-Brücke** | Direktsprung Folie <-> Editor | `#editBtn` (`✎ Bearbeiten`) + Taste `E` in [`src/engine.js`](../src/engine.js) + `?s=<idx>` Mapping in [`src/spec-deck.js`](../src/spec-deck.js) & [`src/editor-wysiwyg.js`](../src/editor-wysiwyg.js) |
+| **Live-Slide-Hauptbühne** | Echte 16:9 ShowKit-Folie hinter transparenten Handles | `.ed-live-stage` + transparentes Fabric-Layer + `.ed-float-toolbar` + `.ed-inline-edit-overlay` in [`src/wysiwyg/canvas.js`](../src/wysiwyg/canvas.js) |
+| **Vorlagen & Geometrie** | Reine Node-testbare Templates & Ausrichtung | 7 `SLIDE_TEMPLATES` (`defaults.js`), `alignModuleBounds` & `reorderModuleZ` (`history.js`) ohne DOM-Abhängigkeit |
+| **Git-Versionierung** | Sichere Snapshots & Ein-Klick-Restore im Browser | `GET/POST /__git` via `execFileSync('git', ...)` + `#btn-git` Modal; automatischer `EADDRINUSE`-Port-Fallback |
 
 ---
 
-## Phasenübersicht (Abgeschlossen)
+## Meilenstein-Phasen v2.0.0 (Abgeschlossen)
 
-### Phase 0: Inventur, Cleanup & Vendoring ✅
-- [x] `vendor/fabric.min.js` (`5.3.1`, 311 KB) lokal im Repository eingebettet (`loadFabric()` primär lokal, CDN als Fallback)
-- [x] Obsoleten/toten Code bereinigt: früheres CommonJS-Editor-Gerüst, monolithischen WYSIWYG-Vorgänger sowie veraltete Arbeitsdateien entfernt
-- [x] `package.json` bereinigt: Scripts (`dev`, `dev:spec`, `export`, `export:spec`, `test`, `test:engine`, `test:spec`, `test:wysiwyg`, `test:e2e`) und `playwright` in `devDependencies` festgelegt
+### Phase 1: Dev-Server, Port-Fallback, Git-API & Präsentations-Brücke ✅
+- [x] [`bin/showkit-dev.js`](../bin/showkit-dev.js): Unified `?edit` / `?edit=1` / `?edit=2` Routing auf `/src/editor-wysiwyg.js` vereinheitlicht
+- [x] Automatischer `EADDRINUSE`-Port-Fallback (`MAX_PORT_ATTEMPTS = 15`, `4173 -> 4174 -> ...`) vor `listen()` implementiert
+- [x] Sichere Git-API (`GET /__git`, `POST /__git` für `commit` und `restore` mit Hash-Validierung `/^[0-9a-f]{4,40}$/i` und `execFileSync` ohne Shell-Interpolation) ergänzt
+- [x] [`src/editor.js`](../src/editor.js) auf eine schlanke Re-Export-Brücke (`export * from './editor-wysiwyg.js'`) umgestellt
+- [x] [`src/engine.js`](../src/engine.js) (ohne Eingriff in `fitSlide()`) um `onEdit`, `setEditHandler()`, `globalIdx()`, `#editBtn` (`✎ Bearbeiten`), Taste `E` und vollständigen `dispose()`-Cleanup erweitert
+- [x] [`src/spec-deck.js`](../src/spec-deck.js) um `mapGlobalSlideIndex()` (`?s=<idx>`) und Editor-Button-Verdrahtung erweitert; `package.json` auf `2.0.0` aktualisiert
 
-### Phase 1: Core-Engine & Theme-Härtung ✅
-- [x] `createShow()` in [`src/engine.js`](../src/engine.js) um vollständige `dispose()`-Lifecycle-Methode erweitert (Listener, Timer, `rAF`/`requestIdleCallback`, `ResizeObserver`, `#showkit-base-css`/`#showkit-deck-css` Cleanup bei 0 aktiven Mounts, Re-Mount-Fähigkeit)
-- [x] `THEME_DEFAULTS` (13 kanonische Variablen) und `THEME_ALIASES` (`ink`, `muted`, `accent`, `accent2`) in [`src/style.js`](../src/style.js) standardisiert
+### Phase 2: Studio Stage Engine, Vorlagen, Ausrichtung & Mini-Thumbnails ✅
+- [x] [`src/wysiwyg/defaults.js`](../src/wysiwyg/defaults.js): 7 `SLIDE_TEMPLATES` (`blank`, `title`, `kpi-dashboard`, `two-col`, `chart-insights`, `table-summary`, `architecture`) und `createSlideFromTemplate()` ergänzt
+- [x] [`src/wysiwyg/history.js`](../src/wysiwyg/history.js): Reine Helper `alignModuleBounds()` (`left`, `center`, `right`, `top`, `middle`, `bottom`, `fullWidth`) und `reorderModuleZ()` (`front`, `back`, `forward`, `backward`) ergänzt
+- [x] [`src/wysiwyg/canvas.js`](../src/wysiwyg/canvas.js): Zwei-Ebenen-Bühne (`.ed-live-stage` hinter transparentem `#fabric-canvas`), `.ed-float-toolbar`, Doppelklick-Inline-Texteditor (`.ed-inline-edit-overlay`, `.ed-title-edit-pill`) sowie temporär opakes Rendering für `exportPngDataUrl(2)` umgesetzt
+- [x] [`src/wysiwyg/preview.js`](../src/wysiwyg/preview.js): `renderSlideMiniPreview()` für skalierte 16:9-Miniaturen im Filmstreifen und Vorlagen-Picker ergänzt
 
-### Phase 2: Chart-Erweiterung & Spec-Module ✅
-- [x] [`src/charts.js`](../src/charts.js) auf alle **11 Chart-Typen** erweitert (`comboBarLine`, `lineMulti`, `groupedBars`, `hbars`, `gauge`, `waterfall`, `bar`, `donut`, `pie`, `line`, `stackedBar`) mit durchgängiger CSS-Variablen-Unterstützung
-- [x] [`src/modules.js`](../src/modules.js) auf alle **13 Spec-Module** mit konsistenten Schemas & Aliases erweitert (`heading`, `paragraph` mit `html`, `list`, `kpiCards` mit `items`, `chart`, `table`, `stackRow`, `staircase`, `stackCol`, `stackLegend`, `panel`, `grid2`, `foot`)
+### Phase 3: Unified Studio UI, Filmstreifen, Modale & Auto-Save ✅
+- [x] [`src/wysiwyg/inspector.js`](../src/wysiwyg/inspector.js): Visuelle `.ed-slide-item`-Filmstreifenkarten mit Live-Thumbnails und HTML5-Drag-and-Drop-Sortierung sowie 9-Button-Grid **Ausrichten & Ebene** (`.ed-align-grid`) umgesetzt
+- [x] [`src/editor-wysiwyg.js`](../src/editor-wysiwyg.js): `?s=<idx>` Deep-Link-Boot, `#btn-template` Modal (Taste `T`), `#btn-autosave` (1,2 s Debounce), `#btn-git` Historie/Snapshot/Restore-Modal, `#btn-help` Tastenkürzel-Modal (`?`) sowie vollständige Stage-Callback-Verdrahtung ergänzt
 
-### Phase 3: Hybrid-Layout (Flow + 16:9 Canvas Stage) ✅
-- [x] `renderSlideBody()` in [`src/spec.js`](../src/spec.js) implementiert automatische Erkennung: Flow-Layout als Default (100 % kompatibel zu manuellen/KI-Specs) und `.wysiwyg-stage-runtime` (`aspect-ratio: 16 / 9`) bei `_editor: { x, y, w, h }`
-- [x] Explizites `"layout": "flow"` sowie Editor-Button `"Flow-Layout wiederherstellen"` integriert
-
-### Phase 4: Modularer WYSIWYG-Editor (`?edit=2`) ✅
-- [x] Monolithische Editor-Struktur in [`src/editor-wysiwyg.js`](../src/editor-wysiwyg.js) + 5 klar getrennte Submodule unter `src/wysiwyg/` zerlegt (`defaults.js`, `history.js`, `canvas.js`, `inspector.js`, `preview.js`)
-- [x] Alle 13 Modul-Editoren, visueller Chart-Editor (alle 11 Typen mit `adaptChartConfig`), visueller Tabellen-Editor und `buildNestedModulesEditor` (`panel` & `grid2`) implementiert
-- [x] Echte ShowKit-Live-Vorschau (`renderSlideIntoContainer` mit `renderModule()` + `applyTheme()`) im Split-Panel (`P`) und Vollbild-Modal inklusive Markdown-Ansicht und `"Präsentieren"`-Link integriert
-- [x] Verlustfreie pro-Folie Undo-/Redo-History (max. 50) & Clipboard (`Ctrl+C/V/D`) in `history.js` implementiert
-- [x] `PUT /__save` Server-Persistenz (mit JSON-Download-Fallback) und Theme-/Deck-Inspector aufgebaut
-
-### Phase 5: Export-CLI & Dev-Server-Endpunkte ✅
-- [x] [`src/export.js`](../src/export.js): `exportSpecHtml()` optimiert (kopiert nur `src/` statt Gesamt-Repo) und ES-Bundler um `import { a as b }` Alias-Bindungen erweitert
-- [x] PDF-Export (`exportDeckPdf` / `exportSpecPdf`) via Playwright-Chromium implementiert
-- [x] PPTX-Export (`exportDeckPptx` / `exportSpecPptx`) inklusive zero-dep OOXML/ZIP-Packer (`buildPptxBuffer`) implementiert
-- [x] [`bin/showkit-export.js`](../bin/showkit-export.js) um `--pdf` und `--pptx` sowie [`bin/showkit-dev.js`](../bin/showkit-dev.js) um `GET /__export?format=html|pdf|pptx` erweitert
-
-### Phase 6: Test-Suite & Dokumentation ✅
-- [x] Unit- und Integrationstests aktualisiert und ausgebaut (`test/engine.test.js`, `test/spec.test.js`, `test/wysiwyg.test.js`, `test/editor-wysiwyg.test.mjs`)
-- [x] Playwright E2E-Testsuite unter `test/e2e/wysiwyg.spec.mjs` eingerichtet (`npm run test:e2e`)
-- [x] Alle 8 Markdown-Dokumente auf v1.0.0 vereinheitlicht
+### Phase 4: Verifizierung & Dokumentation ✅
+- [x] Unit- und Integrations-Tests (`test/engine.test.js`, `test/spec.test.js`, `test/wysiwyg.test.js`, `test/editor-wysiwyg.test.mjs`) sowie Playwright-E2E-Tests (`test/e2e/wysiwyg.spec.mjs`) auf alle v2.0.0-Funktionen erweitert
+- [x] Alle 8 Markdown-Dokumente (`README.md`, `QUICKSTART.md`, `KNOWLEDGE.md`, `WYSIWYG-EDITOR-DOKUMENTATION.md`, `docs/ARCHITECTURE.md`, `docs/PLAN.md`, `docs/TODO.md`, `docs/CHANGELOG.md`) auf ShowKit v2.0.0 aktualisiert
 
 ---
 
-## Ausblick für v2+ (Backlog)
+## Fundament (v1.0.0, Abgeschlossen ✅)
+- Zero-Runtime-Dependencies (`vendor/fabric.min.js` lokal eingebettet, `playwright` nur als `devDependency`)
+- Core-Engine (`dispose()`), 11 SVG-Charts mit CSS-Theme-Variablen, 13 Spec-Module, Hybrid-Layout (Flow + `.wysiwyg-stage-runtime`), HTML-/PDF-/PPTX-Export-CLI (`src/export.js`, `bin/showkit-export.js`)
 
-- Multi-Selektion und Ausrichtungs-Toolbar (links/mittig/rechts, gleichmäßig verteilen) auf der Canvas
-- Folienübergreifende Undo-/Redo-History inklusive Outline-Reordering
-- Upload-/Asset-Verwaltung für lokale Bilder im Dev-Server
-- Echtzeit-Kollaboration über WebSockets
+---
+
+## Ausblick für v2.1+ (Backlog)
+
+- Multi-Selektion mehrerer Module auf der Stage (gemeinsam verschieben, ausrichten, gruppiert skalieren und gleichmäßig verteilen)
+- Folienübergreifende globale Undo-/Redo-History (inklusive Folien-Hinzufügen, Löschen und Filmstreifen-Reordering)
+- Bild- und Asset-Modul (`image`) mit lokalem Upload-Endpunkt in `bin/showkit-dev.js`
+- Kollaboratives Echtzeit-Editing über WebSockets

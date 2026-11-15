@@ -91,13 +91,15 @@ let engineActiveMounts = 0;
  * @param {string} [o.menuTitle] Ueberschrift des Inhaltsverzeichnisses
  * @param {Object<string,string>} [o.theme] Theme-Overrides (CSS-Custom-Props)
  * @param {number} [o.fitDelay] ms: Nachmessung nach dem Einblenden (default 1800)
+ * @param {(globalSlideIdx: number) => void} [o.onEdit] Optionaler Callback fuer Bearbeiten-Button/Taste E
  */
 export function createShow(o = {}) {
   const opts = {
     brand: o.brand || '',
     menuTitle: o.menuTitle || 'Inhalt',
     theme: o.theme || null,
-    fitDelay: typeof o.fitDelay === 'number' ? o.fitDelay : 1800
+    fitDelay: typeof o.fitDelay === 'number' ? o.fitDelay : 1800,
+    onEdit: typeof o.onEdit === 'function' ? o.onEdit : null
   };
 
   /** @type {Array<{name: string, slides: Array}>} */
@@ -277,6 +279,11 @@ export function createShow(o = {}) {
     menuBtn.type = 'button';
     menuBtn.textContent = 'Men\u00FC';
     topbar.appendChild(brand);
+    let editBtn = null;
+    if (opts.onEdit) {
+      editBtn = createEditButton();
+      topbar.appendChild(editBtn);
+    }
     topbar.appendChild(menuBtn);
     rootEl.appendChild(topbar);
 
@@ -339,7 +346,28 @@ export function createShow(o = {}) {
     menu.appendChild(menuList);
     rootEl.appendChild(menu);
 
-    chrome = { progress, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuBtn };
+    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuBtn, editBtn };
+  }
+
+  function createEditButton() {
+    const b = document.createElement('button');
+    b.id = 'editBtn';
+    b.type = 'button';
+    b.textContent = '\u270E Bearbeiten';
+    b.title = 'Folie im Studio-Editor bearbeiten (Taste E)';
+    b.style.pointerEvents = 'auto';
+    b.style.marginLeft = 'auto';
+    b.style.marginRight = '8px';
+    b.style.background = 'var(--panel)';
+    b.style.color = 'var(--txt)';
+    b.style.border = '1px solid var(--line)';
+    b.style.borderRadius = '8px';
+    b.style.padding = '6px 12px';
+    b.style.font = 'inherit';
+    b.style.fontSize = '13px';
+    b.style.cursor = 'pointer';
+    b.style.opacity = '0.88';
+    return b;
   }
 
   function renderDots() {
@@ -496,6 +524,16 @@ export function createShow(o = {}) {
         case 'o': case 'O': toggleMenu(); break;
         case 'Escape': closeMenu(); break;
         case 'f': case 'F': toggleFullscreen(); break;
+        case 'e': case 'E':
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && opts.onEdit) {
+            const tgt = e.target;
+            const tag = tgt && tgt.tagName ? String(tgt.tagName).toUpperCase() : '';
+            if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !(tgt && tgt.isContentEditable)) {
+              e.preventDefault();
+              opts.onEdit(globalIdx());
+            }
+          }
+          break;
         default: break;
       }
     });
@@ -536,6 +574,11 @@ export function createShow(o = {}) {
     if (typeof window !== 'undefined') on(window, 'load', refitAll);
 
     // Chrome-Klicks (Delegation)
+    if (chrome.editBtn) {
+      on(chrome.editBtn, 'click', () => {
+        if (opts.onEdit) opts.onEdit(globalIdx());
+      });
+    }
     on(chrome.prev, 'click', prevTopic);
     on(chrome.up, 'click', detailUp);
     on(chrome.down, 'click', detailDown);
@@ -704,12 +747,34 @@ export function createShow(o = {}) {
     styleInjected = false;
   }
 
+  function setEditHandler(fn) {
+    opts.onEdit = typeof fn === 'function' ? fn : null;
+    if (!mounted || !chrome.topbar) return;
+    if (opts.onEdit && !chrome.editBtn) {
+      const b = createEditButton();
+      chrome.editBtn = b;
+      if (chrome.menuBtn && typeof chrome.topbar.insertBefore === 'function') {
+        chrome.topbar.insertBefore(b, chrome.menuBtn);
+      } else {
+        chrome.topbar.appendChild(b);
+      }
+      on(b, 'click', () => {
+        if (opts.onEdit) opts.onEdit(globalIdx());
+      });
+    } else if (!opts.onEdit && chrome.editBtn) {
+      removeNodeSafe(chrome.editBtn);
+      chrome.editBtn = null;
+    }
+  }
+
   return {
     topic,
     mount,
     go,
     refitAll,
     dispose,
+    setEditHandler,
+    globalIdx,
     get topics() { return TOPICS; }
   };
 }

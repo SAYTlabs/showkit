@@ -307,3 +307,290 @@ export function getDefaultConfig(kind) {
   if (!def) throw new Error('Unbekannter Modul-Typ: ' + kind);
   return deepClone(def);
 }
+
+/**
+ * 7 Canva/PowerPoint-inspired slide templates returning valid ShowKit slide specs.
+ * Pure data builders with zero DOM dependencies.
+ * @type {Array<{ id: string, name: string, icon: string, description: string, build: () => Object }>}
+ */
+export const SLIDE_TEMPLATES = [
+  {
+    id: 'blank',
+    name: 'Leere Folie',
+    icon: '□',
+    description: 'Schlichte Folie mit Überschrift und Textabsatz',
+    build: () => ({
+      title: 'Neue Folie',
+      modules: [
+        {
+          type: 'heading',
+          text: 'Kernaussage dieser Folie',
+          level: 2,
+          _editor: { x: 40, y: 40, w: 880, h: 60 }
+        },
+        {
+          type: 'paragraph',
+          html: 'Hier Ihren <b>wichtigsten Text</b> oder eine kurze Zusammenfassung einfügen.',
+          _editor: { x: 40, y: 120, w: 880, h: 140 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'title',
+    name: 'Titelfolie / Kapitel',
+    icon: '★',
+    description: 'Zentrierte Titelfolie mit Kicker, Haupttitel und Untertitel',
+    build: () => ({
+      title: 'Präsentationstitel',
+      centered: true,
+      modules: [
+        {
+          type: 'heading',
+          text: 'KAPITEL / ÜBERBLICK',
+          level: 4,
+          _editor: { x: 140, y: 110, w: 680, h: 44 }
+        },
+        {
+          type: 'heading',
+          text: 'Strategische Roadmap & Kennzahlen',
+          level: 1,
+          _editor: { x: 80, y: 170, w: 800, h: 90 }
+        },
+        {
+          type: 'paragraph',
+          html: '<p class="sub">Quartalsbericht, Meilensteine und Ausblick für das nächste Geschäftsjahr</p>',
+          _editor: { x: 120, y: 280, w: 720, h: 100 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'kpi-dashboard',
+    name: 'KPI-Dashboard',
+    icon: '⊞',
+    description: '4 KPI-Karten, Kombi-Diagramm (Balken + Linie) und Fußnote',
+    build: () => ({
+      title: 'KPI-Dashboard im Überblick',
+      countUp: true,
+      modules: [
+        {
+          type: 'kpiCards',
+          items: [
+            { label: 'Umsatz', value: 24800, dec: 0, unit: 'EUR', delta: 21200 },
+            { label: 'Marge', value: 19.4, dec: 1, unit: '%', delta: 17.8 },
+            { label: 'Aktive Kunden', value: 1420, dec: 0, delta: 1280 },
+            { label: 'NPS Score', value: 64, dec: 0, delta: 58 }
+          ],
+          _editor: { x: 40, y: 30, w: 880, h: 115 }
+        },
+        {
+          type: 'chart',
+          kind: 'comboBarLine',
+          cfg: {
+            labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+            bars: { name: 'Umsatz', values: [18500, 20400, 22100, 24800], color: '#38bdf8' },
+            line: { name: 'Marge', values: [15.2, 16.8, 18.1, 19.4], color: '#fbbf24' },
+            maxBar: 28000,
+            maxLine: 25,
+            unitBar: 'EUR',
+            unitLine: '%'
+          },
+          legend: [
+            ['Umsatz (EUR)', '#38bdf8'],
+            ['Marge (%)', '#fbbf24']
+          ],
+          _editor: { x: 40, y: 165, w: 880, h: 295 }
+        },
+        {
+          type: 'foot',
+          html: 'Quelle: Internes Controlling, Stand aktuelles Quartal',
+          _editor: { x: 40, y: 475, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'two-col',
+    name: '2-Spalten-Vergleich',
+    icon: '◫',
+    description: 'Zweispaltiger Vergleich mit vorbefüllten Inhalten und Fußnote',
+    build: () => ({
+      title: 'Vergleich im Detail',
+      modules: [
+        {
+          type: 'grid2',
+          columns: [
+            {
+              title: 'Option A: Status Quo',
+              modules: [
+                { type: 'paragraph', html: 'Bewährte Architektur mit geringem Umstellungsaufwand im Bestand.' },
+                {
+                  type: 'list',
+                  ordered: false,
+                  items: ['Niedrige Initialkosten', 'Stabile Laufzeit', 'Begrenzte Skalierbarkeit']
+                }
+              ]
+            },
+            {
+              title: 'Option B: Zielplattform',
+              modules: [
+                { type: 'paragraph', html: 'Modulare Cloud-Struktur für schnelleres Wachstum und Automatisierung.' },
+                {
+                  type: 'list',
+                  ordered: false,
+                  items: ['Hohe Flexibilität', 'Automatisierte Deployments', 'Messbare Effizienzgewinne']
+                }
+              ]
+            }
+          ],
+          _editor: { x: 40, y: 40, w: 880, h: 410 }
+        },
+        {
+          type: 'foot',
+          html: 'Bewertung basierend auf Architektur-Review und TCO-Analyse',
+          _editor: { x: 40, y: 475, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'chart-insights',
+    name: 'Chart & Kernaussagen',
+    icon: '◔',
+    description: 'Säulendiagramm links kombiniert mit Insights-Panel rechts',
+    build: () => ({
+      title: 'Entwicklung & Kernaussagen',
+      modules: [
+        {
+          type: 'chart',
+          kind: 'bar',
+          cfg: {
+            title: 'Quartalswachstum (Index)',
+            unit: 'Pkt',
+            data: [
+              { label: 'Q1', value: 42, color: '#38bdf8' },
+              { label: 'Q2', value: 64, color: '#38bdf8' },
+              { label: 'Q3', value: 58, color: '#818cf8' },
+              { label: 'Q4', value: 88, color: '#34d399' }
+            ]
+          },
+          legend: [],
+          _editor: { x: 40, y: 50, w: 500, h: 370 }
+        },
+        {
+          type: 'panel',
+          title: 'Kernaussagen',
+          modules: [
+            { type: 'paragraph', html: '<b>Q4 markiert den Jahreshöchststand</b> durch verbesserte Conversion.' },
+            {
+              type: 'list',
+              ordered: false,
+              items: ['+38 % gegenüber Jahresbeginn', 'Stabiler Trend im Kernsegment', 'Nächster Fokus: Retention']
+            }
+          ],
+          _editor: { x: 560, y: 50, w: 360, h: 370 }
+        },
+        {
+          type: 'foot',
+          html: 'Quelle: Produkt-Analytics und Quartalsauswertung',
+          _editor: { x: 40, y: 470, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'table-summary',
+    name: 'Datentabelle & Fazit',
+    icon: '▦',
+    description: 'Strukturierte Datentabelle oben mit Fazit-Panel darunter',
+    build: () => ({
+      title: 'Kennzahlen-Vergleich & Fazit',
+      modules: [
+        {
+          type: 'table',
+          headers: ['Bereich', 'Ist-Wert', 'Zielwert', 'Status'],
+          rows: [
+            ['Vertrieb DACH', '142.000 EUR', '135.000 EUR', 'Über Plan'],
+            ['Kundenservice', '94,5 %', '92,0 %', 'Im Ziel'],
+            ['Produktentwicklung', '18 Releases', '20 Releases', 'Auf Kurs']
+          ],
+          _editor: { x: 40, y: 40, w: 880, h: 220 }
+        },
+        {
+          type: 'panel',
+          title: 'Management-Fazit',
+          modules: [
+            { type: 'paragraph', html: 'Alle Kernbereiche liefern solide Ergebnisse; zwei Maßnahmen sichern das Q4-Ziel:' },
+            {
+              type: 'list',
+              ordered: true,
+              items: ['Release-Kadenz im letzten Sprint stabilisieren', 'Best-Practice-Prozesse aus DACH skalieren']
+            }
+          ],
+          _editor: { x: 40, y: 280, w: 880, h: 170 }
+        },
+        {
+          type: 'foot',
+          html: 'Datenstand: Monatsabschluss, alle Angaben vorläufig',
+          _editor: { x: 40, y: 470, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'architecture',
+    name: 'Architektur & Prozess',
+    icon: '▁▃▆',
+    description: 'Reifegrad-Treppe, Ressourcen-Stapelzeile und Legende',
+    build: () => ({
+      title: 'Architektur & Reifegrad',
+      modules: [
+        {
+          type: 'staircase',
+          title: 'Implementierungsfortschritt nach Phase',
+          steps: [
+            ['1. Analyse & Design', 100],
+            ['2. Kern-Plattform', 80],
+            ['3. Integrationen', 55],
+            ['4. Rollout & Betrieb', 30]
+          ],
+          color: '#38bdf8',
+          total: 100,
+          _editor: { x: 40, y: 40, w: 880, h: 240 }
+        },
+        {
+          type: 'stackRow',
+          name: 'Aufwandsverteilung',
+          parts: [
+            { nm: 'Backend & API', v: 45, color: '#38bdf8' },
+            { nm: 'Frontend & UX', v: 30, color: '#34d399' },
+            { nm: 'QA & DevOps', v: 25, color: '#c084fc' }
+          ],
+          total: 100,
+          _editor: { x: 40, y: 310, w: 880, h: 70 }
+        },
+        {
+          type: 'stackLegend',
+          segs: [
+            { n: 'Backend & API (45 %)', v: 45, c: '#38bdf8' },
+            { n: 'Frontend & UX (30 %)', v: 30, c: '#34d399' },
+            { n: 'QA & DevOps (25 %)', v: 25, c: '#c084fc' }
+          ],
+          _editor: { x: 40, y: 400, w: 880, h: 60 }
+        }
+      ]
+    })
+  }
+];
+
+/**
+ * Creates a fresh deep-cloned slide specification from one of `SLIDE_TEMPLATES`.
+ * Falls back to `'blank'` if `templateId` is unknown.
+ * @param {string} [templateId='blank']
+ * @returns {{ title: string, centered?: boolean, countUp?: boolean, modules: Array<Object> }}
+ */
+export function createSlideFromTemplate(templateId = 'blank') {
+  const tpl = SLIDE_TEMPLATES.find((t) => t.id === templateId) || SLIDE_TEMPLATES[0];
+  return deepClone(tpl.build());
+}

@@ -6,6 +6,7 @@
 import './mock.js';                     // MUSS zuerst importiert werden
 import { mkEl } from './mock.js';
 import { renderSpec, validateSpec, renderSlideBody } from '../src/spec.js';
+import { bootSpec, mapGlobalSlideIndex } from '../src/spec-deck.js';
 import { renderModule, registerModule, getModule, moduleKinds } from '../src/modules.js';
 import { exportSpecHtml, exportDeckHtml, exportDeckPdf, exportSpecPdf, exportDeckPptx, exportSpecPptx, buildPptxBuffer } from '../src/export.js';
 import { parseExportArgs } from '../bin/showkit-export.js';
@@ -413,6 +414,94 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
   let err = null;
   try { el('button', 'ed-btn ed-primary'); } catch (e) { err = e; }
   A('el   mehrere Klassen (Space-getrennt) ohne Fehler', err === null);
+}
+
+/* ------------------------------------------------ Deep-Link (?s=) & bootSpec() */
+
+{
+  const topics = [
+    { slides: [{}, {}] },
+    { slides: [{}] },
+    { slides: [{}, {}, {}] }
+  ];
+  const m0 = mapGlobalSlideIndex(topics, null);
+  const m1 = mapGlobalSlideIndex(topics, '1');
+  const m2 = mapGlobalSlideIndex(topics, '2');
+  const m4 = mapGlobalSlideIndex(topics, 4);
+  const mClamp = mapGlobalSlideIndex(topics, '999');
+  const mNeg = mapGlobalSlideIndex(topics, '-3');
+  const mEmpty = mapGlobalSlideIndex([], '2');
+  A('deep mapGlobalSlideIndex bildet ?s=<idx> korrekt ueber Themen ab',
+    m0[0] === 0 && m0[1] === 0
+    && m1[0] === 0 && m1[1] === 1
+    && m2[0] === 1 && m2[1] === 0
+    && m4[0] === 2 && m4[1] === 1
+    && mClamp[0] === 2 && mClamp[1] === 2
+    && mNeg[0] === 0 && mNeg[1] === 0
+    && mEmpty[0] === 0 && mEmpty[1] === 0);
+
+  const origGetById = document.getElementById;
+  const origCreate = document.createElement;
+  const origSpec = window.SHOWKIT_SPEC;
+  const origLoc = window.location;
+
+  try {
+    const byId = new Map();
+    const rootShow = mkEl('div');
+    rootShow.id = 'show';
+    byId.set('show', rootShow);
+    const clickHandlers = new Map();
+
+    document.getElementById = (id) => byId.get(id) || null;
+    document.createElement = (tag) => {
+      const node = origCreate(tag);
+      const rawAppend = node.appendChild.bind(node);
+      const rawAdd = node.addEventListener.bind(node);
+      node.appendChild = (c) => {
+        if (c && c.id) byId.set(c.id, c);
+        return rawAppend(c);
+      };
+      node.addEventListener = (t, fn, opt) => {
+        if (t === 'click') clickHandlers.set(node, fn);
+        return rawAdd(t, fn, opt);
+      };
+      return node;
+    };
+
+    window.SHOWKIT_SPEC = SPEC;
+
+    // 1) Praesentationsmodus mit ?s=2 (T2 / S3)
+    window.location = { search: '?s=2', protocol: 'http:', href: 'http://127.0.0.1:4173/?s=2' };
+    const booted = bootSpec();
+    const editBtn = byId.get('editBtn');
+    if (editBtn && clickHandlers.has(editBtn)) clickHandlers.get(editBtn)({});
+    A('bootSpec(?s=2) springt zu Global-Index 2 und #editBtn navigiert zu /?edit=1&s=2',
+      !!booted && booted.globalIdx() === 2
+      && booted.topics[1].slides[0].sec._class.has('active')
+      && !!editBtn && editBtn.textContent === '\u270E Bearbeiten'
+      && window.location.href === '/?edit=1&s=2');
+    if (booted) booted.dispose();
+
+    // 2) Im Edit-Modus (?edit=1) kein #editBtn
+    byId.delete('editBtn');
+    window.location = { search: '?edit=1&s=1', protocol: 'http:', href: 'http://127.0.0.1:4173/?edit=1&s=1' };
+    const bootedEdit = bootSpec();
+    A('bootSpec(?edit=1) erzeugt kein #editBtn', !!bootedEdit && !byId.get('editBtn'));
+    if (bootedEdit) bootedEdit.dispose();
+
+    // 3) In Offline-Export (file:) kein #editBtn
+    byId.delete('editBtn');
+    window.location = { search: '?s=0', protocol: 'file:', href: 'file:///deck.html' };
+    const bootedFile = bootSpec();
+    A('bootSpec(file:) erzeugt kein #editBtn', !!bootedFile && !byId.get('editBtn'));
+    if (bootedFile) bootedFile.dispose();
+  } finally {
+    document.getElementById = origGetById;
+    document.createElement = origCreate;
+    window.SHOWKIT_SPEC = origSpec;
+    if (origLoc === undefined) delete window.location;
+    else window.location = origLoc;
+  }
 }
 
 /* ------------------------------------------------ Zusammenfassung */

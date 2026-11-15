@@ -1,8 +1,9 @@
-// E2E test for ShowKit WYSIWYG Editor v1.0.0 with Playwright
-// Run: node test/e2e/wysiwyg.spec.mjs
+// E2E test for ShowKit v2.0.0 Unified Studio Editor with Playwright
+// Run: /usr/local/bin/node test/e2e/wysiwyg.spec.mjs
 import { chromium } from 'playwright';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,6 +69,13 @@ async function main() {
   const tmpSpecPath = path.join(tmpDeckDir, 'deck-spec.json');
   const originalSpecRaw = fs.readFileSync(tmpSpecPath, 'utf8');
 
+  // Isoliertes Temp-Git-Repo fuer /__git E2E-Tests (Repo im Workspace bleibt unberuehrt)
+  execFileSync('git', ['init'], { cwd: tmpDir, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.name', 'ShowKit E2E'], { cwd: tmpDir, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.email', 'e2e@showkit.local'], { cwd: tmpDir, stdio: 'ignore' });
+  execFileSync('git', ['add', 'spec-demo/deck-spec.json'], { cwd: tmpDir, stdio: 'ignore' });
+  execFileSync('git', ['commit', '-m', 'Initial E2E snapshot'], { cwd: tmpDir, stdio: 'ignore' });
+
   server = await startServer(tmpDeckDir, PORT);
 
   browser = await chromium.launch({ headless: true });
@@ -80,9 +88,68 @@ async function main() {
   });
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
-  console.log('\n=== E2E: ShowKit WYSIWYG Editor ===\n');
+  console.log('\n=== E2E: ShowKit v2.0 Unified Studio Editor ===\n');
 
-  // 1. Editor laden & Struktur / Fabric / Sicherheit pruefen
+  // 0. Praesentationsmodus (/?), Deep-Link (/?s=1), #editBtn & Unified-Routing (?edit, ?edit=1)
+  await page.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#topbar #editBtn', { timeout: 8000 });
+  const presHome = await page.evaluate(() => ({
+    editText: document.querySelector('#editBtn')?.textContent?.trim() || '',
+    cnt: document.querySelector('#cnt')?.textContent?.trim() || '',
+    hasEditor: Boolean(document.querySelector('#wysiwyg-editor'))
+  }));
+  ok('Praesentationsmodus (/?) zeigt #editBtn ("✎ Bearbeiten") ohne Editor-Shell',
+    presHome.editText === '✎ Bearbeiten' && presHome.cnt.includes('Detail 1/2') && !presHome.hasEditor,
+    JSON.stringify(presHome));
+
+  await Promise.all([
+    page.waitForURL((u) => u.searchParams.has('edit') && u.searchParams.get('s') === '0', { timeout: 8000 }),
+    page.keyboard.press('e')
+  ]);
+  await page.waitForSelector('#wysiwyg-editor .ed-live-stage', { timeout: 8000 });
+  ok('Taste E in Praesentation oeffnet Studio-Editor auf aktueller Folie (/?edit=1&s=0)',
+    page.url().includes('edit=1') && page.url().includes('s=0'));
+
+  await page.goto(`${BASE}/?s=1`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#topbar #editBtn', { timeout: 8000 });
+  const deepSlideInfo = await page.evaluate(() => ({
+    cnt: document.querySelector('#cnt')?.textContent?.trim() || '',
+    activeTitle: document.querySelector('.slide.active h1')?.textContent?.trim() || ''
+  }));
+  ok('Deep-Link /?s=1 springt direkt zur globalen Folie 1',
+    deepSlideInfo.cnt.includes('Detail 2/2') && deepSlideInfo.activeTitle.includes('Kennzahlen'),
+    JSON.stringify(deepSlideInfo));
+
+  await Promise.all([
+    page.waitForURL((u) => u.searchParams.has('edit') && u.searchParams.get('s') === '1', { timeout: 8000 }),
+    page.click('#editBtn')
+  ]);
+  await page.waitForSelector('#wysiwyg-editor .ed-toolbar', { timeout: 8000 });
+  await page.waitForSelector('#fabric-canvas', { timeout: 8000 });
+  await page.waitForTimeout(250);
+  const edit1Info = await page.evaluate(() => ({
+    url: location.search,
+    hasEditor: Boolean(document.querySelector('#wysiwyg-editor')),
+    hasLiveStage: Boolean(document.querySelector('.ed-live-stage')),
+    slide1Active: Boolean(document.querySelector('.ed-slide-item[data-topic="0"][data-slide="1"]')?.classList.contains('active'))
+  }));
+  ok('#editBtn oeffnet Unified Editor auf /?edit=1&s=1 mit aktiver Folie 1',
+    edit1Info.hasEditor && edit1Info.hasLiveStage && edit1Info.slide1Active,
+    JSON.stringify(edit1Info));
+
+  await page.goto(`${BASE}/?edit`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#wysiwyg-editor .ed-live-stage', { timeout: 8000 });
+  await page.waitForSelector('#fabric-canvas', { timeout: 8000 });
+  await page.waitForTimeout(200);
+  const bareEditOk = await page.evaluate(() => (
+    window.__SHOWKIT_EDIT === true
+    && Boolean(document.querySelector('#wysiwyg-editor'))
+    && Boolean(document.querySelector('.ed-live-stage'))
+    && Boolean(window.__showkitCanvas)
+  ));
+  ok('Unified Editor startet auch ueber /?edit ohne Parameterwert', bareEditOk);
+
+  // 1. Editor laden (?edit=2) & Struktur / Fabric / Live-Stage / Sicherheit pruefen
   await page.goto(`${BASE}/?edit=2`, { waitUntil: 'networkidle' });
   await page.waitForSelector('#wysiwyg-editor .ed-toolbar', { timeout: 8000 });
   await page.waitForSelector('#fabric-canvas', { timeout: 8000 });
@@ -384,7 +451,213 @@ async function main() {
   ok('Original examples/spec-demo/deck-spec.json im Repo bleibt unveraendert',
     repoSpecStillUntouched === originalSpecRaw);
 
-  // 9. Abschliessender Fehler-Check
+  // 9. Live-Slide Hauptbuehne (.ed-live-stage) & Filmstreifen-Thumbnails pruefen
+  const liveStageInfo = await page.evaluate(() => {
+    const stage = document.querySelector('.ed-stage-shell .ed-live-stage');
+    const titleEl = stage?.querySelector('.ed-live-title');
+    const runtimeStage = stage?.querySelector('.wysiwyg-stage-runtime');
+    const modWraps = stage ? [...stage.querySelectorAll('.wysiwyg-module-runtime')] : [];
+    const svgs = stage ? [...stage.querySelectorAll('svg.chart')] : [];
+    const hasChartShapes = svgs.some((s) => s.querySelectorAll('rect, path, circle, line').length > 0);
+    const hasHeadingText = [...(stage?.querySelectorAll('h1, h2, h3') || [])].some((h) => h.textContent.includes('E2E Bearbeitete Ueberschrift'));
+    const filmThumbs = document.querySelectorAll('.ed-slide-item .ed-slide-thumb .wysiwyg-mini-host').length;
+    return {
+      visible: Boolean(stage && getComputedStyle(stage).display !== 'none'),
+      title: titleEl?.textContent?.trim() || '',
+      hasRuntimeStage: Boolean(runtimeStage),
+      modWrapCount: modWraps.length,
+      svgCount: svgs.length,
+      hasChartShapes,
+      hasHeadingText,
+      filmThumbs
+    };
+  });
+  ok('Live-Slide Main Stage (.ed-live-stage) rendert echte ShowKit DOM & SVG-Charts + Filmstreifen',
+    liveStageInfo.visible && liveStageInfo.hasRuntimeStage && liveStageInfo.modWrapCount >= 2
+    && liveStageInfo.svgCount >= 1 && liveStageInfo.hasChartShapes && liveStageInfo.hasHeadingText
+    && liveStageInfo.filmThumbs >= 2,
+    JSON.stringify(liveStageInfo));
+
+  // 10. Floating Quick Toolbar (.ed-float-toolbar) & Ausrichtung aendern Position exakt
+  const floatVisible = await page.evaluate(() => {
+    const bar = document.querySelector('.ed-float-toolbar');
+    return Boolean(bar && getComputedStyle(bar).display === 'flex');
+  });
+  const activeWidth = await page.evaluate(() => {
+    const obj = window.__showkitCanvas?.getActiveObject();
+    return obj ? Math.round((obj.width || 0) * (obj.scaleX || 1)) : 0;
+  });
+
+  await page.click('.ed-float-toolbar [data-action="align:center"]');
+  await page.waitForTimeout(150);
+  const afterAlignCenter = await page.evaluate(() => {
+    const obj = window.__showkitCanvas?.getActiveObject();
+    const xInp = Number(document.querySelectorAll('.ed-inspector .ed-pos-inp')[0]?.value);
+    const liveMatches = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')]
+      .map((el) => Number.parseInt(el.style.left, 10));
+    return {
+      fabricLeft: obj ? Math.round(obj.left) : -1,
+      xInp,
+      liveMatches
+    };
+  });
+
+  await page.click('.ed-float-toolbar [data-action="align:right"]');
+  await page.waitForTimeout(150);
+  const afterAlignRight = await page.evaluate(() => {
+    const obj = window.__showkitCanvas?.getActiveObject();
+    const xInp = Number(document.querySelectorAll('.ed-inspector .ed-pos-inp')[0]?.value);
+    return {
+      fabricLeft: obj ? Math.round(obj.left) : -1,
+      xInp
+    };
+  });
+
+  const expectedCenterX = Math.round((960 - activeWidth) / 2);
+  const expectedRightX = Math.round(960 - 40 - activeWidth);
+  ok('Floating Quick Toolbar (.ed-float-toolbar) richtet Modul exakt mittig und rechts aus',
+    floatVisible && activeWidth > 0
+    && afterAlignCenter.fabricLeft === expectedCenterX
+    && afterAlignCenter.xInp === expectedCenterX
+    && afterAlignCenter.liveMatches.includes(expectedCenterX)
+    && afterAlignRight.fabricLeft === expectedRightX
+    && afterAlignRight.xInp === expectedRightX,
+    JSON.stringify({ floatVisible, activeWidth, expectedCenterX, afterAlignCenter, expectedRightX, afterAlignRight }));
+
+  // 11. Slide Template Picker (#btn-template) fuegt Vorlagen-Folie ein
+  const slideCountBeforeTpl = await page.evaluate(() => document.querySelectorAll('.ed-slide-item').length);
+  await page.click('#btn-template');
+  await page.waitForSelector('#template-modal.open .ed-tpl-modal', { timeout: 5000 });
+  const tplModalInfo = await page.evaluate(() => ({
+    cardCount: document.querySelectorAll('#template-modal .ed-tpl-card').length,
+    thumbCount: document.querySelectorAll('#template-modal .ed-tpl-thumb .wysiwyg-mini-host').length
+  }));
+  await page.click('#template-modal .ed-tpl-card[data-template-id="chart-insights"] .ed-btn.ed-primary');
+  await page.waitForFunction(() => !document.querySelector('#template-modal')?.classList.contains('open'), { timeout: 5000 });
+  await page.waitForTimeout(200);
+
+  const afterTplInfo = await page.evaluate(() => ({
+    slideCount: document.querySelectorAll('.ed-slide-item').length,
+    liveTitle: document.querySelector('.ed-live-stage .ed-live-title')?.textContent?.trim() || '',
+    hasSvg: Boolean(document.querySelector('.ed-live-stage svg.chart')),
+    hasPanel: Boolean([...document.querySelectorAll('.ed-live-stage .panel .p-title')].some((h) => h.textContent.includes('Kernaussagen')))
+  }));
+  ok('Slide Template Picker (#btn-template) zeigt 7 Vorlagen und fuegt Vorlagen-Folie ein',
+    tplModalInfo.cardCount === 7 && tplModalInfo.thumbCount === 7
+    && afterTplInfo.slideCount === slideCountBeforeTpl + 1
+    && afterTplInfo.liveTitle === 'Entwicklung & Kernaussagen'
+    && afterTplInfo.hasSvg && afterTplInfo.hasPanel,
+    JSON.stringify({ tplModalInfo, slideCountBeforeTpl, afterTplInfo }));
+
+  // 11b. Inline-Folientitel-Bearbeitung via .ed-title-edit-pill
+  await page.click('.ed-title-edit-pill');
+  await page.waitForSelector('.ed-inline-edit-overlay .ed-inline-input', { timeout: 5000 });
+  await page.fill('.ed-inline-edit-overlay .ed-inline-input', 'Inline Bearbeiteter Folientitel');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  const inlineTitleAfter = await page.textContent('.ed-live-stage .ed-live-title');
+  ok('Inline-Folientitel-Overlay aktualisiert .ed-live-title sofort',
+    inlineTitleAfter?.trim() === 'Inline Bearbeiteter Folientitel',
+    String(inlineTitleAfter));
+
+  // 12. Git-Versionierung: GET /__git API & #btn-git Modal + Snapshot-Commit + Restore
+  const gitApiRes = await page.request.get(`${BASE}/__git`);
+  const gitApiJson = await gitApiRes.json();
+  ok('GET /__git liefert valides Status-/Commit-JSON',
+    gitApiRes.status() === 200 && gitApiJson.ok === true && gitApiJson.isRepo === true
+    && typeof gitApiJson.branch === 'string' && gitApiJson.branch.length > 0
+    && Array.isArray(gitApiJson.commits) && gitApiJson.commits.length >= 1,
+    JSON.stringify({ status: gitApiRes.status(), branch: gitApiJson.branch, commits: gitApiJson.commits?.length }));
+
+  await page.click('#btn-git');
+  await page.waitForSelector('#git-modal.open .ed-git-modal .ed-git-item', { timeout: 5000 });
+  const gitCommitPromise = page.waitForResponse(
+    (res) => res.url().includes('/__git') && res.request().method() === 'POST',
+    { timeout: 8000 }
+  );
+  await page.fill('#git-commit-msg', 'E2E Studio Snapshot');
+  await page.click('#git-commit-btn');
+  const gitCommitRes = await gitCommitPromise;
+  await page.waitForTimeout(200);
+
+  const gitModalInfo = await page.evaluate(() => ({
+    commitStatusText: [...document.querySelectorAll('#git-modal .ed-git-subj')].map((el) => el.textContent.trim()),
+    restoreHashes: [...document.querySelectorAll('#git-modal [data-restore-hash]')].map((el) => el.dataset.restoreHash)
+  }));
+
+  // Initial-Commit wiederherstellen (letzter Commit in Liste)
+  const initialHash = gitModalInfo.restoreHashes[gitModalInfo.restoreHashes.length - 1];
+  const gitRestorePromise = page.waitForResponse(
+    (res) => res.url().includes('/__git') && res.request().method() === 'POST',
+    { timeout: 8000 }
+  );
+  await page.click(`#git-modal [data-restore-hash="${initialHash}"]`);
+  const gitRestoreRes = await gitRestorePromise;
+  await page.waitForTimeout(200);
+
+  const afterRestoreInfo = await page.evaluate(() => ({
+    slideCount: document.querySelectorAll('.ed-slide-item').length,
+    modalClosed: !document.querySelector('#git-modal')?.classList.contains('open')
+  }));
+  ok('#btn-git oeffnet Git-Modal, erstellt Snapshot-Commit und stellt frueheren Stand wieder her',
+    gitCommitRes.status() === 200
+    && gitRestoreRes.status() === 200
+    && gitModalInfo.commitStatusText.includes('E2E Studio Snapshot')
+    && afterRestoreInfo.slideCount === slideCountBeforeTpl
+    && afterRestoreInfo.modalClosed,
+    JSON.stringify({ commitStatus: gitCommitRes.status(), restoreStatus: gitRestoreRes.status(), gitModalInfo, afterRestoreInfo }));
+
+  // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
+  {
+    const blocker = net.createServer();
+    let fallbackProc = null;
+    try {
+      const occupiedPort = await new Promise((resolve, reject) => {
+        blocker.once('error', reject);
+        blocker.listen(0, '127.0.0.1', () => resolve(blocker.address().port));
+      });
+
+      const fallbackRes = await new Promise((resolve, reject) => {
+        const proc = spawn(process.execPath, [path.join(ROOT, 'bin/showkit-dev.js'), tmpDeckDir, String(occupiedPort)], {
+          cwd: ROOT,
+          stdio: ['ignore', 'pipe', 'pipe']
+        });
+        fallbackProc = proc;
+        let out = '';
+        let settled = false;
+        const done = (err, val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (err) reject(err);
+          else resolve(val);
+        };
+        const timer = setTimeout(() => done(new Error(`Port-Fallback Timeout: ${out}`)), 8000);
+        const checkReady = () => {
+          const m = out.match(/showkit dev: http:\/\/127\.0\.0\.1:(\d+)/);
+          if (m) done(null, { out, boundPort: Number(m[1]) });
+        };
+        proc.stdout.on('data', (c) => { out += c.toString(); checkReady(); });
+        proc.stderr.on('data', (c) => { out += c.toString(); });
+        proc.on('exit', (code) => done(new Error(`Fallback-Server vorzeitig beendet (${code}): ${out}`)));
+      });
+
+      const pingRes = await fetch(`http://127.0.0.1:${fallbackRes.boundPort}/__git`);
+      const pingJson = await pingRes.json();
+      ok('EADDRINUSE Port-Fallback weicht automatisch auf naechsten freien Port aus',
+        fallbackRes.out.includes(`Port ${occupiedPort} belegt, weiche aus auf Port `)
+        && fallbackRes.boundPort > occupiedPort
+        && pingRes.status === 200 && pingJson.ok === true,
+        JSON.stringify({ occupiedPort, boundPort: fallbackRes.boundPort }));
+    } finally {
+      if (fallbackProc) {
+        try { fallbackProc.kill('SIGTERM'); } catch (_) {}
+      }
+      await new Promise((r) => blocker.close(() => r()));
+    }
+  }
+
+  // 14. Abschliessender Fehler-Check
   ok('Keine Laufzeitfehler (PAGEERROR) waehrend gesamtem E2E-Ablauf', pageErrors.length === 0, pageErrors.join('; '));
 
   console.log(`\n=== E2E Ergebnis: ${passes} PASS, ${failures} FAIL ===`);

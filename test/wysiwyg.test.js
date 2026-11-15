@@ -21,7 +21,9 @@ import {
   CHART_KINDS,
   CHART_KIND_NAMES,
   getDefaultChartConfig,
-  getDefaultConfig
+  getDefaultConfig,
+  SLIDE_TEMPLATES,
+  createSlideFromTemplate
 } from '../src/wysiwyg/defaults.js';
 import {
   deepClone,
@@ -34,7 +36,9 @@ import {
   undoSnapshot,
   redoSnapshot,
   cloneModuleForClipboard,
-  createPastedModule
+  createPastedModule,
+  alignModuleBounds,
+  reorderModuleZ
 } from '../src/wysiwyg/history.js';
 import {
   GRID_SIZE,
@@ -48,7 +52,8 @@ import {
   flattenSlides,
   getGlobalSlideIndex,
   specToMarkdown,
-  renderSlideIntoContainer
+  renderSlideIntoContainer,
+  renderSlideMiniPreview
 } from '../src/wysiwyg/preview.js';
 import * as EditorEntry from '../src/editor-wysiwyg.js';
 import { validateSpec } from '../src/spec.js';
@@ -363,6 +368,73 @@ A('def  MODULE_CATEGORIES enthaelt alle 13 Module ohne Luecke',
   const hasHeading = findAll(host, (n) => n.tag === 'h2' && n.textContent === 'Hallo').length === 1;
   A('prv  renderSlideIntoContainer rendert echte ShowKit-DOM & SVG statt Platzhalter',
     hasStage && modWrappers.length === 2 && hasSvg && hasHeading);
+
+  // Mini-Vorschau fuer Slide-Filmstreifen
+  const miniHost = mkEl('div');
+  miniHost.clientWidth = 192;
+  renderSlideMiniPreview(miniHost, testSpec, 0, 0);
+  const miniWrapper = findAll(miniHost, (n) => hasClass(n, 'wysiwyg-mini-host'))[0];
+  const miniSvgCount = findAll(miniHost, (n) => n.tag === 'svg').length;
+  A('prv  renderSlideMiniPreview rendert skalierte 16:9 Live-Miniatur',
+    !!miniWrapper && miniWrapper.style.transform === 'scale(0.2000)' && miniSvgCount === 1);
+
+  // Alle 7 SLIDE_TEMPLATES & createSlideFromTemplate
+  const expectedTplIds = ['blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture'];
+  let tplValid = SLIDE_TEMPLATES.length === 7 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
+  let tplRender = true;
+  for (const tpl of SLIDE_TEMPLATES) {
+    const slide = createSlideFromTemplate(tpl.id);
+    const errs = validateSpec({ topics: [{ name: 'Vorlagen', slides: [slide] }] });
+    if (errs.length !== 0) {
+      tplValid = false;
+      console.error('Template-Schema-Fehler:', tpl.id, errs);
+    }
+    for (const mod of (slide.modules || [])) {
+      try {
+        const rendered = renderModule(mod);
+        if (!rendered) tplRender = false;
+      } catch (e) {
+        tplRender = false;
+        console.error('Template-Render-Fehler:', tpl.id, mod.type, e);
+      }
+    }
+  }
+  const tplA = createSlideFromTemplate('kpi-dashboard');
+  tplA.modules[0]._editor.x = 999;
+  const tplB = createSlideFromTemplate('kpi-dashboard');
+  const tplFallback = createSlideFromTemplate('unbekannt');
+  A('tpl  alle 7 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
+    tplValid && tplRender && tplB.modules[0]._editor.x !== 999
+    && tplFallback.title === createSlideFromTemplate('blank').title);
+
+  // alignModuleBounds & reorderModuleZ
+  const baseBounds = { x: 120, y: 90, w: 200, h: 100 };
+  const aLeft = alignModuleBounds(baseBounds, 'left');
+  const aCenter = alignModuleBounds(baseBounds, 'center');
+  const aRight = alignModuleBounds(baseBounds, 'right');
+  const aTop = alignModuleBounds(baseBounds, 'top');
+  const aMiddle = alignModuleBounds(baseBounds, 'middle');
+  const aBottom = alignModuleBounds(baseBounds, 'bottom');
+  const aFull = alignModuleBounds(baseBounds, 'fullWidth');
+  A('lay  alignModuleBounds berechnet left/center/right/top/middle/bottom/fullWidth exakt',
+    aLeft.x === 40 && aLeft.y === 90
+    && aCenter.x === 380
+    && aRight.x === 720
+    && aTop.y === 28
+    && aMiddle.y === 220
+    && aBottom.y === 400
+    && aFull.x === 40 && aFull.w === 880
+    && baseBounds.x === 120 && baseBounds.w === 200);
+
+  const zArr = ['a', 'b', 'c', 'd'];
+  A('lay  reorderModuleZ verschiebt front/back/forward/backward ohne Input-Mutation',
+    reorderModuleZ(zArr, 1, 'front').join('') === 'acdb'
+    && reorderModuleZ(zArr, 2, 'back').join('') === 'cabd'
+    && reorderModuleZ(zArr, 1, 'forward').join('') === 'acbd'
+    && reorderModuleZ(zArr, 2, 'backward').join('') === 'acbd'
+    && reorderModuleZ(zArr, 0, 'back').join('') === 'abcd'
+    && reorderModuleZ(zArr, 3, 'front').join('') === 'abcd'
+    && zArr.join('') === 'abcd');
 
   // Re-Exports auf src/editor-wysiwyg.js pruefen
   const expectedReExports = [

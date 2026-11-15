@@ -140,38 +140,15 @@ function safeRenderModule(mod) {
   }
 }
 
-/**
- * Renders a real ShowKit DOM+SVG slide scaled cleanly into `hostEl`.
- * @param {HTMLElement} hostEl
- * @param {Object} spec
- * @param {number} topicIdx
- * @param {number} slideIdx
- */
-export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
-  hostEl.innerHTML = '';
+function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
   const topics = Array.isArray(spec?.topics) ? spec.topics : [];
   const topic = topics[topicIdx] || topics[0];
   const slide = topic?.slides?.[slideIdx] || topic?.slides?.[0];
-  if (!slide) {
-    const empty = document.createElement('div');
-    empty.style.padding = '24px';
-    empty.style.color = 'var(--mut, #93a4bf)';
-    empty.textContent = 'Keine Folie vorhanden.';
-    hostEl.appendChild(empty);
-    return;
-  }
-
-  const scaler = document.createElement('div');
-  scaler.className = 'wysiwyg-preview-scaler';
-
-  const stageWrap = document.createElement('div');
-  stageWrap.className = 'wysiwyg-preview-host';
-  stageWrap.style.width = PREVIEW_W + 'px';
-  stageWrap.style.height = PREVIEW_H + 'px';
-  if (spec?.theme) applyTheme(stageWrap, spec.theme);
+  if (!slide) return null;
 
   const sec = document.createElement('section');
   sec.className = 'slide active' + (slide.centered ? ' title-slide' : '');
+  if (compact) sec.style.padding = '24px 32px';
 
   const fit = document.createElement('div');
   fit.className = 'slide-fit';
@@ -182,6 +159,10 @@ export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
 
   const h1 = document.createElement('h1');
   h1.textContent = slide.title || 'Ohne Titel';
+  if (compact && !slide.centered) {
+    h1.style.fontSize = '22px';
+    h1.style.marginBottom = '10px';
+  }
 
   const body = document.createElement('div');
   body.className = 'slide-body';
@@ -221,6 +202,37 @@ export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
   fit.appendChild(h1);
   fit.appendChild(body);
   sec.appendChild(fit);
+  return sec;
+}
+
+/**
+ * Renders a real ShowKit DOM+SVG slide scaled cleanly into `hostEl`.
+ * @param {HTMLElement} hostEl
+ * @param {Object} spec
+ * @param {number} topicIdx
+ * @param {number} slideIdx
+ */
+export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
+  hostEl.innerHTML = '';
+  const sec = buildSlideSectionDom(spec, topicIdx, slideIdx, false);
+  if (!sec) {
+    const empty = document.createElement('div');
+    empty.style.padding = '24px';
+    empty.style.color = 'var(--mut, #93a4bf)';
+    empty.textContent = 'Keine Folie vorhanden.';
+    hostEl.appendChild(empty);
+    return;
+  }
+
+  const scaler = document.createElement('div');
+  scaler.className = 'wysiwyg-preview-scaler';
+
+  const stageWrap = document.createElement('div');
+  stageWrap.className = 'wysiwyg-preview-host';
+  stageWrap.style.width = PREVIEW_W + 'px';
+  stageWrap.style.height = PREVIEW_H + 'px';
+  if (spec?.theme) applyTheme(stageWrap, spec.theme);
+
   stageWrap.appendChild(sec);
   scaler.appendChild(stageWrap);
   hostEl.appendChild(scaler);
@@ -240,6 +252,57 @@ export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
     const ro = new ResizeObserver(applyScale);
     ro.observe(hostEl);
     scaler._ro = ro;
+  }
+}
+
+/**
+ * Renders a compact 16:9 ShowKit live miniature thumbnail (960x540 scaled via CSS transform)
+ * into a slide filmstrip container.
+ * @param {HTMLElement} container
+ * @param {Object} spec
+ * @param {number} topicIdx
+ * @param {number} slideIdx
+ */
+export function renderSlideMiniPreview(container, spec, topicIdx, slideIdx) {
+  if (!container) return;
+  if (container._miniRo) {
+    container._miniRo.disconnect();
+    container._miniRo = null;
+  }
+  container.innerHTML = '';
+
+  const sec = buildSlideSectionDom(spec, topicIdx, slideIdx, true);
+  if (!sec) return;
+
+  if (!container.style.position) container.style.position = 'relative';
+  container.style.overflow = 'hidden';
+
+  const host = document.createElement('div');
+  host.className = 'wysiwyg-preview-host wysiwyg-mini-host';
+  host.style.width = STAGE_WIDTH + 'px';
+  host.style.height = STAGE_HEIGHT + 'px';
+  host.style.position = 'absolute';
+  host.style.left = '0';
+  host.style.top = '0';
+  host.style.transformOrigin = 'top left';
+  host.style.pointerEvents = 'none';
+  if (spec?.theme) applyTheme(host, spec.theme);
+
+  host.appendChild(sec);
+  container.appendChild(host);
+
+  const applyMiniScale = () => {
+    const w = container.clientWidth > 0 ? container.clientWidth : 196;
+    const s = Math.max(0.05, w / STAGE_WIDTH);
+    host.style.transform = `scale(${s.toFixed(4)})`;
+  };
+
+  applyMiniScale();
+  requestAnimationFrame(applyMiniScale);
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(applyMiniScale);
+    ro.observe(container);
+    container._miniRo = ro;
   }
 }
 

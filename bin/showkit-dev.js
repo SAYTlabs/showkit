@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * showkit-dev: zero-dependency Dev-Server mit Live-Reload und Editiermodus.
+ * showkit-dev: zero-dependency Dev-Server mit Live-Reload, Studio-Editor und Git-Versionierung.
  *
  * Usage: node bin/showkit-dev.js <deck-ordner> [port] [--open|-o]
- *        task Editor: http://127.0.0.1:4173/?edit=1
+ *        Studio-Editor: http://127.0.0.1:4173/?edit
  *
- * - bindet ausschliesslich auf 127.0.0.1
+ * - bindet ausschliesslich auf 127.0.0.1 (mit automatischem Port-Fallback bei EADDRINUSE)
  * - Deck per deck.js (Code) oder deck-spec.json (visuell editierbar);
  *   existieren beide, gewinnt deck-spec.json
  * - PUT /__save: der Editor speichert deck-spec.json im Deck-Ordner,
  *   fs.watch loest danach den Live-Reload aus
+ * - GET/POST /__git: Git-Status, Commit-Historie, Snapshots & Wiederherstellung
  * - SSE unter /__sse: jede Datei-Aenderung loest location.reload() aus
  * - fehlender Browser-Opener crasht den Server nicht (p.on('error'))
  */
@@ -17,7 +18,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import {
   exportDeckHtml,
   exportDeckPdf,
@@ -41,8 +42,7 @@ for (const a of args) {
   if (a === '--open' || a === '-o') flags.add('open');
   else if (a === '--help' || a === '-h') {
     console.log('Usage: node bin/showkit-dev.js <deck-ordner> [port] [--open|-o]');
-    console.log('       DOM-Editor:    http://127.0.0.1:<port>/?edit=1');
-    console.log('       WYSIWYG-Editor: http://127.0.0.1:<port>/?edit=2');
+    console.log('       Studio-Editor: http://127.0.0.1:<port>/?edit (auch ?edit=1, ?edit=2)');
     process.exit(0);
   } else pos.push(a);
 }
@@ -102,27 +102,23 @@ function esc(s) {
   return String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 }
 
-/** Start-HTML. mode: 'deck' (deck.js) | 'spec' (SHOWKIT_SPEC inline)
- * editMode: null (normal), 1 (DOM-Editor), 2 (WYSIWYG-Editor)
+/** Start-HTML.
+ * isEdit: false (Praesentation), true (Unified Studio Editor via /src/editor-wysiwyg.js)
  */
-function indexHtml(editMode) {
+function indexHtml(isEdit) {
   const title = path.basename(deckDir) + ' (showkit)';
   let boot;
   if (hasSpec) {
     // Spec-Deck: Spec inline, Erboot ohne Module-Loader-Abhaengigkeit vom Ordner
     const specJson = fs.readFileSync(specFile, 'utf8').replace(/<\//g, '<\\/');
     boot = '<script>window.SHOWKIT_SPEC = ' + specJson + ';</script>\n' +
-      (editMode === 2
+      (isEdit
         ? '<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
-        : editMode === 1
-          ? '<script type="module" src="/src/editor.js"></script>\n'
-          : '<script type="module">import { bootSpec } from \'/src/spec-deck.js\'; bootSpec();</script>\n');
+        : '<script type="module">import { bootSpec } from \'/src/spec-deck.js\'; bootSpec();</script>\n');
   } else {
-    boot = (editMode === 2
+    boot = isEdit
       ? '<script>window.SHOWKIT_SPEC = null;</script>\n<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
-      : editMode === 1
-        ? '<script>window.SHOWKIT_SPEC = null;</script>\n<script type="module" src="/src/editor.js"></script>\n'
-        : '<script type="module" src="' + deckUrl + '"></script>\n');
+      : '<script type="module" src="' + deckUrl + '"></script>\n';
   }
   return '<!DOCTYPE html>\n' +
     '<html lang="de">\n<head>\n<meta charset="utf-8">\n' +
@@ -284,6 +280,323 @@ async function handleExport(req, res, urlObj) {
   }
 }
 
+/* -------------------------------------------------------- Git-Versionierung */
+
+const HASH_RE = /^[0-9a-f]{4,40}$/i;
+const GIT_LOG_FORMAT = '--format=%H%x1f%h%x1f%s%x1f%ai%x1f%an';
+
+function sendJson(res, statusCode, data) {
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store'
+  });
+  res.end(JSON.stringify(data));
+}
+
+function runGit(cwd, gitArgs) {
+  return execFileSync('git', gitArgs, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+}
+
+function resolveGitContext() {
+  const specExists = fs.existsSync(specFile);
+  const fallbackRel = specExists
+    ? path.relative(ROOT, specFile).split(path.sep).join('/')
+    : '';
+  const safeFallbackRel = fallbackRel && !fallbackRel.startsWith('..') && !path.isAbsolute(fallbackRel)
+    ? fallbackRel
+    : (specExists ? path.basename(specFile) : '');
+
+  let realDeckDir;
+  try {
+    realDeckDir = fs.realpathSync(deckDir);
+  } catch (_) {
+    return { isRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
+  }
+
+  let gitRoot;
+  try {
+    gitRoot = runGit(realDeckDir, ['rev-parse', '--show-toplevel']).trim();
+  } catch (_) {
+    return { isRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
+  }
+  if (!gitRoot) {
+    return { isRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
+  }
+
+  let specRelPath = '';
+  if (specExists) {
+    try {
+      const realSpec = fs.realpathSync(specFile);
+      specRelPath = path.relative(gitRoot, realSpec).split(path.sep).join('/');
+    } catch (_) {
+      specRelPath = safeFallbackRel;
+    }
+    if (!specRelPath || specRelPath.startsWith('..') || path.isAbsolute(specRelPath)) {
+      return { isRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
+    }
+  }
+
+  return { isRepo: true, gitRoot, specExists, specRelPath };
+}
+
+function getGitStatusAndLog(ctx = resolveGitContext()) {
+  if (!ctx.isRepo) {
+    return {
+      ok: true,
+      isRepo: false,
+      branch: '',
+      dirty: false,
+      specRelPath: ctx.specRelPath,
+      commits: []
+    };
+  }
+
+  let branch = '';
+  try {
+    branch = runGit(ctx.gitRoot, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  } catch (_) {
+    try {
+      branch = runGit(ctx.gitRoot, ['symbolic-ref', '--short', 'HEAD']).trim();
+    } catch (_2) {
+      branch = '';
+    }
+  }
+
+  let dirty = false;
+  if (ctx.specExists && ctx.specRelPath) {
+    try {
+      const statusOut = runGit(ctx.gitRoot, ['status', '--porcelain', '--', ctx.specRelPath]);
+      dirty = statusOut.trim().length > 0;
+    } catch (_) {
+      dirty = false;
+    }
+  }
+
+  let logOut = '';
+  if (ctx.specExists && ctx.specRelPath) {
+    try {
+      logOut = runGit(ctx.gitRoot, ['log', '-n', '20', GIT_LOG_FORMAT, '--', ctx.specRelPath]);
+    } catch (_) {
+      logOut = '';
+    }
+  }
+  if (!logOut.trim()) {
+    try {
+      logOut = runGit(ctx.gitRoot, ['log', '-n', '20', GIT_LOG_FORMAT]);
+    } catch (_) {
+      logOut = '';
+    }
+  }
+
+  const commits = logOut
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [hash = '', shortHash = '', subject = '', date = '', author = ''] = line.split('\x1f');
+      return { hash, shortHash, subject, date, author };
+    })
+    .filter((c) => HASH_RE.test(c.hash));
+
+  return {
+    ok: true,
+    isRepo: true,
+    branch,
+    dirty,
+    specRelPath: ctx.specRelPath,
+    commits
+  };
+}
+
+function readJsonBody(req, maxBytes = 4 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let settled = false;
+    req.on('data', (chunk) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        settled = true;
+        const err = new Error('Request-Body zu gross (max 4 MB)');
+        err.statusCode = 413;
+        reject(err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw.trim()) {
+        const err = new Error('Leerer JSON-Body');
+        err.statusCode = 400;
+        reject(err);
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch (e) {
+        const err = new Error('Ungueltiges JSON: ' + e.message);
+        err.statusCode = 400;
+        reject(err);
+      }
+    });
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      err.statusCode = 400;
+      reject(err);
+    });
+  });
+}
+
+async function handleGit(req, res) {
+  if (req.method === 'GET') {
+    try {
+      sendJson(res, 200, getGitStatusAndLog());
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { ok: false, error: '405 nur GET oder POST erlaubt' });
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+    return;
+  }
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    sendJson(res, 400, { ok: false, error: 'JSON-Objekt erwartet' });
+    return;
+  }
+
+  const ctx = resolveGitContext();
+  if (!ctx.specExists) {
+    sendJson(res, 400, { ok: false, error: 'Keine deck-spec.json im Deck-Ordner vorhanden' });
+    return;
+  }
+  if (!ctx.isRepo) {
+    sendJson(res, 400, { ok: false, error: 'Kein Git-Repository erkannt' });
+    return;
+  }
+
+  const action = body.action;
+  if (action === 'commit') {
+    if (body.spec !== undefined) {
+      if (!body.spec || typeof body.spec !== 'object' || Array.isArray(body.spec) || !Array.isArray(body.spec.topics)) {
+        sendJson(res, 400, { ok: false, error: 'Spec ohne gueltiges topics-Array' });
+        return;
+      }
+      try {
+        fs.writeFileSync(specFile, JSON.stringify(body.spec, null, 2), 'utf8');
+      } catch (err) {
+        sendJson(res, 500, { ok: false, error: 'Spec konnte nicht geschrieben werden: ' + err.message });
+        return;
+      }
+    }
+
+    try {
+      runGit(ctx.gitRoot, ['add', '--', ctx.specRelPath]);
+      const statusOut = runGit(ctx.gitRoot, ['status', '--porcelain', '--', ctx.specRelPath]).trim();
+      if (!statusOut) {
+        sendJson(res, 200, {
+          ok: true,
+          noChanges: true,
+          message: 'Keine neuen Änderungen zum Committen.',
+          ...getGitStatusAndLog(ctx)
+        });
+        return;
+      }
+
+      const rawMsg = typeof body.message === 'string' ? body.message.trim() : '';
+      const commitMsg = rawMsg || ('Update ' + path.basename(deckDir));
+      runGit(ctx.gitRoot, ['commit', '-m', commitMsg, '--', ctx.specRelPath]);
+
+      let hash = '';
+      let shortHash = '';
+      let subject = commitMsg;
+      try {
+        const headLine = runGit(ctx.gitRoot, ['log', '-n', '1', '--format=%H%x1f%h%x1f%s', '--', ctx.specRelPath]).trim();
+        if (headLine) {
+          const parts = headLine.split('\x1f');
+          hash = parts[0] || '';
+          shortHash = parts[1] || '';
+          subject = parts[2] || commitMsg;
+        }
+      } catch (_) {}
+
+      sendJson(res, 200, {
+        ok: true,
+        noChanges: false,
+        hash,
+        shortHash,
+        subject,
+        ...getGitStatusAndLog(ctx)
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (action === 'restore') {
+    const hash = typeof body.hash === 'string' ? body.hash.trim() : '';
+    if (!HASH_RE.test(hash)) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltiger Commit-Hash' });
+      return;
+    }
+
+    let rawSpec;
+    try {
+      rawSpec = runGit(ctx.gitRoot, ['show', hash + ':' + ctx.specRelPath]);
+    } catch (_) {
+      sendJson(res, 404, { ok: false, error: 'Commit oder Spec-Stand nicht gefunden: ' + hash });
+      return;
+    }
+
+    let spec;
+    try {
+      spec = JSON.parse(rawSpec);
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: 'Wiederhergestellte Spec ist kein gueltiges JSON: ' + err.message });
+      return;
+    }
+
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec) || !Array.isArray(spec.topics)) {
+      sendJson(res, 400, { ok: false, error: 'Wiederhergestellte Spec ohne gueltiges topics-Array' });
+      return;
+    }
+
+    try {
+      fs.writeFileSync(specFile, JSON.stringify(spec, null, 2), 'utf8');
+      sendJson(res, 200, {
+        ok: true,
+        spec,
+        ...getGitStatusAndLog(ctx)
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  sendJson(res, 400, { ok: false, error: 'Unbekannte Git-Aktion (erlaubt: commit, restore)' });
+}
+
 /* ------------------------------------------------------------ Live-Reload */
 
 /** @type {Set<import('node:http').ServerResponse>} */
@@ -340,6 +653,17 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (p === '/__git') {
+    handleGit(req, res).catch((err) => {
+      if (!res.headersSent) {
+        sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+      } else {
+        res.end();
+      }
+    });
+    return;
+  }
+
   if (p === '/__sse') {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -354,23 +678,39 @@ const server = http.createServer((req, res) => {
 
   if (p === '/' || p === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    // edit=2: WYSIWYG, edit=1: DOM-Editor, sonst: normal
-    let editMode = null;
-    if (u.searchParams.has('edit')) {
-      const val = u.searchParams.get('edit');
-      editMode = val === '2' ? 2 : (val === '1' ? 1 : 1);
-    }
-    res.end(indexHtml(editMode));
+    // Einheitlicher Studio-Editor fuer ?edit, ?edit=1 und ?edit=2
+    const isEdit = u.searchParams.has('edit');
+    res.end(indexHtml(isEdit));
     return;
   }
 
   serveStatic(req, res, p);
 });
 
-server.listen(port, '127.0.0.1', () => {
-  const url = 'http://127.0.0.1:' + port;
+const MAX_PORT_ATTEMPTS = 15;
+let currentPort = port;
+let listenAttempts = 0;
+let isListening = false;
+
+server.on('error', (err) => {
+  if (!isListening && err && err.code === 'EADDRINUSE' && listenAttempts < MAX_PORT_ATTEMPTS && currentPort < 65535) {
+    const occupied = currentPort;
+    currentPort += 1;
+    listenAttempts += 1;
+    console.log('showkit dev: Port ' + occupied + ' belegt, weiche aus auf Port ' + currentPort);
+    server.listen(currentPort, '127.0.0.1');
+    return;
+  }
+  die('Serverfehler: ' + (err && err.message ? err.message : String(err)));
+});
+
+server.once('listening', () => {
+  isListening = true;
+  const addr = server.address();
+  const boundPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : currentPort;
+  const url = 'http://127.0.0.1:' + boundPort;
   console.log('showkit dev: ' + url);
-  console.log('showkit dev: Deck ' + (hasSpec ? 'deck-spec.json (Editor: ' + url + '/?edit=1 | WYSIWYG: ' + url + '/?edit=2)' : relDeck + ' (Repo-Root: ' + ROOT + ')'));
+  console.log('showkit dev: Deck ' + (hasSpec ? 'deck-spec.json (Editor: ' + url + '/?edit)' : relDeck + ' (Repo-Root: ' + ROOT + ')'));
   console.log('showkit dev: Strg+C beendet');
 
   if (flags.has('open')) {
@@ -387,3 +727,5 @@ server.listen(port, '127.0.0.1', () => {
 
   startWatch();
 });
+
+server.listen(currentPort, '127.0.0.1');

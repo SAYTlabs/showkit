@@ -1,13 +1,13 @@
-# ShowKit v1.0.0 - Quickstart (5 Minuten)
+# ShowKit v2.0.0 - Quickstart (5 Minuten)
 
-Mit ShowKit erstellst du interaktive HTML5/SVG-Präsentationen wahlweise als deklarative `deck-spec.json`, per visuellem WYSIWYG-Editor (`?edit=2`) oder programmatisch per JavaScript (`deck.js`) - ganz ohne Build-Schritt oder Laufzeitabhängigkeiten.
+Mit ShowKit erstellst du interaktive HTML5/SVG-Präsentationen wahlweise als deklarative `deck-spec.json`, im einheitlichen **Unified Studio Editor** (`/?edit`) oder programmatisch per JavaScript (`deck.js`) - ganz ohne Build-Schritt oder Laufzeitabhängigkeiten.
 
 ---
 
 ## Voraussetzungen
 
 - **Node.js `>= 20`**
-- **Kein `npm install` nötig** für Dev-Server, Präsentationsmodus, HTML-Export, Node-Tests und Offline-WYSIWYG-Editor (`vendor/fabric.min.js` liegt direkt im Repository).
+- **Kein `npm install` nötig** für Dev-Server, Präsentationsmodus, HTML-Export, Git-Versionierung, Node-Tests und den Offline-Studio-Editor (`vendor/fabric.min.js` liegt direkt im Repository).
 - **Optional `npm install`**: Installiert `playwright` (`devDependencies`) ausschließlich für E2E-Tests (`npm run test:e2e`) sowie den PDF- und PPTX-Export (`--pdf`, `--pptx`).
 
 ---
@@ -15,7 +15,7 @@ Mit ShowKit erstellst du interaktive HTML5/SVG-Präsentationen wahlweise als dek
 ## 1. Demo-Decks starten
 
 ```bash
-# JSON-Spec Demo starten (http://localhost:4173)
+# JSON-Spec Demo starten (Standardport 4173, automatischer Ausweichport bei Belegung)
 npm run dev:spec
 
 # Oder JS-Demo starten
@@ -23,9 +23,12 @@ npm run dev
 ```
 
 Im Browser öffnen:
-- **Präsentation:** `http://localhost:4173`
-- **Modularer WYSIWYG-Editor:** `http://localhost:4173/?edit=2` (funktioniert dank lokalem `vendor/fabric.min.js` auch komplett offline)
-- **Klassischer DOM-Editor:** `http://localhost:4173/?edit=1`
+- **Präsentation:** `http://127.0.0.1:4173/` (oder direkt zu einer Folie via `/?s=<index>`)
+- **Unified Studio Editor:** `http://127.0.0.1:4173/?edit` (auch `/?edit=1` und `/?edit=2` öffnen denselben Studio Editor; funktioniert dank lokalem [`vendor/fabric.min.js`](vendor/fabric.min.js) komplett offline)
+
+> **Direktwechsel aus der Präsentation:** In Spec-Decks erscheint oben rechts neben `Menü` der Button **`✎ Bearbeiten`**. Per Klick oder Taste **`E`** landest du auf exakt derselben Folie im Editor; mit **`▶ Präsentieren`** geht es wieder zurück.
+>
+> **Automatischer Port-Fallback:** Ist Port `4173` belegt (`EADDRINUSE`), weicht `bin/showkit-dev.js` automatisch auf `4174`, `4175`, ... aus und gibt die aktive URL in der Konsole aus.
 
 ---
 
@@ -43,7 +46,7 @@ node bin/showkit-export.js examples/spec-demo --out dist/spec.html
 node bin/showkit-export.js examples/spec-demo --pdf dist/spec.pdf --pptx dist/spec.pptx
 ```
 
-Im laufenden WYSIWYG-Editor (`?edit=2`) lassen sich HTML, PDF, PPTX, PNG (`2x`) und JSON außerdem direkt über das Export-Menü herunterladen (`/__export` nutzt dieselben Exporter).
+Im laufenden Studio Editor (`/?edit`) lassen sich HTML, PDF, PPTX, PNG (`2x`) und JSON außerdem direkt über das Export-Menü herunterladen (`/__export` nutzt dieselben Exporter).
 
 ---
 
@@ -53,18 +56,16 @@ Lege einen Ordner z. B. unter `decks/mein-deck/deck-spec.json` an:
 
 ```json
 {
-  "title": "Meine Präsentation",
-  "subtitle": "Executive Update",
-  "brand": "Mein Team",
-  "footer": "Stand 2026",
+  "brand": "<b>Mein Team</b> · Executive Update",
+  "menuTitle": "Inhalt",
   "theme": {
     "bg": "#070d1a",
     "panel": "#0f172a",
-    "txt": "#e2e8f0",
-    "mut": "#94a3b8",
+    "txt": "#e6edf7",
+    "mut": "#93a4bf",
     "blue": "#38bdf8",
-    "purple": "#a855f7",
-    "line": "#1e293b"
+    "purple": "#c084fc",
+    "line": "#22304d"
   },
   "topics": [
     {
@@ -72,14 +73,15 @@ Lege einen Ordner z. B. unter `decks/mein-deck/deck-spec.json` an:
       "slides": [
         {
           "title": "Kernzahlen",
-          "notes": "Notiz für Präsentierende",
+          "menuTitle": "KPIs",
+          "countUp": true,
           "modules": [
             { "type": "heading", "text": "Umsatz & Wachstum", "level": 2 },
             { "type": "paragraph", "html": "Monatlicher Überblick über alle <b>Haupt-KPIs</b>." },
             {
               "type": "kpiCards",
               "items": [
-                { "label": "Umsatz", "value": 240, "unit": "k€", "delta": "+14%", "tone": "up" },
+                { "label": "Umsatz", "value": 240, "unit": "k€", "delta": 210 },
                 { "label": "Marge", "value": 31.5, "dec": 1, "unit": "%", "tone": "up" }
               ]
             },
@@ -103,16 +105,16 @@ Lege einen Ordner z. B. unter `decks/mein-deck/deck-spec.json` an:
 }
 ```
 
-Starte dein Deck direkt über den Dev-Server:
+Starte dein Deck direkt über den Dev-Server (optional mit Wunschport):
 
 ```bash
-node bin/showkit-dev.js decks/mein-deck --open
+node bin/showkit-dev.js decks/mein-deck 4173 --open
 ```
 
 ### Flow-Layout vs. Canvas-Positionierung (`_editor`)
 
 - **Ohne `_editor`**: Module fließen automatisch im Grid/Flex-Flow und werden von **Auto-Fit v5** passgenau skaliert.
-- **Mit `_editor`**: Im WYSIWYG-Editor positionierte Module erhalten `_editor: { x, y, w, h }` relativ zur `960x540`-Stage und werden im 16:9-Stage-Modus präzise platziert.
+- **Mit `_editor`**: Im Studio Editor positionierte Module erhalten `_editor: { x, y, w, h }` relativ zur `960x540`-Stage und werden im 16:9-Stage-Modus präzise platziert.
 - Mit `"layout": "flow"` auf Folienebene oder dem Button **"Flow-Layout wiederherstellen"** im Folien-Inspector kehrst du jederzeit zum automatischen Flow-Layout zurück.
 
 ---
@@ -140,16 +142,17 @@ Unterstützte `chart.kind`-Werte (alle 11 Typen):
 
 ---
 
-## 5. Im WYSIWYG-Editor (`?edit=2`) arbeiten
+## 5. Im Unified Studio Editor (`/?edit`) arbeiten
 
-1. **Folien & Topics**: Links im Tab *Outline* Topics umbenennen sowie Folien hinzufügen, duplizieren, verschieben oder löschen.
-2. **Module hinzufügen**: Auf den Tab *Module* wechseln und gewünschtes Modul auf die Canvas ziehen (oder per Klick in die Mitte setzen).
-3. **Ausrichten**: Drag & Drop auf der `960x540`-Stage mit `20px`-Raster (`G`) und Smart-Snap-Guides (`S`), Z-Order und Größe über die Canvas-Handles oder exakt über den Tab *Modul* rechts.
-4. **Inhalte & Nested-Module pflegen**: Rechts im Inspector Titel, HTML-Texte, Tabellen, alle 11 Chart-Typen sowie Kindmodule innerhalb von `panel` und `grid2` direkt bearbeiten.
-5. **Live-Vorschau**: Mit `P` die Split-Vorschau mit echtem ShowKit-Rendering öffnen oder per Klick auf *Vorschau* im Vollbild zwischen Live-Folie und Markdown-Export wechseln.
-6. **Speichern**: `Ctrl+S` / `Cmd+S` speichert via `PUT /__save` direkt in `deck-spec.json` (ohne laufenden Dev-Server erfolgt ein JSON-Download).
+1. **Folien-Filmstreifen & Vorlagen**: Links in der *Gliederung* siehst du Live-Miniaturvorschauen aller Folien, sortierst Folien per Drag & Drop und wählst über **`✨ Vorlage...`** (Taste `T`) eine der 7 Vorlagen (*Leere Folie*, *Titelfolie / Kapitel*, *KPI-Dashboard*, *2-Spalten-Vergleich*, *Chart & Kernaussagen*, *Datentabelle & Fazit*, *Architektur & Prozess*). `+ Folie` legt direkt eine neue Folie an.
+2. **Live-Slide Hauptbühne & Inline-Edit**: In der Mitte bearbeitest du die echte 16:9-ShowKit-Folie (SVG-Charts, KPIs, Tabellen, Theme). Ein Doppelklick auf Text, Liste, Panel, KPIs, Tabelle oder auf den Folientitel (`✎ Titel`) öffnet direkt die Inline-Bearbeitung auf der Bühne.
+3. **Schnell-Toolbar & Ausrichten**: Am ausgewählten Modul schwebt die Schnell-Toolbar (`Links`, `Mitte`, `Rechts`, `Breit`, `Vor`, `Zurück`, `Duplizieren`, `Löschen`). Noch mehr Ausrichtungsoptionen (`Oben`, `Vert. Mitte`, `Unten`, `Volle Breite`) findest du rechts unter *Ausrichten & Ebene*.
+4. **Module & Nested-Editoren**: Im Tab *Module* ziehst du beliebige Module per Drag & Drop auf die Bühne; rechts im Inspector pflegst du Datenreihen, Tabellen, alle 11 Chart-Typen, Theme-Farben und Kindmodule in `panel` / `grid2`.
+5. **Speichern, Auto-Save & Git-Versionen**: `Ctrl/Cmd+S` (oder aktiver `Auto-Save`-Toggle) speichert direkt nach `deck-spec.json` (`PUT /__save`). Über **`Git-Versionen`** (`/__git`) speicherst du Snapshot-Commits und stellst frühere Deck-Stände mit einem Klick wieder her.
 
-Wichtigste Shortcuts im Editor: `Ctrl/Cmd+Z` (Undo), `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` (Redo), `Ctrl/Cmd+C` / `V` / `D` (Kopieren/Einfügen/Duplizieren), `Entf`/`Backspace` (Löschen), `Pfeiltasten` (+ `Shift` für 10px), `P` (Split-Preview), `G` (Grid), `S` (Snap), `F` (Zoom anpassen), `Leertaste+Drag` (Pan), `Ctrl/Cmd+Mausrad` (Zoom).
+Wichtigste Shortcuts im Studio Editor: `Ctrl/Cmd+S` (Speichern), `Ctrl/Cmd+Z` (Undo), `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` (Redo), `Ctrl/Cmd+C` / `V` / `D` (Kopieren/Einfügen/Duplizieren), `Entf`/`Backspace` (Löschen), `Pfeiltasten` (+ `Shift` für 10px), `T` (Vorlagen), `P` (Split-Vorschau), `G` (Raster), `S` (Snap), `F` (Bühne einpassen), `?` (Tastenkürzel-Hilfe).
+
+Weitere Details enthält [WYSIWYG-EDITOR-DOKUMENTATION.md](WYSIWYG-EDITOR-DOKUMENTATION.md).
 
 ---
 

@@ -198,3 +198,73 @@ export function createPastedModule(clipboardMod, offset = 20, newId) {
   if (newId !== undefined && newId !== null) base.id = newId;
   return base;
 }
+
+/**
+ * Computes aligned bounds `{ x, y, w, h }` on the 960x540 stage without mutating input.
+ * @param {{ x?: number, y?: number, w?: number, h?: number } | null | undefined} bounds
+ * @param {'left'|'center'|'right'|'top'|'middle'|'bottom'|'fullWidth'} alignKind
+ * @param {number} [stageW=960]
+ * @param {number} [stageH=540]
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+export function alignModuleBounds(bounds, alignKind, stageW = 960, stageH = 540) {
+  let x = Math.round(bounds?.x ?? 40);
+  let y = Math.round(bounds?.y ?? 28);
+  let w = Math.max(40, Math.round(bounds?.w ?? 200));
+  const h = Math.max(28, Math.round(bounds?.h ?? 100));
+
+  switch (alignKind) {
+    case 'left':
+      x = 40;
+      break;
+    case 'center':
+      x = Math.round((stageW - w) / 2);
+      break;
+    case 'right':
+      x = Math.round(stageW - 40 - w);
+      break;
+    case 'top':
+      y = 28;
+      break;
+    case 'middle':
+      y = Math.round((stageH - h) / 2);
+      break;
+    case 'bottom':
+      y = Math.round(stageH - 40 - h);
+      break;
+    case 'fullWidth':
+      x = 40;
+      w = Math.max(40, Math.round(stageW - 80));
+      break;
+    default:
+      break;
+  }
+
+  return { x, y, w, h };
+}
+
+/**
+ * Returns a shallow-reordered copy of `items` moving the element at `index`
+ * in Z-order (`'front'`, `'back'`, `'forward'`, `'backward'`).
+ * @template T
+ * @param {T[]} items
+ * @param {number} index
+ * @param {'front'|'back'|'forward'|'backward'} direction
+ * @returns {T[]}
+ */
+export function reorderModuleZ(items, index, direction) {
+  if (!Array.isArray(items)) return [];
+  const copy = items.slice();
+  if (index < 0 || index >= copy.length || copy.length <= 1) return copy;
+
+  let targetIdx = index;
+  if (direction === 'front') targetIdx = copy.length - 1;
+  else if (direction === 'back') targetIdx = 0;
+  else if (direction === 'forward') targetIdx = Math.min(copy.length - 1, index + 1);
+  else if (direction === 'backward') targetIdx = Math.max(0, index - 1);
+
+  if (targetIdx === index) return copy;
+  const [moved] = copy.splice(index, 1);
+  copy.splice(targetIdx, 0, moved);
+  return copy;
+}

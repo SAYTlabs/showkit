@@ -570,6 +570,95 @@ setTimeout(() => {
 
       show2.dispose();
       A('12 zweites dispose() nach Re-Mount entfernt CSS wieder', !byId.get('showkit-base-css'));
+
+      // 13) Edit-Button (#editBtn), Taste E, setEditHandler() & globalIdx()
+      let editClicks = [];
+      let editCalls2 = [];
+      const showEdit = createShow({
+        brand: 'Edit Hook Test',
+        fitDelay: 1800,
+        onEdit: (idx) => editClicks.push(idx)
+      });
+      const et1 = showEdit.topic('T1');
+      et1.slide('F1', () => {});
+      et1.slide('F2', () => {});
+      const et2 = showEdit.topic('T2');
+      et2.slide('F3', () => {});
+
+      const rootEdit = enhanceEl(origDocCreate('div'));
+      const btnListeners = new WeakMap();
+      const prevCreate = document.createElement;
+      document.createElement = (tag) => {
+        const node = prevCreate(tag);
+        const origAdd = node.addEventListener.bind(node);
+        const origRem = node.removeEventListener.bind(node);
+        node.addEventListener = (t, fn, opt) => {
+          if (!btnListeners.has(node)) btnListeners.set(node, new Map());
+          const m = btnListeners.get(node);
+          if (!m.has(t)) m.set(t, new Set());
+          m.get(t).add(fn);
+          return origAdd(t, fn, opt);
+        };
+        node.removeEventListener = (t, fn, opt) => {
+          const m = btnListeners.get(node);
+          if (m && m.has(t)) m.get(t).delete(fn);
+          return origRem(t, fn, opt);
+        };
+        node.insertBefore = (newNode, refNode) => {
+          newNode.parentNode = node;
+          if (newNode.id) byId.set(newNode.id, newNode);
+          const idx = node.children.indexOf(refNode);
+          if (idx === -1) node.children.push(newNode);
+          else node.children.splice(idx, 0, newNode);
+          return newNode;
+        };
+        return node;
+      };
+
+      showEdit.mount(rootEdit);
+      showEdit.go(1, 0, 'R');
+      const editBtn = byId.get('editBtn');
+      const topbar = byId.get('topbar');
+      A('13 onEdit erzeugt #editBtn ("✎ Bearbeiten") in #topbar',
+        !!editBtn && editBtn.textContent === '\u270E Bearbeiten' && !!topbar && topbar.children.includes(editBtn));
+      A('13 globalIdx() liefert globalen 0-basierten Index ueber Themen hinweg',
+        showEdit.globalIdx() === 2);
+
+      // Klick auf #editBtn
+      const clickHandlers = btnListeners.get(editBtn)?.get('click') || new Set();
+      clickHandlers.forEach((fn) => fn({ target: editBtn }));
+      A('13 Klick auf #editBtn ruft onEdit(globalIdx) auf',
+        editClicks.length === 1 && editClicks[0] === 2);
+
+      // Taste E und e sowie Guards (INPUT, Ctrl+E)
+      const kdHandlers = [...(docListeners.get('keydown') || [])];
+      let prevented = 0;
+      kdHandlers.forEach((fn) => fn({ key: 'e', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() { prevented++; } }));
+      kdHandlers.forEach((fn) => fn({ key: 'E', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() { prevented++; } }));
+      kdHandlers.forEach((fn) => fn({ key: 'e', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'INPUT' }, preventDefault() { prevented++; } }));
+      kdHandlers.forEach((fn) => fn({ key: 'e', ctrlKey: true, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() { prevented++; } }));
+      A('13 Taste e/E ruft onEdit(2) auf und ignoriert INPUT/Ctrl+E',
+        editClicks.length === 3 && editClicks[1] === 2 && editClicks[2] === 2 && prevented === 2);
+
+      // setEditHandler(null) entfernt #editBtn; setEditHandler(fn2) fuegt vor #menuBtn wieder ein
+      showEdit.setEditHandler(null);
+      const removedBtn = !byId.get('editBtn') && !topbar.children.some((c) => c.id === 'editBtn');
+      showEdit.setEditHandler((idx) => editCalls2.push(idx));
+      const readdedBtn = byId.get('editBtn');
+      const menuIdx = topbar.children.findIndex((c) => c.id === 'menuBtn');
+      const editIdx = topbar.children.findIndex((c) => c.id === 'editBtn');
+      const clickHandlers2 = btnListeners.get(readdedBtn)?.get('click') || new Set();
+      clickHandlers2.forEach((fn) => fn({ target: readdedBtn }));
+      A('13 setEditHandler(null/fn) entfernt bzw. ergaenzt #editBtn vor #menuBtn',
+        removedBtn && !!readdedBtn && editIdx !== -1 && editIdx < menuIdx
+        && editCalls2.length === 1 && editCalls2[0] === 2);
+
+      showEdit.dispose();
+      A('13 dispose() raeumt #editBtn und Listener sauber auf',
+        rootEdit.children.length === 0 && rootEdit.innerHTML === ''
+        && (docListeners.get('keydown')?.size || 0) === 0
+        && (btnListeners.get(readdedBtn)?.get('click')?.size || 0) === 0);
+      document.createElement = prevCreate;
     } finally {
       document.addEventListener = origDocAdd;
       document.removeEventListener = origDocRemove;

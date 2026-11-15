@@ -17,7 +17,9 @@ import {
   MODULE_NAMES as DEF_NAMES,
   CHART_KINDS as DEF_CHART_KINDS,
   getDefaultChartConfig as defGetDefaultChartConfig,
-  getDefaultConfig as defGetDefaultConfig
+  getDefaultConfig as defGetDefaultConfig,
+  SLIDE_TEMPLATES as DEF_SLIDE_TEMPLATES,
+  createSlideFromTemplate as defCreateSlideFromTemplate
 } from '../src/wysiwyg/defaults.js';
 
 import {
@@ -30,9 +32,13 @@ import {
   cloneModuleForClipboard as histCloneClip,
   createPastedModule as histCreatePasted,
   calcScaledDimensions as histCalcDims,
-  snapshotModule as histSnapshot
+  snapshotModule as histSnapshot,
+  alignModuleBounds as histAlignBounds,
+  reorderModuleZ as histReorderZ
 } from '../src/wysiwyg/history.js';
 
+import * as EditorEntry from '../src/editor-wysiwyg.js';
+import * as EditorBridge from '../src/editor.js';
 import {
   mountWysiwygEditor,
   MODULE_KINDS,
@@ -42,6 +48,8 @@ import {
   CHART_KINDS,
   getDefaultChartConfig,
   getDefaultConfig,
+  SLIDE_TEMPLATES,
+  createSlideFromTemplate,
   createHistoryState,
   pushHistorySnapshot,
   undoSnapshot,
@@ -51,7 +59,9 @@ import {
   cloneModuleForClipboard,
   createPastedModule,
   calcScaledDimensions,
-  snapshotModule
+  snapshotModule,
+  alignModuleBounds,
+  reorderModuleZ
 } from '../src/editor-wysiwyg.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -81,13 +91,24 @@ A('Re-exported defaults match src/wysiwyg/defaults.js',
   && MODULE_ICONS === DEF_ICONS && MODULE_NAMES === DEF_NAMES
   && CHART_KINDS === DEF_CHART_KINDS
   && getDefaultChartConfig === defGetDefaultChartConfig
-  && getDefaultConfig === defGetDefaultConfig);
+  && getDefaultConfig === defGetDefaultConfig
+  && SLIDE_TEMPLATES === DEF_SLIDE_TEMPLATES
+  && createSlideFromTemplate === defCreateSlideFromTemplate);
 A('Re-exported history helpers match src/wysiwyg/history.js',
   createHistoryState === histCreate && pushHistorySnapshot === histPush
   && undoSnapshot === histUndo && redoSnapshot === histRedo
   && canUndo === histCanUndo && canRedo === histCanRedo
   && cloneModuleForClipboard === histCloneClip && createPastedModule === histCreatePasted
-  && calcScaledDimensions === histCalcDims && snapshotModule === histSnapshot);
+  && calcScaledDimensions === histCalcDims && snapshotModule === histSnapshot
+  && alignModuleBounds === histAlignBounds && reorderModuleZ === histReorderZ);
+A('src/editor.js cleanly re-exports every symbol from src/editor-wysiwyg.js',
+  (() => {
+    const entryKeys = Object.keys(EditorEntry).sort();
+    const bridgeKeys = Object.keys(EditorBridge).sort();
+    return entryKeys.length > 0
+      && entryKeys.length === bridgeKeys.length
+      && entryKeys.every((k, i) => k === bridgeKeys[i] && EditorBridge[k] === EditorEntry[k]);
+  })());
 
 // ============================================================================
 // 2. MODULE_SIZES & getDefaultConfig (all 13 modules + all 11 charts)
@@ -246,6 +267,47 @@ console.log('\n=== Clipboard & Scaled Dimensions ===\n');
 }
 
 // ============================================================================
+// 4b. Slide Templates, Alignment & Z-Order Helpers (pure Node)
+// ============================================================================
+console.log('\n=== Slide Templates, Alignment & Z-Order ===\n');
+
+{
+  const expectedIds = ['blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture'];
+  A('All 7 SLIDE_TEMPLATES registered with id, name, icon, description, build',
+    SLIDE_TEMPLATES.length === 7
+    && expectedIds.every((id) => {
+      const t = SLIDE_TEMPLATES.find((x) => x.id === id);
+      return t && typeof t.name === 'string' && typeof t.icon === 'string' && typeof t.build === 'function';
+    }));
+
+  const slidesOk = expectedIds.every((id) => {
+    const s = createSlideFromTemplate(id);
+    return s && typeof s.title === 'string' && Array.isArray(s.modules) && s.modules.length >= 2
+      && s.modules.every((m) => MODULE_KINDS.includes(m.type) && m._editor && typeof m._editor.x === 'number');
+  });
+  A('createSlideFromTemplate(id) builds valid module specs with _editor bounds for all 7 templates', slidesOk);
+
+  const b = { x: 100, y: 120, w: 300, h: 160 };
+  A('alignModuleBounds supports left, center, right, top, middle, bottom, fullWidth',
+    alignModuleBounds(b, 'left').x === 40
+    && alignModuleBounds(b, 'center').x === 330
+    && alignModuleBounds(b, 'right').x === 620
+    && alignModuleBounds(b, 'top').y === 28
+    && alignModuleBounds(b, 'middle').y === 190
+    && alignModuleBounds(b, 'bottom').y === 340
+    && alignModuleBounds(b, 'fullWidth').w === 880
+    && alignModuleBounds(b, 'fullWidth').x === 40);
+
+  const zInput = ['m1', 'm2', 'm3'];
+  A('reorderModuleZ supports front, back, forward, backward without mutating input',
+    reorderModuleZ(zInput, 0, 'front').join(',') === 'm2,m3,m1'
+    && reorderModuleZ(zInput, 2, 'back').join(',') === 'm3,m1,m2'
+    && reorderModuleZ(zInput, 0, 'forward').join(',') === 'm2,m1,m3'
+    && reorderModuleZ(zInput, 2, 'backward').join(',') === 'm1,m3,m2'
+    && zInput.join(',') === 'm1,m2,m3');
+}
+
+// ============================================================================
 // 5. Dead Code Removal & Modular Source Hygiene
 // ============================================================================
 console.log('\n=== Dead Code & Modular Hygiene ===\n');
@@ -281,9 +343,12 @@ A('All 6 modular WYSIWYG files exist',
     'btn-preview', 'btn-split-preview', 'btn-export-png', 'btn-save',
     'split-preview-panel', 'preview-modal', 'preview-close',
     'preview-prev', 'preview-next', 'preview-counter',
-    '.ed-slide-item', '.ed-topic-header', '/__save', '/__export', '__SHOWKIT_EDIT'
+    '.ed-slide-item', '.ed-topic-header', '/__save', '/__export', '__SHOWKIT_EDIT',
+    '.ed-stage-shell', '.ed-live-stage', '.ed-float-toolbar', '.ed-inline-edit-overlay',
+    '.ed-slide-thumb', '.ed-align-grid', 'btn-template', 'template-modal',
+    'btn-git', 'git-modal', 'btn-autosave', 'btn-help', 'help-modal', '/__git'
   ];
-  A('All 35 required E2E selectors & server endpoints present',
+  A('All 49 required v2.0 E2E selectors & server endpoints present',
     requiredContracts.every((tok) => combined.includes(tok)));
 }
 
