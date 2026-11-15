@@ -786,7 +786,13 @@ const INSPECTOR_ICONS = {
   highlight: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5l4 4-6.2 6.2H3.3v-4zM2.5 14h11"/></svg>',
   bulletList: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="4.2" r="1" fill="currentColor" stroke="none"/><circle cx="3" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="3" cy="11.8" r="1" fill="currentColor" stroke="none"/><path d="M6 4.2h7.5M6 8h7.5M6 11.8h7.5"/></svg>',
   lineBreak: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 3.5v5.5H4M6.5 6.5L4 9l2.5 2.5"/></svg>',
-  clearFormat: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h7l-2.5 8M10.5 9.5l3 3M13.5 9.5l-3 3"/></svg>'
+  clearFormat: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h7l-2.5 8M10.5 9.5l3 3M13.5 9.5l-3 3"/></svg>',
+  csvTable: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.5" width="11.6" height="11" rx="1.8"/><path d="M2.2 6.2h11.6M2.2 9.8h11.6M6.4 6.2v7.3M10.2 6.2v7.3"/></svg>',
+  plotChart: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5v11h11"/><path d="M4.5 11.2c2-3.5 3.6-5.2 5.4-4.2 1.4.8 2.4-1.2 3.6-3.5"/></svg>',
+  sliders: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.5" fill="currentColor"/><circle cx="10.5" cy="8" r="1.5" fill="currentColor"/><circle cx="7" cy="11.5" r="1.5" fill="currentColor"/></svg>',
+  check: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.5l3.2 3.2 6.4-6.8"/></svg>',
+  fileUpload: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V3M5.3 5.5L8 2.8l2.7 2.7M3 10.8v1.9c0 .7.6 1.3 1.3 1.3h7.4c.7 0 1.3-.6 1.3-1.3v-1.9"/></svg>',
+  chevronDown: '<svg class="ed-csv-quick-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>'
 };
 
 function isInspectorBold(kind, cfg = {}) {
@@ -2232,9 +2238,10 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
   const cc = cfg.cfg;
 
   if (chartCtx?.moduleId && chartCtx?.callbacks?.onOpenChartEditor) {
-    const studioBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block ed-chart-open-studio-btn', '📈 Daten-, CSV- & Plot-Editor öffnen');
+    const studioBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block ed-btn-accent ed-btn-ico-row ed-chart-open-studio-btn');
     studioBtn.type = 'button';
     studioBtn.style.marginBottom = '8px';
+    studioBtn.innerHTML = `${INSPECTOR_ICONS.plotChart}<span>Daten-, CSV- & Plot-Editor öffnen</span>`;
     studioBtn.addEventListener('click', () => {
       chartCtx.callbacks.onOpenChartEditor(chartCtx.moduleId);
     });
@@ -2303,27 +2310,36 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
   }
 
   const csvQuickWrap = mk('div', 'ed-chart-csv-quick');
-  const csvToggleBtn = mk('button', 'ed-btn ed-btn-xs ed-btn-block', '📋 CSV / Excel schnell einfügen');
+  const csvToggleBtn = mk('button', 'ed-btn ed-csv-quick-btn');
   csvToggleBtn.type = 'button';
-  csvToggleBtn.style.marginBottom = '6px';
+  csvToggleBtn.setAttribute('aria-expanded', 'false');
+  csvToggleBtn.title = 'Daten per Copy-Paste aus CSV / Excel oder aus Datei importieren';
+  csvToggleBtn.innerHTML =
+    `<span class="ed-csv-quick-left"><span class="ed-csv-quick-ico">${INSPECTOR_ICONS.csvTable}</span><span>CSV / Excel schnell einfügen</span></span>`
+    + `<span class="ed-csv-quick-right"><span class="ed-csv-quick-badge">CSV · TSV</span>${INSPECTOR_ICONS.chevronDown}</span>`;
   const csvBody = mk('div', 'ed-chart-csv-quick-body');
   csvBody.style.display = 'none';
-  csvBody.style.marginBottom = '8px';
   const csvTa = document.createElement('textarea');
-  csvTa.className = 'ed-input ed-textarea';
+  csvTa.className = 'ed-input ed-textarea ed-csv-quick-ta';
   csvTa.rows = 4;
   csvTa.placeholder = 'x;y\n0;1,2\n1;3,4\n(Excel-Zellen per Copy-Paste einfügen)';
-  const csvApplyBtn = mk('button', 'ed-btn ed-btn-xs ed-btn-accent', 'Daten übernehmen');
+  const csvActionsRow = mk('div', 'ed-chart-csv-quick-actions');
+  const csvApplyBtn = mk('button', 'ed-btn ed-btn-sm ed-primary ed-btn-ico-row');
   csvApplyBtn.type = 'button';
-  csvApplyBtn.style.marginTop = '4px';
+  csvApplyBtn.innerHTML = `${INSPECTOR_ICONS.check}<span>Daten übernehmen</span>`;
+  const csvFileBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-ico-row');
+  csvFileBtn.type = 'button';
+  csvFileBtn.title = 'CSV- oder TSV-Datei von Festplatte laden';
+  csvFileBtn.innerHTML = `${INSPECTOR_ICONS.fileUpload}<span>.csv/.tsv</span>`;
+  const csvFileInp = document.createElement('input');
+  csvFileInp.type = 'file';
+  csvFileInp.accept = '.csv,.tsv,.txt,text/csv,text/tab-separated-values';
+  csvFileInp.style.display = 'none';
   const csvMsg = mk('div', 'ed-hint');
-  csvToggleBtn.addEventListener('click', () => {
-    const open = csvBody.style.display !== 'none';
-    csvBody.style.display = open ? 'none' : 'block';
-    if (!open) csvTa.focus();
-  });
-  csvApplyBtn.addEventListener('click', () => {
-    const parsed = parseDelimitedChartData(csvTa.value);
+  csvMsg.style.marginTop = '4px';
+
+  const applyRawCsvQuick = (rawText) => {
+    const parsed = parseDelimitedChartData(rawText);
     if (!parsed.rows.length) {
       csvMsg.textContent = 'Keine gültigen Datenzeilen erkannt.';
       return;
@@ -2336,8 +2352,33 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     cfg.cfg = nextCc;
     csvMsg.textContent = `${parsed.rows.length} Zeilen übernommen.`;
     notifyCfg(true, true);
+  };
+
+  csvToggleBtn.addEventListener('click', () => {
+    const isOpen = csvBody.style.display !== 'none';
+    const nextOpen = !isOpen;
+    csvBody.style.display = nextOpen ? 'block' : 'none';
+    if (nextOpen) csvToggleBtn.classList.add('active');
+    else csvToggleBtn.classList.remove('active');
+    csvToggleBtn.setAttribute('aria-expanded', String(nextOpen));
+    if (nextOpen) csvTa.focus();
   });
-  csvBody.append(csvTa, csvApplyBtn, csvMsg);
+  csvApplyBtn.addEventListener('click', () => applyRawCsvQuick(csvTa.value));
+  csvFileBtn.addEventListener('click', () => csvFileInp.click());
+  csvFileInp.addEventListener('change', () => {
+    const f = csvFileInp.files && csvFileInp.files[0];
+    if (!f || typeof FileReader === 'undefined') return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const txt = String(reader.result || '');
+      csvTa.value = txt;
+      applyRawCsvQuick(txt);
+    };
+    reader.readAsText(f);
+  });
+
+  csvActionsRow.append(csvApplyBtn, csvFileBtn, csvFileInp);
+  csvBody.append(csvTa, csvActionsRow, csvMsg);
   csvQuickWrap.append(csvToggleBtn, csvBody);
   parentEl.appendChild(csvQuickWrap);
 
@@ -3231,9 +3272,10 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     renderParamListEditor(ctrlSec, cc.controls, notifyCfg);
   }
   if (chartCtx?.callbacks?.onAddParamControlsModule) {
-    const addParamModBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block ed-chart-add-param-btn', '🎚 + Parameter-Regler auf Folie');
+    const addParamModBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block ed-btn-ico-row ed-chart-add-param-btn');
     addParamModBtn.type = 'button';
     addParamModBtn.style.marginTop = '6px';
+    addParamModBtn.innerHTML = `${INSPECTOR_ICONS.sliders}<span>+ Parameter-Regler auf Folie</span>`;
     addParamModBtn.addEventListener('click', () => {
       const defs = buildSuggestedParamDefs(curKind, cc);
       if (curKind !== 'xyPlot' && !cc.paramScale && !cc.valueExpr && defs[0]) {

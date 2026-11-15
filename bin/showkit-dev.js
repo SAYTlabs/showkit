@@ -1436,6 +1436,9 @@ server.once('listening', () => {
   console.log('showkit dev: ' + url);
   console.log('showkit dev: Startbildschirm: ' + url + '/?home=1 | Editor: ' + url + '/?edit');
   console.log('showkit dev: Deck ' + (hasSpec ? 'deck-spec.json (' + deckDir + ')' : relDeck + ' (Repo-Root: ' + ROOT + ')'));
+  if (listenAttempts > 0) {
+    console.log('showkit dev: Hinweis: Port ' + port + ' war bereits belegt. Neue URL im Browser oeffnen: ' + startUrl + ' (alte Server ggf. mit "pkill -f showkit-dev.js" beenden).');
+  }
   console.log('showkit dev: Strg+C beendet');
 
   if (flags.has('open')) {

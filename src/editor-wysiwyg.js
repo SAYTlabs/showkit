@@ -130,11 +130,67 @@ const EDITOR_CSS = `
   .ed-btn.active { background: #0369a1; border-color: #38bdf8; color: #fff; }
   .ed-btn.ed-primary { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
   .ed-btn.ed-primary:hover:not(:disabled) { background: #0369a1; }
+  .ed-btn.ed-btn-accent {
+    background: rgba(14, 116, 144, 0.22); border-color: rgba(56, 189, 248, 0.42); color: #e0f2fe;
+  }
+  .ed-btn.ed-btn-accent:hover:not(:disabled) {
+    background: #0284c7; border-color: #38bdf8; color: #fff;
+  }
   .ed-btn.danger, .ed-mini-btn.danger { color: #fca5a5; }
   .ed-btn.danger:hover:not(:disabled) { background: #7f1d1d; border-color: #ef4444; color: #fff; }
   .ed-btn-sm { padding: 4px 8px; font-size: 11px; }
   .ed-btn-xs { padding: 2px 6px; font-size: 11px; }
   .ed-btn-block { width: 100%; }
+  .ed-btn-ico-row { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+  .ed-btn-block.ed-btn-ico-row { display: flex; }
+
+  .ed-csv-quick-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; padding: 6px 9px; margin-bottom: 6px;
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.88), rgba(15, 23, 42, 0.96));
+    border: 1px solid #334155; border-radius: 7px; color: #e2e8f0;
+    font-size: 11.5px; font-weight: 500; text-align: left;
+  }
+  .ed-csv-quick-btn:hover:not(:disabled) {
+    border-color: #38bdf8; color: #f8fafc;
+    background: linear-gradient(180deg, rgba(14, 116, 144, 0.22), rgba(15, 23, 42, 0.98));
+  }
+  .ed-csv-quick-btn.active {
+    border-color: #38bdf8; background: rgba(2, 132, 199, 0.14); color: #f8fafc;
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.18);
+  }
+  .ed-csv-quick-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+  .ed-csv-quick-ico {
+    width: 22px; height: 22px; border-radius: 5px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.28);
+    color: #38bdf8;
+  }
+  .ed-csv-quick-ico svg { width: 13px; height: 13px; }
+  .ed-csv-quick-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .ed-csv-quick-badge {
+    font-size: 9.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+    padding: 1px 6px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; color: #94a3b8;
+  }
+  .ed-csv-quick-chev { width: 12px; height: 12px; color: #94a3b8; transition: transform 0.15s; }
+  .ed-csv-quick-btn.active .ed-csv-quick-chev { transform: rotate(180deg); color: #38bdf8; }
+  .ed-chart-csv-quick-body {
+    margin-bottom: 8px; padding: 8px; border-radius: 7px;
+    background: #09101f; border: 1px solid #334155;
+  }
+  .ed-csv-quick-ta {
+    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px;
+  }
+  .ed-chart-csv-quick-actions {
+    display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap;
+  }
+  .ed-git-hint-code {
+    margin-top: 8px; padding: 6px 10px; border-radius: 6px;
+    background: #09101f; border: 1px solid #334155; color: #38bdf8;
+    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px;
+    user-select: all; word-break: break-all;
+  }
   .ed-zoom-lbl { font-size: 12px; color: #94a3b8; min-width: 42px; text-align: center; }
 
   .ed-export-wrap { position: relative; display: inline-flex; }
@@ -2951,41 +3007,57 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         sub.textContent = detailText;
         box.appendChild(sub);
       }
-      if (options.canInit) {
+      if (options.codeText) {
+        const codeEl = document.createElement('div');
+        codeEl.className = 'ed-git-hint-code';
+        codeEl.textContent = options.codeText;
+        box.appendChild(codeEl);
+      }
+      if (options.canInit || typeof options.onRetry === 'function') {
         const actRow = document.createElement('div');
         actRow.className = 'ed-git-init-actions';
-        const initBtn = document.createElement('button');
-        initBtn.type = 'button';
-        initBtn.id = 'git-init-btn';
-        initBtn.className = 'ed-btn ed-primary';
-        initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
-        initBtn.addEventListener('click', async () => {
-          initBtn.disabled = true;
-          initBtn.textContent = 'Initialisiere...';
-          try {
-            syncCanvasToSlide(slideHasEditor);
-            const r = await fetch('/__git', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'init', standalone: true })
-            });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok || j.ok === false) {
-              showToast(`Git-Initialisierung fehlgeschlagen: ${j.error || r.status}`, 3500);
+        if (options.canInit) {
+          const initBtn = document.createElement('button');
+          initBtn.type = 'button';
+          initBtn.id = 'git-init-btn';
+          initBtn.className = 'ed-btn ed-primary';
+          initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
+          initBtn.addEventListener('click', async () => {
+            initBtn.disabled = true;
+            initBtn.textContent = 'Initialisiere...';
+            try {
+              syncCanvasToSlide(slideHasEditor);
+              const r = await fetch('/__git', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'init', standalone: true })
+              });
+              const j = await r.json().catch(() => ({}));
+              if (!r.ok || j.ok === false) {
+                showToast(`Git-Initialisierung fehlgeschlagen: ${j.error || r.status}`, 3500);
+                initBtn.disabled = false;
+                initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
+                return;
+              }
+              updateDeckBadge({ ...(deckMeta || {}), isRepo: true, isOwnRepo: !!j.isOwnRepo });
+              showToast('Git-Repository initialisiert ✓');
+              renderGitBody(j);
+            } catch (err) {
+              showToast(`Git-Fehler: ${err.message || 'Unbekannt'}`, 3500);
               initBtn.disabled = false;
               initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
-              return;
             }
-            updateDeckBadge({ ...(deckMeta || {}), isRepo: true, isOwnRepo: !!j.isOwnRepo });
-            showToast('Git-Repository initialisiert ✓');
-            renderGitBody(j);
-          } catch (err) {
-            showToast(`Git-Fehler: ${err.message || 'Unbekannt'}`, 3500);
-            initBtn.disabled = false;
-            initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
-          }
-        });
-        actRow.appendChild(initBtn);
+          });
+          actRow.appendChild(initBtn);
+        }
+        if (typeof options.onRetry === 'function') {
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'ed-btn';
+          retryBtn.textContent = 'Erneut prüfen';
+          retryBtn.addEventListener('click', () => options.onRetry());
+          actRow.appendChild(retryBtn);
+        }
         box.appendChild(actRow);
       }
       body.appendChild(box);
@@ -3370,41 +3442,53 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       body.appendChild(graphWrap);
     };
 
-    if (window.location?.protocol === 'file:' || typeof fetch !== 'function') {
-      renderGitEmpty(
-        'Kein Git-Repository erkannt',
-        'Git-Versionierung erfordert den ShowKit Dev-Server.'
-      );
-      return;
-    }
-
-    fetch('/__git')
-      .then(async (res) => {
-        const json = await res.json().catch(() => ({}));
-        if (!gitModalEl.classList.contains('open')) return;
-        if (res.status === 404) {
-          renderGitEmpty(
-            'Git-Endpunkt nicht verfügbar (404)',
-            'Der laufende Dev-Server kennt /__git noch nicht (ältere Server-Instanz oder reiner Datei-Server). Bitte Dev-Server im Terminal mit Strg+C stoppen und neu starten (z. B. npm run studio oder npm run dev:spec).'
-          );
-          return;
-        }
-        if (!res.ok || json.ok === false) {
-          renderGitEmpty(
-            'Kein Git-Repository erkannt',
-            json.error || `Git-Status nicht verfügbar (${res.status}).`
-          );
-          return;
-        }
-        renderGitBody(json);
-      })
-      .catch(() => {
-        if (!gitModalEl.classList.contains('open')) return;
+    const loadGitStatus = () => {
+      if (window.location?.protocol === 'file:' || typeof fetch !== 'function') {
         renderGitEmpty(
           'Kein Git-Repository erkannt',
-          'Der Git-Endpunkt konnte nicht erreicht werden.'
+          'Git-Versionierung erfordert den ShowKit Dev-Server.'
         );
-      });
+        return;
+      }
+
+      body.innerHTML = '<div class="ed-git-empty">Lade Git-Verlauf...</div>';
+      fetch('/__git')
+        .then(async (res) => {
+          const json = await res.json().catch(() => ({}));
+          if (!gitModalEl.classList.contains('open')) return;
+          if (res.status === 404) {
+            const origin = window.location?.origin || 'http://127.0.0.1:4173';
+            renderGitEmpty(
+              'Git-Endpunkt nicht verfügbar (404)',
+              `Unter ${origin} läuft noch eine ältere Server-Instanz oder ein statischer Datei-Server ohne /__git (oder ein neuer Start ist auf einen anderen Port 4174+ ausgewichen). Alte Server im Terminal beenden und neu starten:`,
+              {
+                codeText: 'pkill -f "showkit-dev.js"; npm run studio',
+                onRetry: loadGitStatus
+              }
+            );
+            return;
+          }
+          if (!res.ok || json.ok === false) {
+            renderGitEmpty(
+              'Kein Git-Repository erkannt',
+              json.error || `Git-Status nicht verfügbar (${res.status}).`,
+              { canInit: false, onRetry: loadGitStatus }
+            );
+            return;
+          }
+          renderGitBody(json);
+        })
+        .catch(() => {
+          if (!gitModalEl.classList.contains('open')) return;
+          renderGitEmpty(
+            'Kein Git-Repository erkannt',
+            'Der Git-Endpunkt konnte nicht erreicht werden.',
+            { onRetry: loadGitStatus }
+          );
+        });
+    };
+
+    loadGitStatus();
   }
 
   function openHelpModal() {

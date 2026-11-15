@@ -78,10 +78,21 @@ function ensureChartOverlayStyles() {
 .ed-chart-btn {
   background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
   border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 5px;
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 500;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.ed-chart-btn svg {
+  width: 13px; height: 13px; stroke: currentColor; fill: none;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0;
 }
 .ed-chart-btn:hover { background: #334155; border-color: #38bdf8; color: #fff; }
 .ed-chart-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+.ed-chart-btn.ed-chart-btn-csv {
+  background: rgba(14, 116, 144, 0.22); border-color: rgba(56, 189, 248, 0.42); color: #e0f2fe;
+}
+.ed-chart-btn.ed-chart-btn-csv:hover, .ed-chart-btn.ed-chart-btn-csv.active {
+  background: #0284c7; border-color: #38bdf8; color: #fff;
+}
 .ed-chart-btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
 .ed-chart-btn.primary:hover { background: #0369a1; }
 .ed-chart-btn.danger { color: #f87171; }
@@ -316,13 +327,13 @@ export function openChartStudioOverlay({
 
   const csvToggleBtn = document.createElement('button');
   csvToggleBtn.type = 'button';
-  csvToggleBtn.className = 'ed-chart-btn';
-  csvToggleBtn.textContent = '📋 CSV / Excel einfügen';
+  csvToggleBtn.className = 'ed-chart-btn ed-chart-btn-csv';
+  csvToggleBtn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.5" width="11.6" height="11" rx="1.8"/><path d="M2.2 6.2h11.6M2.2 9.8h11.6M6.4 6.2v7.3M10.2 6.2v7.3"/></svg><span>CSV / Excel einfügen</span>';
 
   const fileBtn = document.createElement('button');
   fileBtn.type = 'button';
   fileBtn.className = 'ed-chart-btn';
-  fileBtn.textContent = '📂 .csv/.tsv laden';
+  fileBtn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V3M5.3 5.5L8 2.8l2.7 2.7M3 10.8v1.9c0 .7.6 1.3 1.3 1.3h7.4c.7 0 1.3-.6 1.3-1.3v-1.9"/></svg><span>.csv/.tsv laden</span>';
   const fileInp = document.createElement('input');
   fileInp.type = 'file';
   fileInp.accept = '.csv,.tsv,.txt,text/csv,text/tab-separated-values';
@@ -331,17 +342,17 @@ export function openChartStudioOverlay({
   gridToolRow.append(addRowBtn, addColBtn, csvToggleBtn, fileBtn, fileInp);
 
   const csvBox = document.createElement('div');
-  csvBox.style.cssText = 'display:none; flex-direction:column; gap:6px; padding:8px; border-radius:6px; background:#09101f; border:1px solid #1e293b;';
+  csvBox.style.cssText = 'display:none; flex-direction:column; gap:6px; padding:8px; border-radius:6px; background:#09101f; border:1px solid #334155;';
   const csvTa = document.createElement('textarea');
   csvTa.className = 'ed-chart-ta ed-chart-csv-paste';
   csvTa.rows = 4;
-  csvTa.placeholder = 'Aus Excel / Numbers / CSV kopieren und hier einfuegen:\nz. B.\nMonat;Umsatz;Ziel\nJan;120;100\nFeb;145;110';
+  csvTa.placeholder = 'Aus Excel / Numbers / CSV kopieren und hier einfügen:\nz. B.\nMonat;Umsatz;Ziel\nJan;120;100\nFeb;145;110';
   const csvApplyRow = document.createElement('div');
   csvApplyRow.className = 'ed-chart-toolbar-row';
   const csvApplyBtn = document.createElement('button');
   csvApplyBtn.type = 'button';
   csvApplyBtn.className = 'ed-chart-btn primary ed-chart-csv-apply';
-  csvApplyBtn.textContent = '✓ CSV/Excel-Daten übernehmen';
+  csvApplyBtn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.5l3.2 3.2 6.4-6.8"/></svg><span>CSV/Excel-Daten übernehmen</span>';
   const csvHint = document.createElement('span');
   csvHint.style.cssText = 'font-size:11px; color:#94a3b8;';
   csvHint.textContent = 'Erkennt Tab, ; und , sowie 12,5 automatisch.';
@@ -699,14 +710,17 @@ export function openChartStudioOverlay({
 
   csvToggleBtn.addEventListener('click', () => {
     const open = csvBox.style.display === 'flex';
-    csvBox.style.display = open ? 'none' : 'flex';
-    if (!open) csvTa.focus();
+    const nextOpen = !open;
+    csvBox.style.display = nextOpen ? 'flex' : 'none';
+    csvToggleBtn.classList.toggle('active', nextOpen);
+    if (nextOpen) csvTa.focus();
   });
 
   csvApplyBtn.addEventListener('click', () => {
     if (!csvTa.value.trim()) return;
     importRawCsvText(csvTa.value);
     csvBox.style.display = 'none';
+    csvToggleBtn.classList.remove('active');
   });
 
   fileBtn.addEventListener('click', () => fileInp.click());

@@ -1591,6 +1591,20 @@ async function main() {
       return svgs.length > 0;
     });
 
+    // Neu gestalteten CSV-Schnellimport-Button im Inspector pruefen (SVG-Icon + Badge + Toggle)
+    const csvUiRes = await page.evaluate(() => {
+      const btn = document.querySelector('.ed-inspector .ed-csv-quick-btn');
+      if (!btn) return { hasBtn: false };
+      const hasSvg = Boolean(btn.querySelector('.ed-csv-quick-ico svg'));
+      const badge = btn.querySelector('.ed-csv-quick-badge')?.textContent?.trim() || '';
+      const noEmoji = !/📋/.test(btn.textContent || '');
+      btn.click();
+      const opened = btn.classList.contains('active')
+        && document.querySelector('.ed-chart-csv-quick-body')?.style.display === 'block';
+      btn.click();
+      return { hasBtn: true, hasSvg, badge, noEmoji, opened };
+    });
+
     // Doppelklick direkt auf aktives Chart-Objekt auf Stage -> öffnet .ed-chart-studio-overlay
     const chartPt = await page.evaluate(() => {
       const c = window.__showkitCanvas;
@@ -1735,6 +1749,7 @@ async function main() {
     ok('xyPlot, CSV-Paste, Punkte-Drag/Klick im Plot-Studio, Tabellen-Link, Hover-Tooltip, Legenden-Toggle & Live-Slider funktionieren',
       tblLinkedInfo.barCount >= 2
       && hasXyMetaInStage
+      && Boolean(csvUiRes.hasBtn && csvUiRes.hasSvg && csvUiRes.badge === 'CSV · TSV' && csvUiRes.noEmoji && csvUiRes.opened)
       && ptsBeforeInteract.gridRows === 3
       && ptsBeforeInteract.ptCount >= 3
       && afterDragY0 !== ptsBeforeInteract.y0Before
@@ -1743,7 +1758,7 @@ async function main() {
       && presTooltipVisible
       && Boolean(legToggleRes && legToggleRes.opHidden < 0.6 && legToggleRes.opRestored === 1)
       && Boolean(sliderRes.hasSlider && sliderRes.changedPath),
-      JSON.stringify({ tblLinkedInfo: tblLinkedInfo.barCount, hasXyMetaInStage, ptsBeforeInteract, afterDragY0, ptCountAfterClick, hasParamControlsInEditor, presTooltipVisible, legToggleRes, sliderRes }));
+      JSON.stringify({ tblLinkedInfo: tblLinkedInfo.barCount, hasXyMetaInStage, csvUiRes, ptsBeforeInteract, afterDragY0, ptCountAfterClick, hasParamControlsInEditor, presTooltipVisible, legToggleRes, sliderRes }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
