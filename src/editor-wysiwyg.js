@@ -232,11 +232,27 @@ const EDITOR_CSS = `
     border-radius: 4px; overflow: hidden;
   }
 
+  #split-preview-host {
+    display: flex; min-height: 0; flex-shrink: 0;
+  }
   #split-preview-panel {
-    width: 420px; min-width: 300px; max-width: 44vw; flex-shrink: 0; min-height: 0;
+    width: 420px; min-width: 220px; max-width: 70vw; flex-shrink: 0; min-height: 0;
     background: #0b1324; border-left: 1px solid #1e293b;
     display: flex; flex-direction: column;
   }
+  .ed-resizer {
+    width: 6px; flex-shrink: 0; cursor: col-resize; position: relative;
+    background: #0b1324; user-select: none; touch-action: none;
+    transition: background 0.12s;
+  }
+  .ed-resizer::after {
+    content: ''; position: absolute; left: 2px; top: 0; bottom: 0; width: 2px;
+    background: #1e293b; transition: background 0.12s;
+  }
+  .ed-resizer:hover::after, .ed-resizer.dragging::after { background: #38bdf8; }
+  .ed-workspace.ed-resizing { user-select: none; cursor: col-resize; }
+  .ed-workspace.ed-resizing .ed-canvas-area,
+  .ed-workspace.ed-resizing #split-preview-host { pointer-events: none; }
   .ed-split-header {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     padding: 8px 10px; border-bottom: 1px solid #1e293b; background: #0f172a;
@@ -525,20 +541,29 @@ const EDITOR_CSS = `
   }
   .ed-help-desc { font-size: 12px; color: #cbd5e1; text-align: right; }
 
+  .ed-btn svg {
+    width: 13px; height: 13px; display: inline-block; vertical-align: middle;
+    stroke: currentColor; fill: none; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; pointer-events: none;
+  }
   .ed-richtext-bar {
     display: flex; flex-wrap: wrap; align-items: center; gap: 3px;
     padding: 5px 6px; background: #0f172a; border: 1px solid #334155;
     border-bottom: none; border-radius: 6px 6px 0 0;
   }
   .ed-rt-btn {
-    min-width: 24px; height: 22px; padding: 1px 6px; font-size: 11px;
+    min-width: 26px; height: 24px; padding: 2px 5px; font-size: 11px;
     line-height: 1; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center;
   }
   .ed-richtext-editor {
     min-height: 78px; max-height: 220px; overflow-y: auto;
     padding: 8px 10px; background: #070d1a; color: #e2e8f0;
     border: 1px solid #334155; border-radius: 0 0 6px 6px;
     font-size: 13px; line-height: 1.5; outline: none; word-break: break-word;
+  }
+  .ed-richtext-editor ul, .ed-inline-rich ul {
+    margin: 4px 0; padding-left: 18px; list-style: disc;
   }
   .ed-richtext-editor:focus {
     border-color: #38bdf8; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
@@ -559,12 +584,16 @@ const EDITOR_CSS = `
     display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-bottom: 6px;
   }
   .ed-text-align-btn {
-    padding: 4px 2px; font-size: 11px; text-align: center; white-space: nowrap;
+    padding: 4px 3px; font-size: 11px; text-align: center; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
   }
   .ed-text-style-bar {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px;
   }
-  .ed-text-style-btn { min-width: 26px; font-weight: 700; }
+  .ed-text-style-btn {
+    min-width: 28px; min-height: 24px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
   .ed-font-size-inp { width: 72px; }
   .ed-color-swatches {
     display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 6px;
@@ -785,8 +814,11 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           <div class="ed-palette" style="display:none"></div>
         </div>
       </aside>
+      <div id="ed-resizer-left" class="ed-resizer" role="separator" aria-orientation="vertical" title="Seitenleiste anpassen (Doppelklick: Zurücksetzen)"></div>
       <main class="ed-canvas-area"></main>
+      <div id="ed-resizer-split" class="ed-resizer" role="separator" aria-orientation="vertical" style="display:none" title="Split-Vorschau anpassen (Doppelklick: Zurücksetzen)"></div>
       <div id="split-preview-host"></div>
+      <div id="ed-resizer-right" class="ed-resizer" role="separator" aria-orientation="vertical" title="Eigenschaften anpassen (Doppelklick: Zurücksetzen)"></div>
       <aside class="ed-inspector"></aside>
     </div>
     <div class="ed-statusbar">
@@ -820,6 +852,11 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   ctxMenu.className = 'ed-ctx-menu';
   root.appendChild(ctxMenu);
 
+  const workspaceEl = root.querySelector('.ed-workspace');
+  const leftPanelEl = root.querySelector('.ed-left-panel');
+  const resizerLeftEl = root.querySelector('#ed-resizer-left');
+  const resizerSplitEl = root.querySelector('#ed-resizer-split');
+  const resizerRightEl = root.querySelector('#ed-resizer-right');
   const outlineEl = root.querySelector('.ed-outline');
   const paletteEl = root.querySelector('.ed-palette');
   const canvasAreaEl = root.querySelector('.ed-canvas-area');
@@ -1600,9 +1637,103 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   root.querySelector('#btn-zoom-reset').addEventListener('click', () => canvasCtrl.fitToView());
 
   const btnSplit = root.querySelector('#btn-split-preview');
+  function syncSplitUi(open) {
+    btnSplit.classList.toggle('active', open);
+    if (resizerSplitEl) resizerSplitEl.style.display = open ? 'block' : 'none';
+  }
+
+  function setupPanelResizer({ resizerEl, getTargetEl, dir, minW, maxW, defaultW }) {
+    if (!resizerEl) return;
+    resizerEl.addEventListener('mousedown', (downEv) => {
+      if (downEv.button !== 0) return;
+      const targetEl = getTargetEl();
+      if (!targetEl) return;
+      downEv.preventDefault();
+      const startX = downEv.clientX;
+      const startW = targetEl.getBoundingClientRect().width;
+      const wsW = workspaceEl ? workspaceEl.getBoundingClientRect().width : (window.innerWidth || 1280);
+      resizerEl.classList.add('dragging');
+
+      const getOtherPanelsWidth = () => {
+        const splitEl = root.querySelector('#split-preview-panel');
+        let sum = 0;
+        if (leftPanelEl && leftPanelEl !== targetEl) sum += leftPanelEl.getBoundingClientRect().width;
+        if (inspectorEl && inspectorEl !== targetEl) sum += inspectorEl.getBoundingClientRect().width;
+        if (splitEl && splitEl !== targetEl && splitEl.style.display !== 'none') {
+          sum += splitEl.getBoundingClientRect().width;
+        }
+        return sum;
+      };
+
+      let moved = false;
+      const onMove = (moveEv) => {
+        if (!moved && Math.abs(moveEv.clientX - startX) < 2) return;
+        if (!moved) {
+          moved = true;
+          if (workspaceEl) workspaceEl.classList.add('ed-resizing');
+        }
+        const dx = (moveEv.clientX - startX) * dir;
+        const maxByWs = Math.max(minW, wsW - getOtherPanelsWidth() - 220);
+        const clamped = Math.round(Math.max(minW, Math.min(maxW, maxByWs, startW + dx)));
+        targetEl.style.width = clamped + 'px';
+        canvasCtrl.fitToView();
+      };
+
+      const onUp = () => {
+        resizerEl.classList.remove('dragging');
+        if (workspaceEl) workspaceEl.classList.remove('ed-resizing');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (moved) canvasCtrl.fitToView();
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
+    resizerEl.addEventListener('dblclick', () => {
+      const targetEl = getTargetEl();
+      if (!targetEl) return;
+      targetEl.style.width = defaultW + 'px';
+      canvasCtrl.fitToView();
+    });
+  }
+
+  setupPanelResizer({
+    resizerEl: resizerLeftEl,
+    getTargetEl: () => leftPanelEl,
+    dir: 1,
+    minW: 180,
+    maxW: 480,
+    defaultW: 264
+  });
+  setupPanelResizer({
+    resizerEl: resizerSplitEl,
+    getTargetEl: () => root.querySelector('#split-preview-panel'),
+    dir: -1,
+    minW: 220,
+    maxW: 900,
+    defaultW: 420
+  });
+  setupPanelResizer({
+    resizerEl: resizerRightEl,
+    getTargetEl: () => inspectorEl,
+    dir: -1,
+    minW: 240,
+    maxW: 620,
+    defaultW: 332
+  });
+
+  splitHostEl.addEventListener('click', (e) => {
+    if (e.target.closest('.ed-split-close')) {
+      syncSplitUi(false);
+      requestAnimationFrame(() => canvasCtrl.fitToView());
+    }
+  });
+
   btnSplit.addEventListener('click', () => {
     const open = previewCtrl.toggleSplit();
-    btnSplit.classList.toggle('active', open);
+    syncSplitUi(open);
     requestAnimationFrame(() => canvasCtrl.fitToView());
   });
 
@@ -2268,7 +2399,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     } else if (!mod && e.key.toLowerCase() === 'p') {
       e.preventDefault();
       const open = previewCtrl.toggleSplit();
-      btnSplit.classList.toggle('active', open);
+      syncSplitUi(open);
       requestAnimationFrame(() => canvasCtrl.fitToView());
     } else if (!mod && e.key.toLowerCase() === 'g') {
       e.preventDefault();

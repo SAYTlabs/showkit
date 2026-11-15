@@ -708,6 +708,122 @@ async function main() {
       && inlineRichInfo.align === 'center'
       && inlineRichInfo.html.includes('<b>Fett</b>'),
       JSON.stringify({ afterInspFormat, afterFloatFormat, inlineRichInfo }));
+
+    // 12b. Word/PowerPoint SVG-Icons, umbruchfaehige Float-Toolbar, Bold-OFF, U+S Kombination & RichText-Buttons ohne Vorselektion
+    const iconAndToolbarInfo = await page.evaluate(() => ({
+      floatHasSvg: Boolean(document.querySelector('.ed-float-toolbar [data-action="text-align:left"] svg')),
+      floatBoxHasSvg: Boolean(document.querySelector('.ed-float-toolbar [data-action="align:center"] svg')),
+      inspAlignHasSvg: Boolean(document.querySelector('.ed-inspector [data-text-align="justify"] svg')),
+      inspStyleHasSvg: Boolean(document.querySelector('.ed-inspector [data-style-toggle="bold"] svg')),
+      rtHasSvg: Boolean(document.querySelector('.ed-inspector .ed-rt-btn[data-rt-cmd="mark"] svg')),
+      toolbarOffsetWidth: document.querySelector('.ed-float-toolbar')?.offsetWidth || 0
+    }));
+
+    // Bold ausschalten (soll normal werden inkl. Kind-<b>) + Underline & Strike kombinieren
+    const isBoldActiveBefore = await page.evaluate(() =>
+      Boolean(document.querySelector('.ed-inspector [data-style-toggle="bold"]')?.classList.contains('active'))
+    );
+    if (!isBoldActiveBefore) {
+      await page.click('.ed-inspector [data-style-toggle="bold"]');
+      await page.waitForTimeout(80);
+    }
+    await page.click('.ed-inspector [data-style-toggle="bold"]');
+    await page.waitForTimeout(100);
+    await page.click('.ed-inspector [data-style-toggle="underline"]');
+    await page.waitForTimeout(80);
+    await page.click('.ed-inspector [data-style-toggle="strike"]');
+    await page.waitForTimeout(100);
+
+    const styleFixCheck = await page.evaluate(() => {
+      const wraps = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')];
+      const last = wraps[wraps.length - 1];
+      const p = last?.firstElementChild;
+      const b = p?.querySelector('b, strong');
+      return {
+        pWeight: p?.style.fontWeight || '',
+        bWeight: b?.style.fontWeight || '',
+        deco: p?.style.textDecoration || ''
+      };
+    });
+
+    // RichText-Buttons im Inspector ohne vorherige Textauswahl testen
+    await page.click('.ed-inspector .ed-rt-btn[data-rt-cmd="mark"]');
+    await page.waitForTimeout(80);
+    const hasMarkWithoutSel = await page.evaluate(() => Boolean(document.querySelector('.ed-inspector .ed-richtext-editor mark')));
+    await page.click('.ed-inspector .ed-rt-btn[data-rt-cmd="removeFormat"]');
+    await page.waitForTimeout(80);
+    const clearedAfterRemoveFormat = await page.evaluate(() => {
+      const ed = document.querySelector('.ed-inspector .ed-richtext-editor');
+      return Boolean(ed && !ed.querySelector('mark') && !ed.querySelector('b'));
+    });
+    await page.click('.ed-inspector .ed-rt-btn[data-rt-cmd="bulletList"]');
+    await page.waitForTimeout(80);
+    const hasBulletAfterClick = await page.evaluate(() => Boolean(document.querySelector('.ed-inspector .ed-richtext-editor ul li')));
+
+    ok('SVG-Icons, kompakte Float-Toolbar, Bold-OFF, U+S-Kombi & RichText-Buttons ohne Selektion',
+      iconAndToolbarInfo.floatHasSvg
+      && iconAndToolbarInfo.floatBoxHasSvg
+      && iconAndToolbarInfo.inspAlignHasSvg
+      && iconAndToolbarInfo.inspStyleHasSvg
+      && iconAndToolbarInfo.rtHasSvg
+      && iconAndToolbarInfo.toolbarOffsetWidth > 0
+      && iconAndToolbarInfo.toolbarOffsetWidth <= 928
+      && styleFixCheck.pWeight === 'normal'
+      && styleFixCheck.bWeight === 'normal'
+      && styleFixCheck.deco.includes('underline')
+      && styleFixCheck.deco.includes('line-through')
+      && hasMarkWithoutSel
+      && clearedAfterRemoveFormat
+      && hasBulletAfterClick,
+      JSON.stringify({ iconAndToolbarInfo, styleFixCheck, hasMarkWithoutSel, clearedAfterRemoveFormat, hasBulletAfterClick }));
+
+    // 12c. Dynamische Panel-Resizer (wie VS Code) fuer Seitenleiste, Split-Vorschau & Inspector
+    const leftBefore = await page.locator('.ed-left-panel').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const leftBox = await page.locator('#ed-resizer-left').boundingBox();
+    await page.mouse.move(leftBox.x + leftBox.width / 2, leftBox.y + leftBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(leftBox.x + 65, leftBox.y + leftBox.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    const leftAfter = await page.locator('.ed-left-panel').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    await page.locator('#ed-resizer-left').dblclick();
+    await page.waitForTimeout(80);
+    const leftReset = await page.locator('.ed-left-panel').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+
+    const inspBefore = await page.locator('.ed-inspector').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const rightBox = await page.locator('#ed-resizer-right').boundingBox();
+    await page.mouse.move(rightBox.x + rightBox.width / 2, rightBox.y + rightBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rightBox.x - 65, rightBox.y + rightBox.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    const inspAfter = await page.locator('.ed-inspector').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    await page.locator('#ed-resizer-right').dblclick();
+    await page.waitForTimeout(80);
+    const inspReset = await page.locator('.ed-inspector').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+
+    await page.click('#btn-split-preview');
+    await page.waitForSelector('#ed-resizer-split', { state: 'visible', timeout: 5000 });
+    const splitBefore = await page.locator('#split-preview-panel').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const splitBox = await page.locator('#ed-resizer-split').boundingBox();
+    await page.mouse.move(splitBox.x + splitBox.width / 2, splitBox.y + splitBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(splitBox.x - 65, splitBox.y + splitBox.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    const splitAfter = await page.locator('#split-preview-panel').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    await page.click('#btn-split-preview');
+    await page.waitForTimeout(80);
+    const splitResizerHiddenAfterClose = await page.locator('#ed-resizer-split').isHidden();
+
+    ok('VS-Code Panel-Resizer verschieben Sidebar, Inspector & Splitscreen dynamisch und setzen per Doppelklick zurueck',
+      leftAfter >= leftBefore + 40
+      && leftReset === 264
+      && inspAfter >= inspBefore + 40
+      && inspReset === 332
+      && splitAfter >= splitBefore + 40
+      && splitResizerHiddenAfterClose,
+      JSON.stringify({ leftBefore, leftAfter, leftReset, inspBefore, inspAfter, inspReset, splitBefore, splitAfter, splitResizerHiddenAfterClose }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js

@@ -992,8 +992,27 @@ const TEXT_TOOLBAR_KINDS = new Set([
   'list',
   'foot',
   'panel',
-  'table'
+  'table',
+  'kpiCards'
 ]);
+
+const TOOLBAR_ICONS = {
+  alignLeft: '<svg viewBox="0 0 14 16" aria-hidden="true"><path d="M2 3h10M2 6.3h7M2 9.7h10M2 13h6"/></svg>',
+  alignCenter: '<svg viewBox="0 0 14 16" aria-hidden="true"><path d="M2 3h10M4 6.3h6M2 9.7h10M3.5 13h7"/></svg>',
+  alignRight: '<svg viewBox="0 0 14 16" aria-hidden="true"><path d="M2 3h10M5 6.3h7M2 9.7h10M6 13h6"/></svg>',
+  alignJustify: '<svg viewBox="0 0 14 16" aria-hidden="true"><path d="M2 3h10M2 6.3h10M2 9.7h10M2 13h10"/></svg>',
+  bold: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3h4.2a2.5 2.5 0 0 1 0 5H4.5zM4.5 8h4.8a2.6 2.6 0 0 1 0 5H4.5z" stroke-width="1.9"/></svg>',
+  italic: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3h5M4.5 13h5M9 3l-2 10"/></svg>',
+  underline: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3v4.5a3.5 3.5 0 0 0 7 0V3M3.5 13.5h9"/></svg>',
+  strike: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M11 4.8c0-1.2-1.2-2-3-2s-3 .9-3 2c0 1 .7 1.6 2 2m-2 4.4c0 1.2 1.2 2 3 2s3-.9 3-2c0-.9-.5-1.5-1.5-1.9"/></svg>',
+  fontDown: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13L6 3.5 9.5 13M3.6 10h4.8M11 8.5h3.5"/></svg>',
+  fontUp: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13L5.5 3.5 9 13M3.1 10h4.8M12.5 6.2v4.6M10.2 8.5h4.6"/></svg>',
+  highlight: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5l4 4-6.2 6.2H3.3v-4zM2.5 14h11"/></svg>',
+  boxLeft: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2v12"/><rect x="5" y="5" width="7" height="6" rx="1"/></svg>',
+  boxCenter: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v2M8 12v2"/><rect x="3.5" y="5" width="9" height="6" rx="1"/></svg>',
+  boxRight: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 2v12"/><rect x="4" y="5" width="7" height="6" rx="1"/></svg>',
+  boxWide: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6 6L4 8l2 2M10 6l2 2-2 2"/></svg>'
+};
 
 const INLINE_RT_SWATCHES = [
   { val: '', title: 'Standardfarbe (Auto)' },
@@ -1039,7 +1058,7 @@ function sanitizeRichInlineHtml(raw) {
   if (typeof raw !== 'string') return '';
   let out = raw
     .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<\/?(div|p)(?:\s[^>]*)?>/gi, (m, tag) => (m.startsWith('</') ? '<br>' : ''))
+    .replace(/<\/?(div|p)(?:\s[^>]*)?>/gi, (m) => (m.startsWith('</') ? '<br>' : ''))
     .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
   out = out.replace(/(<br>\s*)+$/i, '');
   return out.trim();
@@ -1054,9 +1073,7 @@ function applyTextFormatAction(kind, cfg, action) {
       return true;
     }
   } else if (action === 'text-style:bold') {
-    if (isCfgBold(kind, cfg)) cfg.fontWeight = (kind === 'heading' || kind === 'panel') ? 'normal' : '';
-    else cfg.fontWeight = 'bold';
-    if (!cfg.fontWeight) delete cfg.fontWeight;
+    cfg.fontWeight = isCfgBold(kind, cfg) ? 'normal' : 'bold';
     return true;
   } else if (action === 'text-style:italic') {
     if (cfg.fontStyle === 'italic') delete cfg.fontStyle;
@@ -1064,6 +1081,9 @@ function applyTextFormatAction(kind, cfg, action) {
     return true;
   } else if (action === 'text-style:underline') {
     toggleDecorationToken(cfg, 'underline');
+    return true;
+  } else if (action === 'text-style:strike') {
+    toggleDecorationToken(cfg, 'line-through');
     return true;
   } else if (action === 'text-size:down' || action === 'text-size:up') {
     const cur = Number(cfg.fontSize) || defaultFontSizeForModule(kind, cfg);
@@ -1161,17 +1181,31 @@ const LIVE_STAGE_CSS = `
   }
   .ed-title-edit-pill:hover { color: #38bdf8; border-color: #38bdf8; }
   .ed-float-toolbar {
-    position: absolute; z-index: 15; display: none; align-items: center; gap: 3px;
+    position: absolute; z-index: 15; display: none; flex-wrap: wrap; align-items: center;
+    gap: 3px; row-gap: 4px; max-width: min(920px, calc(100% - 16px));
     padding: 4px 6px; background: rgba(15, 23, 42, 0.96); border: 1px solid #334155;
-    border-radius: 8px; box-shadow: 0 10px 26px rgba(0,0,0,0.55); white-space: nowrap;
+    border-radius: 8px; box-shadow: 0 10px 26px rgba(0,0,0,0.55);
   }
   .ed-float-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
     background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
-    border-radius: 5px; padding: 3px 7px; font-size: 11px; font-weight: 500; cursor: pointer;
+    border-radius: 5px; padding: 3px 6px; min-height: 24px; font-size: 11px; font-weight: 500;
+    cursor: pointer; white-space: nowrap;
+  }
+  .ed-float-btn svg {
+    width: 14px; height: 14px; display: block; stroke: currentColor; fill: none;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
   }
   .ed-float-btn:hover { background: #334155; border-color: #38bdf8; color: #fff; }
+  .ed-float-btn.active, .ed-float-btn.active:hover {
+    background: #0284c7; border-color: #38bdf8; color: #ffffff;
+  }
   .ed-float-btn.danger { color: #fca5a5; }
   .ed-float-btn.danger:hover { background: #7f1d1d; border-color: #ef4444; color: #fff; }
+  .ed-float-sep {
+    display: inline-block; width: 1px; height: 16px;
+    background: #334155; margin: 0 2px; flex-shrink: 0;
+  }
   .ed-inline-edit-overlay {
     position: absolute; z-index: 30; background: rgba(10, 17, 34, 0.96);
     border: 2px solid #38bdf8; border-radius: 8px; padding: 8px;
@@ -1435,7 +1469,7 @@ export function createCanvasController(opts = {}) {
       const isTextMod = TEXT_TOOLBAR_KINDS.has(item.kind);
       textGroup.style.display = isTextMod ? 'inline-flex' : 'none';
       if (isTextMod) {
-        const align = item.cfg?.textAlign || 'left';
+        const align = item.cfg?.textAlign || (currentSlideCentered ? 'center' : 'left');
         textGroup.querySelectorAll('[data-action^="text-align:"]').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.action === 'text-align:' + align);
         });
@@ -1445,6 +1479,8 @@ export function createCanvasController(opts = {}) {
         if (iBtn) iBtn.classList.toggle('active', item.cfg?.fontStyle === 'italic');
         const uBtn = textGroup.querySelector('[data-action="text-style:underline"]');
         if (uBtn) uBtn.classList.toggle('active', hasDecorationToken(item.cfg, 'underline'));
+        const sBtn = textGroup.querySelector('[data-action="text-style:strike"]');
+        if (sBtn) sBtn.classList.toggle('active', hasDecorationToken(item.cfg, 'line-through'));
       }
     }
 
@@ -1455,6 +1491,8 @@ export function createCanvasController(opts = {}) {
     const stageW = STAGE_WIDTH * zoom;
     const stageH = STAGE_HEIGHT * zoom;
 
+    floatToolbarEl.style.left = '4px';
+    floatToolbarEl.style.top = '4px';
     floatToolbarEl.style.display = 'flex';
     const tbW = floatToolbarEl.offsetWidth || 380;
     const tbH = floatToolbarEl.offsetHeight || 30;
@@ -1603,7 +1641,7 @@ export function createCanvasController(opts = {}) {
     rtBar.className = 'ed-inline-rt-bar';
 
     const syncInlineVisuals = () => {
-      const curAlign = draftStyle.textAlign || 'left';
+      const curAlign = draftStyle.textAlign || (currentSlideCentered ? 'center' : 'left');
       rtBar.querySelectorAll('[data-rt-action^="text-align:"]').forEach((b) => {
         b.classList.toggle('active', b.dataset.rtAction === 'text-align:' + curAlign);
       });
@@ -1613,6 +1651,8 @@ export function createCanvasController(opts = {}) {
       if (iBtn) iBtn.classList.toggle('active', draftStyle.fontStyle === 'italic');
       const uBtn = rtBar.querySelector('[data-rt-action="text-style:underline"]');
       if (uBtn) uBtn.classList.toggle('active', hasDecorationToken(draftStyle, 'underline'));
+      const sBtn = rtBar.querySelector('[data-rt-action="text-style:strike"]');
+      if (sBtn) sBtn.classList.toggle('active', hasDecorationToken(draftStyle, 'line-through'));
       rtBar.querySelectorAll('[data-rt-color]').forEach((d) => {
         d.classList.toggle('active', (draftStyle.color || '') === d.dataset.rtColor);
       });
@@ -1632,13 +1672,64 @@ export function createCanvasController(opts = {}) {
       }
     };
 
+    const unwrapMarkEl = (markEl) => {
+      if (!markEl || !markEl.parentNode) return;
+      const parent = markEl.parentNode;
+      while (markEl.firstChild) parent.insertBefore(markEl.firstChild, markEl);
+      markEl.remove();
+    };
+
+    const toggleRichMark = () => {
+      if (!richInput) return false;
+      const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null;
+      const hasSelInRich = sel && sel.rangeCount > 0 && richInput.contains(sel.getRangeAt(0).commonAncestorContainer);
+      const findEnclosingMark = (node) => {
+        let cur = node && node.nodeType === 1 ? node : node?.parentElement;
+        while (cur && cur !== richInput) {
+          if (cur.tagName === 'MARK') return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      };
+      if (hasSelInRich) {
+        const range = sel.getRangeAt(0);
+        const existingMark = findEnclosingMark(range.commonAncestorContainer);
+        if (existingMark) {
+          unwrapMarkEl(existingMark);
+          return true;
+        }
+        if (!range.collapsed) {
+          const mark = document.createElement('mark');
+          try {
+            range.surroundContents(mark);
+          } catch (_) {
+            mark.appendChild(range.extractContents());
+            range.insertNode(mark);
+          }
+          return true;
+        }
+      }
+      const marks = Array.from(richInput.querySelectorAll('mark'));
+      if (marks.length > 0 && richInput.firstElementChild?.tagName === 'MARK' && richInput.childNodes.length === 1) {
+        unwrapMarkEl(marks[0]);
+        return true;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(richInput);
+      const mark = document.createElement('mark');
+      mark.appendChild(range.extractContents());
+      richInput.appendChild(mark);
+      if (sel) sel.removeAllRanges();
+      return true;
+    };
+
     const applyRichSelectionWrap = (tagName) => {
       if (!richInput) return false;
       const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null;
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
       const range = sel.getRangeAt(0);
       if (!richInput.contains(range.commonAncestorContainer)) return false;
-      const cmdMap = { b: 'bold', i: 'italic', u: 'underline' };
+      const cmdMap = { b: 'bold', i: 'italic', u: 'underline', s: 'strikeThrough' };
       if (cmdMap[tagName] && typeof document.execCommand === 'function') {
         try {
           document.execCommand(cmdMap[tagName], false, null);
@@ -1656,19 +1747,20 @@ export function createCanvasController(opts = {}) {
     };
 
     const rtButtons = [
-      { act: 'text-align:left', lbl: '⇤', title: 'Linksbündig' },
-      { act: 'text-align:center', lbl: '⇔', title: 'Zentriert' },
-      { act: 'text-align:right', lbl: '⇥', title: 'Rechtsbündig' },
-      { act: 'text-align:justify', lbl: '☰', title: 'Blocksatz' },
+      { act: 'text-align:left', icon: 'alignLeft', title: 'Linksbündig' },
+      { act: 'text-align:center', icon: 'alignCenter', title: 'Zentriert' },
+      { act: 'text-align:right', icon: 'alignRight', title: 'Rechtsbündig' },
+      { act: 'text-align:justify', icon: 'alignJustify', title: 'Blocksatz' },
       { sep: true },
-      { act: 'text-style:bold', lbl: 'B', title: 'Fett' },
-      { act: 'text-style:italic', lbl: 'I', title: 'Kursiv' },
-      { act: 'text-style:underline', lbl: 'U', title: 'Unterstrichen' },
-      { act: 'text-size:down', lbl: 'A−', title: 'Schrift kleiner' },
-      { act: 'text-size:up', lbl: 'A+', title: 'Schrift größer' }
+      { act: 'text-style:bold', icon: 'bold', title: 'Fett' },
+      { act: 'text-style:italic', icon: 'italic', title: 'Kursiv' },
+      { act: 'text-style:underline', icon: 'underline', title: 'Unterstrichen' },
+      { act: 'text-style:strike', icon: 'strike', title: 'Durchgestrichen' },
+      { act: 'text-size:down', icon: 'fontDown', title: 'Schrift kleiner' },
+      { act: 'text-size:up', icon: 'fontUp', title: 'Schrift größer' }
     ];
     if (item.kind === 'paragraph' || item.kind === 'foot') {
-      rtButtons.push({ act: 'rich:mark', lbl: 'HL', title: 'Auswahl hervorheben' });
+      rtButtons.push({ act: 'rich:mark', icon: 'highlight', title: 'Text hervorheben' });
     }
 
     rtButtons.forEach((def) => {
@@ -1682,8 +1774,9 @@ export function createCanvasController(opts = {}) {
       btn.type = 'button';
       btn.className = 'ed-float-btn';
       btn.dataset.rtAction = def.act;
-      btn.textContent = def.lbl;
+      btn.innerHTML = TOOLBAR_ICONS[def.icon] || '';
       btn.title = def.title;
+      btn.setAttribute('aria-label', def.title);
       btn.addEventListener('mousedown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1692,11 +1785,11 @@ export function createCanvasController(opts = {}) {
         e.preventDefault();
         e.stopPropagation();
         if (def.act === 'rich:mark') {
-          applyRichSelectionWrap('mark');
+          toggleRichMark();
           return;
         }
-        if (richInput && (def.act === 'text-style:bold' || def.act === 'text-style:italic' || def.act === 'text-style:underline')) {
-          const tagMap = { 'text-style:bold': 'b', 'text-style:italic': 'i', 'text-style:underline': 'u' };
+        if (richInput && (def.act === 'text-style:bold' || def.act === 'text-style:italic' || def.act === 'text-style:underline' || def.act === 'text-style:strike')) {
+          const tagMap = { 'text-style:bold': 'b', 'text-style:italic': 'i', 'text-style:underline': 'u', 'text-style:strike': 's' };
           if (applyRichSelectionWrap(tagMap[def.act])) return;
         }
         applyTextFormatAction(item.kind, draftStyle, def.act);
@@ -2193,23 +2286,25 @@ export function createCanvasController(opts = {}) {
     textGroup.style.gap = '2px';
 
     const textButtons = [
-      { action: 'text-align:left', label: '⇤', title: 'Text linksbündig' },
-      { action: 'text-align:center', label: '⇔', title: 'Text zentriert' },
-      { action: 'text-align:right', label: '⇥', title: 'Text rechtsbündig' },
-      { action: 'text-align:justify', label: '☰', title: 'Blocksatz' },
-      { action: 'text-style:bold', label: 'B', title: 'Fett' },
-      { action: 'text-style:italic', label: 'I', title: 'Kursiv' },
-      { action: 'text-style:underline', label: 'U', title: 'Unterstrichen' },
-      { action: 'text-size:down', label: 'A−', title: 'Schrift kleiner' },
-      { action: 'text-size:up', label: 'A+', title: 'Schrift größer' }
+      { action: 'text-align:left', icon: 'alignLeft', title: 'Text linksbündig' },
+      { action: 'text-align:center', icon: 'alignCenter', title: 'Text zentriert' },
+      { action: 'text-align:right', icon: 'alignRight', title: 'Text rechtsbündig' },
+      { action: 'text-align:justify', icon: 'alignJustify', title: 'Blocksatz' },
+      { action: 'text-style:bold', icon: 'bold', title: 'Fett' },
+      { action: 'text-style:italic', icon: 'italic', title: 'Kursiv' },
+      { action: 'text-style:underline', icon: 'underline', title: 'Unterstrichen' },
+      { action: 'text-style:strike', icon: 'strike', title: 'Durchgestrichen' },
+      { action: 'text-size:down', icon: 'fontDown', title: 'Schrift kleiner' },
+      { action: 'text-size:up', icon: 'fontUp', title: 'Schrift größer' }
     ];
     textButtons.forEach((b) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ed-float-btn';
       btn.dataset.action = b.action;
-      btn.textContent = b.label;
+      btn.innerHTML = TOOLBAR_ICONS[b.icon] || '';
       btn.title = b.title;
+      btn.setAttribute('aria-label', b.title);
       btn.addEventListener('mousedown', (e) => e.stopPropagation());
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2230,10 +2325,10 @@ export function createCanvasController(opts = {}) {
     bar.appendChild(textGroup);
 
     const buttons = [
-      { action: 'align:left', label: 'Links', title: 'Links ausrichten' },
-      { action: 'align:center', label: 'Mitte', title: 'Horizontal zentrieren' },
-      { action: 'align:right', label: 'Rechts', title: 'Rechts ausrichten' },
-      { action: 'align:fullWidth', label: 'Breit', title: 'Volle Breite (880 px)' },
+      { action: 'align:left', icon: 'boxLeft', label: 'Links', title: 'Box links ausrichten' },
+      { action: 'align:center', icon: 'boxCenter', label: 'Mitte', title: 'Box horizontal zentrieren' },
+      { action: 'align:right', icon: 'boxRight', label: 'Rechts', title: 'Box rechts ausrichten' },
+      { action: 'align:fullWidth', icon: 'boxWide', label: 'Breit', title: 'Box volle Breite (880 px)' },
       { action: 'z:front', label: 'Vor', title: 'In den Vordergrund' },
       { action: 'z:back', label: 'Zurück', title: 'In den Hintergrund' },
       { action: 'dup', label: 'Duplizieren', title: 'Modul duplizieren' },
@@ -2244,7 +2339,11 @@ export function createCanvasController(opts = {}) {
       btn.type = 'button';
       btn.className = 'ed-float-btn' + (b.danger ? ' danger' : '');
       btn.dataset.action = b.action;
-      btn.textContent = b.label;
+      if (b.icon && TOOLBAR_ICONS[b.icon]) {
+        btn.innerHTML = TOOLBAR_ICONS[b.icon] + '<span>' + b.label + '</span>';
+      } else {
+        btn.textContent = b.label;
+      }
       btn.title = b.title;
       btn.addEventListener('mousedown', (e) => e.stopPropagation());
       btn.addEventListener('click', (e) => {

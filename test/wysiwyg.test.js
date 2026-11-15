@@ -486,6 +486,34 @@ A('def  MODULE_CATEGORIES enthaelt alle 13 Module ohne Luecke',
     && pnlCenter.style.textAlign === 'center'
     && tblLeft.style.textAlign === 'right'
     && kpiCenter.style.textAlign === 'center');
+
+  const liChild = mkEl('li');
+  const boldChild = mkEl('b');
+  const titleChild = mkEl('div');
+  const listWrap = mkEl('ul');
+  listWrap.tagName = 'UL';
+  listWrap.querySelectorAll = (sel) => {
+    const out = [];
+    if (sel.includes('li')) out.push(liChild);
+    if (sel.includes('.p-title')) out.push(titleChild);
+    if (sel.includes('b')) out.push(boldChild);
+    return out;
+  };
+  applyTextStyle(listWrap, {
+    textAlign: 'right',
+    fontWeight: 'normal',
+    fontSize: 18,
+    color: '#38bdf8',
+    textDecoration: 'underline line-through'
+  });
+  A('typ  applyTextStyle propagiert Styles an Kindelemente & setzt listStylePosition inside',
+    listWrap.style.listStylePosition === 'inside'
+    && liChild.style.textAlign === 'right'
+    && liChild.style.fontSize === '18px'
+    && liChild.style.textDecoration === 'underline line-through'
+    && liChild.style.color === '#38bdf8'
+    && titleChild.style.fontWeight === 'normal'
+    && boldChild.style.fontWeight === 'normal');
 }
 
 // ============================================================================

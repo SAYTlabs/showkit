@@ -78,24 +78,60 @@ export function renderModules(list, target) {
  */
 export function applyTextStyle(node, spec) {
   if (!node || !node.style || !spec || typeof spec !== 'object') return node;
+  const fsRaw = (spec.fontSize != null && spec.fontSize !== '') ? String(spec.fontSize).trim() : '';
+  const pxFontSize = fsRaw
+    ? ((typeof spec.fontSize === 'number' || /^\d+(\.\d+)?$/.test(fsRaw)) ? fsRaw + 'px' : fsRaw)
+    : '';
+  const lsRaw = (spec.letterSpacing != null && spec.letterSpacing !== '') ? String(spec.letterSpacing).trim() : '';
+  const pxLetterSpacing = lsRaw
+    ? ((typeof spec.letterSpacing === 'number' || /^-?\d+(\.\d+)?$/.test(lsRaw)) ? lsRaw + 'px' : lsRaw)
+    : '';
+
   if (spec.textAlign) {
     node.style.textAlign = String(spec.textAlign);
     if (spec.textAlign === 'justify') node.style.hyphens = 'auto';
+    if ((spec.textAlign === 'center' || spec.textAlign === 'right')
+      && (node.tagName === 'UL' || node.tagName === 'OL' || node._class?.has('ed-list') || node.classList?.contains?.('ed-list'))) {
+      node.style.listStylePosition = 'inside';
+    }
   }
-  if (spec.fontSize != null && spec.fontSize !== '') {
-    const raw = String(spec.fontSize).trim();
-    node.style.fontSize = (typeof spec.fontSize === 'number' || /^\d+(\.\d+)?$/.test(raw)) ? raw + 'px' : raw;
-  }
+  if (pxFontSize) node.style.fontSize = pxFontSize;
   if (spec.fontWeight) node.style.fontWeight = String(spec.fontWeight);
   if (spec.fontStyle) node.style.fontStyle = String(spec.fontStyle);
   if (spec.textDecoration) node.style.textDecoration = String(spec.textDecoration);
   if (spec.lineHeight != null && spec.lineHeight !== '') node.style.lineHeight = String(spec.lineHeight);
-  if (spec.letterSpacing != null && spec.letterSpacing !== '') {
-    const raw = String(spec.letterSpacing).trim();
-    node.style.letterSpacing = (typeof spec.letterSpacing === 'number' || /^-?\d+(\.\d+)?$/.test(raw)) ? raw + 'px' : raw;
-  }
+  if (pxLetterSpacing) node.style.letterSpacing = pxLetterSpacing;
   if (spec.textTransform) node.style.textTransform = String(spec.textTransform);
   if (spec.color) node.style.color = String(spec.color);
+
+  if (typeof node.querySelectorAll === 'function') {
+    const blockSel = '.p-title, .kicker, .big, .sub, th, td, li, p, .cl, .cv, .cx';
+    const textChildren = node.querySelectorAll(blockSel);
+    textChildren.forEach((child) => {
+      if (!child || !child.style) return;
+      if (spec.textAlign) {
+        child.style.textAlign = String(spec.textAlign);
+        if (spec.textAlign === 'justify') child.style.hyphens = 'auto';
+      }
+      if (pxFontSize) child.style.fontSize = pxFontSize;
+      if (spec.fontWeight) child.style.fontWeight = String(spec.fontWeight);
+      if (spec.fontStyle) child.style.fontStyle = String(spec.fontStyle);
+      if (spec.textDecoration) child.style.textDecoration = String(spec.textDecoration);
+      if (spec.lineHeight != null && spec.lineHeight !== '') child.style.lineHeight = String(spec.lineHeight);
+      if (pxLetterSpacing) child.style.letterSpacing = pxLetterSpacing;
+      if (spec.textTransform) child.style.textTransform = String(spec.textTransform);
+    });
+    if (spec.fontWeight === 'normal' || spec.fontWeight === '400') {
+      node.querySelectorAll('b, strong').forEach((child) => {
+        if (child && child.style) child.style.fontWeight = String(spec.fontWeight);
+      });
+    }
+    if (spec.color) {
+      node.querySelectorAll('.p-title, .kicker, .big, .sub, th, td, li, p, .cl, .cv').forEach((child) => {
+        if (child && child.style) child.style.color = String(spec.color);
+      });
+    }
+  }
   return node;
 }
 
