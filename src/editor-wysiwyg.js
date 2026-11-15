@@ -1,1676 +1,754 @@
 /**
- * @file editor-wysiwyg.js: PowerPoint-like WYSIWYG Editor
- * 
- * Full-featured canvas editor with:
- * - Drag & Drop from palette to canvas
- * - Toolbar with all PowerPoint-like functions
- * - Properties panel for module editing
- * - Canvas size selection (1080p, 4K, custom)
- * - Grid subdivision
- * - Dark/Light theme toggle
- * - Responsive design
- * - Undo/Redo
- * - Copy/Paste
- * - Zoom/Pan
- * - Save/Export
- * 
- * Activation: /edit or ?edit=2
- * SPEC available as window.SHOWKIT_SPEC
+ * @file editor-wysiwyg.js: PowerPoint-like WYSIWYG Editor (clean rewrite)
+ *
+ * One self-contained ES module that works in the browser.
+ * Activation: ?edit=2  (SPEC available as window.SHOWKIT_SPEC)
+ * Fabric.js loaded via CDN (zero-dependency principle).
  */
-
-(function() {
-'use strict';
 
 // ============================================================================
 // Configuration
 // ============================================================================
-
 const CONFIG = {
-  // Canvas sizes
   CANVAS_SIZES: {
-    '1080p': { width: 1920, height: 1080, label: '1080p (1920x1080)' },
-    '720p': { width: 1280, height: 720, label: '720p (1280x720)' },
-    '4K': { width: 3840, height: 2160, label: '4K (3840x2160)' },
-    'A4': { width: 2480, height: 3508, label: 'A4 (2480x3508)' },
-    'custom': { width: 1920, height: 1080, label: 'Custom' }
+    '1080p': { width: 1920, height: 1080, label: '1080p (1920×1080)' },
+    '720p': { width: 1280, height: 720, label: '720p (1280×720)' },
+    '4K': { width: 3840, height: 2160, label: '4K (3840×2160)' }
   },
-  
-  // Grid settings
   GRID_SIZE: 20,
   SNAP_DISTANCE: 10,
-  
-  // Zoom settings
   MIN_ZOOM: 0.1,
   MAX_ZOOM: 3,
   ZOOM_STEP: 0.1,
-  
-  // Default module sizes
-  DEFAULT_MODULE_WIDTH: 200,
-  DEFAULT_MODULE_HEIGHT: 100,
-  
-  // Colors
+  DEFAULT_MODULE_WIDTH: 240,
+  DEFAULT_MODULE_HEIGHT: 120,
   COLORS: {
-    light: {
-      bg: '#f5f5f5',
-      toolbar: '#ffffff',
-      palette: '#ffffff',
-      properties: '#ffffff',
-      text: '#333333',
-      border: '#cccccc',
-      canvas: '#ffffff'
-    },
-    dark: {
-      bg: '#1a1a1a',
-      toolbar: '#2d2d2d',
-      palette: '#2d2d2d',
-      properties: '#2d2d2d',
-      text: '#e0e0e0',
-      border: '#444444',
-      canvas: '#2a2a2a'
-    }
+    light: { bg: '#f0f0f0', panel: '#ffffff', text: '#333333', border: '#d0d0d0', canvas: '#ffffff', accent: '#4a90d9' },
+    dark:  { bg: '#1e1e1e', panel: '#2d2d2d', text: '#e0e0e0', border: '#444444', canvas: '#2a2a2a', accent: '#4a90d9' }
   }
+};
+
+const MODULE_TYPES = {
+  heading:   { name: 'Überschrift', icon: '📝', color: '#4a90d9', defaults: { text: 'Neue Überschrift', fontSize: 32 } },
+  paragraph:{ name: 'Text',         icon: '📄', color: '#61afef', defaults: { text: 'Neuer Text', fontSize: 16 } },
+  list:      { name: 'Liste',       icon: '📋', color: '#98c379', defaults: { items: ['Punkt 1', 'Punkt 2'] } },
+  foot:      { name: 'Fußnote',     icon: '👣', color: '#e5c07b', defaults: { text: 'Fußnote' } },
+  kpiCards:  { name: 'KPI-Karten',  icon: '📊', color: '#e06c75', defaults: { items: [{ label: 'Wert', value: 100 }] } },
+  chart:     { name: 'Diagramm',    icon: '📈', color: '#c678dd', defaults: { kind: 'bar', cfg: {} } },
+  table:     { name: 'Tabelle',     icon: '▦', color: '#56b6c2', defaults: { headers: ['A', 'B'], rows: [['1', '2']] } },
+  panel:     { name: 'Panel',       icon: '▢', color: '#d19a66', defaults: { title: 'Panel', modules: [] } },
+  grid2:     { name: '2-Spalten',    icon: '⬗', color: '#7f7f7f', defaults: { modules: [] } }
 };
 
 // ============================================================================
 // State
 // ============================================================================
-
-let state = {
+const state = {
   canvas: null,
   spec: null,
-  theme: 'light',
+  theme: 'dark',
   canvasSize: '1080p',
-  zoomLevel: 1,
-  panOffset: { x: 0, y: 0 },
-  selectedObjects: [],
+  zoom: 1,
+  pan: { x: 0, y: 0 },
+  gridEnabled: true,
+  snapEnabled: true,
   clipboard: null,
   history: [],
   historyIndex: -1,
-  isDragging: false,
-  dragStart: null,
-  gridEnabled: true,
-  snapEnabled: true
+  objects: [],  // { id, kind, fabricObj, cfg }
+  selectedId: null
 };
 
-// ============================================================================
-// Module Registry
-// ============================================================================
-
-const MODULE_TYPES = {
-  heading: { 
-    name: 'Heading', 
-    icon: '📝', 
-    category: 'Text',
-    color: '#4CAF50',
-    default: { text: 'New Heading', size: 24, bold: true }
-  },
-  paragraph: { 
-    name: 'Paragraph', 
-    icon: '📄', 
-    category: 'Text',
-    color: '#2196F3',
-    default: { text: 'New Paragraph', size: 16 }
-  },
-  list: { 
-    name: 'List', 
-    icon: '📋', 
-    category: 'Text',
-    color: '#FF9800',
-    default: { items: ['Item 1', 'Item 2', 'Item 3'] }
-  },
-  foot: { 
-    name: 'Footer', 
-    icon: '👣', 
-    category: 'Text',
-    color: '#607D8B',
-    default: { text: 'Footer text', size: 12 }
-  },
-  kpiCards: { 
-    name: 'KPI Cards', 
-    icon: '📊', 
-    category: 'Data',
-    color: '#9C27B0',
-    default: { cards: [{ title: 'KPI 1', value: '100' }] }
-  },
-  chart: { 
-    name: 'Chart', 
-    icon: '📈', 
-    category: 'Data',
-    color: '#F44336',
-    default: { type: 'bar', data: [1, 2, 3, 4, 5] }
-  },
-  table: { 
-    name: 'Table', 
-    icon: '📑', 
-    category: 'Data',
-    color: '#00BCD4',
-    default: { rows: 3, cols: 3, data: [['A1', 'B1', 'C1'], ['A2', 'B2', 'C2'], ['A3', 'B3', 'C3']] }
-  },
-  panel: { 
-    name: 'Panel', 
-    icon: '🟦', 
-    category: 'Layout',
-    color: '#8BC34A',
-    default: { title: 'Panel', children: [] }
-  },
-  grid2: { 
-    name: 'Grid 2x2', 
-    icon: '🟨', 
-    category: 'Layout',
-    color: '#FFEB3B',
-    default: { rows: 2, cols: 2, children: [] }
-  },
-  image: { 
-    name: 'Image', 
-    icon: '🖼️', 
-    category: 'Media',
-    color: '#795548',
-    default: { src: '', alt: 'Image' }
-  }
-};
+let nextId = 1;
+const genId = () => 'm' + (nextId++);
 
 // ============================================================================
-// Utility Functions
+// Helpers
 // ============================================================================
+function colors() { return CONFIG.COLORS[state.theme]; }
 
-function getColors() {
-  return CONFIG.COLORS[state.theme];
+function el(tag, opts = {}) {
+  const e = document.createElement(tag);
+  if (opts.id) e.id = opts.id;
+  if (opts.cls) e.className = opts.cls;
+  if (opts.html) e.innerHTML = opts.html;
+  else if (opts.text) e.textContent = opts.text;
+  if (opts.style) Object.assign(e.style, opts.style);
+  if (opts.attrs) for (const [k, v] of Object.entries(opts.attrs)) e.setAttribute(k, v);
+  if (opts.parent) opts.parent.appendChild(e);
+  return e;
 }
 
-function createElement(tag, options = {}) {
-  const el = document.createElement(tag);
-  Object.assign(el.style, options.style || {});
-  if (options.className) el.className = options.className;
-  if (options.id) el.id = options.id;
-  if (options.text) el.textContent = options.text;
-  if (options.html) el.innerHTML = options.html;
-  if (options.onclick) el.onclick = options.onclick;
-  if (options.onchange) el.onchange = options.onchange;
-  if (options.oninput) el.oninput = options.oninput;
-  return el;
-}
-
-function createButton(label, onclick, icon = '') {
-  return createElement('button', {
-    text: icon + ' ' + label,
-    onclick: onclick,
+function btn(label, onClick, opts = {}) {
+  const b = el('button', {
+    text: label,
+    parent: opts.parent,
     style: {
-      padding: '8px 12px',
-      margin: '2px',
+      padding: opts.pad || '6px 10px',
       border: 'none',
       borderRadius: '4px',
       cursor: 'pointer',
-      backgroundColor: getColors().toolbar,
-      color: getColors().text,
-      fontSize: '14px'
+      background: opts.bg || 'transparent',
+      color: opts.color || colors().text,
+      fontSize: opts.size || '13px',
+      whiteSpace: 'nowrap'
     }
   });
+  b.addEventListener('click', onClick);
+  return b;
 }
 
-function createIconButton(icon, onclick, title = '') {
-  const btn = createElement('button', {
-    html: icon,
-    onclick: onclick,
+function iconBtn(icon, onClick, title) {
+  const b = el('button', {
+    text: icon,
+    title,
     style: {
-      width: '32px',
-      height: '32px',
-      padding: '0',
-      margin: '2px',
-      border: 'none',
-      borderRadius: '4px',
-      cursor: 'pointer',
-      backgroundColor: getColors().toolbar,
-      color: getColors().text,
-      fontSize: '18px',
-      display: 'inline-flex',
-      alignItems: 'center',
-      justifyContent: 'center'
+      padding: '6px 8px', border: 'none', borderRadius: '4px', cursor: 'pointer',
+      background: 'transparent', color: colors().text, fontSize: '16px'
     }
   });
-  if (title) btn.title = title;
-  return btn;
+  b.addEventListener('click', onClick);
+  return b;
 }
 
 // ============================================================================
-// Fabric.js Loader
+// Fabric.js Loader (CDN)
 // ============================================================================
-
-let fabricLoaded = false;
-const fabricReady = new Promise((resolve, reject) => {
-  const checkFabric = () => {
-    if (typeof window.fabric !== 'undefined') {
-      fabricLoaded = true;
-      resolve(window.fabric);
-      return true;
-    }
-    return false;
-  };
-  
-  if (checkFabric()) return;
-
-  console.log('Loading Fabric.js from CDN...');
-  const script = document.createElement('script');
-  script.src = 'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js';
-  script.onload = () => {
-    fabricLoaded = true;
-    console.log('Fabric.js loaded successfully');
-    resolve(window.fabric);
-  };
-  script.onerror = () => {
-    console.error('Failed to load Fabric.js from CDN');
-    reject(new Error('Fabric.js failed to load'));
-  };
-  document.head.appendChild(script);
-});
-
-// ============================================================================
-// Initialize Editor
-// ============================================================================
-
-async function initEditor() {
-  try {
-    // Wait for Fabric.js
-    await fabricReady;
-    
-    // Get SPEC from window
-    state.spec = window.SHOWKIT_SPEC || { topics: [], brand: 'New Presentation' };
-    
-    console.log('Initializing WYSIWYG editor...');
-    
-    // Create main container
-    createMainContainer();
-    
-    // Create UI
-    createToolbar();
-    createPalette();
-    createPropertiesPanel();
-    createStatusBar();
-    createCanvas();
-    
-    // Load SPEC
-    loadSpec(state.spec);
-    
-    console.log('WYSIWYG editor initialized successfully');
-    
-  } catch (error) {
-    console.error('Failed to initialize WYSIWYG editor:', error);
-  }
+function loadFabric() {
+  return new Promise((resolve, reject) => {
+    if (typeof window.fabric !== 'undefined') return resolve(window.fabric);
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js';
+    s.onload = () => resolve(window.fabric);
+    s.onerror = () => reject(new Error('Fabric.js CDN load failed'));
+    document.head.appendChild(s);
+  });
 }
 
 // ============================================================================
-// Create Main Container
+// UI: Main Container
 // ============================================================================
+function buildLayout() {
+  const c = colors();
+  // Clear body
+  document.body.innerHTML = '';
+  document.body.style.cssText = `margin:0;padding:0;overflow:hidden;background:${c.bg};font-family:system-ui,sans-serif;color:${c.text}`;
 
-function createMainContainer() {
-  // Get the show container
-  const showContainer = document.getElementById('show');
-  if (!showContainer) {
-    console.error('Show container not found');
-    return;
-  }
-  
-  // Clear it
-  showContainer.innerHTML = '';
-  
-  // Set styles for full editor mode
-  showContainer.style.position = 'relative';
-  showContainer.style.width = '100vw';
-  showContainer.style.height = '100vh';
-  showContainer.style.margin = '0';
-  showContainer.style.padding = '0';
-  showContainer.style.overflow = 'hidden';
-  showContainer.style.backgroundColor = getColors().bg;
-  
-  // Create editor container
-  const editorContainer = createElement('div', {
-    id: 'showkit-editor',
-    style: {
-      position: 'absolute',
-      top: '0',
-      left: '0',
-      right: '0',
-      bottom: '0',
-      display: 'flex',
-      flexDirection: 'column'
-    }
-  });
-  
-  showContainer.appendChild(editorContainer);
-  
-  // Store reference
-  state.editorContainer = editorContainer;
+  state.root = el('div', { parent: document.body, style: { position: 'fixed', inset: '0', display: 'flex', flexDirection: 'column' } });
+  // toolbar row
+  state.toolbarEl = el('div', { parent: state.root, style: { height: '44px', display: 'flex', alignItems: 'center', gap: '4px', padding: '0 8px', background: c.panel, borderBottom: `1px solid ${c.border}`, flexShrink: '0', zIndex: 10 } });
+  // main row: palette | canvas-area | properties
+  state.mainEl = el('div', { parent: state.root, style: { flex: '1', display: 'flex', overflow: 'hidden' } });
+  state.paletteEl = el('div', { parent: state.mainEl, style: { width: '200px', background: c.panel, borderRight: `1px solid ${c.border}`, overflow: 'auto', padding: '8px', flexShrink: 0 } });
+  state.canvasAreaEl = el('div', { parent: state.mainEl, style: { flex: '1', position: 'relative', overflow: 'auto', background: c.bg } });
+  state.propertiesEl = el('div', { parent: state.mainEl, style: { width: '280px', background: c.panel, borderLeft: `1px solid ${c.border}`, overflow: 'auto', padding: '8px', flexShrink: 0 } });
+  // status bar
+  state.statusEl = el('div', { parent: state.root, style: { height: '28px', display: 'flex', alignItems: 'center', padding: '0 12px', background: c.panel, borderTop: `1px solid ${c.border}`, fontSize: '12px', flexShrink: 0 } });
 }
 
 // ============================================================================
-// Create Toolbar
+// UI: Toolbar
 // ============================================================================
+function buildToolbar() {
+  const c = colors();
+  const t = state.toolbarEl;
+  t.innerHTML = '';
 
-function createToolbar() {
-  const toolbar = createElement('div', {
-    id: 'showkit-toolbar',
-    style: {
-      backgroundColor: getColors().toolbar,
-      borderBottom: `1px solid ${getColors().border}`,
-      padding: '8px 16px',
-      display: 'flex',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: '8px'
-    }
-  });
-  
-  // Logo/Brand
-  const brand = createElement('span', {
-    text: 'ShowKit Editor',
-    style: {
-      fontWeight: 'bold',
-      fontSize: '16px',
-      color: getColors().text,
-      marginRight: '16px'
-    }
-  });
-  toolbar.appendChild(brand);
-  
+  // Brand
+  el('span', { parent: t, text: 'showkit', style: { fontWeight: 'bold', marginRight: '12px', color: c.accent } });
+
   // File group
-  const fileGroup = createElement('div', {
-    style: { display: 'flex', alignItems: 'center', marginRight: '16px' }
-  });
-  fileGroup.appendChild(createButton('New', () => newDeck(), '📄'));
-  fileGroup.appendChild(createButton('Open', () => openDeck(), '📂'));
-  fileGroup.appendChild(createButton('Save', () => saveDeck(), '💾'));
-  fileGroup.appendChild(createButton('Export', () => exportDeck(), '📤'));
-  toolbar.appendChild(fileGroup);
-  
-  // Divider
-  toolbar.appendChild(createElement('div', {
-    style: { width: '1px', height: '24px', backgroundColor: getColors().border }
-  }));
-  
+  btn('New', newDeck, { parent: t });
+  btn('Open', openDeck, { parent: t });
+  btn('Save', saveDeck, { parent: t });
+  btn('Export', exportDeck, { parent: t });
+
+  el('span', { parent: t, text: '|', style: { margin: '0 6px', color: c.border } });
+
   // Edit group
-  const editGroup = createElement('div', {
-    style: { display: 'flex', alignItems: 'center', margin: '0 16px' }
-  });
-  editGroup.appendChild(createIconButton('↩️', () => undo(), 'Undo (Ctrl+Z)'));
-  editGroup.appendChild(createIconButton('↪️', () => redo(), 'Redo (Ctrl+Y)'));
-  editGroup.appendChild(createIconButton('📋', () => copySelected(), 'Copy (Ctrl+C)'));
-  editGroup.appendChild(createIconButton('🖌️', () => pasteModule(), 'Paste (Ctrl+V)'));
-  editGroup.appendChild(createIconButton('🗑️', () => deleteSelected(), 'Delete'));
-  toolbar.appendChild(editGroup);
-  
-  // Divider
-  toolbar.appendChild(createElement('div', {
-    style: { width: '1px', height: '24px', backgroundColor: getColors().border }
-  }));
-  
+  t.appendChild(iconBtn('↩', undo, 'Undo (Ctrl+Z)'));
+  t.appendChild(iconBtn('↪', redo, 'Redo (Ctrl+Y)'));
+  t.appendChild(iconBtn('📋', copySelected, 'Copy (Ctrl+C)'));
+  t.appendChild(iconBtn('📌', pasteModule, 'Paste (Ctrl+V)'));
+  t.appendChild(iconBtn('🗑', deleteSelected, 'Delete'));
+
+  el('span', { parent: t, text: '|', style: { margin: '0 6px', color: c.border } });
+
   // View group
-  const viewGroup = createElement('div', {
-    style: { display: 'flex', alignItems: 'center', margin: '0 16px' }
-  });
-  viewGroup.appendChild(createIconButton('+', () => zoomIn(), 'Zoom In'));
-  viewGroup.appendChild(createIconButton('-', () => zoomOut(), 'Zoom Out'));
-  viewGroup.appendChild(createIconButton('🔍', () => resetZoom(), 'Reset Zoom'));
-  viewGroup.appendChild(createIconButton('📐', () => toggleGrid(), 'Toggle Grid'));
-  viewGroup.appendChild(createIconButton('🧲', () => toggleSnap(), 'Toggle Snap'));
-  toolbar.appendChild(viewGroup);
-  
-  // Divider
-  toolbar.appendChild(createElement('div', {
-    style: { width: '1px', height: '24px', backgroundColor: getColors().border }
-  }));
-  
+  t.appendChild(iconBtn('＋', zoomIn, 'Zoom In'));
+  t.appendChild(iconBtn('－', zoomOut, 'Zoom Out'));
+  t.appendChild(iconBtn('🔍', resetZoom, 'Reset Zoom'));
+  t.appendChild(iconBtn('▦', toggleGrid, 'Toggle Grid'));
+  t.appendChild(iconBtn('🧲', toggleSnap, 'Toggle Snap'));
+
+  el('span', { parent: t, text: '|', style: { margin: '0 6px', color: c.border } });
+
   // Canvas size selector
-  const sizeGroup = createElement('div', {
-    style: { display: 'flex', alignItems: 'center', margin: '0 16px' }
-  });
-  const sizeSelect = createElement('select', {
-    onchange: (e) => setCanvasSize(e.target.value),
-    style: {
-      padding: '6px 10px',
-      borderRadius: '4px',
-      border: `1px solid ${getColors().border}`,
-      backgroundColor: getColors().toolbar,
-      color: getColors().text,
-      fontSize: '14px'
-    }
-  });
-  Object.entries(CONFIG.CANVAS_SIZES).forEach(([key, size]) => {
-    const option = createElement('option', {
-      text: size.label,
-      value: key
-    });
-    if (key === state.canvasSize) option.selected = true;
-    sizeSelect.appendChild(option);
-  });
-  sizeGroup.appendChild(createElement('span', {
-    text: 'Canvas: ',
-    style: { marginRight: '8px', color: getColors().text }
-  }));
-  sizeGroup.appendChild(sizeSelect);
-  toolbar.appendChild(sizeGroup);
-  
-  // Theme toggle
-  const themeGroup = createElement('div', {
-    style: { display: 'flex', alignItems: 'center', marginLeft: 'auto' }
-  });
-  const themeToggle = createElement('button', {
-    text: state.theme === 'light' ? '🌙 Dark' : '☀️ Light',
-    onclick: () => toggleTheme(),
-    style: {
-      padding: '8px 12px',
-      border: 'none',
-      borderRadius: '4px',
-      cursor: 'pointer',
-      backgroundColor: getColors().toolbar,
-      color: getColors().text,
-      fontSize: '14px'
-    }
-  });
-  themeGroup.appendChild(themeToggle);
-  toolbar.appendChild(themeGroup);
-  
-  state.editorContainer.appendChild(toolbar);
-  state.toolbar = toolbar;
+  const sel = el('select', { parent: t, style: { padding: '4px', background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: '4px', fontSize: '12px' } });
+  for (const [k, v] of Object.entries(CONFIG.CANVAS_SIZES)) {
+    el('option', { parent: sel, text: v.label, attrs: { value: k } });
+  }
+  sel.value = state.canvasSize;
+  sel.addEventListener('change', e => setCanvasSize(e.target.value));
+
+  // Theme toggle (right-aligned)
+  const spacer = el('div', { parent: t, style: { flex: '1' } });
+  const themeBtn = btn(state.theme === 'light' ? '🌙 Dark' : '☀️ Light', toggleTheme, { parent: t });
 }
 
 // ============================================================================
-// Create Palette
+// UI: Palette (with Drag & Drop)
 // ============================================================================
+function buildPalette() {
+  const c = colors();
+  const p = state.paletteEl;
+  p.innerHTML = '';
 
-function createPalette() {
-  const palette = createElement('div', {
-    id: 'showkit-palette',
-    style: {
-      position: 'absolute',
-      top: '48px',
-      left: '16px',
-      width: '200px',
-      backgroundColor: getColors().palette,
-      border: `1px solid ${getColors().border}`,
-      borderRadius: '8px',
-      padding: '12px',
-      zIndex: '1000',
-      maxHeight: 'calc(100vh - 60px)',
-      overflowY: 'auto'
-    }
-  });
-  
-  // Title
-  const title = createElement('div', {
-    text: '🎨 Modules',
-    style: {
-      fontWeight: 'bold',
-      fontSize: '16px',
-      color: getColors().text,
-      marginBottom: '12px',
-      paddingBottom: '8px',
-      borderBottom: `1px solid ${getColors().border}`
-    }
-  });
-  palette.appendChild(title);
-  
-  // Search box
-  const searchBox = createElement('input', {
-    type: 'text',
-    placeholder: 'Search modules...',
-    oninput: (e) => filterPalette(e.target.value),
-    style: {
-      width: '100%',
-      padding: '8px',
-      marginBottom: '12px',
-      borderRadius: '4px',
-      border: `1px solid ${getColors().border}`,
-      backgroundColor: getColors().toolbar,
-      color: getColors().text,
-      fontSize: '14px'
-    }
-  });
-  palette.appendChild(searchBox);
-  state.paletteSearch = searchBox;
-  
-  // Module buttons by category
-  const categories = {};
-  Object.entries(MODULE_TYPES).forEach(([key, module]) => {
-    if (!categories[module.category]) {
-      categories[module.category] = [];
-    }
-    categories[module.category].push({ key, module });
-  });
-  
-  Object.entries(categories).forEach(([category, modules]) => {
-    // Category header
-    const categoryHeader = createElement('div', {
-      text: category,
-      style: {
-        fontWeight: 'bold',
-        fontSize: '14px',
-        color: getColors().text,
-        margin: '12px 0 8px 0',
-        paddingBottom: '4px',
-        borderBottom: `1px solid ${getColors().border}`
-      }
-    });
-    palette.appendChild(categoryHeader);
-    
-    // Module buttons
-    modules.forEach(({ key, module }) => {
-      const btn = createElement('button', {
-        html: `${module.icon} ${module.name}`,
-        onclick: () => addModule(key),
+  el('div', { parent: p, text: 'Module', style: { fontWeight: 'bold', margin: '0 0 8px', fontSize: '14px' } });
+
+  // Group by category
+  const categories = {
+    'Text': ['heading', 'paragraph', 'list', 'foot'],
+    'Data': ['kpiCards', 'chart', 'table'],
+    'Layout': ['panel', 'grid2']
+  };
+
+  for (const [cat, keys] of Object.entries(categories)) {
+    el('div', { parent: p, text: cat, style: { fontSize: '11px', color: c.border, margin: '12px 0 4px', textTransform: 'uppercase', letterSpacing: '0.5px' } });
+    for (const key of keys) {
+      const mod = MODULE_TYPES[key];
+      if (!mod) continue;
+      const b = el('div', {
+        parent: p,
+        html: `${mod.icon} ${mod.name}`,
+        attrs: { draggable: 'true', 'data-kind': key },
         style: {
-          width: '100%',
-          padding: '10px 12px',
-          margin: '4px 0',
-          border: 'none',
-          borderRadius: '6px',
-          cursor: 'pointer',
-          backgroundColor: module.color,
-          color: '#fff',
-          fontSize: '14px',
-          textAlign: 'left',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          // Drag & Drop
-          draggable: true
+          padding: '8px 10px', margin: '3px 0', borderRadius: '5px', cursor: 'grab',
+          background: mod.color + '22', borderLeft: `3px solid ${mod.color}`,
+          color: c.text, fontSize: '13px', userSelect: 'none'
         }
       });
-      btn.dataset.category = category;
-      btn.dataset.key = key;
-      
-      // Drag & Drop event handlers
-      btn.addEventListener('dragstart', (e) => {
+      // Click to add at center
+      b.addEventListener('click', () => addModule(key));
+      // Drag & Drop
+      b.addEventListener('dragstart', e => {
         e.dataTransfer.setData('text/plain', key);
         e.dataTransfer.effectAllowed = 'copy';
-        state.draggedModule = key;
-        btn.style.opacity = '0.5';
+        b.style.opacity = '0.4';
       });
-      
-      btn.addEventListener('dragend', () => {
-        state.draggedModule = null;
-        btn.style.opacity = '1';
-      });
-      
-      palette.appendChild(btn);
+      b.addEventListener('dragend', () => { b.style.opacity = '1'; });
+    }
+  }
+}
+
+// ============================================================================
+// UI: Properties Panel
+// ============================================================================
+function buildProperties() {
+  const c = colors();
+  const p = state.propertiesEl;
+  p.innerHTML = '';
+  el('div', { parent: p, text: 'Eigenschaften', style: { fontWeight: 'bold', margin: '0 0 8px', fontSize: '14px' } });
+
+  if (!state.selectedId) {
+    el('div', { parent: p, text: 'Kein Modul ausgewählt.\n\nKlicke ein Modul auf dem Canvas an oder ziehe ein neues aus der Palette.', style: { color: c.border, fontSize: '12px', lineHeight: '1.5' } });
+    return;
+  }
+
+  const obj = state.objects.find(o => o.id === state.selectedId);
+  if (!obj) return;
+  const mod = MODULE_TYPES[obj.kind];
+
+  // Module header
+  el('div', { parent: p, html: `${mod.icon} ${mod.name}`, style: { fontWeight: 'bold', marginBottom: '8px', color: mod.color } });
+
+  // Position
+  const posGroup = el('div', { parent: p, style: { marginBottom: '12px' } });
+  el('div', { parent: posGroup, text: 'Position', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+  const posRow = el('div', { parent: posGroup, style: { display: 'flex', gap: '6px' } });
+  const xIn = el('input', { parent: posRow, attrs: { type: 'number', value: Math.round(obj.fabricObj.left) }, style: { width: '70px', padding: '4px', background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: '3px' } });
+  const yIn = el('input', { parent: posRow, attrs: { type: 'number', value: Math.round(obj.fabricObj.top) }, style: { width: '70px', padding: '4px', background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: '3px' } });
+  xIn.addEventListener('change', () => { obj.fabricObj.set('left', +xIn.value); state.canvas.renderAll(); });
+  yIn.addEventListener('change', () => { obj.fabricObj.set('top', +yIn.value); state.canvas.renderAll(); });
+
+  // Size
+  const sizeGroup = el('div', { parent: p, style: { marginBottom: '12px' } });
+  el('div', { parent: sizeGroup, text: 'Größe', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+  const sizeRow = el('div', { parent: sizeGroup, style: { display: 'flex', gap: '6px' } });
+  const wIn = el('input', { parent: sizeRow, attrs: { type: 'number', value: Math.round(obj.fabricObj.width * (obj.fabricObj.scaleX || 1)) }, style: { width: '70px', padding: '4px', background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: '3px' } });
+  const hIn = el('input', { parent: sizeRow, attrs: { type: 'number', value: Math.round(obj.fabricObj.height * (obj.fabricObj.scaleY || 1)) }, style: { width: '70px', padding: '4px', background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: '3px' } });
+  wIn.addEventListener('change', () => { const v = +wIn.value; obj.fabricObj.set('scaleX', v / obj.fabricObj.width); state.canvas.renderAll(); });
+  hIn.addEventListener('change', () => { const v = +hIn.value; obj.fabricObj.set('scaleY', v / obj.fabricObj.height); state.canvas.renderAll(); });
+
+  // Text content (for text modules)
+  if (obj.kind === 'heading' || obj.kind === 'paragraph' || obj.kind === 'foot') {
+    const textGroup = el('div', { parent: p, style: { marginBottom: '12px' } });
+    el('div', { parent: textGroup, text: 'Text', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+    const ta = el('textarea', { parent: textGroup, style: { width: '100%', height: '60px', padding: '4px', background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: '3px', resize: 'vertical', boxSizing: 'border-box' } });
+    ta.value = obj.cfg.text || '';
+    ta.addEventListener('input', () => {
+      obj.cfg.text = ta.value;
+      updateModuleContent(obj);
     });
-  });
-  
-  state.editorContainer.appendChild(palette);
-  state.palette = palette;
+  }
+
+  // Delete button
+  btn('🗑 Löschen', () => deleteSelected(), { parent: p, bg: '#e04848', color: '#fff', size: '12px' });
 }
 
 // ============================================================================
-// Filter Palette
+// UI: Status Bar
 // ============================================================================
+function buildStatus() {
+  const s = state.statusEl;
+  s.innerHTML = '';
+  el('span', { parent: s, id: 'status-info', text: 'Bereit', style: { marginRight: '12px' } });
+  el('span', { parent: s, id: 'status-zoom', text: `Zoom: ${Math.round(state.zoom * 100)}%`, style: { marginRight: '12px', marginLeft: 'auto' } });
+  el('span', { parent: s, id: 'status-objects', text: `Module: ${state.objects.length}` });
+}
 
-function filterPalette(searchTerm) {
-  const buttons = state.palette.querySelectorAll('button[data-key]');
-  const lowerSearch = searchTerm.toLowerCase();
-  
-  buttons.forEach(btn => {
-    const text = btn.textContent.toLowerCase();
-    if (text.includes(lowerSearch)) {
-      btn.style.display = 'flex';
-    } else {
-      btn.style.display = 'none';
-    }
-  });
+function updateStatus() {
+  const info = document.getElementById('status-info');
+  const zoom = document.getElementById('status-zoom');
+  const objs = document.getElementById('status-objects');
+  if (info) info.textContent = state.selectedId ? 'Modul ausgewählt' : 'Bereit';
+  if (zoom) zoom.textContent = `Zoom: ${Math.round(state.zoom * 100)}%`;
+  if (objs) objs.textContent = `Module: ${state.objects.length}`;
 }
 
 // ============================================================================
-// Create Properties Panel
+// Canvas
 // ============================================================================
+function buildCanvas() {
+  const c = colors();
+  const area = state.canvasAreaEl;
+  area.innerHTML = '';
 
-function createPropertiesPanel() {
-  const properties = createElement('div', {
-    id: 'showkit-properties',
-    style: {
-      position: 'absolute',
-      top: '48px',
-      right: '16px',
-      width: '280px',
-      backgroundColor: getColors().properties,
-      border: `1px solid ${getColors().border}`,
-      borderRadius: '8px',
-      padding: '12px',
-      zIndex: '1000',
-      maxHeight: 'calc(100vh - 60px)',
-      overflowY: 'auto'
-    }
-  });
-  
-  // Title
-  const title = createElement('div', {
-    text: '⚙️ Properties',
-    style: {
-      fontWeight: 'bold',
-      fontSize: '16px',
-      color: getColors().text,
-      marginBottom: '12px',
-      paddingBottom: '8px',
-      borderBottom: `1px solid ${getColors().border}`
-    }
-  });
-  properties.appendChild(title);
-  
-  // Content area
-  const content = createElement('div', {
-    id: 'showkit-properties-content',
-    style: {
-      color: getColors().text,
-      fontSize: '14px'
-    }
-  });
-  content.textContent = 'Select a module to edit its properties';
-  properties.appendChild(content);
-  
-  state.editorContainer.appendChild(properties);
-  state.propertiesPanel = properties;
-  state.propertiesContent = content;
-}
+  // Canvas element that Fabric.js will use
+  const canvasEl = el('canvas', { id: 'showkit-wysiwyg-canvas', parent: area });
 
-// ============================================================================
-// Create Status Bar
-// ============================================================================
-
-function createStatusBar() {
-  const statusBar = createElement('div', {
-    id: 'showkit-status-bar',
-    style: {
-      position: 'absolute',
-      bottom: '16px',
-      left: '16px',
-      right: '16px',
-      backgroundColor: getColors().toolbar,
-      border: `1px solid ${getColors().border}`,
-      borderRadius: '8px',
-      padding: '8px 16px',
-      zIndex: '1000',
-      display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      fontSize: '12px',
-      color: getColors().text
-    }
-  });
-  
-  // Left side
-  const leftSide = createElement('div', {});
-  leftSide.id = 'showkit-status-left';
-  leftSide.textContent = 'Ready';
-  statusBar.appendChild(leftSide);
-  
-  // Right side
-  const rightSide = createElement('div', {});
-  rightSide.id = 'showkit-status-right';
-  rightSide.textContent = 'Zoom: 100% | Modules: 0';
-  statusBar.appendChild(rightSide);
-  
-  state.editorContainer.appendChild(statusBar);
-  state.statusBar = statusBar;
-  state.statusLeft = leftSide;
-  state.statusRight = rightSide;
-}
-
-// ============================================================================
-// Create Canvas
-// ============================================================================
-
-function createCanvas() {
-  const canvasContainer = createElement('div', {
-    id: 'showkit-canvas-container',
-    style: {
-      position: 'absolute',
-      top: '48px',
-      left: '224px',  // palette width + margin
-      right: '304px', // properties width + margin
-      bottom: '60px', // status bar height + margin
-      backgroundColor: getColors().canvas,
-      border: `1px solid ${getColors().border}`,
-      borderRadius: '8px',
-      overflow: 'hidden'
-    }
-  });
-  
-  // Add drop zone for drag & drop
-  canvasContainer.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-    canvasContainer.style.borderColor = '#4CAF50';
-    canvasContainer.style.borderWidth = '2px';
-  });
-  
-  canvasContainer.addEventListener('dragleave', () => {
-    canvasContainer.style.borderColor = getColors().border;
-    canvasContainer.style.borderWidth = '1px';
-  });
-  
-  canvasContainer.addEventListener('drop', (e) => {
-    e.preventDefault();
-    canvasContainer.style.borderColor = getColors().border;
-    canvasContainer.style.borderWidth = '1px';
-    
-    const moduleKey = e.dataTransfer.getData('text/plain');
-    if (moduleKey && MODULE_TYPES[moduleKey]) {
-      // Get mouse position relative to canvas
-      const rect = canvasContainer.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      
-      // Convert to canvas coordinates
-      const pointer = state.canvas.getPointer({ x, y });
-      
-      // Add module at drop position
-      addModuleAtPosition(moduleKey, pointer.x, pointer.y);
-    }
-  });
-  
-  state.editorContainer.appendChild(canvasContainer);
-  
-  // Create Fabric.js canvas
   const size = CONFIG.CANVAS_SIZES[state.canvasSize];
-  state.canvas = new fabric.Canvas('showkit-canvas', {
-    container: canvasContainer,
+  state.canvas = new fabric.Canvas('showkit-wysiwyg-canvas', {
     width: size.width,
     height: size.height,
+    backgroundColor: c.canvas,
     selection: true,
-    preserveObjectStacking: true,
-    backgroundColor: getColors().canvas
+    preserveObjectStacking: true
   });
-  
-  // Enable grid
-  enableGrid();
-  
-  // Center canvas
+
+  // Drop zone for drag & drop from palette
+  area.addEventListener('dragover', e => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    area.style.outline = `2px dashed ${c.accent}`;
+  });
+  area.addEventListener('dragleave', e => {
+    if (e.target === area) area.style.outline = 'none';
+  });
+  area.addEventListener('drop', e => {
+    e.preventDefault();
+    area.style.outline = 'none';
+    const kind = e.dataTransfer.getData('text/plain');
+    if (!MODULE_TYPES[kind]) return;
+    // Convert drop position to canvas coordinates
+    const pointer = state.canvas.getPointer(e);
+    addModule(kind, pointer.x, pointer.y);
+  });
+
+  // Canvas events
+  state.canvas.on('selection:created', onSelection);
+  state.canvas.on('selection:updated', onSelection);
+  state.canvas.on('selection:cleared', () => { state.selectedId = null; buildProperties(); updateStatus(); });
+  state.canvas.on('object:moving', onObjectMoving);
+  state.canvas.on('object:scaling', () => { if (state.selectedId) buildProperties(); });
+
+  // Zoom with mouse wheel
+  area.addEventListener('wheel', e => {
+    if (!e.ctrlKey && !e.metaKey) return;  // only ctrl+wheel zooms
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? CONFIG.ZOOM_STEP : -CONFIG.ZOOM_STEP;
+    setZoom(state.zoom + delta);
+  });
+
+  if (state.gridEnabled) enableGrid();
   centerCanvas();
-  
-  // Setup canvas event listeners
-  setupCanvasListeners();
-  
-  state.canvasContainer = canvasContainer;
 }
 
-// ============================================================================
-// Enable Grid
-// ============================================================================
+function centerCanvas() {
+  if (!state.canvas) return;
+  const area = state.canvasAreaEl;
+  const cw = state.canvas.width;
+  const ch = state.canvas.height;
+  const aw = area.clientWidth;
+  const ah = area.clientHeight;
+  state.pan = { x: Math.max(20, (aw - cw) / 2), y: Math.max(20, (ah - ch) / 2) };
+  applyPan();
+}
 
-function enableGrid() {
-  if (!state.canvas || !state.gridEnabled) return;
-  
-  const gridSize = CONFIG.GRID_SIZE;
-  const canvasWidth = state.canvas.width;
-  const canvasHeight = state.canvas.height;
-  
-  // Create grid lines
-  const grid = [];
-  
-  // Vertical lines
-  for (let x = 0; x <= canvasWidth; x += gridSize) {
-    grid.push(new fabric.Line([x, 0, x, canvasHeight], {
-      stroke: '#cccccc',
-      strokeWidth: 1,
-      selectable: false,
-      evented: false
-    }));
-  }
-  
-  // Horizontal lines
-  for (let y = 0; y <= canvasHeight; y += gridSize) {
-    grid.push(new fabric.Line([0, y, canvasWidth, y], {
-      stroke: '#cccccc',
-      strokeWidth: 1,
-      selectable: false,
-      evented: false
-    }));
-  }
-  
-  state.gridGroup = new fabric.Group(grid, {
-    selectable: false,
-    evented: false
+function applyPan() {
+  if (!state.canvas) return;
+  state.canvas.setViewportTransform([1, 0, 0, 1, state.pan.x, state.pan.y]);
+}
+
+function setZoom(z) {
+  state.zoom = Math.max(CONFIG.MIN_ZOOM, Math.min(CONFIG.MAX_ZOOM, z));
+  state.canvas.setZoom(state.zoom);
+  state.canvas.setDimensions({
+    width: CONFIG.CANVAS_SIZES[state.canvasSize].width * state.zoom,
+    height: CONFIG.CANVAS_SIZES[state.canvasSize].height * state.zoom
   });
-  
-  state.canvas.add(state.gridGroup);
-  state.canvas.sendToBack(state.gridGroup);
+  applyPan();
+  updateStatus();
 }
 
+function zoomIn() { setZoom(state.zoom + CONFIG.ZOOM_STEP); }
+function zoomOut() { setZoom(state.zoom - CONFIG.ZOOM_STEP); }
+function resetZoom() { setZoom(1); centerCanvas(); }
+
 // ============================================================================
-// Disable Grid
+// Grid
 // ============================================================================
+function enableGrid() {
+  if (!state.canvas) return;
+  const size = CONFIG.CANVAS_SIZES[state.canvasSize];
+  const g = CONFIG.GRID_SIZE;
+  for (let i = 0; i <= size.width; i += g) {
+    state.canvas.add(new fabric.Line([i, 0, i, size.height], { stroke: state.theme === 'dark' ? '#333' : '#eee', selectable: false, evented: false, excludeFromExport: true, name: 'grid' }));
+  }
+  for (let i = 0; i <= size.height; i += g) {
+    state.canvas.add(new fabric.Line([0, i, size.width, i], { stroke: state.theme === 'dark' ? '#333' : '#eee', selectable: false, evented: false, excludeFromExport: true, name: 'grid' }));
+  }
+  state.canvas.renderAll();
+}
 
 function disableGrid() {
-  if (state.gridGroup) {
-    state.canvas.remove(state.gridGroup);
-    state.gridGroup = null;
-  }
+  if (!state.canvas) return;
+  const grids = state.canvas.getObjects('line').filter(o => o.name === 'grid');
+  grids.forEach(g => state.canvas.remove(g));
+  state.canvas.renderAll();
 }
-
-// ============================================================================
-// Toggle Grid
-// ============================================================================
 
 function toggleGrid() {
   state.gridEnabled = !state.gridEnabled;
-  if (state.gridEnabled) {
-    enableGrid();
-  } else {
-    disableGrid();
-  }
-  state.canvas.renderAll();
+  if (state.gridEnabled) enableGrid(); else disableGrid();
 }
-
-// ============================================================================
-// Toggle Snap
-// ============================================================================
 
 function toggleSnap() {
   state.snapEnabled = !state.snapEnabled;
-  updateStatus();
 }
 
 // ============================================================================
-// Center Canvas
+// Canvas Events
 // ============================================================================
-
-function centerCanvas() {
-  if (!state.canvas || !state.canvasContainer) return;
-  
-  const containerWidth = state.canvasContainer.clientWidth;
-  const containerHeight = state.canvasContainer.clientHeight;
-  const canvasWidth = state.canvas.width;
-  const canvasHeight = state.canvas.height;
-  
-  const scaleX = containerWidth / canvasWidth;
-  const scaleY = containerHeight / canvasHeight;
-  const scale = Math.min(scaleX, scaleY) * 0.9;
-  
-  state.canvas.setZoom(scale);
-  
-  const offsetX = (containerWidth - canvasWidth * scale) / 2;
-  const offsetY = (containerHeight - canvasHeight * scale) / 2;
-  
-  state.canvas.setViewportTransform([scale, 0, 0, scale, offsetX, offsetY]);
-  state.canvas.renderAll();
-}
-
-// ============================================================================
-// Set Canvas Size
-// ============================================================================
-
-function setCanvasSize(sizeKey) {
-  state.canvasSize = sizeKey;
-  const size = CONFIG.CANVAS_SIZES[sizeKey];
-  
-  if (state.canvas) {
-    state.canvas.setWidth(size.width);
-    state.canvas.setHeight(size.height);
-    
-    // Recreate grid
-    if (state.gridEnabled) {
-      disableGrid();
-      enableGrid();
-    }
-    
-    centerCanvas();
-    updateStatus();
-  }
-}
-
-// ============================================================================
-// Toggle Theme
-// ============================================================================
-
-function toggleTheme() {
-  state.theme = state.theme === 'light' ? 'dark' : 'light';
-  
-  // Update all UI elements
-  const colors = getColors();
-  
-  // Update body background
-  document.body.style.backgroundColor = colors.bg;
-  
-  // Update editor container
-  if (state.editorContainer) {
-    state.editorContainer.style.backgroundColor = colors.bg;
-  }
-  
-  // Update toolbar
-  if (state.toolbar) {
-    state.toolbar.style.backgroundColor = colors.toolbar;
-    state.toolbar.style.borderBottomColor = colors.border;
-  }
-  
-  // Update palette
-  if (state.palette) {
-    state.palette.style.backgroundColor = colors.palette;
-    state.palette.style.borderColor = colors.border;
-  }
-  
-  // Update properties
-  if (state.propertiesPanel) {
-    state.propertiesPanel.style.backgroundColor = colors.properties;
-    state.propertiesPanel.style.borderColor = colors.border;
-  }
-  
-  // Update status bar
-  if (state.statusBar) {
-    state.statusBar.style.backgroundColor = colors.toolbar;
-    state.statusBar.style.borderColor = colors.border;
-    state.statusBar.style.color = colors.text;
-  }
-  
-  // Update canvas
-  if (state.canvas) {
-    state.canvas.setBackgroundColor(colors.canvas, state.canvas.renderAll.bind(state.canvas));
-  }
-  
-  // Update all buttons
-  const buttons = document.querySelectorAll('button');
-  buttons.forEach(btn => {
-    btn.style.backgroundColor = colors.toolbar;
-    btn.style.color = colors.text;
-    btn.style.borderColor = colors.border;
-  });
-  
-  // Update all inputs
-  const inputs = document.querySelectorAll('input, select');
-  inputs.forEach(input => {
-    input.style.backgroundColor = colors.toolbar;
-    input.style.color = colors.text;
-    input.style.borderColor = colors.border;
-  });
-  
-  // Update theme toggle button
-  const themeToggle = document.querySelector('#showkit-toolbar button:last-child');
-  if (themeToggle) {
-    themeToggle.textContent = state.theme === 'light' ? '🌙 Dark' : '☀️ Light';
-  }
-  
-  // Recreate palette (to update colors)
-  if (state.palette) {
-    const oldPalette = state.palette;
-    const parent = oldPalette.parentNode;
-    const index = Array.from(parent.children).indexOf(oldPalette);
-    parent.removeChild(oldPalette);
-    createPalette();
-    parent.insertBefore(state.palette, parent.children[index]);
-  }
-  
-  updateStatus();
-}
-
-// ============================================================================
-// Setup Canvas Listeners
-// ============================================================================
-
-function setupCanvasListeners() {
-  if (!state.canvas) return;
-  
-  // Selection events
-  state.canvas.on('selection:created', onSelectionChanged);
-  state.canvas.on('selection:updated', onSelectionChanged);
-  state.canvas.on('selection:cleared', onSelectionCleared);
-  
-  // Object events
-  state.canvas.on('object:added', onObjectAdded);
-  state.canvas.on('object:removed', onObjectRemoved);
-  state.canvas.on('object:moving', onObjectMoving);
-  state.canvas.on('object:scaling', onObjectScaling);
-  
-  // Mouse events for drag & drop
-  state.canvas.on('mouse:down', onMouseDown);
-  state.canvas.on('mouse:move', onMouseMove);
-  state.canvas.on('mouse:up', onMouseUp);
-  
-  // Keyboard events
-  document.addEventListener('keydown', onKeyDown);
-}
-
-// ============================================================================
-// Event Handlers
-// ============================================================================
-
-function onSelectionChanged(e) {
-  state.selectedObjects = e.selected || [];
-  updatePropertiesPanel();
-  updateStatus();
-}
-
-function onSelectionCleared() {
-  state.selectedObjects = [];
-  updatePropertiesPanel();
-  updateStatus();
-}
-
-function onObjectAdded(e) {
-  const obj = e.target;
-  if (obj.moduleData) {
-    // Save to history
-    saveToHistory();
-  }
-  updateStatus();
-}
-
-function onObjectRemoved(e) {
-  saveToHistory();
+function onSelection(e) {
+  const obj = state.canvas.getActiveObject();
+  if (!obj) { state.selectedId = null; buildProperties(); updateStatus(); return; }
+  const found = state.objects.find(o => o.fabricObj === obj);
+  state.selectedId = found ? found.id : null;
+  buildProperties();
   updateStatus();
 }
 
 function onObjectMoving(e) {
+  if (!state.snapEnabled) return;
   const obj = e.target;
-  if (state.snapEnabled) {
-    snapToGrid(obj);
-  }
-}
-
-function onObjectScaling(e) {
-  const obj = e.target;
-  if (state.snapEnabled) {
-    snapToGrid(obj);
-  }
-}
-
-function onMouseDown(e) {
-  if (e.e.ctrlKey || e.e.metaKey) {
-    // Start pan
-    state.isPanning = true;
-    state.panStart = { x: e.e.clientX, y: e.e.clientY };
-    state.panOffsetStart = { ...state.panOffset };
-  }
-}
-
-function onMouseMove(e) {
-  if (state.isPanning) {
-    const dx = e.e.clientX - state.panStart.x;
-    const dy = e.e.clientY - state.panStart.y;
-    state.panOffset.x = state.panOffsetStart.x + dx;
-    state.panOffset.y = state.panOffsetStart.y + dy;
-    applyPan();
-  }
-}
-
-function onMouseUp() {
-  state.isPanning = false;
-}
-
-function onKeyDown(e) {
-  // Undo
-  if (e.ctrlKey && e.key === 'z') {
-    e.preventDefault();
-    undo();
-  }
-  // Redo
-  if (e.ctrlKey && e.key === 'y') {
-    e.preventDefault();
-    redo();
-  }
-  // Copy
-  if (e.ctrlKey && e.key === 'c') {
-    e.preventDefault();
-    copySelected();
-  }
-  // Paste
-  if (e.ctrlKey && e.key === 'v') {
-    e.preventDefault();
-    pasteModule();
-  }
-  // Delete
-  if (e.key === 'Delete' || e.key === 'Backspace') {
-    e.preventDefault();
-    deleteSelected();
-  }
-  // Zoom with +
-  if (e.ctrlKey && (e.key === '+' || e.key === '=')) {
-    e.preventDefault();
-    zoomIn();
-  }
-  // Zoom with -
-  if (e.ctrlKey && e.key === '-') {
-    e.preventDefault();
-    zoomOut();
-  }
-  // Reset zoom
-  if (e.key === '0') {
-    e.preventDefault();
-    resetZoom();
-  }
-}
-
-// ============================================================================
-// Snap to Grid
-// ============================================================================
-
-function snapToGrid(obj) {
-  if (!obj || !state.canvas) return;
-  
-  const gridSize = CONFIG.GRID_SIZE;
-  const snapDistance = CONFIG.SNAP_DISTANCE;
-  
-  // Get object center
-  const center = obj.getCenterPoint();
-  
-  // Snap to grid
-  const snappedX = Math.round(center.x / gridSize) * gridSize;
-  const snappedY = Math.round(center.y / gridSize) * gridSize;
-  
-  // Check if close enough to snap
-  if (Math.abs(center.x - snappedX) <= snapDistance) {
-    center.x = snappedX;
-  }
-  if (Math.abs(center.y - snappedY) <= snapDistance) {
-    center.y = snappedY;
-  }
-  
-  // Also snap to other objects
-  state.canvas.getObjects().forEach(other => {
-    if (other === obj || !other.moduleData) return;
-    
-    const otherCenter = other.getCenterPoint();
-    const otherBounds = other.getBoundingRect();
-    
-    // Snap to edges
-    const edges = [
-      { x: otherBounds.left, y: center.y },  // left
-      { x: otherBounds.right, y: center.y }, // right
-      { x: center.x, y: otherBounds.top },   // top
-      { x: center.x, y: otherBounds.bottom } // bottom
-    ];
-    
-    edges.forEach(edge => {
-      if (Math.abs(center.x - edge.x) <= snapDistance) {
-        center.x = edge.x;
-      }
-      if (Math.abs(center.y - edge.y) <= snapDistance) {
-        center.y = edge.y;
-      }
-    });
+  const g = CONFIG.GRID_SIZE;
+  obj.set({
+    left: Math.round(obj.left / g) * g,
+    top: Math.round(obj.top / g) * g
   });
-  
-  // Apply snapped position
-  obj.setPositionByOrigin(center, 'center', 'center');
-  obj.setCoords();
-  state.canvas.renderAll();
-}
-
-// ============================================================================
-// Apply Pan
-// ============================================================================
-
-function applyPan() {
-  if (!state.canvas) return;
-  
-  const vpt = state.canvas.viewportTransform;
-  vpt[4] = state.panOffset.x;
-  vpt[5] = state.panOffset.y;
-  state.canvas.setViewportTransform(vpt);
-  state.canvas.renderAll();
-}
-
-// ============================================================================
-// Zoom Functions
-// ============================================================================
-
-function zoomIn() {
-  if (!state.canvas) return;
-  const zoom = state.canvas.getZoom();
-  const newZoom = Math.min(CONFIG.MAX_ZOOM, zoom + CONFIG.ZOOM_STEP);
-  state.canvas.setZoom(newZoom);
-  state.zoomLevel = newZoom;
-  updateStatus();
-}
-
-function zoomOut() {
-  if (!state.canvas) return;
-  const zoom = state.canvas.getZoom();
-  const newZoom = Math.max(CONFIG.MIN_ZOOM, zoom - CONFIG.ZOOM_STEP);
-  state.canvas.setZoom(newZoom);
-  state.zoomLevel = newZoom;
-  updateStatus();
-}
-
-function resetZoom() {
-  if (!state.canvas) return;
-  state.canvas.setZoom(1);
-  state.zoomLevel = 1;
-  state.panOffset = { x: 0, y: 0 };
-  centerCanvas();
-  updateStatus();
-}
-
-// ============================================================================
-// History Functions
-// ============================================================================
-
-function saveToHistory() {
-  if (!state.canvas) return;
-  
-  // Remove redo history
-  state.history = state.history.slice(0, state.historyIndex + 1);
-  
-  // Save current state
-  const stateObj = {
-    objects: state.canvas.getObjects().map(obj => obj.toJSON()),
-    zoom: state.canvas.getZoom(),
-    viewport: state.canvas.viewportTransform
-  };
-  
-  state.history.push(stateObj);
-  state.historyIndex = state.history.length - 1;
-  
-  // Limit history
-  if (state.history.length > 100) {
-    state.history.shift();
-    state.historyIndex--;
-  }
-}
-
-function undo() {
-  if (state.historyIndex <= 0) return;
-  
-  state.historyIndex--;
-  restoreFromHistory();
-}
-
-function redo() {
-  if (state.historyIndex >= state.history.length - 1) return;
-  
-  state.historyIndex++;
-  restoreFromHistory();
-}
-
-function restoreFromHistory() {
-  if (state.historyIndex < 0 || state.historyIndex >= state.history.length) return;
-  
-  const historyState = state.history[state.historyIndex];
-  
-  state.canvas.clear();
-  
-  // Restore objects
-  historyState.objects.forEach(objJson => {
-    fabric.util.enlivenObjects([objJson], (objects) => {
-      objects.forEach(obj => state.canvas.add(obj));
-    });
-  });
-  
-  // Restore zoom and viewport
-  state.canvas.setZoom(historyState.zoom);
-  state.canvas.setViewportTransform(historyState.viewport);
-  
-  state.canvas.renderAll();
-  updateStatus();
 }
 
 // ============================================================================
 // Module Functions
 // ============================================================================
-
 function addModule(kind, x, y) {
-  if (!state.canvas) return;
-  
-  const moduleType = MODULE_TYPES[kind];
-  if (!moduleType) return;
-  
-  // Use provided position or default
-  const posX = x !== undefined ? x : 100;
-  const posY = y !== undefined ? y : 100;
-  
-  // Create rectangle for module
+  if (!state.canvas || !MODULE_TYPES[kind]) return;
+  const mod = MODULE_TYPES[kind];
+  const cfg = { ...mod.defaults };
+  const w = CONFIG.DEFAULT_MODULE_WIDTH;
+  const h = CONFIG.DEFAULT_MODULE_HEIGHT;
+  const px = x !== undefined ? x : 100;
+  const py = y !== undefined ? y : 100;
+
+  // Create a fabric.Group with a background rect + label text
   const rect = new fabric.Rect({
-    left: posX,
-    top: posY,
-    width: CONFIG.DEFAULT_MODULE_WIDTH,
-    height: CONFIG.DEFAULT_MODULE_HEIGHT,
-    fill: moduleType.color,
-    stroke: '#333',
-    strokeWidth: 1,
-    rx: 4,
-    ry: 4,
-    selectable: true,
-    hasControls: true,
-    hasBorders: true,
-    lockRotation: true
+    left: 0, top: 0, width: w, height: h,
+    fill: mod.color + '33', stroke: mod.color, strokeWidth: 2,
+    rx: 4, ry: 4
   });
-  
-  // Add text label
-  const text = new fabric.Text(kind, {
-    left: rect.left + 10,
-    top: rect.top + 10,
-    fill: '#fff',
-    fontSize: 14,
-    selectable: false,
-    hasControls: false
+  const label = new fabric.Text(mod.name, {
+    left: 10, top: 10, fontSize: 14, fill: colors().text, fontFamily: 'system-ui'
   });
-  
-  // Group them
-  const group = new fabric.Group([rect, text], {
-    selectable: true,
-    hasControls: true,
-    lockRotation: true
+  const kindText = new fabric.Text(mod.icon + ' ' + kind, {
+    left: 10, top: h - 24, fontSize: 12, fill: colors().text, opacity: 0.6, fontFamily: 'system-ui'
   });
-  
-  // Store module data
-  group.moduleData = {
-    kind: kind,
-    type: moduleType.category,
-    ...moduleType.default
-  };
-  
-  // Add to canvas
+
+  const group = new fabric.Group([rect, label, kindText], {
+    left: px, top: py, width: w, height: h
+  });
+
   state.canvas.add(group);
   state.canvas.setActiveObject(group);
   state.canvas.renderAll();
-  
-  // Save to history
-  saveToHistory();
-  
+
+  const id = genId();
+  state.objects.push({ id, kind, fabricObj: group, cfg });
+  saveHistory();
   updateStatus();
 }
 
-// Add module at specific position (for drag & drop)
-function addModuleAtPosition(kind, x, y) {
-  addModule(kind, x, y);
-}
-
 function deleteSelected() {
-  if (!state.canvas) return;
-  
-  const active = state.canvas.getActiveObjects();
-  if (active && active.length > 0) {
-    saveToHistory();
-    state.canvas.remove(...active);
-    state.canvas.renderAll();
-    updateStatus();
-  }
+  if (!state.selectedId) return;
+  const idx = state.objects.findIndex(o => o.id === state.selectedId);
+  if (idx === -1) return;
+  state.canvas.remove(state.objects[idx].fabricObj);
+  state.objects.splice(idx, 1);
+  state.selectedId = null;
+  state.canvas.renderAll();
+  buildProperties();
+  saveHistory();
+  updateStatus();
 }
 
 function copySelected() {
-  if (!state.canvas) return;
-  
-  const active = state.canvas.getActiveObject();
-  if (active) {
-    active.clone((cloned) => {
-      state.clipboard = cloned;
-      updateStatus();
-    });
-  }
+  if (!state.selectedId) return;
+  const obj = state.objects.find(o => o.id === state.selectedId);
+  if (!obj) return;
+  state.clipboard = { kind: obj.kind, cfg: { ...obj.cfg }, left: obj.fabricObj.left, top: obj.fabricObj.top };
 }
 
 function pasteModule() {
-  if (!state.canvas || !state.clipboard) return;
-  
-  state.clipboard.clone((cloned) => {
-    // Offset position
-    cloned.left += 20;
-    cloned.top += 20;
-    
-    state.canvas.add(cloned);
-    state.canvas.setActiveObject(cloned);
-    state.canvas.renderAll();
-    
-    saveToHistory();
-    updateStatus();
+  if (!state.clipboard) return;
+  addModule(state.clipboard.kind, state.clipboard.left + 20, state.clipboard.top + 20);
+}
+
+function updateModuleContent(obj) {
+  // Re-render text content for text modules
+  if (obj.kind === 'heading' || obj.kind === 'paragraph' || obj.kind === 'foot') {
+    const items = obj.fabricObj.getObjects();
+    if (items[1]) {
+      items[1].set('text', obj.cfg.text || '');
+      obj.fabricObj.set('dirty', true);
+      state.canvas.renderAll();
+    }
+  }
+}
+
+// ============================================================================
+// History (Undo/Redo)
+// ============================================================================
+function saveHistory() {
+  const snap = state.objects.map(o => ({ id: o.id, kind: o.kind, cfg: { ...o.cfg }, left: o.fabricObj.left, top: o.fabricObj.top, w: o.fabricObj.width, h: o.fabricObj.height }));
+  state.history = state.history.slice(0, state.historyIndex + 1);
+  state.history.push(snap);
+  if (state.history.length > 50) state.history.shift();
+  state.historyIndex = state.history.length - 1;
+}
+
+function undo() {
+  if (state.historyIndex <= 0) return;
+  state.historyIndex--;
+  restoreHistory();
+}
+
+function redo() {
+  if (state.historyIndex >= state.history.length - 1) return;
+  state.historyIndex++;
+  restoreHistory();
+}
+
+function restoreHistory() {
+  // Simple: reload from snapshot by clearing and re-adding
+  const snap = state.history[state.historyIndex];
+  if (!snap) return;
+  state.objects.forEach(o => state.canvas.remove(o.fabricObj));
+  state.objects = [];
+  snap.forEach(s => {
+    addModule(s.kind, s.left, s.top);
+    const obj = state.objects[state.objects.length - 1];
+    obj.id = s.id;
   });
+  state.canvas.renderAll();
+  buildProperties();
+  updateStatus();
 }
 
 // ============================================================================
-// Properties Panel
+// Theme
 // ============================================================================
-
-function updatePropertiesPanel() {
-  if (!state.propertiesContent) return;
-  
-  const active = state.canvas.getActiveObject();
-  
-  if (!active || !active.moduleData) {
-    state.propertiesContent.innerHTML = '<p>Select a module to edit its properties</p>';
-    return;
-  }
-  
-  const moduleData = active.moduleData;
-  const moduleType = MODULE_TYPES[moduleData.kind];
-  
-  let html = `<h3 style="margin: 0 0 12px 0; color: ${getColors().text}">${moduleType.icon} ${moduleType.name}</h3>`;
-  
-  // Position
-  const center = active.getCenterPoint();
-  html += `<p style="margin: 4px 0; color: ${getColors().text}"><strong>Position:</strong> (${Math.round(center.x)}, ${Math.round(center.y)})</p>`;
-  
-  // Size
-  const bounds = active.getBoundingRect();
-  html += `<p style="margin: 4px 0; color: ${getColors().text}"><strong>Size:</strong> ${Math.round(bounds.width)} × ${Math.round(bounds.height)}</p>`;
-  
-  // Module-specific properties
-  if (moduleData.text) {
-    html += `<p style="margin: 4px 0; color: ${getColors().text}"><strong>Text:</strong> ${moduleData.text}</p>`;
-  }
-  
-  if (moduleData.size) {
-    html += `<p style="margin: 4px 0; color: ${getColors().text}"><strong>Size:</strong> ${moduleData.size}px</p>`;
-  }
-  
-  state.propertiesContent.innerHTML = html;
+function toggleTheme() {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  // Rebuild everything
+  buildLayout();
+  buildToolbar();
+  buildPalette();
+  buildCanvas();
+  buildProperties();
+  buildStatus();
+  loadSpec(state.spec);
 }
 
 // ============================================================================
-// Status Bar
+// Canvas Size
 // ============================================================================
-
-function updateStatus() {
-  if (!state.statusLeft || !state.statusRight) return;
-  
-  const zoomPercent = Math.round(state.zoomLevel * 100);
-  const objectCount = state.canvas ? state.canvas.getObjects().length - (state.gridGroup ? 1 : 0) : 0;
-  const selectedCount = state.selectedObjects ? state.selectedObjects.length : 0;
-  
-  state.statusLeft.textContent = selectedCount > 0 
-    ? `${selectedCount} module(s) selected` 
-    : 'Ready';
-  
-  state.statusRight.textContent = `Zoom: ${zoomPercent}% | Modules: ${objectCount} | Grid: ${state.gridEnabled ? 'ON' : 'OFF'} | Snap: ${state.snapEnabled ? 'ON' : 'OFF'}`;
-}
-
-// ============================================================================
-// Deck Functions
-// ============================================================================
-
-function newDeck() {
-  if (confirm('Create new deck? All unsaved changes will be lost.')) {
-    state.spec = { topics: [], brand: 'New Presentation' };
-    state.canvas.clear();
-    enableGrid();
-    centerCanvas();
-    updateStatus();
-  }
-}
-
-function openDeck() {
-  // For now, just reload
-  if (state.spec) {
-    loadSpec(state.spec);
-  }
-}
-
-function saveDeck() {
+function setCanvasSize(key) {
+  state.canvasSize = key;
   if (!state.canvas) return;
-  
-  // Convert canvas objects to SPEC
-  const spec = convertCanvasToSpec();
-  state.spec = spec;
-  
-  // In a real app, this would save to a file or server
-  console.log('Deck saved:', spec);
-  alert('Deck saved! (Check console for SPEC)');
-}
-
-function exportDeck() {
-  if (!state.canvas) return;
-  
-  const spec = convertCanvasToSpec();
-  const dataStr = JSON.stringify(spec, null, 2);
-  const dataBlob = new Blob([dataStr], { type: 'application/json' });
-  const url = URL.createObjectURL(dataBlob);
-  
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'deck-export.json';
-  link.click();
-  
-  URL.revokeObjectURL(url);
-}
-
-// ============================================================================
-// Convert Canvas to SPEC
-// ============================================================================
-
-function convertCanvasToSpec() {
-  const objects = state.canvas.getObjects().filter(obj => obj.moduleData);
-  
-  const modules = objects.map(obj => {
-    const bounds = obj.getBoundingRect();
-    return {
-      kind: obj.moduleData.kind,
-      x: Math.round(bounds.left),
-      y: Math.round(bounds.top),
-      width: Math.round(bounds.width),
-      height: Math.round(bounds.height),
-      ...obj.moduleData
-    };
-  });
-  
-  return {
-    brand: state.spec.brand || 'ShowKit Presentation',
-    menuTitle: state.spec.menuTitle || 'Inhaltsverzeichnis',
-    topics: [
-      {
-        name: 'Slide 1',
-        slides: [
-          {
-            title: 'Slide 1',
-            modules: modules
-          }
-        ]
-      }
-    ]
-  };
-}
-
-// ============================================================================
-// Load SPEC
-// ============================================================================
-
-function loadSpec(spec) {
-  if (!state.canvas) return;
-  
-  state.spec = spec;
-  
-  // Clear canvas
-  state.canvas.clear();
-  
-  // Recreate grid
-  if (state.gridEnabled) {
-    enableGrid();
-  }
-  
-  // Load all modules from all slides
-  if (spec.topics) {
-    spec.topics.forEach(topic => {
-      if (topic.slides) {
-        topic.slides.forEach(slide => {
-          if (slide.modules) {
-            slide.modules.forEach(module => {
-              createModuleFromSpec(module);
-            });
-          }
-        });
-      }
-    });
-  }
-  
+  const size = CONFIG.CANVAS_SIZES[key];
+  state.canvas.setDimensions({ width: size.width, height: size.height });
+  if (state.gridEnabled) { disableGrid(); enableGrid(); }
   centerCanvas();
   updateStatus();
 }
 
 // ============================================================================
-// Create Module from SPEC
+// File Operations
 // ============================================================================
+function newDeck() {
+  if (!confirm('Neues Deck erstellen? Ungespeicherte Änderungen gehen verloren.')) return;
+  state.spec = { brand: 'Neue Präsentation', topics: [] };
+  state.objects.forEach(o => state.canvas.remove(o.fabricObj));
+  state.objects = [];
+  state.selectedId = null;
+  state.history = []; state.historyIndex = -1;
+  state.canvas.renderAll();
+  buildProperties();
+  updateStatus();
+}
 
-function createModuleFromSpec(module) {
+function openDeck() {
+  const input = el('input', { attrs: { type: 'file', accept: '.json' }, style: { display: 'none' }, parent: document.body });
+  input.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        state.spec = JSON.parse(reader.result);
+        loadSpec(state.spec);
+      } catch (err) { alert('Fehler beim Laden: ' + err.message); }
+    };
+    reader.readAsText(file);
+    input.remove();
+  });
+  input.click();
+}
+
+function saveDeck() {
+  const spec = canvasToSpec();
+  const blob = new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { attrs: { href: url, download: 'deck-spec.json' }, parent: document.body });
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportDeck() {
   if (!state.canvas) return;
-  
-  const moduleType = MODULE_TYPES[module.kind];
-  if (!moduleType) return;
-  
-  // Create rectangle
-  const rect = new fabric.Rect({
-    left: module.x || 100,
-    top: module.y || 100,
-    width: module.width || CONFIG.DEFAULT_MODULE_WIDTH,
-    height: module.height || CONFIG.DEFAULT_MODULE_HEIGHT,
-    fill: moduleType.color,
-    stroke: '#333',
-    strokeWidth: 1,
-    rx: 4,
-    ry: 4,
-    selectable: true,
-    hasControls: true,
-    hasBorders: true,
-    lockRotation: true
-  });
-  
-  // Add text label
-  const text = new fabric.Text(module.kind, {
-    left: rect.left + 10,
-    top: rect.top + 10,
-    fill: '#fff',
-    fontSize: 14,
-    selectable: false,
-    hasControls: false
-  });
-  
-  // Group them
-  const group = new fabric.Group([rect, text], {
-    selectable: true,
-    hasControls: true,
-    lockRotation: true
-  });
-  
-  // Store module data
-  group.moduleData = {
-    kind: module.kind,
-    type: moduleType.category,
-    ...moduleType.default,
-    ...module
+  const dataUrl = state.canvas.toDataURL({ format: 'png', multiplier: 2 });
+  const a = el('a', { attrs: { href: dataUrl, download: 'export.png' }, parent: document.body });
+  a.click();
+  a.remove();
+}
+
+function canvasToSpec() {
+  return {
+    brand: state.spec?.brand || 'Präsentation',
+    topics: [{
+      name: 'Thema 1',
+      slides: [{
+        title: 'Folie 1',
+        modules: state.objects.map(o => ({
+          type: o.kind,
+          ...o.cfg,
+          _editor: { x: o.fabricObj.left, y: o.fabricObj.top, w: o.fabricObj.width, h: o.fabricObj.height }
+        }))
+      }]
+    }]
   };
-  
-  // Add to canvas
-  state.canvas.add(group);
 }
 
 // ============================================================================
-// Auto-initialize
+// SPEC Loading
 // ============================================================================
+function loadSpec(spec) {
+  if (!spec || !state.canvas) return;
+  state.spec = spec;
+  // Clear existing
+  state.objects.forEach(o => state.canvas.remove(o.fabricObj));
+  state.objects = [];
 
-// Check if we should initialize
-const urlParams = new URLSearchParams(window.location.search);
-const editMode = urlParams.get('edit');
-const path = window.location.pathname;
+  // Try to load modules from first topic/slide
+  const topics = spec.topics || [];
+  const slides = topics[0]?.slides || [];
+  const modules = slides[0]?.modules || [];
 
-// Initialize if /edit or ?edit=2
-if (path.includes('/edit') || editMode === '2') {
-  // Mark edit mode
-  window.__SHOWKIT_EDIT = true;
-  
-  // Initialize when DOM is ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initEditor);
-  } else {
-    initEditor();
+  modules.forEach((m, i) => {
+    const kind = m.type in MODULE_TYPES ? m.type : null;
+    if (!kind) return;
+    const x = m._editor?.x || (100 + i * 30);
+    const y = m._editor?.y || (100 + i * 30);
+    addModule(kind, x, y);
+    const obj = state.objects[state.objects.length - 1];
+    if (obj) obj.cfg = { ...obj.cfg, ...m };
+  });
+
+  state.history = []; state.historyIndex = -1;
+  saveHistory();
+  buildProperties();
+  updateStatus();
+}
+
+// ============================================================================
+// Keyboard Shortcuts
+// ============================================================================
+function setupKeyboard() {
+  document.addEventListener('keydown', e => {
+    // Ignore when typing in input
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); }
+      else if (e.key === 'y' || e.key === 'Y') { e.preventDefault(); redo(); }
+      else if (e.key === 'c' || e.key === 'C') { if (state.selectedId) { e.preventDefault(); copySelected(); } }
+      else if (e.key === 'v' || e.key === 'V') { if (state.clipboard) { e.preventDefault(); pasteModule(); } }
+      else if (e.key === 's' || e.key === 'S') { e.preventDefault(); saveDeck(); }
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (state.selectedId) { e.preventDefault(); deleteSelected(); }
+    }
+  });
+}
+
+// ============================================================================
+// Init
+// ============================================================================
+async function init() {
+  try {
+    console.log('[showkit] Loading Fabric.js...');
+    await loadFabric();
+    console.log('[showkit] Fabric.js loaded');
+    state.spec = window.SHOWKIT_SPEC || { brand: 'Neue Präsentation', topics: [] };
+    buildLayout();
+    buildToolbar();
+    buildPalette();
+    buildCanvas();
+    buildProperties();
+    buildStatus();
+    setupKeyboard();
+    loadSpec(state.spec);
+    console.log('[showkit] WYSIWYG editor ready');
+  } catch (err) {
+    console.error('[showkit] Init failed:', err);
+    document.body.innerHTML = `<div style="padding:40px;font-family:system-ui;color:#e04848"><h2>Editor konnte nicht geladen werden</h2><p>${err.message}</p><p>Fabric.js konnte nicht vom CDN geladen werden. Bitte Internetverbindung prüfen.</p></div>`;
   }
 }
 
-// Also support ?edit=1 for DOM editor (fallback)
-if (editMode === '1') {
-  window.__SHOWKIT_EDIT = true;
-  // For now, redirect to ?edit=2
-  window.location.search = '?edit=2';
+// Only run if edit=2
+const params = new URLSearchParams(window.location.search);
+if (params.get('edit') === '2') {
+  init();
+} else {
+  console.log('[showkit] WYSIWYG editor not activated (use ?edit=2)');
 }
-
-})();
