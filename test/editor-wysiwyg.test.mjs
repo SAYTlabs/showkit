@@ -117,11 +117,11 @@ console.log('\n=== Defaults & Chart Configs ===\n');
 
 const ALL_13 = [
   'heading', 'paragraph', 'list', 'foot', 'kpiCards', 'chart', 'table',
-  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend'
+  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image'
 ];
 
-A('All 13 modules present in MODULE_KINDS & MODULE_SIZES',
-  MODULE_KINDS.length === 13 && ALL_13.every((k) => {
+A('All 14 modules present in MODULE_KINDS & MODULE_SIZES',
+  MODULE_KINDS.length === 14 && ALL_13.every((k) => {
     const s = MODULE_SIZES[k];
     return MODULE_KINDS.includes(k) && s && s.w > 0 && s.h > 0 && !!MODULE_ICONS[k] && !!MODULE_NAMES[k];
   }));

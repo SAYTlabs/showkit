@@ -112,6 +112,10 @@ export function specToMarkdown(spec) {
     } else if (m.type === 'stackCol' || m.type === 'stackLegend') {
       const segs = (m.segs || m.items || []).map((s) => `${s.n || s.label || ''}${s.v != null ? ' (' + s.v + ')' : ''}`).join(', ');
       lines.push(`${indent}- ${m.type}: ${segs}`, '');
+    } else if (m.type === 'image') {
+      const alt = m.alt || 'Bild';
+      const cap = m.caption ? ` *(${m.caption})*` : '';
+      lines.push(`${indent}![${alt}](${m.src || ''})${cap}`, '');
     }
   };
 
@@ -120,6 +124,9 @@ export function specToMarkdown(spec) {
     (topic.slides || []).forEach((slide, si) => {
       lines.push(`### Folie ${si + 1}: ${slide.title || 'Ohne Titel'}`, '');
       (slide.modules || []).forEach((m) => moduleToMd(m));
+      if (slide.notes && String(slide.notes).trim()) {
+        lines.push(`> **Sprechernotizen:** ${String(slide.notes).trim()}`, '');
+      }
     });
   });
   return lines.join('\n');
@@ -321,8 +328,46 @@ export function createPreviewController(opts = {}) {
 
   let modalEl = null;
   let modalOpen = false;
-  let modalTab = 'live'; // 'live' | 'markdown'
+  let modalTab = 'live'; // 'live' | 'presenter' | 'markdown'
   let modalGlobalIdx = 0;
+  let presenterNotesFontSize = 15;
+  let timerSeconds = 0;
+  let timerRunning = false;
+  let timerIntervalId = null;
+
+  function formatTimer(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function updatePresenterTimerDom() {
+    if (!modalEl) return;
+    const tEl = modalEl.querySelector('#presenter-timer');
+    if (tEl) tEl.textContent = formatTimer(timerSeconds);
+    const clkEl = modalEl.querySelector('#presenter-wall-clock');
+    if (clkEl) {
+      const now = new Date();
+      clkEl.textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    }
+    const btnToggle = modalEl.querySelector('#presenter-timer-toggle');
+    if (btnToggle) btnToggle.textContent = timerRunning ? '⏸ Pause' : '▶ Start';
+  }
+
+  function ensureTimerInterval() {
+    if (timerIntervalId) return;
+    timerIntervalId = setInterval(() => {
+      if (timerRunning) timerSeconds += 1;
+      if (modalOpen && modalTab === 'presenter') updatePresenterTimerDom();
+    }, 1000);
+  }
+
+  function stopTimerInterval() {
+    if (timerIntervalId) {
+      clearInterval(timerIntervalId);
+      timerIntervalId = null;
+    }
+  }
 
   function renderSplitBody() {
     if (!splitPanelEl) return;
@@ -397,6 +442,135 @@ export function createPreviewController(opts = {}) {
       wrap.appendChild(copyBtn);
       wrap.appendChild(pre);
       stageArea.appendChild(wrap);
+    } else if (modalTab === 'presenter') {
+      ensureTimerInterval();
+      stageArea.innerHTML = '';
+      const curItem = flat[modalGlobalIdx];
+      const nextItem = flat[modalGlobalIdx + 1] || null;
+
+      const presWrap = document.createElement('div');
+      presWrap.className = 'ed-presenter-view';
+
+      const mainCol = document.createElement('div');
+      mainCol.className = 'ed-presenter-main';
+      const curHeader = document.createElement('div');
+      curHeader.className = 'ed-presenter-label';
+      curHeader.textContent = curItem
+        ? `Aktuelle Folie (${modalGlobalIdx + 1}/${total}): ${curItem.slide?.title || 'Ohne Titel'}`
+        : 'Keine Folie';
+      const curHost = document.createElement('div');
+      curHost.className = 'ed-presenter-current-host';
+      if (curItem) renderSlideIntoContainer(curHost, spec, curItem.ti, curItem.si);
+      mainCol.append(curHeader, curHost);
+
+      const sideCol = document.createElement('div');
+      sideCol.className = 'ed-presenter-sidebar';
+
+      // Timer & Clock Bar
+      const clockBar = document.createElement('div');
+      clockBar.className = 'ed-presenter-clock-bar';
+      const timerDisplay = document.createElement('span');
+      timerDisplay.id = 'presenter-timer';
+      timerDisplay.className = 'ed-presenter-timer';
+      timerDisplay.textContent = formatTimer(timerSeconds);
+
+      const btnToggle = document.createElement('button');
+      btnToggle.type = 'button';
+      btnToggle.id = 'presenter-timer-toggle';
+      btnToggle.className = 'ed-btn ed-btn-xs';
+      btnToggle.textContent = timerRunning ? '⏸ Pause' : '▶ Start';
+      btnToggle.addEventListener('click', () => {
+        timerRunning = !timerRunning;
+        updatePresenterTimerDom();
+      });
+
+      const btnReset = document.createElement('button');
+      btnReset.type = 'button';
+      btnReset.id = 'presenter-timer-reset';
+      btnReset.className = 'ed-btn ed-btn-xs';
+      btnReset.textContent = '↺ Reset';
+      btnReset.addEventListener('click', () => {
+        timerSeconds = 0;
+        updatePresenterTimerDom();
+      });
+
+      const wallClock = document.createElement('span');
+      wallClock.id = 'presenter-wall-clock';
+      wallClock.className = 'ed-presenter-wall-clock';
+      wallClock.textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+      clockBar.append(timerDisplay, btnToggle, btnReset, wallClock);
+      sideCol.appendChild(clockBar);
+
+      // Next Slide Preview Card
+      const nextCard = document.createElement('div');
+      nextCard.className = 'ed-presenter-next-card';
+      const nextLbl = document.createElement('div');
+      nextLbl.className = 'ed-presenter-label';
+      nextLbl.textContent = nextItem
+        ? `Nächste Folie: ${nextItem.slide?.title || 'Ohne Titel'}`
+        : 'Nächste Folie: Ende der Präsentation';
+      const nextThumb = document.createElement('div');
+      nextThumb.className = 'ed-presenter-next-thumb';
+      if (nextItem) {
+        renderSlideMiniPreview(nextThumb, spec, nextItem.ti, nextItem.si);
+        nextCard.style.cursor = 'pointer';
+        nextCard.title = 'Klicken für nächste Folie';
+        nextCard.addEventListener('click', () => stepModal(1));
+      } else {
+        nextThumb.innerHTML = '<div style="padding:18px;color:#64748b;font-size:12px;text-align:center">Letzte Folie erreicht</div>';
+      }
+      nextCard.append(nextLbl, nextThumb);
+      sideCol.appendChild(nextCard);
+
+      // Speaker Notes Teleprompter Card
+      const notesCard = document.createElement('div');
+      notesCard.className = 'ed-presenter-notes-card';
+      const notesHead = document.createElement('div');
+      notesHead.className = 'ed-presenter-notes-head';
+      const notesTitle = document.createElement('span');
+      notesTitle.className = 'ed-presenter-label';
+      notesTitle.textContent = '📝 Sprechernotizen';
+
+      const fontCtrls = document.createElement('div');
+      fontCtrls.style.cssText = 'display:flex;gap:4px;';
+      const fontDownBtn = document.createElement('button');
+      fontDownBtn.type = 'button';
+      fontDownBtn.className = 'ed-btn ed-btn-xs';
+      fontDownBtn.textContent = 'A−';
+      const fontUpBtn = document.createElement('button');
+      fontUpBtn.type = 'button';
+      fontUpBtn.className = 'ed-btn ed-btn-xs';
+      fontUpBtn.textContent = 'A+';
+      fontCtrls.append(fontDownBtn, fontUpBtn);
+      notesHead.append(notesTitle, fontCtrls);
+
+      const notesBody = document.createElement('div');
+      notesBody.id = 'presenter-notes-body';
+      notesBody.className = 'ed-presenter-notes-body';
+      notesBody.style.fontSize = presenterNotesFontSize + 'px';
+      const rawNotes = curItem?.slide?.notes ? String(curItem.slide.notes).trim() : '';
+      if (rawNotes) {
+        notesBody.textContent = rawNotes;
+      } else {
+        notesBody.classList.add('empty');
+        notesBody.textContent = 'Keine Sprechernotizen für diese Folie hinterlegt. (Im rechten Inspektor unter "Folie -> Sprechernotizen" bearbeitbar)';
+      }
+
+      fontDownBtn.addEventListener('click', () => {
+        presenterNotesFontSize = Math.max(12, presenterNotesFontSize - 2);
+        notesBody.style.fontSize = presenterNotesFontSize + 'px';
+      });
+      fontUpBtn.addEventListener('click', () => {
+        presenterNotesFontSize = Math.min(28, presenterNotesFontSize + 2);
+        notesBody.style.fontSize = presenterNotesFontSize + 'px';
+      });
+
+      notesCard.append(notesHead, notesBody);
+      sideCol.appendChild(notesCard);
+
+      presWrap.append(mainCol, sideCol);
+      stageArea.appendChild(presWrap);
     } else if (flat[modalGlobalIdx]) {
       const item = flat[modalGlobalIdx];
       renderSlideIntoContainer(stageArea, spec, item.ti, item.si);
@@ -440,6 +614,7 @@ export function createPreviewController(opts = {}) {
         </div>
         <div class="ed-modal-modes">
           <button type="button" class="ed-btn ed-modal-tab active" data-mode="live">Live-Folie</button>
+          <button type="button" class="ed-btn ed-modal-tab" data-mode="presenter">🎙 Referentenansicht</button>
           <button type="button" class="ed-btn ed-modal-tab" data-mode="markdown">Markdown</button>
           <button type="button" id="btn-modal-present" class="ed-btn ed-primary">Präsentieren</button>
         </div>
@@ -475,6 +650,9 @@ export function createPreviewController(opts = {}) {
     const { ti, si } = getCurrentIndices();
     modalGlobalIdx = getGlobalSlideIndex(spec, ti, si);
     modalTab = initialMode;
+    if (initialMode === 'presenter' && !timerRunning && timerSeconds === 0) {
+      timerRunning = true;
+    }
     modalOpen = true;
     if (modalEl) modalEl.style.display = 'flex';
     renderModalBody();
@@ -482,6 +660,7 @@ export function createPreviewController(opts = {}) {
 
   function closeModal() {
     modalOpen = false;
+    stopTimerInterval();
     if (modalEl) modalEl.style.display = 'none';
   }
 

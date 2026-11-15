@@ -97,6 +97,10 @@ export function renderOutline(containerEl, state, callbacks) {
 
     const th = mk('div', 'ed-topic-header' + (ti === curTopic ? ' active' : ''));
     th.dataset.topic = String(ti);
+    th.draggable = true;
+
+    const thGrip = mk('span', 'ed-drag-handle', '⠿');
+    thGrip.title = 'Thema ziehen zum Sortieren';
 
     const thLabel = mk('span', 'ed-topic-name', topic.name || `Thema ${ti + 1}`);
     thLabel.title = 'Doppelklick zum Umbenennen';
@@ -117,16 +121,39 @@ export function renderOutline(containerEl, state, callbacks) {
     delT.classList.add('danger');
 
     thTools.append(addSl, upT, dnT, dupT, delT);
-    th.append(thLabel, thTools);
+    th.append(thGrip, thLabel, thTools);
 
+    th.addEventListener('dragstart', (e) => {
+      if (e.target.closest('button, input')) {
+        e.preventDefault();
+        return;
+      }
+      dragSrc = { kind: 'topic', ti };
+      if (e.dataTransfer) {
+        e.dataTransfer.setData('application/x-showkit-topic', JSON.stringify(dragSrc));
+        e.dataTransfer.effectAllowed = 'move';
+      }
+      th.classList.add('ed-dragging');
+    });
+    th.addEventListener('dragend', () => {
+      dragSrc = null;
+      th.classList.remove('ed-dragging');
+      clearDropMarks();
+    });
     th.addEventListener('dragover', (e) => {
       if (!dragSrc) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
       clearDropMarks();
-      th.classList.add('ed-drop-into');
+      if (dragSrc.kind === 'topic') {
+        const rect = th.getBoundingClientRect();
+        const isAfter = rect.height ? (e.clientY >= rect.top + rect.height / 2) : false;
+        th.classList.add(isAfter ? 'ed-drop-after' : 'ed-drop-before');
+      } else {
+        th.classList.add('ed-drop-into');
+      }
     });
-    th.addEventListener('dragleave', () => th.classList.remove('ed-drop-into'));
+    th.addEventListener('dragleave', () => th.classList.remove('ed-drop-into', 'ed-drop-before', 'ed-drop-after'));
     th.addEventListener('drop', (e) => {
       if (!dragSrc) return;
       e.preventDefault();
@@ -134,7 +161,13 @@ export function renderOutline(containerEl, state, callbacks) {
       const src = dragSrc;
       dragSrc = null;
       clearDropMarks();
-      callbacks.onReorderSlide?.(src.ti, src.si, ti, (topic.slides || []).length);
+      if (src.kind === 'topic') {
+        const rect = th.getBoundingClientRect();
+        const isAfter = rect.height ? (e.clientY >= rect.top + rect.height / 2) : false;
+        callbacks.onReorderTopic?.(src.ti, isAfter ? ti + 1 : ti);
+      } else {
+        callbacks.onReorderSlide?.(src.ti, src.si, ti, (topic.slides || []).length);
+      }
     });
 
     topicWrap.appendChild(th);
@@ -162,11 +195,19 @@ export function renderOutline(containerEl, state, callbacks) {
       cardTop.append(thumbEl, tools);
 
       const metaRow = mk('div', 'ed-slide-meta');
+      const slGrip = mk('span', 'ed-drag-handle', '⠿');
+      slGrip.title = 'Folie ziehen zum Sortieren';
       const numSpan = mk('span', 'ed-slide-num', String(globalCounter));
       const titleText = slide.menuTitle || slide.title || 'Ohne Titel';
       const titleSpan = mk('span', 'ed-slide-title', titleText);
       const countSpan = mk('span', 'ed-slide-count', String((slide.modules || []).length));
-      metaRow.append(numSpan, titleSpan, countSpan);
+      metaRow.append(slGrip, numSpan, titleSpan);
+      if (slide.notes && String(slide.notes).trim()) {
+        const noteInd = mk('span', 'ed-slide-note-badge', '📝');
+        noteInd.title = 'Sprechernotizen vorhanden';
+        metaRow.appendChild(noteInd);
+      }
+      metaRow.appendChild(countSpan);
 
       item.append(cardTop, metaRow);
       item.addEventListener('click', (e) => {
@@ -175,7 +216,8 @@ export function renderOutline(containerEl, state, callbacks) {
       });
 
       item.addEventListener('dragstart', (e) => {
-        dragSrc = { ti, si };
+        e.stopPropagation();
+        dragSrc = { kind: 'slide', ti, si };
         if (e.dataTransfer) {
           e.dataTransfer.setData('application/x-showkit-slide', JSON.stringify(dragSrc));
           e.dataTransfer.effectAllowed = 'move';
@@ -188,7 +230,7 @@ export function renderOutline(containerEl, state, callbacks) {
         clearDropMarks();
       });
       item.addEventListener('dragover', (e) => {
-        if (!dragSrc) return;
+        if (!dragSrc || dragSrc.kind === 'topic') return;
         e.preventDefault();
         if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
         const rect = item.getBoundingClientRect();
@@ -200,7 +242,7 @@ export function renderOutline(containerEl, state, callbacks) {
         item.classList.remove('ed-drop-before', 'ed-drop-after');
       });
       item.addEventListener('drop', (e) => {
-        if (!dragSrc) return;
+        if (!dragSrc || dragSrc.kind === 'topic') return;
         e.preventDefault();
         e.stopPropagation();
         const rect = item.getBoundingClientRect();
@@ -349,6 +391,32 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
     })
   );
   container.appendChild(secSlide);
+
+  const secNotes = section('Sprechernotizen (Referent)');
+  const notesWrap = mk('div', 'ed-field');
+  const notesLbl = mk('label', 'ed-field-label', 'Notizen für die Referentenansicht');
+  const notesTa = document.createElement('textarea');
+  notesTa.id = 'ed-slide-notes';
+  notesTa.className = 'ed-textarea';
+  notesTa.rows = 3;
+  notesTa.placeholder = 'Stichpunkte, Sprechtext oder Hinweise für den Vortrag...';
+  notesTa.value = slide.notes || '';
+  notesTa.addEventListener('input', () => {
+    callbacks.onUpdateSlideProps({ notes: notesTa.value || undefined }, false);
+  });
+  notesTa.addEventListener('change', () => {
+    callbacks.onUpdateSlideProps({ notes: notesTa.value || undefined }, true);
+  });
+  notesWrap.append(notesLbl, notesTa);
+  secNotes.appendChild(notesWrap);
+  if (typeof callbacks.onOpenPresenter === 'function') {
+    const presBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '🎙 Referentenansicht öffnen (R)');
+    presBtn.type = 'button';
+    presBtn.id = 'btn-insp-presenter';
+    presBtn.addEventListener('click', () => callbacks.onOpenPresenter());
+    secNotes.appendChild(presBtn);
+  }
+  container.appendChild(secNotes);
 
   const secLayout = section('Layout-Modus');
   const statusBadge = mk(
@@ -599,6 +667,23 @@ function renderModuleInspector(container, selected, callbacks) {
     alignGrid.appendChild(btn);
   });
   alignSec.appendChild(alignGrid);
+
+  const distRow = mk('div', 'ed-dist-row');
+  distRow.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 6px;';
+  const distHBtn = mk('button', 'ed-btn ed-btn-xs', '⇔ Horiz. verteilen');
+  distHBtn.type = 'button';
+  distHBtn.dataset.distribute = 'horizontal';
+  distHBtn.title = 'Ausgewählte Module (Shift+Klick) oder alle Folienmodule horizontal verteilen';
+  distHBtn.addEventListener('click', () => callbacks.onDistributeModules?.('horizontal'));
+
+  const distVBtn = mk('button', 'ed-btn ed-btn-xs', '⇕ Vert. verteilen');
+  distVBtn.type = 'button';
+  distVBtn.dataset.distribute = 'vertical';
+  distVBtn.title = 'Ausgewählte Module (Shift+Klick) oder alle Folienmodule vertikal verteilen';
+  distVBtn.addEventListener('click', () => callbacks.onDistributeModules?.('vertical'));
+
+  distRow.append(distHBtn, distVBtn);
+  alignSec.appendChild(distRow);
   container.appendChild(alignSec);
 
   const contentSec = section('Inhalt & Konfiguration');
@@ -1564,6 +1649,82 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
       defaultItem: () => ({ n: 'Eintrag', v: 20, c: '#38bdf8' }),
       notifyCfg
     });
+    return;
+  }
+
+  if (kind === 'image') {
+    parentEl.appendChild(
+      fieldInput('Bild-URL oder Data-URI (src)', cfg.src ?? '', 'text', (v, commit) => {
+        cfg.src = v;
+        notifyCfg(commit, false);
+      })
+    );
+
+    const upWrap = mk('div', 'ed-field');
+    const upLbl = mk('label', 'ed-field-label', 'Lokale Bilddatei hochladen (PNG / SVG / JPG)');
+    const fileInp = document.createElement('input');
+    fileInp.type = 'file';
+    fileInp.accept = 'image/*';
+    fileInp.className = 'ed-input ed-image-upload';
+    fileInp.addEventListener('change', () => {
+      const file = fileInp.files?.[0];
+      if (!file || typeof FileReader === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          cfg.src = reader.result;
+          if (!cfg.alt) cfg.alt = file.name.replace(/\.[^.]+$/, '');
+          notifyCfg(true, true);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    upWrap.append(upLbl, fileInp);
+    parentEl.appendChild(upWrap);
+
+    parentEl.appendChild(
+      fieldInput('Platzhalter / Alt-Text (alt)', cfg.alt ?? '', 'text', (v, commit) => {
+        cfg.alt = v;
+        notifyCfg(commit, false);
+      })
+    );
+
+    parentEl.appendChild(
+      fieldInput('Bildunterschrift (caption)', cfg.caption ?? '', 'text', (v, commit) => {
+        cfg.caption = v;
+        notifyCfg(commit, false);
+      })
+    );
+
+    const badgeRow = mk('div', 'ed-two-col');
+    badgeRow.appendChild(
+      fieldInput('Callout-Badge (badge)', cfg.badge ?? '', 'text', (v, commit) => {
+        cfg.badge = v;
+        notifyCfg(commit, false);
+      })
+    );
+    badgeRow.appendChild(
+      fieldSelect(
+        'Einpassung (fit)',
+        cfg.fit || 'contain',
+        [
+          { value: 'contain', label: 'Einpassen (contain)' },
+          { value: 'cover', label: 'Füllen (cover)' }
+        ],
+        (v) => {
+          cfg.fit = v;
+          notifyCfg(true, false);
+        }
+      )
+    );
+    parentEl.appendChild(badgeRow);
+
+    parentEl.appendChild(
+      fieldCheckbox('Abgerundete Ecken (rounded)', cfg.rounded !== false, (checked) => {
+        cfg.rounded = checked;
+        notifyCfg(true, false);
+      })
+    );
     return;
   }
 

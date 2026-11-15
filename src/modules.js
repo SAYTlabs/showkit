@@ -563,3 +563,54 @@ registerModule('foot', {
     return typeof spec.html === 'string' ? [] : [path + ': foot erfordert Feld "html" (String)'];
   }
 });
+
+registerModule('image', {
+  category: 'Layout',
+  schema: { src: 'string', alt: 'string', caption: 'string', badge: 'string', badgeColor: 'color', fit: 'string' },
+  render(spec) {
+    const wrap = el('figure', 'mod-image');
+    wrap.style.cssText = 'margin:0;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:110px;border-radius:' + (spec.rounded === false ? '0' : '10px') + ';overflow:hidden;background:rgba(15,23,42,0.55);border:1px solid var(--line, #22304d);box-sizing:border-box;';
+    const mediaBox = el('div', 'mod-image-media');
+    mediaBox.style.cssText = 'position:relative;flex:1;min-height:80px;display:flex;align-items:center;justify-content:center;overflow:hidden;';
+
+    const src = typeof spec.src === 'string' ? spec.src.trim() : '';
+    if (src) {
+      const img = el('img', 'mod-image-el');
+      img.src = src;
+      img.alt = spec.alt || spec.caption || 'Bild';
+      img.style.cssText = 'width:100%;height:100%;display:block;object-fit:' + (spec.fit === 'cover' ? 'cover' : 'contain') + ';';
+      mediaBox.appendChild(img);
+    } else {
+      const placeholder = el('div', 'mod-image-placeholder');
+      placeholder.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:14px;color:var(--mut, #93a4bf);text-align:center;font-size:13px;';
+      placeholder.innerHTML =
+        '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color:var(--blue, #38bdf8);opacity:0.85"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>' +
+        '<span>' + (spec.alt || 'Bild / Logo / Grafik') + '</span>';
+      mediaBox.appendChild(placeholder);
+    }
+
+    if (spec.badge && String(spec.badge).trim()) {
+      const badgeEl = el('span', 'mod-image-badge');
+      const bc = spec.badgeColor || 'var(--blue, #38bdf8)';
+      badgeEl.textContent = String(spec.badge).trim();
+      badgeEl.style.cssText = 'position:absolute;top:10px;right:10px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:0.02em;background:' + bc + ';color:#070d1a;box-shadow:0 4px 12px rgba(0,0,0,0.45);';
+      mediaBox.appendChild(badgeEl);
+    }
+
+    wrap.appendChild(mediaBox);
+
+    if (spec.caption && String(spec.caption).trim()) {
+      const cap = el('figcaption', 'mod-image-caption', String(spec.caption).trim());
+      cap.style.cssText = 'padding:6px 10px;font-size:12px;color:var(--mut, #93a4bf);background:rgba(7,13,26,0.72);border-top:1px solid var(--line, #22304d);text-align:center;';
+      wrap.appendChild(cap);
+    }
+
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'image') {
+    if (spec.src != null && typeof spec.src !== 'string') {
+      return [path + ': image.src muss ein String sein'];
+    }
+    return [];
+  }
+});

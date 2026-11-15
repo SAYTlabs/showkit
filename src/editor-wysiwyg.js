@@ -422,6 +422,66 @@ const EDITOR_CSS = `
     font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.5; white-space: pre-wrap;
   }
 
+  .ed-drag-handle {
+    cursor: grab; color: #64748b; font-size: 12px; line-height: 1;
+    padding: 0 3px; user-select: none; flex-shrink: 0;
+  }
+  .ed-drag-handle:hover { color: #38bdf8; }
+  .ed-slide-note-badge { font-size: 10px; flex-shrink: 0; }
+
+  .ed-presenter-view {
+    display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.95fr);
+    gap: 16px; width: 100%; max-width: 1360px; height: 100%; max-height: 82vh;
+    align-items: stretch; box-sizing: border-box;
+  }
+  .ed-presenter-main {
+    display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0;
+    background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 12px;
+  }
+  .ed-presenter-current-host {
+    flex: 1; min-height: 260px; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; background: #070d1a; border-radius: 8px;
+  }
+  .ed-presenter-sidebar {
+    display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0;
+  }
+  .ed-presenter-clock-bar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+    background: #0f172a; border: 1px solid #1e293b; border-radius: 10px;
+  }
+  .ed-presenter-timer {
+    font-family: ui-monospace, monospace; font-size: 20px; font-weight: 800;
+    color: #38bdf8; letter-spacing: 0.04em;
+  }
+  .ed-presenter-wall-clock {
+    margin-left: auto; font-family: ui-monospace, monospace; font-size: 13px; color: #94a3b8;
+  }
+  .ed-presenter-next-card {
+    background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .ed-presenter-next-thumb {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 160px;
+    overflow: hidden; border-radius: 6px; background: #070d1a; border: 1px solid #1e293b;
+  }
+  .ed-presenter-notes-card {
+    flex: 1; min-height: 150px; background: #0f172a; border: 1px solid #1e293b;
+    border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    overflow: hidden;
+  }
+  .ed-presenter-notes-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .ed-presenter-label {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8;
+  }
+  .ed-presenter-notes-body {
+    flex: 1; overflow-y: auto; background: #070d1a; border: 1px solid #1e293b;
+    border-radius: 7px; padding: 12px; color: #f8fafc; line-height: 1.55;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .ed-presenter-notes-body.empty { color: #64748b; font-style: italic; }
+
   .ed-toast {
     position: fixed; bottom: 38px; left: 50%; transform: translateX(-50%) translateY(10px);
     background: #1e293b; color: #f8fafc; border: 1px solid #38bdf8;
@@ -473,7 +533,7 @@ const EDITOR_CSS = `
     display: flex; flex-direction: column; overflow: hidden; color: #e2e8f0;
   }
   .ed-tpl-modal { max-width: 960px; }
-  .ed-git-modal { max-width: 680px; }
+  .ed-git-modal { max-width: 780px; }
   .ed-help-modal { max-width: 620px; }
   .ed-dialog-head {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -524,15 +584,53 @@ const EDITOR_CSS = `
   }
   .ed-git-pill.dirty { color: #fbbf24; border-color: #f59e0b; }
   .ed-git-pill.clean { color: #34d399; border-color: #10b981; }
+  .ed-git-branch-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 9px 10px; background: #131c31; border: 1px solid #1e293b;
+    border-radius: 7px; margin-bottom: 10px;
+  }
+  .ed-git-branch-bar .ed-select { width: auto; min-width: 150px; flex: 0 1 190px; }
+  .ed-git-branch-bar .ed-input { width: auto; min-width: 140px; flex: 1 1 150px; }
+  .ed-git-branch-chips {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
+  }
+  .ed-git-branch-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 6px; font-size: 11px;
+    background: #162033; border: 1px solid #293548; color: #cbd5e1;
+  }
+  .ed-git-branch-chip.current {
+    background: rgba(56, 189, 248, 0.14); border-color: #38bdf8; color: #38bdf8; font-weight: 700;
+  }
   .ed-git-commit-row { display: flex; gap: 8px; margin-bottom: 14px; }
   .ed-git-commit-row .ed-input { flex: 1; }
-  .ed-git-list { display: flex; flex-direction: column; gap: 6px; }
+  .ed-git-graph-wrap {
+    display: flex; align-items: stretch; gap: 8px; position: relative;
+  }
+  .ed-git-graph-rail {
+    flex-shrink: 0; background: #0b1324; border: 1px solid #1e293b;
+    border-radius: 7px; overflow: hidden; display: flex; align-items: flex-start;
+  }
+  .ed-git-graph-svg { display: block; }
+  .ed-git-list { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
   .ed-git-item {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 8px 10px; background: #162033; border: 1px solid #1e293b; border-radius: 7px;
+    padding: 8px 10px; min-height: 52px; box-sizing: border-box;
+    background: #162033; border: 1px solid #1e293b; border-radius: 7px;
   }
   .ed-git-meta { min-width: 0; flex: 1; }
-  .ed-git-subj { font-weight: 600; font-size: 12px; color: #f8fafc; margin-bottom: 2px; word-break: break-word; }
+  .ed-git-subj-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 3px;
+  }
+  .ed-git-subj { font-weight: 600; font-size: 12px; color: #f8fafc; word-break: break-word; }
+  .ed-git-ref-badge {
+    display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
+    font-size: 10px; font-weight: 700; font-family: ui-monospace, monospace;
+    background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45);
+  }
+  .ed-git-ref-badge.head {
+    background: rgba(52, 211, 153, 0.18); color: #34d399; border-color: rgba(52, 211, 153, 0.5);
+  }
   .ed-git-sub { font-size: 11px; color: #94a3b8; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .ed-git-hash {
     font-family: ui-monospace, monospace; font-size: 11px; color: #38bdf8;
@@ -793,6 +891,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <div class="ed-spacer"></div>
         <button type="button" id="btn-split-preview" class="ed-btn" title="Split-Vorschau (P)">Split-Vorschau</button>
         <button type="button" id="btn-preview" class="ed-btn" title="Vollbild-Vorschau">Vorschau</button>
+        <button type="button" id="btn-presenter" class="ed-btn" title="Referentenansicht mit Sprechernotizen & Timer (R)">🎙 Referent</button>
         <button type="button" id="btn-present" class="ed-btn" title="Präsentationsmodus starten">▶ Präsentieren</button>
         <div class="ed-sep"></div>
         <div class="ed-export-wrap">
@@ -1014,6 +1113,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       refreshPreviewAndStatus();
     },
     onAlignModule: (id, alignKind) => alignModuleWithHistory(id, alignKind),
+    onDistributeModules: (axis) => distributeModulesWithHistory(axis),
     onReorderZ: (id, dir) => reorderModuleZWithHistory(id, dir),
     onDuplicateModule: (id) => duplicateModuleById(id),
     onDeleteModule: (id) => deleteModuleById(id)
@@ -1026,6 +1126,16 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     commitSlideHistory(true);
     refreshOutlinePanel();
     refreshInspectorPanel();
+  }
+
+  function distributeModulesWithHistory(axis = 'horizontal') {
+    const changed = canvasCtrl.distributeModules(axis);
+    if (!changed || !changed.length) return;
+    slideHasEditor = true;
+    commitSlideHistory(true);
+    refreshOutlinePanel();
+    refreshInspectorPanel();
+    showToast(axis === 'vertical' ? 'Module vertikal verteilt ✓' : 'Module horizontal verteilt ✓');
   }
 
   function reorderModuleZWithHistory(id, dir) {
@@ -1134,6 +1244,21 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           historyBySlide.clear();
           setDirty(true);
           selectSlide(target, 0);
+        },
+        onReorderTopic: (fromTi, toIndex) => {
+          if (fromTi < 0 || fromTi >= spec.topics.length) return;
+          if (fromTi === toIndex || fromTi + 1 === toIndex) return;
+          syncCanvasToSlide(slideHasEditor);
+          const [moved] = spec.topics.splice(fromTi, 1);
+          if (!moved) return;
+          let insertIdx = Number.isFinite(toIndex) ? toIndex : spec.topics.length;
+          if (fromTi < insertIdx) insertIdx -= 1;
+          insertIdx = Math.max(0, Math.min(spec.topics.length, insertIdx));
+          spec.topics.splice(insertIdx, 0, moved);
+          historyBySlide.clear();
+          setDirty(true);
+          selectSlide(insertIdx, 0);
+          showToast('Thema verschoben');
         },
         onDuplicateTopic: (ti) => {
           const src = spec.topics[ti];
@@ -1280,6 +1405,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (commit) previewCtrl.refresh();
         },
         onOpenTemplates: () => openTemplateModal(),
+        onOpenPresenter: () => previewCtrl.openModal('presenter'),
         onRestoreFlowLayout: () => {
           const slide = getSlide();
           if (!slide) return;
@@ -1328,6 +1454,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           showToast('Standardfarben wiederhergestellt');
         },
         onAlignModule: (id, alignKind) => alignModuleWithHistory(id, alignKind),
+        onDistributeModules: (axis) => distributeModulesWithHistory(axis),
         onReorderZ: (id, dir) => reorderModuleZWithHistory(id, dir),
         onBringToFront: (id) => {
           canvasCtrl.bringToFront(id);
@@ -1377,7 +1504,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
   function deleteModuleById(id) {
     if (!id) return;
-    if (canvasCtrl.removeModuleObject(id)) {
+    const selIds = canvasCtrl.getSelectedIds?.() || [];
+    const idsToDelete = selIds.length > 1 && selIds.includes(id) ? selIds.slice() : [id];
+    let removedAny = false;
+    idsToDelete.forEach((tid) => {
+      if (canvasCtrl.removeModuleObject(tid)) removedAny = true;
+    });
+    if (removedAny) {
       commitSlideHistory(slideHasEditor);
       refreshOutlinePanel();
       refreshInspectorPanel();
@@ -1385,15 +1518,24 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   }
 
   function duplicateModuleById(id) {
-    const target = canvasCtrl.getObjects().find((o) => o.id === id);
-    if (!target) return;
-    const cloned = cloneModuleForClipboard(target);
-    const pasted = createPastedModule(cloned, 20);
-    if (!pasted) return;
-    canvasCtrl.addModuleObject(pasted.kind, pasted.cfg, pasted._editor);
-    commitSlideHistory(true);
-    refreshOutlinePanel();
-    refreshInspectorPanel();
+    const selIds = canvasCtrl.getSelectedIds?.() || [];
+    const idsToDup = selIds.length > 1 && selIds.includes(id) ? selIds.slice() : [id];
+    const newIds = [];
+    idsToDup.forEach((tid) => {
+      const target = canvasCtrl.getObjects().find((o) => o.id === tid);
+      if (!target) return;
+      const cloned = cloneModuleForClipboard(target);
+      const pasted = createPastedModule(cloned, 20);
+      if (!pasted) return;
+      const added = canvasCtrl.addModuleObject(pasted.kind, pasted.cfg, pasted._editor);
+      if (added) newIds.push(added.id);
+    });
+    if (newIds.length > 1) canvasCtrl.selectModules?.(newIds);
+    if (newIds.length > 0) {
+      commitSlideHistory(true);
+      refreshOutlinePanel();
+      refreshInspectorPanel();
+    }
   }
 
   function performUndo() {
@@ -1776,6 +1918,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   });
 
   root.querySelector('#btn-preview').addEventListener('click', () => previewCtrl.openModal('live'));
+  root.querySelector('#btn-presenter')?.addEventListener('click', () => previewCtrl.openModal('presenter'));
   root.querySelector('#btn-present').addEventListener('click', () => {
     window.location.href = `/?s=${getGlobalSlideIndex(spec, curTopic, curSlide)}`;
   });
@@ -2143,6 +2286,124 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     return d.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
   }
 
+  function buildGitGraphSvg(commits) {
+    const LANE_COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#f472b6', '#fbbf24', '#22d3ee'];
+    const ROW_H = 58;
+    const LANE_W = 16;
+    const PAD_X = 12;
+
+    const hashToRow = new Map();
+    commits.forEach((c, idx) => {
+      if (c && c.hash) hashToRow.set(c.hash, idx);
+    });
+
+    const activeLanes = [];
+    const nodes = [];
+    const edges = [];
+    let maxCol = 0;
+
+    commits.forEach((c, rowIdx) => {
+      let col = activeLanes.indexOf(c.hash);
+      if (col === -1) {
+        const emptySlot = activeLanes.indexOf(null);
+        if (emptySlot !== -1) {
+          col = emptySlot;
+          activeLanes[col] = c.hash;
+        } else {
+          col = activeLanes.length;
+          activeLanes.push(c.hash);
+        }
+      }
+      if (col > maxCol) maxCol = col;
+
+      const color = LANE_COLORS[col % LANE_COLORS.length];
+      nodes.push({ row: rowIdx, col, color, hash: c.hash, isHead: (c.refs || []).some((r) => r.includes('HEAD')) });
+
+      // Clear any duplicate slots pointing to this commit
+      for (let i = 0; i < activeLanes.length; i++) {
+        if (i !== col && activeLanes[i] === c.hash) {
+          edges.push({ fromRow: rowIdx - 1, fromCol: i, toRow: rowIdx, toCol: col, color: LANE_COLORS[i % LANE_COLORS.length] });
+          activeLanes[i] = null;
+        }
+      }
+
+      const parents = Array.isArray(c.parents) ? c.parents : [];
+      if (parents.length === 0) {
+        activeLanes[col] = null;
+      } else {
+        parents.forEach((pHash, pIdx) => {
+          const targetRow = hashToRow.get(pHash);
+          if (pIdx === 0) {
+            const existingLane = activeLanes.indexOf(pHash);
+            if (existingLane !== -1 && existingLane !== col) {
+              if (targetRow !== undefined) {
+                edges.push({ fromRow: rowIdx, fromCol: col, toRow: targetRow, toCol: existingLane, color });
+              }
+              activeLanes[col] = null;
+            } else {
+              activeLanes[col] = pHash;
+              if (targetRow !== undefined) {
+                edges.push({ fromRow: rowIdx, fromCol: col, toRow: targetRow, toCol: col, color });
+              }
+            }
+          } else {
+            let pCol = activeLanes.indexOf(pHash);
+            if (pCol === -1) {
+              const slot = activeLanes.indexOf(null);
+              if (slot !== -1) {
+                pCol = slot;
+                activeLanes[pCol] = pHash;
+              } else {
+                pCol = activeLanes.length;
+                activeLanes.push(pHash);
+              }
+            }
+            if (pCol > maxCol) maxCol = pCol;
+            const pColor = LANE_COLORS[pCol % LANE_COLORS.length];
+            if (targetRow !== undefined) {
+              edges.push({ fromRow: rowIdx, fromCol: col, toRow: targetRow, toCol: pCol, color: pColor });
+            }
+          }
+        });
+      }
+    });
+
+    const width = Math.max(36, PAD_X * 2 + (maxCol + 1) * LANE_W);
+    const height = Math.max(ROW_H, commits.length * ROW_H);
+    const cx = (col) => PAD_X + col * LANE_W + 4;
+    const cy = (row) => row * ROW_H + Math.round(ROW_H / 2);
+
+    const pathParts = edges.map((e) => {
+      const x1 = cx(e.fromCol);
+      const y1 = cy(e.fromRow);
+      const x2 = cx(e.toCol);
+      const y2 = cy(e.toRow);
+      if (x1 === x2) {
+        return `<path class="ed-git-edge" d="M ${x1} ${y1} L ${x2} ${y2}" stroke="${e.color}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+      }
+      const midY = Math.round((y1 + y2) / 2);
+      return `<path class="ed-git-edge" d="M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}" stroke="${e.color}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    });
+
+    const nodeParts = nodes.map((n) => {
+      const x = cx(n.col);
+      const y = cy(n.row);
+      const r = n.isHead ? 5.5 : 4.2;
+      const ring = n.isHead
+        ? `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${n.color}" stroke-width="1.5" opacity="0.55"/>`
+        : '';
+      return `${ring}<circle class="ed-git-node" cx="${x}" cy="${y}" r="${r}" fill="${n.color}" stroke="#0b1324" stroke-width="1.8" data-commit-hash="${n.hash}"/>`;
+    });
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ed-git-graph-svg');
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.innerHTML = pathParts.join('') + nodeParts.join('');
+    return svg;
+  }
+
   function openGitModal() {
     closePopups();
     closeAllDialogs();
@@ -2155,7 +2416,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     head.className = 'ed-dialog-head';
     const title = document.createElement('span');
     title.className = 'ed-dialog-title';
-    title.textContent = 'Git-Versionen & Snapshots';
+    title.textContent = 'Git-Versionen, Branches & Graph';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.id = 'git-modal-close';
@@ -2198,6 +2459,56 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       body.appendChild(box);
     };
 
+    const switchBranch = async (branchName) => {
+      if (!branchName) return;
+      try {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+        const res = await fetch('/__git', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'branch-switch', name: branchName })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.ok === false) {
+          showToast(`Branch-Wechsel fehlgeschlagen: ${json.error || res.status}`, 3500);
+          return;
+        }
+        if (json.spec) {
+          applyLoadedSpec(json.spec);
+        }
+        showToast(`Branch "${branchName}" aktiv ✓`);
+        renderGitBody(json);
+      } catch (err) {
+        showToast(`Git-Fehler: ${err.message || 'Unbekannt'}`, 3500);
+      }
+    };
+
+    const mergeBranchIntoCurrent = async (sourceBranch) => {
+      if (!sourceBranch) return;
+      try {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+        const res = await fetch('/__git', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'branch-merge', name: sourceBranch })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.ok === false) {
+          showToast(`Merge fehlgeschlagen: ${json.error || res.status}`, 3500);
+          return;
+        }
+        if (json.spec) {
+          applyLoadedSpec(json.spec);
+        }
+        showToast(`Branch "${sourceBranch}" gemerged ✓`);
+        renderGitBody(json);
+      } catch (err) {
+        showToast(`Git-Fehler: ${err.message || 'Unbekannt'}`, 3500);
+      }
+    };
+
     const renderGitBody = (data) => {
       if (!gitModalEl.classList.contains('open')) return;
       if (!data || data.isRepo === false) {
@@ -2233,6 +2544,117 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         statusBar.appendChild(pathEl);
       }
       body.appendChild(statusBar);
+
+      // Branch Management Bar
+      const branches = Array.isArray(data.branches) && data.branches.length
+        ? data.branches
+        : (data.branch ? [{ name: data.branch, current: true }] : []);
+
+      const branchBar = document.createElement('div');
+      branchBar.className = 'ed-git-branch-bar';
+
+      const branchSelect = document.createElement('select');
+      branchSelect.id = 'git-branch-select';
+      branchSelect.className = 'ed-select';
+      branchSelect.title = 'Aktiven Git-Branch wechseln';
+      branches.forEach((b) => {
+        const opt = document.createElement('option');
+        opt.value = b.name;
+        opt.textContent = `${b.current ? '● ' : ''}${b.name}${b.shortHash ? ' (' + b.shortHash + ')' : ''}`;
+        if (b.current || b.name === data.branch) opt.selected = true;
+        branchSelect.appendChild(opt);
+      });
+      branchSelect.addEventListener('change', () => {
+        if (branchSelect.value && branchSelect.value !== data.branch) {
+          switchBranch(branchSelect.value);
+        }
+      });
+
+      const newBranchInput = document.createElement('input');
+      newBranchInput.type = 'text';
+      newBranchInput.id = 'git-new-branch-input';
+      newBranchInput.className = 'ed-input';
+      newBranchInput.placeholder = 'Neuer Branch-Name (z.B. variante-b)';
+
+      const newBranchBtn = document.createElement('button');
+      newBranchBtn.type = 'button';
+      newBranchBtn.id = 'git-new-branch-btn';
+      newBranchBtn.className = 'ed-btn';
+      newBranchBtn.textContent = '+ Neuer Branch';
+
+      const createNewBranch = async () => {
+        const name = newBranchInput.value.trim();
+        if (!name) {
+          showToast('Bitte einen Branch-Namen eingeben');
+          return;
+        }
+        newBranchBtn.disabled = true;
+        try {
+          syncCanvasToSlide(slideHasEditor);
+          const res = await fetch('/__git', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'branch-create', name, checkout: true, spec })
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || json.ok === false) {
+            showToast(`Branch-Erstellung fehlgeschlagen: ${json.error || res.status}`, 3500);
+            newBranchBtn.disabled = false;
+            return;
+          }
+          showToast(`Branch "${name}" erstellt & aktiviert ✓`);
+          renderGitBody(json);
+        } catch (err) {
+          showToast(`Git-Fehler: ${err.message || 'Unbekannt'}`, 3500);
+          newBranchBtn.disabled = false;
+        }
+      };
+
+      newBranchBtn.addEventListener('click', createNewBranch);
+      newBranchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          createNewBranch();
+        }
+      });
+
+      branchBar.append(branchSelect, newBranchInput, newBranchBtn);
+      body.appendChild(branchBar);
+
+      if (branches.length >= 1) {
+        const chipsWrap = document.createElement('div');
+        chipsWrap.className = 'ed-git-branch-chips';
+        branches.forEach((b) => {
+          const chip = document.createElement('div');
+          chip.className = 'ed-git-branch-chip' + (b.current ? ' current' : '');
+          chip.dataset.branchName = b.name;
+
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = `⎇ ${b.name}`;
+          chip.appendChild(nameSpan);
+
+          if (!b.current) {
+            const swBtn = document.createElement('button');
+            swBtn.type = 'button';
+            swBtn.className = 'ed-btn ed-btn-xs ed-git-switch-btn';
+            swBtn.dataset.switchBranch = b.name;
+            swBtn.textContent = 'Wechseln';
+            swBtn.addEventListener('click', () => switchBranch(b.name));
+
+            const mgBtn = document.createElement('button');
+            mgBtn.type = 'button';
+            mgBtn.className = 'ed-btn ed-btn-xs ed-git-merge-btn';
+            mgBtn.dataset.mergeBranch = b.name;
+            mgBtn.title = `Branch "${b.name}" in "${data.branch}" zusammenführen`;
+            mgBtn.textContent = 'Mergen';
+            mgBtn.addEventListener('click', () => mergeBranchIntoCurrent(b.name));
+
+            chip.append(swBtn, mgBtn);
+          }
+          chipsWrap.appendChild(chip);
+        });
+        body.appendChild(chipsWrap);
+      }
 
       const commitRow = document.createElement('div');
       commitRow.className = 'ed-git-commit-row';
@@ -2293,6 +2715,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       commitRow.append(msgInput, commitBtn);
       body.appendChild(commitRow);
 
+      const graphWrap = document.createElement('div');
+      graphWrap.className = 'ed-git-graph-wrap';
+
       const list = document.createElement('div');
       list.className = 'ed-git-list';
       const commits = Array.isArray(data.commits) ? data.commits : [];
@@ -2301,7 +2726,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         empty.className = 'ed-git-empty';
         empty.textContent = 'Noch keine Git-Commits für dieses Deck vorhanden.';
         list.appendChild(empty);
+        graphWrap.appendChild(list);
       } else {
+        const rail = document.createElement('div');
+        rail.className = 'ed-git-graph-rail';
+        rail.appendChild(buildGitGraphSvg(commits));
+        graphWrap.appendChild(rail);
+
         commits.forEach((c) => {
           const item = document.createElement('div');
           item.className = 'ed-git-item';
@@ -2309,9 +2740,21 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           const meta = document.createElement('div');
           meta.className = 'ed-git-meta';
 
+          const subjRow = document.createElement('div');
+          subjRow.className = 'ed-git-subj-row';
+
+          const refs = Array.isArray(c.refs) ? c.refs : [];
+          refs.forEach((refText) => {
+            const refBadge = document.createElement('span');
+            refBadge.className = 'ed-git-ref-badge' + (refText.includes('HEAD') ? ' head' : '');
+            refBadge.textContent = refText;
+            subjRow.appendChild(refBadge);
+          });
+
           const subj = document.createElement('div');
           subj.className = 'ed-git-subj';
           subj.textContent = c.subject || '(Ohne Nachricht)';
+          subjRow.appendChild(subj);
 
           const sub = document.createElement('div');
           sub.className = 'ed-git-sub';
@@ -2331,7 +2774,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             sub.appendChild(dateEl);
           }
 
-          meta.append(subj, sub);
+          meta.append(subjRow, sub);
 
           const restoreBtn = document.createElement('button');
           restoreBtn.type = 'button';
@@ -2367,8 +2810,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           item.append(meta, restoreBtn);
           list.appendChild(item);
         });
+        graphWrap.appendChild(list);
       }
-      body.appendChild(list);
+      body.appendChild(graphWrap);
     };
 
     if (window.location?.protocol === 'file:' || typeof fetch !== 'function') {
@@ -2567,6 +3011,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       const open = previewCtrl.toggleSplit();
       syncSplitUi(open);
       requestAnimationFrame(() => canvasCtrl.fitToView());
+    } else if (!mod && e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      previewCtrl.openModal('presenter');
     } else if (!mod && e.key.toLowerCase() === 'g') {
       e.preventDefault();
       btnGrid.click();

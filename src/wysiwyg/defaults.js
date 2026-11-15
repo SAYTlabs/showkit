@@ -22,7 +22,8 @@ export const MODULE_KINDS = [
   'stackRow',
   'staircase',
   'stackCol',
-  'stackLegend'
+  'stackLegend',
+  'image'
 ];
 
 export const MODULE_SIZES = {
@@ -38,7 +39,8 @@ export const MODULE_SIZES = {
   stackRow: { w: 640, h: 60 },
   staircase: { w: 480, h: 200 },
   stackCol: { w: 180, h: 260 },
-  stackLegend: { w: 520, h: 60 }
+  stackLegend: { w: 520, h: 60 },
+  image: { w: 420, h: 240 }
 };
 
 export const MODULE_ICONS = {
@@ -54,7 +56,8 @@ export const MODULE_ICONS = {
   stackRow: '▬',
   staircase: '▁▃▆',
   stackCol: '▮',
-  stackLegend: '◉'
+  stackLegend: '◉',
+  image: '🖼'
 };
 
 export const MODULE_NAMES = {
@@ -70,7 +73,8 @@ export const MODULE_NAMES = {
   stackRow: 'Stapelzeile',
   staircase: 'Treppe',
   stackCol: 'Stapelsäule',
-  stackLegend: 'Stapellegende'
+  stackLegend: 'Stapellegende',
+  image: 'Bild / Badge'
 };
 
 export const MODULE_COLORS = {
@@ -86,13 +90,14 @@ export const MODULE_COLORS = {
   stackRow: '#38bdf8',
   staircase: '#22d3ee',
   stackCol: '#818cf8',
-  stackLegend: '#a3e635'
+  stackLegend: '#a3e635',
+  image: '#f43f5e'
 };
 
 export const MODULE_CATEGORIES = {
   Text: ['heading', 'paragraph', 'list', 'foot'],
   Data: ['kpiCards', 'chart', 'table', 'stackRow', 'staircase', 'stackCol', 'stackLegend'],
-  Layout: ['panel', 'grid2']
+  Layout: ['panel', 'grid2', 'image']
 };
 
 export const CHART_KINDS = [
@@ -283,6 +288,15 @@ const MODULE_DEFAULTS = {
       { n: 'Service', v: 30, c: '#34d399' },
       { n: 'Lizenzen', v: 20, c: '#fbbf24' }
     ]
+  },
+  image: {
+    src: '',
+    alt: 'Produkt-Illustration oder Logo',
+    caption: 'Abb. 1: Systemübersicht & Architektur',
+    badge: 'NEU',
+    badgeColor: '#38bdf8',
+    fit: 'contain',
+    rounded: true
   }
 };
 

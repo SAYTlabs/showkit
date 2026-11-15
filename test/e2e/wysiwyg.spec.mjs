@@ -834,6 +834,74 @@ async function main() {
       && splitAfter >= splitBefore + 40
       && splitResizerHiddenAfterClose,
       JSON.stringify({ leftBefore, leftAfter, leftReset, inspBefore, inspAfter, inspReset, splitBefore, splitAfter, splitResizerHiddenAfterClose }));
+
+    // 12d. Bild/Badge-Modul, Verteilen (Distribute), Sprechernotizen, Referentenansicht & Git-Branches mit SVG-Graph
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="image"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="image"]');
+    await page.waitForTimeout(100);
+    const hasImageRendered = await page.evaluate(() => Boolean(document.querySelector('.ed-live-stage .mod-image .mod-image-badge')));
+
+    // Verteilen ueber Inspector-Button testen
+    await page.click('.ed-inspector [data-distribute="horizontal"]');
+    await page.waitForTimeout(100);
+    const floatHasDistBtn = await page.evaluate(() => Boolean(document.querySelector('.ed-float-toolbar [data-action="dist:horizontal"]')));
+
+    // Sprechernotizen eintragen & Referentenansicht (#btn-presenter) pruefen
+    await page.click('.ed-insp-tab[data-insp-tab="slide"]');
+    await page.waitForSelector('#ed-slide-notes', { timeout: 5000 });
+    await page.locator('#ed-slide-notes').fill('Bitte auf Q4-KPIs und Marge hinweisen.');
+    await page.waitForTimeout(100);
+
+    await page.click('#btn-presenter');
+    await page.waitForSelector('#preview-modal .ed-presenter-view', { timeout: 5000 });
+    const presenterInfo = await page.evaluate(() => ({
+      hasCurrentHost: Boolean(document.querySelector('.ed-presenter-current-host .wysiwyg-preview-scaler')),
+      hasNextCard: Boolean(document.querySelector('.ed-presenter-next-card')),
+      hasTimer: Boolean(document.querySelector('#presenter-timer')),
+      notesText: document.querySelector('#presenter-notes-body')?.textContent?.trim() || ''
+    }));
+    await page.click('#preview-close');
+    await page.waitForTimeout(100);
+
+    // Git-Branches & SVG-Git-Graph im #git-modal testen
+    await page.click('#btn-git');
+    await page.waitForSelector('#git-modal.open .ed-git-graph-svg', { timeout: 5000 });
+    await page.fill('#git-new-branch-input', 'feature-variant');
+    const branchCreatePromise = page.waitForResponse(
+      (res) => res.url().includes('/__git') && res.request().method() === 'POST',
+      { timeout: 8000 }
+    );
+    await page.click('#git-new-branch-btn');
+    const branchCreateRes = await branchCreatePromise;
+    await page.waitForTimeout(150);
+
+    const gitBranchAndGraphInfo = await page.evaluate(() => ({
+      hasGraphSvg: Boolean(document.querySelector('#git-modal .ed-git-graph-svg')),
+      nodeCount: document.querySelectorAll('#git-modal .ed-git-node').length,
+      refBadgeCount: document.querySelectorAll('#git-modal .ed-git-ref-badge').length,
+      selectedBranch: document.querySelector('#git-branch-select')?.value || '',
+      chipCount: document.querySelectorAll('#git-modal .ed-git-branch-chip').length,
+      hasDragHandles: document.querySelectorAll('.ed-outline .ed-drag-handle').length >= 2
+    }));
+    await page.click('#git-modal-close');
+    await page.waitForTimeout(80);
+
+    ok('Bild/Badge-Modul, Verteilen, Sprechernotizen, Referentenansicht & Git-Branches mit SVG-Graph funktionieren',
+      hasImageRendered
+      && floatHasDistBtn
+      && presenterInfo.hasCurrentHost
+      && presenterInfo.hasNextCard
+      && presenterInfo.hasTimer
+      && presenterInfo.notesText.includes('Bitte auf Q4-KPIs und Marge hinweisen.')
+      && branchCreateRes.status() === 200
+      && gitBranchAndGraphInfo.hasGraphSvg
+      && gitBranchAndGraphInfo.nodeCount >= 1
+      && gitBranchAndGraphInfo.refBadgeCount >= 1
+      && gitBranchAndGraphInfo.selectedBranch === 'feature-variant'
+      && gitBranchAndGraphInfo.chipCount >= 2
+      && gitBranchAndGraphInfo.hasDragHandles,
+      JSON.stringify({ hasImageRendered, floatHasDistBtn, presenterInfo, gitBranchAndGraphInfo }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js

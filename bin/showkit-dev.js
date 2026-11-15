@@ -283,7 +283,17 @@ async function handleExport(req, res, urlObj) {
 /* -------------------------------------------------------- Git-Versionierung */
 
 const HASH_RE = /^[0-9a-f]{4,40}$/i;
-const GIT_LOG_FORMAT = '--format=%H%x1f%h%x1f%s%x1f%ai%x1f%an';
+const BRANCH_RE = /^[a-zA-Z0-9._/-]{1,64}$/;
+const GIT_LOG_FORMAT = '--format=%H%x1f%h%x1f%P%x1f%D%x1f%s%x1f%ai%x1f%an';
+
+function isValidBranchName(name) {
+  if (typeof name !== 'string') return false;
+  const trimmed = name.trim();
+  if (!BRANCH_RE.test(trimmed)) return false;
+  if (trimmed.startsWith('-') || trimmed.startsWith('/') || trimmed.endsWith('/') || trimmed.endsWith('.lock')) return false;
+  if (trimmed.includes('..') || trimmed.includes('//') || trimmed.includes('@{')) return false;
+  return true;
+}
 
 function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
@@ -349,6 +359,7 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
       ok: true,
       isRepo: false,
       branch: '',
+      branches: [],
       dirty: false,
       specRelPath: ctx.specRelPath,
       commits: []
@@ -366,6 +377,29 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
     }
   }
 
+  let branches = [];
+  try {
+    const brOut = runGit(ctx.gitRoot, [
+      'branch',
+      '--format=%(HEAD)\t%(refname:short)\t%(objectname:short)\t%(contents:subject)'
+    ]);
+    branches = brOut
+      .split(/\r?\n/)
+      .filter((l) => l.trim().length > 0)
+      .map((line) => {
+        const [headMark = '', name = '', shortHash = '', ...subjectParts] = line.split('\t');
+        return {
+          name: name.trim(),
+          current: headMark.trim() === '*',
+          shortHash: shortHash.trim(),
+          subject: subjectParts.join('\t').trim()
+        };
+      })
+      .filter((b) => b.name);
+  } catch (_) {
+    branches = branch ? [{ name: branch, current: true, shortHash: '', subject: '' }] : [];
+  }
+
   let dirty = false;
   if (ctx.specExists && ctx.specRelPath) {
     try {
@@ -377,16 +411,14 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
   }
 
   let logOut = '';
-  if (ctx.specExists && ctx.specRelPath) {
-    try {
-      logOut = runGit(ctx.gitRoot, ['log', '-n', '20', GIT_LOG_FORMAT, '--', ctx.specRelPath]);
-    } catch (_) {
-      logOut = '';
-    }
+  try {
+    logOut = runGit(ctx.gitRoot, ['log', '--all', '--topo-order', '-n', '35', GIT_LOG_FORMAT]);
+  } catch (_) {
+    logOut = '';
   }
-  if (!logOut.trim()) {
+  if (!logOut.trim() && ctx.specExists && ctx.specRelPath) {
     try {
-      logOut = runGit(ctx.gitRoot, ['log', '-n', '20', GIT_LOG_FORMAT]);
+      logOut = runGit(ctx.gitRoot, ['log', '-n', '25', GIT_LOG_FORMAT, '--', ctx.specRelPath]);
     } catch (_) {
       logOut = '';
     }
@@ -396,8 +428,16 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
     .split(/\r?\n/)
     .filter(Boolean)
     .map((line) => {
-      const [hash = '', shortHash = '', subject = '', date = '', author = ''] = line.split('\x1f');
-      return { hash, shortHash, subject, date, author };
+      const [hash = '', shortHash = '', parentsRaw = '', refsRaw = '', subject = '', date = '', author = ''] = line.split('\x1f');
+      const parents = parentsRaw
+        .trim()
+        .split(/\s+/)
+        .filter((p) => HASH_RE.test(p));
+      const refs = refsRaw
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean);
+      return { hash, shortHash, parents, refs, subject, date, author };
     })
     .filter((c) => HASH_RE.test(c.hash));
 
@@ -405,6 +445,7 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
     ok: true,
     isRepo: true,
     branch,
+    branches,
     dirty,
     specRelPath: ctx.specRelPath,
     commits
@@ -594,7 +635,104 @@ async function handleGit(req, res) {
     return;
   }
 
-  sendJson(res, 400, { ok: false, error: 'Unbekannte Git-Aktion (erlaubt: commit, restore)' });
+  if (action === 'branch-create') {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!isValidBranchName(name)) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltiger Branch-Name (nur Buchstaben, Zahlen, ., _, /, - erlaubt)' });
+      return;
+    }
+
+    if (body.spec !== undefined && body.spec && typeof body.spec === 'object' && Array.isArray(body.spec.topics)) {
+      try {
+        fs.writeFileSync(specFile, JSON.stringify(body.spec, null, 2), 'utf8');
+      } catch (_) {}
+    }
+
+    try {
+      const checkout = body.checkout !== false;
+      runGit(ctx.gitRoot, checkout ? ['checkout', '-b', name] : ['branch', name]);
+      sendJson(res, 200, {
+        ok: true,
+        createdBranch: name,
+        ...getGitStatusAndLog(ctx)
+      });
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (action === 'branch-switch') {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!isValidBranchName(name)) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltiger Branch-Name' });
+      return;
+    }
+
+    try {
+      try {
+        runGit(ctx.gitRoot, ['checkout', name]);
+      } catch (_) {
+        // Falls deck-spec.json lokale Auto-Save-Änderungen hat, beim Branch-Wechsel sauber auf Zielbranch wechseln
+        if (ctx.specRelPath) {
+          try {
+            runGit(ctx.gitRoot, ['checkout', '--', ctx.specRelPath]);
+          } catch (_2) {}
+        }
+        runGit(ctx.gitRoot, ['checkout', name]);
+      }
+
+      let spec = null;
+      try {
+        spec = JSON.parse(fs.readFileSync(specFile, 'utf8'));
+      } catch (_) {
+        spec = null;
+      }
+
+      sendJson(res, 200, {
+        ok: true,
+        switchedBranch: name,
+        spec,
+        ...getGitStatusAndLog(ctx)
+      });
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (action === 'branch-merge') {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!isValidBranchName(name)) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltiger Branch-Name zum Mergen' });
+      return;
+    }
+
+    try {
+      runGit(ctx.gitRoot, ['merge', '--no-edit', '-X', 'theirs', name]);
+      let spec = null;
+      try {
+        spec = JSON.parse(fs.readFileSync(specFile, 'utf8'));
+      } catch (_) {
+        spec = null;
+      }
+
+      sendJson(res, 200, {
+        ok: true,
+        mergedBranch: name,
+        spec,
+        ...getGitStatusAndLog(ctx)
+      });
+    } catch (err) {
+      try {
+        runGit(ctx.gitRoot, ['merge', '--abort']);
+      } catch (_) {}
+      sendJson(res, 400, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  sendJson(res, 400, { ok: false, error: 'Unbekannte Git-Aktion (erlaubt: commit, restore, branch-create, branch-switch, branch-merge)' });
 }
 
 /* ------------------------------------------------------------ Live-Reload */

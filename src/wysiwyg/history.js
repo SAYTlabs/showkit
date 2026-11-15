@@ -268,3 +268,84 @@ export function reorderModuleZ(items, index, direction) {
   copy.splice(targetIdx, 0, moved);
   return copy;
 }
+
+/**
+ * Evenly distributes an array of module bounds `{ id?, x, y, w, h }` along
+ * `'horizontal'` or `'vertical'` axis without mutating the input array.
+ * Returns a new array in the same order as `items` with updated `x`/`y`.
+ * @param {Array<{ id?: string, x?: number, y?: number, w?: number, h?: number }>} items
+ * @param {'horizontal'|'vertical'} [axis='horizontal']
+ * @param {number} [stageW=960]
+ * @param {number} [stageH=540]
+ * @returns {Array<{ id?: string, x: number, y: number, w: number, h: number }>}
+ */
+export function distributeModuleBounds(items, axis = 'horizontal', stageW = 960, stageH = 540) {
+  if (!Array.isArray(items)) return [];
+  const normalized = items.map((it, idx) => ({
+    ...it,
+    _idx: idx,
+    x: Math.round(it?.x ?? 40),
+    y: Math.round(it?.y ?? 68),
+    w: Math.max(40, Math.round(it?.w ?? 200)),
+    h: Math.max(28, Math.round(it?.h ?? 100))
+  }));
+  if (normalized.length < 2) {
+    return normalized.map(({ _idx, ...rest }) => rest);
+  }
+
+  const isHoriz = axis !== 'vertical';
+  const sorted = normalized.slice().sort((a, b) => (isHoriz ? a.x - b.x : a.y - b.y) || (a._idx - b._idx));
+
+  if (sorted.length === 2) {
+    if (isHoriz) {
+      const usableW = stageW - 80;
+      const gap = Math.max(16, Math.round((usableW - sorted[0].w - sorted[1].w) / 3));
+      sorted[0].x = 40 + gap;
+      sorted[1].x = Math.max(sorted[0].x + sorted[0].w + 12, stageW - 40 - gap - sorted[1].w);
+    } else {
+      const topPad = 68;
+      const botPad = 40;
+      const usableH = stageH - topPad - botPad;
+      const gap = Math.max(12, Math.round((usableH - sorted[0].h - sorted[1].h) / 3));
+      sorted[0].y = topPad + gap;
+      sorted[1].y = Math.max(sorted[0].y + sorted[0].h + 10, stageH - botPad - gap - sorted[1].h);
+    }
+  } else {
+    if (isHoriz) {
+      let minStart = Math.min(...sorted.map((s) => s.x));
+      let maxEnd = Math.max(...sorted.map((s) => s.x + s.w));
+      const totalSize = sorted.reduce((acc, s) => acc + s.w, 0);
+      if (maxEnd - minStart < totalSize + (sorted.length - 1) * 8) {
+        minStart = 40;
+        maxEnd = stageW - 40;
+      }
+      const gap = (maxEnd - minStart - totalSize) / (sorted.length - 1);
+      let cursor = minStart;
+      sorted.forEach((s) => {
+        s.x = Math.round(cursor);
+        cursor += s.w + gap;
+      });
+    } else {
+      let minStart = Math.min(...sorted.map((s) => s.y));
+      let maxEnd = Math.max(...sorted.map((s) => s.y + s.h));
+      const totalSize = sorted.reduce((acc, s) => acc + s.h, 0);
+      if (maxEnd - minStart < totalSize + (sorted.length - 1) * 8) {
+        minStart = 68;
+        maxEnd = stageH - 40;
+      }
+      const gap = (maxEnd - minStart - totalSize) / (sorted.length - 1);
+      let cursor = minStart;
+      sorted.forEach((s) => {
+        s.y = Math.round(cursor);
+        cursor += s.h + gap;
+      });
+    }
+  }
+
+  const byIdx = new Array(normalized.length);
+  sorted.forEach((s) => {
+    const { _idx, ...clean } = s;
+    byIdx[_idx] = clean;
+  });
+  return byIdx;
+}

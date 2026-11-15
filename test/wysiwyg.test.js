@@ -38,6 +38,7 @@ import {
   cloneModuleForClipboard,
   createPastedModule,
   alignModuleBounds,
+  distributeModuleBounds,
   reorderModuleZ
 } from '../src/wysiwyg/history.js';
 import {
@@ -80,12 +81,12 @@ function A(name, cond) {
 
 const EXPECTED_13 = [
   'heading', 'paragraph', 'list', 'foot', 'kpiCards', 'chart', 'table',
-  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend'
+  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image'
 ];
 
 A('def  STAGE_WIDTH=960, STAGE_HEIGHT=540', STAGE_WIDTH === 960 && STAGE_HEIGHT === 540);
-A('def  MODULE_KINDS deckt alle 13 Module ab',
-  MODULE_KINDS.length === 13 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
+A('def  MODULE_KINDS deckt alle 14 Module ab',
+  MODULE_KINDS.length === 14 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
 A('def  MODULE_KINDS entspricht src/modules.js moduleKinds()',
   moduleKinds().every((k) => MODULE_KINDS.includes(k)));
 
@@ -133,10 +134,10 @@ A('def  getDefaultConfig gibt tiefe Klone zurueck',
     return !b.items.includes('Mutiert');
   })());
 
-A('def  MODULE_CATEGORIES enthaelt alle 13 Module ohne Luecke',
+A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
   (() => {
     const flat = Object.values(MODULE_CATEGORIES).flat();
-    return flat.length === 13 && EXPECTED_13.every((k) => flat.includes(k));
+    return flat.length === 14 && EXPECTED_13.every((k) => flat.includes(k));
   })());
 
 // Alle 11 Chart-Typen
@@ -517,6 +518,39 @@ A('def  MODULE_CATEGORIES enthaelt alle 13 Module ohne Luecke',
     && liChild.style.color === '#38bdf8'
     && titleChild.style.fontWeight === 'normal'
     && boldChild.style.fontWeight === 'normal');
+
+  const distH = distributeModuleBounds([
+    { id: 'm1', x: 40, y: 100, w: 200, h: 100 },
+    { id: 'm2', x: 90, y: 100, w: 200, h: 100 },
+    { id: 'm3', x: 720, y: 100, w: 200, h: 100 }
+  ], 'horizontal');
+  A('dist distributeModuleBounds verteilt 3 Module horizontal gleichmaessig',
+    distH[0].x === 40 && distH[1].x === 380 && distH[2].x === 720);
+
+  const imgMod = renderModule({
+    type: 'image',
+    src: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>',
+    alt: 'Architektur',
+    caption: 'Abb. 1',
+    badge: 'LIVE'
+  });
+  A('img  image-Modul rendert figure mit Bild, Badge und Caption',
+    imgMod && imgMod._class.has('mod-image') && imgMod.children.length === 2);
+
+  const mdWithNotes = specToMarkdown({
+    brand: 'TestDeck',
+    topics: [{
+      name: 'Kapitel 1',
+      slides: [{
+        title: 'Strategie',
+        notes: 'Wichtiger Hinweis fuer den Vortrag',
+        modules: [{ type: 'image', src: 'logo.png', alt: 'Firmenlogo', caption: 'Logo 2026' }]
+      }]
+    }]
+  });
+  A('notes specToMarkdown enthaelt Sprechernotizen & Bild-Markdown',
+    mdWithNotes.includes('**Sprechernotizen:** Wichtiger Hinweis fuer den Vortrag')
+    && mdWithNotes.includes('![Firmenlogo](logo.png)'));
 }
 
 // ============================================================================

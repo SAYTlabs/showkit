@@ -17,6 +17,7 @@ import {
   calcScaledDimensions,
   deepClone,
   alignModuleBounds,
+  distributeModuleBounds,
   reorderModuleZ
 } from './history.js';
 import { renderModule } from '../modules.js';
@@ -1011,7 +1012,9 @@ const TOOLBAR_ICONS = {
   boxLeft: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2v12"/><rect x="5" y="5" width="7" height="6" rx="1"/></svg>',
   boxCenter: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v2M8 12v2"/><rect x="3.5" y="5" width="9" height="6" rx="1"/></svg>',
   boxRight: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 2v12"/><rect x="4" y="5" width="7" height="6" rx="1"/></svg>',
-  boxWide: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6 6L4 8l2 2M10 6l2 2-2 2"/></svg>'
+  boxWide: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6 6L4 8l2 2M10 6l2 2-2 2"/></svg>',
+  distHoriz: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5v11M14 2.5v11"/><rect x="4.5" y="4.5" width="3" height="7" rx="0.8"/><rect x="8.5" y="4.5" width="3" height="7" rx="0.8"/></svg>',
+  distVert: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2h11M2.5 14h11"/><rect x="4.5" y="4.5" width="7" height="3" rx="0.8"/><rect x="4.5" y="8.5" width="7" height="3" rx="0.8"/></svg>'
 };
 
 const INLINE_RT_SWATCHES = [
@@ -1302,6 +1305,7 @@ export function createCanvasController(opts = {}) {
   let fabricLib = opts.fabric || (typeof window !== 'undefined' ? window.fabric : null);
   const hasCallback = {
     onAlignModule: typeof opts.onAlignModule === 'function',
+    onDistributeModules: typeof opts.onDistributeModules === 'function',
     onReorderZ: typeof opts.onReorderZ === 'function',
     onDuplicateModule: typeof opts.onDuplicateModule === 'function',
     onDeleteModule: typeof opts.onDeleteModule === 'function',
@@ -1316,6 +1320,7 @@ export function createCanvasController(opts = {}) {
     onDropModule: opts.onDropModule || (() => {}),
     onDoubleClick: opts.onDoubleClick || (() => {}),
     onAlignModule: opts.onAlignModule || (() => {}),
+    onDistributeModules: opts.onDistributeModules || (() => {}),
     onReorderZ: opts.onReorderZ || (() => {}),
     onDuplicateModule: opts.onDuplicateModule || (() => {}),
     onDeleteModule: opts.onDeleteModule || (() => {}),
@@ -1333,6 +1338,8 @@ export function createCanvasController(opts = {}) {
   let objects = []; // { id, kind, cfg, fabricObj }
   let liveModuleEls = new Map();
   let selectedId = null;
+  let selectedIds = new Set();
+  let multiDragOrigin = null;
   let zoom = 1;
   let gridEnabled = true;
   let snapEnabled = true;
@@ -1443,6 +1450,27 @@ export function createCanvasController(opts = {}) {
     fit.append(header, body);
     sec.appendChild(fit);
     liveStageEl.appendChild(sec);
+    syncMultiSelectVisuals();
+  }
+
+  function syncMultiSelectVisuals() {
+    objects.forEach((o) => {
+      const isSel = selectedIds.has(o.id) || o.id === selectedId;
+      const isMulti = selectedIds.size > 1 && selectedIds.has(o.id);
+      if (o.fabricObj?._guideRect) {
+        o.fabricObj._guideRect.set({
+          opacity: isSel ? 0.9 : 0.25,
+          strokeDashArray: isSel ? null : [4, 4],
+          strokeWidth: isMulti ? 2.2 : 1.2
+        });
+      }
+      const domEl = liveModuleEls.get(o.id);
+      if (domEl) {
+        domEl.classList.toggle('ed-multi-selected', isMulti);
+        domEl.style.outline = isMulti ? '2px dashed rgba(56, 189, 248, 0.85)' : '';
+      }
+    });
+    if (canvas) canvas.requestRenderAll?.();
   }
 
   function syncLiveModuleRect(item) {
@@ -2238,7 +2266,24 @@ export function createCanvasController(opts = {}) {
 
     obj.set({ left: Math.round(snapX), top: Math.round(snapY) });
     showSnapLines(guideX, guideY);
-    if (item) syncLiveModuleRect(item);
+    if (item) {
+      syncLiveModuleRect(item);
+      if (multiDragOrigin && multiDragOrigin.primaryId === item.id && selectedIds.size > 1) {
+        const dx = Math.round(obj.left) - multiDragOrigin.startX;
+        const dy = Math.round(obj.top) - multiDragOrigin.startY;
+        multiDragOrigin.peers.forEach((peerPos, peerId) => {
+          const peer = objects.find((o) => o.id === peerId);
+          if (peer && peer.fabricObj) {
+            peer.fabricObj.set({
+              left: Math.round(peerPos.x + dx),
+              top: Math.round(peerPos.y + dy)
+            });
+            peer.fabricObj.setCoords();
+            syncLiveModuleRect(peer);
+          }
+        });
+      }
+    }
     updateFloatToolbar();
   }
 
@@ -2329,6 +2374,8 @@ export function createCanvasController(opts = {}) {
       { action: 'align:center', icon: 'boxCenter', label: 'Mitte', title: 'Box horizontal zentrieren' },
       { action: 'align:right', icon: 'boxRight', label: 'Rechts', title: 'Box rechts ausrichten' },
       { action: 'align:fullWidth', icon: 'boxWide', label: 'Breit', title: 'Box volle Breite (880 px)' },
+      { action: 'dist:horizontal', icon: 'distHoriz', label: 'Verteilen H', title: 'Module horizontal gleichmäßig verteilen' },
+      { action: 'dist:vertical', icon: 'distVert', label: 'Verteilen V', title: 'Module vertikal gleichmäßig verteilen' },
       { action: 'z:front', label: 'Vor', title: 'In den Vordergrund' },
       { action: 'z:back', label: 'Zurück', title: 'In den Hintergrund' },
       { action: 'dup', label: 'Duplizieren', title: 'Modul duplizieren' },
@@ -2355,6 +2402,13 @@ export function createCanvasController(opts = {}) {
           else {
             const aligned = alignModule(selectedId, alignKind);
             if (aligned) callbacks.onChange({ reason: 'align', item: aligned });
+          }
+        } else if (b.action.startsWith('dist:')) {
+          const axis = b.action.slice(5);
+          if (hasCallback.onDistributeModules) callbacks.onDistributeModules(axis);
+          else {
+            const changed = distributeModules(axis);
+            if (changed.length) callbacks.onChange({ reason: 'distribute', axis });
           }
         } else if (b.action.startsWith('z:')) {
           const dir = b.action.slice(2);
@@ -2451,11 +2505,75 @@ export function createCanvasController(opts = {}) {
     drawGrid();
     renderLiveStage();
 
-    const syncSelection = () => {
+    let lastShiftHandledAt = 0;
+
+    canvas.on('mouse:down', (e) => {
+      const target = e?.target;
+      const found = target ? objects.find((o) => o.fabricObj === target) : null;
+      if (e?.e?.shiftKey && found) {
+        lastShiftHandledAt = Date.now();
+        if (selectedIds.size === 0 && selectedId) selectedIds.add(selectedId);
+        if (selectedIds.has(found.id) && selectedIds.size > 1) {
+          selectedIds.delete(found.id);
+          selectedId = Array.from(selectedIds)[selectedIds.size - 1] || null;
+        } else {
+          selectedIds.add(found.id);
+          selectedId = found.id;
+        }
+        syncMultiSelectVisuals();
+        updateFloatToolbar();
+        callbacks.onSelect(objects.find((o) => o.id === selectedId) || null);
+      }
+
+      if (found && selectedIds.has(found.id) && selectedIds.size > 1) {
+        const peers = new Map();
+        selectedIds.forEach((peerId) => {
+          if (peerId === found.id) return;
+          const peerObj = objects.find((o) => o.id === peerId);
+          if (peerObj && peerObj.fabricObj) {
+            peers.set(peerId, {
+              x: Math.round(peerObj.fabricObj.left ?? 0),
+              y: Math.round(peerObj.fabricObj.top ?? 0)
+            });
+          }
+        });
+        multiDragOrigin = {
+          primaryId: found.id,
+          startX: Math.round(found.fabricObj.left ?? 0),
+          startY: Math.round(found.fabricObj.top ?? 0),
+          peers
+        };
+      } else {
+        multiDragOrigin = null;
+      }
+    });
+
+    const syncSelection = (e) => {
       if (suppressSelection > 0) return;
+      if (e?.e?.shiftKey || Date.now() - lastShiftHandledAt < 40) {
+        syncMultiSelectVisuals();
+        updateFloatToolbar();
+        return;
+      }
       const active = canvas.getActiveObject();
       const found = objects.find((o) => o.fabricObj === active);
+      if (!found && active && Array.isArray(active._objects) && active._objects.length > 1) {
+        selectedIds.clear();
+        active._objects.forEach((fo) => {
+          const m = objects.find((o) => o.fabricObj === fo);
+          if (m) selectedIds.add(m.id);
+        });
+        const first = objects.find((o) => selectedIds.has(o.id)) || null;
+        selectedId = first ? first.id : null;
+        syncMultiSelectVisuals();
+        updateFloatToolbar();
+        callbacks.onSelect(first);
+        return;
+      }
       selectedId = found ? found.id : null;
+      selectedIds.clear();
+      if (found) selectedIds.add(found.id);
+      syncMultiSelectVisuals();
       updateFloatToolbar();
       callbacks.onSelect(found || null);
     };
@@ -2465,6 +2583,9 @@ export function createCanvasController(opts = {}) {
     canvas.on('selection:cleared', () => {
       if (suppressSelection > 0) return;
       selectedId = null;
+      selectedIds.clear();
+      multiDragOrigin = null;
+      syncMultiSelectVisuals();
       updateFloatToolbar();
       callbacks.onSelect(null);
     });
@@ -2478,7 +2599,10 @@ export function createCanvasController(opts = {}) {
       }
     });
     canvas.on('object:modified', handleObjectModified);
-    canvas.on('mouse:up', () => clearSnapLines());
+    canvas.on('mouse:up', () => {
+      multiDragOrigin = null;
+      clearSnapLines();
+    });
     canvas.on('mouse:over', (e) => {
       if (e?.target?._guideRect) {
         e.target._guideRect.set({ opacity: 0.85, strokeDashArray: null });
@@ -2639,6 +2763,8 @@ export function createCanvasController(opts = {}) {
     });
     objects = [];
     selectedId = null;
+    selectedIds.clear();
+    multiDragOrigin = null;
     clearSnapLines();
     updateFloatToolbar();
   }
@@ -2730,6 +2856,8 @@ export function createCanvasController(opts = {}) {
       const entry = { id, kind, cfg: cleanCfg, fabricObj: group };
       objects.push(entry);
       selectedId = id;
+      selectedIds.clear();
+      selectedIds.add(id);
       canvas.setActiveObject(group);
       return entry;
     });
@@ -2776,15 +2904,18 @@ export function createCanvasController(opts = {}) {
     if (idx === -1) return false;
     closeInlineOverlay();
     const wasSelected = selectedId === id;
+    selectedIds.delete(id);
     withSuppressedSelection(() => {
       if (wasSelected) canvas.discardActiveObject();
       canvas.remove(objects[idx].fabricObj);
       objects.splice(idx, 1);
-      if (wasSelected) selectedId = null;
+      if (wasSelected) {
+        selectedId = selectedIds.size > 0 ? Array.from(selectedIds)[selectedIds.size - 1] : null;
+      }
     });
     renderLiveStage();
     updateFloatToolbar();
-    if (wasSelected) callbacks.onSelect(null);
+    if (wasSelected) callbacks.onSelect(objects.find((o) => o.id === selectedId) || null);
     canvas.renderAll();
     return true;
   }
@@ -2793,36 +2924,119 @@ export function createCanvasController(opts = {}) {
     const item = objects.find((o) => o.id === id);
     if (!item || !canvas) {
       selectedId = null;
+      selectedIds.clear();
       withSuppressedSelection(() => {
         if (canvas) canvas.discardActiveObject();
       });
+      syncMultiSelectVisuals();
       updateFloatToolbar();
       callbacks.onSelect(null);
       return null;
     }
     selectedId = id;
+    selectedIds.clear();
+    selectedIds.add(id);
     withSuppressedSelection(() => {
       canvas.setActiveObject(item.fabricObj);
     });
+    syncMultiSelectVisuals();
     canvas.renderAll();
     updateFloatToolbar();
     callbacks.onSelect(item);
     return item;
   }
 
+  function selectModules(ids = []) {
+    if (!canvas) return [];
+    const valid = (Array.isArray(ids) ? ids : []).filter((id) => objects.some((o) => o.id === id));
+    selectedIds.clear();
+    valid.forEach((id) => selectedIds.add(id));
+    selectedId = valid.length ? valid[valid.length - 1] : null;
+    const primary = objects.find((o) => o.id === selectedId) || null;
+    withSuppressedSelection(() => {
+      if (primary) canvas.setActiveObject(primary.fabricObj);
+      else canvas.discardActiveObject();
+    });
+    syncMultiSelectVisuals();
+    canvas.renderAll();
+    updateFloatToolbar();
+    callbacks.onSelect(primary);
+    return valid;
+  }
+
+  function toggleSelectModule(id, additive = true) {
+    if (!additive) return selectModuleById(id);
+    const item = objects.find((o) => o.id === id);
+    if (!item || !canvas) return null;
+    if (selectedIds.size === 0 && selectedId) selectedIds.add(selectedId);
+    if (selectedIds.has(id) && selectedIds.size > 1) {
+      selectedIds.delete(id);
+      selectedId = Array.from(selectedIds)[selectedIds.size - 1] || null;
+    } else {
+      selectedIds.add(id);
+      selectedId = id;
+    }
+    const primary = objects.find((o) => o.id === selectedId) || null;
+    withSuppressedSelection(() => {
+      if (primary) canvas.setActiveObject(primary.fabricObj);
+    });
+    syncMultiSelectVisuals();
+    canvas.renderAll();
+    updateFloatToolbar();
+    callbacks.onSelect(primary);
+    return primary;
+  }
+
   function alignModule(id, alignKind) {
     const item = objects.find((o) => o.id === id);
     if (!item || !canvas) return null;
-    const dims = calcScaledDimensions(item.fabricObj);
-    const next = alignModuleBounds(
-      { x: Math.round(item.fabricObj.left ?? 0), y: Math.round(item.fabricObj.top ?? 0), w: dims.w, h: dims.h },
-      alignKind,
-      STAGE_WIDTH,
-      STAGE_HEIGHT
-    );
-    updateModuleVisual(id, next);
+    const targetIds = (selectedIds.size > 1 && selectedIds.has(id))
+      ? Array.from(selectedIds)
+      : [id];
+    targetIds.forEach((tid) => {
+      const tItem = objects.find((o) => o.id === tid);
+      if (!tItem) return;
+      const dims = calcScaledDimensions(tItem.fabricObj);
+      const next = alignModuleBounds(
+        { x: Math.round(tItem.fabricObj.left ?? 0), y: Math.round(tItem.fabricObj.top ?? 0), w: dims.w, h: dims.h },
+        alignKind,
+        STAGE_WIDTH,
+        STAGE_HEIGHT
+      );
+      updateModuleVisual(tid, next);
+    });
     callbacks.onSelect(item);
     return item;
+  }
+
+  function distributeModules(axis = 'horizontal', targetIds = null) {
+    if (!canvas || objects.length < 2) return [];
+    let targets;
+    if (Array.isArray(targetIds) && targetIds.length >= 2) {
+      targets = objects.filter((o) => targetIds.includes(o.id));
+    } else if (selectedIds.size >= 2) {
+      targets = objects.filter((o) => selectedIds.has(o.id));
+    } else {
+      targets = objects.slice();
+    }
+    if (targets.length < 2) return [];
+
+    const boundsList = targets.map((o) => {
+      const dims = calcScaledDimensions(o.fabricObj);
+      return {
+        id: o.id,
+        x: Math.round(o.fabricObj.left ?? 0),
+        y: Math.round(o.fabricObj.top ?? 0),
+        w: dims.w,
+        h: dims.h
+      };
+    });
+
+    const distributed = distributeModuleBounds(boundsList, axis, STAGE_WIDTH, STAGE_HEIGHT);
+    distributed.forEach((d) => {
+      if (d && d.id) updateModuleVisual(d.id, d);
+    });
+    return distributed;
   }
 
   function reorderZ(id, direction) {
@@ -2988,7 +3202,10 @@ export function createCanvasController(opts = {}) {
     updateModuleVisual,
     removeModuleObject,
     selectModuleById,
+    selectModules,
+    toggleSelectModule,
     alignModule,
+    distributeModules,
     reorderZ,
     bringToFront,
     sendToBack,
@@ -3009,6 +3226,7 @@ export function createCanvasController(opts = {}) {
     getObjects: () => objects,
     getSelectedModule: () => objects.find((o) => o.id === selectedId) || null,
     getSelectedId: () => selectedId,
+    getSelectedIds: () => Array.from(selectedIds),
     getCanvas: () => canvas,
     dispose
   };
