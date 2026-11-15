@@ -29,15 +29,15 @@ const CONFIG = {
 };
 
 const MODULE_TYPES = {
-  heading:   { name: 'Überschrift', icon: '📝', color: '#4a90d9', defaults: { text: 'Neue Überschrift', fontSize: 32 } },
-  paragraph:{ name: 'Text',         icon: '📄', color: '#61afef', defaults: { text: 'Neuer Text', fontSize: 16 } },
-  list:      { name: 'Liste',       icon: '📋', color: '#98c379', defaults: { items: ['Punkt 1', 'Punkt 2'] } },
-  foot:      { name: 'Fußnote',     icon: '👣', color: '#e5c07b', defaults: { text: 'Fußnote' } },
-  kpiCards:  { name: 'KPI-Karten',  icon: '📊', color: '#e06c75', defaults: { items: [{ label: 'Wert', value: 100 }] } },
-  chart:     { name: 'Diagramm',    icon: '📈', color: '#c678dd', defaults: { kind: 'bar', cfg: {} } },
+  heading:   { name: 'Überschrift', icon: '📝', color: '#4a90d9', defaults: { text: 'Neue Überschrift', level: 2 } },
+  paragraph:{ name: 'Text',         icon: '📄', color: '#61afef', defaults: { html: 'Neuer Text' } },
+  list:      { name: 'Liste',       icon: '📋', color: '#98c379', defaults: { items: ['Punkt 1', 'Punkt 2'], ordered: false } },
+  foot:      { name: 'Fußnote',     icon: '👣', color: '#e5c07b', defaults: { html: 'Fußnote' } },
+  kpiCards:  { name: 'KPI-Karten',  icon: '📊', color: '#e06c75', defaults: { items: [{ label: 'Wert', value: 100, dec: 0 }] } },
+  chart:     { name: 'Diagramm',    icon: '📈', color: '#c678dd', defaults: { kind: 'bar', cfg: {}, legend: [] } },
   table:     { name: 'Tabelle',     icon: '▦', color: '#56b6c2', defaults: { headers: ['A', 'B'], rows: [['1', '2']] } },
   panel:     { name: 'Panel',       icon: '▢', color: '#d19a66', defaults: { title: 'Panel', modules: [] } },
-  grid2:     { name: '2-Spalten',    icon: '⬗', color: '#7f7f7f', defaults: { modules: [] } }
+  grid2:     { name: '2-Spalten',    icon: '⬗', color: '#7f7f7f', defaults: { columns: [{ title: 'Spalte 1', modules: [] }, { title: 'Spalte 2', modules: [] }] } }
 };
 
 // ============================================================================
@@ -285,20 +285,33 @@ function buildProperties() {
   hIn.addEventListener('change', () => { const v = +hIn.value; obj.fabricObj.set('scaleY', v / obj.fabricObj.height); state.canvas.renderAll(); });
 
   // ---- Type-specific editors ----
-  if (obj.kind === 'heading' || obj.kind === 'paragraph' || obj.kind === 'foot') {
+  if (obj.kind === 'heading') {
     const g = el('div', { parent: p, style: { marginBottom: '12px' } });
     el('div', { parent: g, text: 'Text', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
     const ta = el('textarea', { parent: g, style: inputStyle(c) });
-    ta.style.height = '60px';
+    ta.style.height = '40px';
     ta.style.resize = 'vertical';
+    ta.style.width = '100%';
+    ta.style.boxSizing = 'border-box';
     ta.value = obj.cfg.text || '';
     ta.addEventListener('input', () => { obj.cfg.text = ta.value; updateModuleContent(obj); });
+    el('div', { parent: g, text: 'Level', style: { fontSize: '11px', color: c.border, margin: '8px 0 4px' } });
+    const lvl = el('select', { parent: g, style: inputStyle(c) });
+    [1, 2, 3, 4].forEach(l => el('option', { parent: lvl, text: 'H' + l, attrs: { value: l } }));
+    lvl.value = obj.cfg.level || 2;
+    lvl.addEventListener('change', () => { obj.cfg.level = +lvl.value; updateModuleContent(obj); });
+  }
 
-    // Font size
-    el('div', { parent: g, text: 'Schriftgröße', style: { fontSize: '11px', color: c.border, margin: '8px 0 4px' } });
-    const fs = el('input', { parent: g, attrs: { type: 'number', value: obj.cfg.fontSize || 16 }, style: inputStyle(c) });
-    fs.style.width = '70px';
-    fs.addEventListener('change', () => { obj.cfg.fontSize = +fs.value; updateModuleContent(obj); });
+  if (obj.kind === 'paragraph' || obj.kind === 'foot') {
+    const g = el('div', { parent: p, style: { marginBottom: '12px' } });
+    el('div', { parent: g, text: 'HTML-Inhalt', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+    const ta = el('textarea', { parent: g, style: inputStyle(c) });
+    ta.style.height = '80px';
+    ta.style.resize = 'vertical';
+    ta.style.width = '100%';
+    ta.style.boxSizing = 'border-box';
+    ta.value = obj.cfg.html || '';
+    ta.addEventListener('input', () => { obj.cfg.html = ta.value; updateModuleContent(obj); });
   }
 
   if (obj.kind === 'list') {
@@ -347,7 +360,7 @@ function buildProperties() {
     el('div', { parent: g, text: 'Diagramm-Typ', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
     const sel = el('select', { parent: g, style: inputStyle(c) });
     sel.style.width = '100%';
-    ['bar', 'line', 'pie', 'gauge', 'serie'].forEach(t => el('option', { parent: sel, text: t, attrs: { value: t } }));
+    ['bar', 'line', 'pie', 'gauge', 'serie', 'donut', 'stackedBar', 'comboBarLine'].forEach(t => el('option', { parent: sel, text: t, attrs: { value: t } }));
     sel.value = obj.cfg.kind || 'bar';
     sel.addEventListener('change', () => { obj.cfg.kind = sel.value; updateModuleContent(obj); });
     el('div', { parent: g, text: 'Konfiguration (JSON)', style: { fontSize: '11px', color: c.border, margin: '8px 0 4px' } });
@@ -889,12 +902,14 @@ function createModuleVisual(kind, cfg, w, h, mod) {
   }));
   const contentY = 32;
 
-  if (kind === 'heading' || kind === 'paragraph' || kind === 'foot') {
-    const fs = kind === 'heading' ? (cfg.fontSize || 24) : (cfg.fontSize || 16);
-    parts.push(new fabric.Text(cfg.text || '', {
-      left: 10, top: contentY, fontSize: fs, fill: c.text, fontFamily: 'system-ui',
-      splitChars: true, width: w - 20
-    }));
+  if (kind === 'heading') {
+    const lvl = Math.min(4, Math.max(1, cfg.level | 0 || 2));
+    const fs = lvl === 1 ? 32 : lvl === 2 ? 24 : lvl === 3 ? 18 : 14;
+    parts.push(new fabric.Text(cfg.text || '', { left: 10, top: contentY, fontSize: fs, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+  } else if (kind === 'paragraph' || kind === 'foot') {
+    // paragraph/foot use html field; strip tags for preview
+    const plain = (cfg.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    parts.push(new fabric.Text(plain.slice(0, 200), { left: 10, top: contentY, fontSize: 12, fill: c.text, fontFamily: 'system-ui', width: w - 20, splitChars: true }));
   } else if (kind === 'list') {
     let y = contentY;
     (cfg.items || []).slice(0, 6).forEach(item => {
@@ -903,18 +918,20 @@ function createModuleVisual(kind, cfg, w, h, mod) {
     });
   } else if (kind === 'kpiCards') {
     const items = cfg.items || [];
-    const cardW = (w - 20) / Math.min(items.length, 3);
-    items.slice(0, 3).forEach((item, i) => {
+    const cardW = (w - 20) / Math.min(items.length, 4);
+    items.slice(0, 4).forEach((item, i) => {
       const cx = 10 + i * cardW;
       parts.push(new fabric.Rect({ left: cx, top: contentY, width: cardW - 6, height: 50, fill: mod.color + '11', stroke: mod.color, strokeWidth: 1, rx: 3, ry: 3 }));
-      parts.push(new fabric.Text(String(item.value ?? ''), { left: cx + 6, top: contentY + 6, fontSize: 18, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
-      parts.push(new fabric.Text(String(item.label || ''), { left: cx + 6, top: contentY + 32, fontSize: 11, fill: c.border, fontFamily: 'system-ui' }));
+      const dec = item.dec | 0 || 0;
+      const val = item.valueText != null ? String(item.valueText) : String(Number(item.value ?? 0).toFixed(dec));
+      parts.push(new fabric.Text(val, { left: cx + 6, top: contentY + 6, fontSize: 16, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+      parts.push(new fabric.Text(String(item.label || ''), { left: cx + 6, top: contentY + 32, fontSize: 10, fill: c.border, fontFamily: 'system-ui' }));
     });
   } else if (kind === 'chart') {
     const chartType = cfg.kind || 'bar';
-    parts.push(new fabric.Text(chartType, { left: 10, top: contentY, fontSize: 14, fill: c.text, fontFamily: 'system-ui' }));
-    const barY = contentY + 30;
-    if (chartType === 'bar' || chartType === 'serie') {
+    parts.push(new fabric.Text('📊 ' + chartType, { left: 10, top: contentY, fontSize: 13, fill: c.text, fontFamily: 'system-ui' }));
+    const barY = contentY + 24;
+    if (chartType === 'bar' || chartType === 'serie' || chartType === 'comboBarLine') {
       const bw = (w - 20) / 6;
       for (let i = 0; i < 5; i++) {
         const bh = 10 + ((i * 7) % 40);
@@ -934,8 +951,17 @@ function createModuleVisual(kind, cfg, w, h, mod) {
       const ry = contentY + 18 + ri * 16;
       row.forEach((cell, ci) => parts.push(new fabric.Text(String(cell), { left: 10 + ci * colW, top: ry, fontSize: 10, fill: c.text, fontFamily: 'system-ui' })));
     });
-  } else if (kind === 'panel' || kind === 'grid2') {
-    parts.push(new fabric.Text(`${cfg.modules?.length || 0} Module`, { left: 10, top: contentY, fontSize: 13, fill: c.border, fontFamily: 'system-ui' }));
+  } else if (kind === 'panel') {
+    parts.push(new fabric.Text(cfg.title || 'Panel', { left: 10, top: contentY, fontSize: 14, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+    parts.push(new fabric.Text(`${cfg.modules?.length || 0} Module`, { left: 10, top: contentY + 20, fontSize: 12, fill: c.border, fontFamily: 'system-ui' }));
+  } else if (kind === 'grid2') {
+    const cols = cfg.columns || [];
+    const colW = (w - 20) / Math.max(cols.length, 1);
+    cols.forEach((col, i) => {
+      const cx = 10 + i * colW;
+      parts.push(new fabric.Text(col.title || `Spalte ${i + 1}`, { left: cx, top: contentY, fontSize: 12, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+      parts.push(new fabric.Text(`${col.modules?.length || 0} Module`, { left: cx, top: contentY + 16, fontSize: 10, fill: c.border, fontFamily: 'system-ui' }));
+    });
   }
 
   return new fabric.Group(parts);
