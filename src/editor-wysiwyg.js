@@ -674,22 +674,8 @@ function addModule(kind, x, y) {
   const px = x !== undefined ? x : 100;
   const py = y !== undefined ? y : 100;
 
-  // Create a fabric.Group with a background rect + label text
-  const rect = new fabric.Rect({
-    left: 0, top: 0, width: w, height: h,
-    fill: mod.color + '33', stroke: mod.color, strokeWidth: 2,
-    rx: 4, ry: 4
-  });
-  const label = new fabric.Text(mod.name, {
-    left: 10, top: 10, fontSize: 14, fill: colors().text, fontFamily: 'system-ui'
-  });
-  const kindText = new fabric.Text(mod.icon + ' ' + kind, {
-    left: 10, top: h - 24, fontSize: 12, fill: colors().text, opacity: 0.6, fontFamily: 'system-ui'
-  });
-
-  const group = new fabric.Group([rect, label, kindText], {
-    left: px, top: py, width: w, height: h
-  });
+  const group = createModuleVisual(kind, cfg, w, h, mod);
+  group.set({ left: px, top: py, width: w, height: h });
 
   state.canvas.add(group);
   state.canvas.setActiveObject(group);
@@ -699,6 +685,73 @@ function addModule(kind, x, y) {
   state.objects.push({ id, kind, fabricObj: group, cfg });
   saveHistory();
   updateStatus();
+}
+
+// Build the fabric.Group for a module with content preview
+function createModuleVisual(kind, cfg, w, h, mod) {
+  const c = colors();
+  const parts = [];
+  // Background
+  parts.push(new fabric.Rect({
+    left: 0, top: 0, width: w, height: h,
+    fill: mod.color + '22', stroke: mod.color, strokeWidth: 2, rx: 4, ry: 4
+  }));
+  // Type badge (top-left)
+  parts.push(new fabric.Text(mod.icon + ' ' + mod.name, {
+    left: 10, top: 8, fontSize: 13, fill: mod.color, fontFamily: 'system-ui', fontWeight: 'bold'
+  }));
+  const contentY = 32;
+
+  if (kind === 'heading' || kind === 'paragraph' || kind === 'foot') {
+    const fs = kind === 'heading' ? (cfg.fontSize || 24) : (cfg.fontSize || 16);
+    parts.push(new fabric.Text(cfg.text || '', {
+      left: 10, top: contentY, fontSize: fs, fill: c.text, fontFamily: 'system-ui',
+      splitChars: true, width: w - 20
+    }));
+  } else if (kind === 'list') {
+    let y = contentY;
+    (cfg.items || []).slice(0, 6).forEach(item => {
+      parts.push(new fabric.Text('• ' + item, { left: 10, top: y, fontSize: 13, fill: c.text, fontFamily: 'system-ui' }));
+      y += 20;
+    });
+  } else if (kind === 'kpiCards') {
+    const items = cfg.items || [];
+    const cardW = (w - 20) / Math.min(items.length, 3);
+    items.slice(0, 3).forEach((item, i) => {
+      const cx = 10 + i * cardW;
+      parts.push(new fabric.Rect({ left: cx, top: contentY, width: cardW - 6, height: 50, fill: mod.color + '11', stroke: mod.color, strokeWidth: 1, rx: 3, ry: 3 }));
+      parts.push(new fabric.Text(String(item.value ?? ''), { left: cx + 6, top: contentY + 6, fontSize: 18, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+      parts.push(new fabric.Text(String(item.label || ''), { left: cx + 6, top: contentY + 32, fontSize: 11, fill: c.border, fontFamily: 'system-ui' }));
+    });
+  } else if (kind === 'chart') {
+    const chartType = cfg.kind || 'bar';
+    parts.push(new fabric.Text(chartType, { left: 10, top: contentY, fontSize: 14, fill: c.text, fontFamily: 'system-ui' }));
+    const barY = contentY + 30;
+    if (chartType === 'bar' || chartType === 'serie') {
+      const bw = (w - 20) / 6;
+      for (let i = 0; i < 5; i++) {
+        const bh = 10 + ((i * 7) % 40);
+        parts.push(new fabric.Rect({ left: 10 + i * bw, top: barY + (50 - bh), width: bw - 4, height: bh, fill: mod.color, opacity: 0.6 }));
+      }
+    } else if (chartType === 'pie') {
+      parts.push(new fabric.Circle({ left: w / 2 - 25, top: contentY + 10, radius: 25, fill: mod.color, opacity: 0.6 }));
+    } else if (chartType === 'gauge') {
+      parts.push(new fabric.Text('75%', { left: w / 2 - 20, top: contentY + 15, fontSize: 28, fill: mod.color, fontFamily: 'system-ui', fontWeight: 'bold' }));
+    }
+  } else if (kind === 'table') {
+    const cols = cfg.headers || [];
+    const rows = cfg.rows || [];
+    const colW = (w - 20) / Math.max(cols.length, 1);
+    cols.forEach((header, ci) => parts.push(new fabric.Text(String(header), { left: 10 + ci * colW, top: contentY, fontSize: 11, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' })));
+    rows.slice(0, 4).forEach((row, ri) => {
+      const ry = contentY + 18 + ri * 16;
+      row.forEach((cell, ci) => parts.push(new fabric.Text(String(cell), { left: 10 + ci * colW, top: ry, fontSize: 10, fill: c.text, fontFamily: 'system-ui' })));
+    });
+  } else if (kind === 'panel' || kind === 'grid2') {
+    parts.push(new fabric.Text(`${cfg.modules?.length || 0} Module`, { left: 10, top: contentY, fontSize: 13, fill: c.border, fontFamily: 'system-ui' }));
+  }
+
+  return new fabric.Group(parts);
 }
 
 function deleteSelected() {
@@ -727,15 +780,21 @@ function pasteModule() {
 }
 
 function updateModuleContent(obj) {
-  // Re-render text content for text modules
-  if (obj.kind === 'heading' || obj.kind === 'paragraph' || obj.kind === 'foot') {
-    const items = obj.fabricObj.getObjects();
-    if (items[1]) {
-      items[1].set('text', obj.cfg.text || '');
-      obj.fabricObj.set('dirty', true);
-      state.canvas.renderAll();
-    }
-  }
+  // Rebuild the whole module visual with new cfg
+  const mod = MODULE_TYPES[obj.kind];
+  if (!mod) return;
+  const left = obj.fabricObj.left;
+  const top = obj.fabricObj.top;
+  const w = obj.fabricObj.width;
+  const h = obj.fabricObj.height;
+  const wasSelected = state.canvas.getActiveObject() === obj.fabricObj;
+  state.canvas.remove(obj.fabricObj);
+  const group = createModuleVisual(obj.kind, obj.cfg, w, h, mod);
+  group.set({ left, top, width: w, height: h });
+  state.canvas.add(group);
+  if (wasSelected) state.canvas.setActiveObject(group);
+  obj.fabricObj = group;
+  state.canvas.renderAll();
 }
 
 // ============================================================================
