@@ -557,14 +557,14 @@ function buildCanvas() {
   const c = colors();
   const area = state.canvasAreaEl;
   area.innerHTML = '';
-  area.style.padding = '20px';
-  area.style.display = 'flex';
-  area.style.alignItems = 'flex-start';
-  area.style.justifyContent = 'center';
+  area.style.padding = '0';
+  area.style.overflow = 'hidden';
+  area.style.display = 'block';
+  area.style.position = 'relative';
+  area.style.background = c.bg;
 
-  // Wrapper to hold the canvas + grid
-  const wrapper = el('div', { parent: area, style: { position: 'relative', flexShrink: 0 } });
-  const canvasEl = el('canvas', { id: 'showkit-wysiwyg-canvas', parent: wrapper });
+  // Canvas element — fixed size, positioned absolutely via viewportTransform
+  const canvasEl = el('canvas', { id: 'showkit-wysiwyg-canvas', parent: area });
 
   const size = CONFIG.CANVAS_SIZES[state.canvasSize];
   state.canvas = new fabric.Canvas('showkit-wysiwyg-canvas', {
@@ -575,12 +575,15 @@ function buildCanvas() {
     preserveObjectStacking: true
   });
 
+  // Center canvas in viewport
+  setTimeout(centerCanvas, 50);
+
   // Drop zone for drag & drop from palette
   // Fabric.js creates upper-canvas that intercepts events, register on all layers
-  const dropTargets = [area, wrapper];
-  const fabricContainer = wrapper.querySelector('.canvas-container');
+  const dropTargets = [area];
+  const fabricContainer = area.querySelector('.canvas-container');
   if (fabricContainer) dropTargets.push(fabricContainer);
-  const upperCanvas = wrapper.querySelector('.upper-canvas');
+  const upperCanvas = area.querySelector('.upper-canvas');
   if (upperCanvas) dropTargets.push(upperCanvas);
 
   dropTargets.forEach(target => {
@@ -745,26 +748,21 @@ function setupTouch(area) {
 function centerCanvas() {
   if (!state.canvas) return;
   const area = state.canvasAreaEl;
-  const cw = state.canvas.width;
-  const ch = state.canvas.height;
-  const aw = area.clientWidth;
-  const ah = area.clientHeight;
-  state.pan = { x: Math.max(20, (aw - cw) / 2), y: Math.max(20, (ah - ch) / 2) };
+  const size = CONFIG.CANVAS_SIZES[state.canvasSize];
+  const cw = size.width * state.zoom;
+  const ch = size.height * state.zoom;
+  state.pan = { x: Math.max(20, (area.clientWidth - cw) / 2), y: Math.max(20, (area.clientHeight - ch) / 2) };
   applyPan();
 }
 
 function applyPan() {
   if (!state.canvas) return;
-  state.canvas.setViewportTransform([1, 0, 0, 1, state.pan.x, state.pan.y]);
+  // viewportTransform: [zoom, 0, 0, zoom, panX, panY]
+  state.canvas.setViewportTransform([state.zoom, 0, 0, state.zoom, state.pan.x, state.pan.y]);
 }
 
 function setZoom(z) {
   state.zoom = Math.max(CONFIG.MIN_ZOOM, Math.min(CONFIG.MAX_ZOOM, z));
-  state.canvas.setZoom(state.zoom);
-  state.canvas.setDimensions({
-    width: CONFIG.CANVAS_SIZES[state.canvasSize].width * state.zoom,
-    height: CONFIG.CANVAS_SIZES[state.canvasSize].height * state.zoom
-  });
   applyPan();
   updateStatus();
 }
