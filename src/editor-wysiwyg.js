@@ -84,9 +84,17 @@ const EDITOR_CSS = `
     background: #070d1a; color: #e2e8f0; overflow: hidden; z-index: 100;
   }
   .ed-toolbar {
-    height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 6px;
-    padding: 0 12px; background: #0f172a; border-bottom: 1px solid #1e293b;
-    overflow-x: auto; user-select: none;
+    flex-shrink: 0; display: flex; flex-direction: column;
+    background: #0f172a; border-bottom: 1px solid #1e293b;
+    overflow: visible; user-select: none;
+  }
+  .ed-toolbar-row {
+    min-height: 40px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+    padding: 5px 12px;
+  }
+  .ed-toolbar-row + .ed-toolbar-row {
+    min-height: 36px; padding: 4px 12px;
+    background: #0b1324; border-top: 1px solid #1e293b;
   }
   .ed-brand {
     font-weight: 700; font-size: 14px; color: #38bdf8;
@@ -645,38 +653,43 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   root.id = 'wysiwyg-editor';
   root.innerHTML = `
     <div class="ed-toolbar">
-      <div class="ed-brand">
-        <span>ShowKit Editor</span>
-        <span class="ed-dirty-dot" id="ed-dirty-dot" title="Ungespeicherte Änderungen"></span>
+      <div class="ed-toolbar-row ed-toolbar-top">
+        <div class="ed-brand">
+          <span>ShowKit Editor</span>
+          <span class="ed-dirty-dot" id="ed-dirty-dot" title="Ungespeicherte Änderungen"></span>
+        </div>
+        <div class="ed-sep"></div>
+        <button type="button" id="btn-undo" class="ed-btn" title="Rückgängig (Ctrl+Z)" disabled>↶ Undo</button>
+        <button type="button" id="btn-redo" class="ed-btn" title="Wiederherstellen (Ctrl+Shift+Z)" disabled>↷ Redo</button>
+        <div class="ed-sep"></div>
+        <button type="button" id="btn-autosave" class="ed-btn" title="Automatisches Speichern umschalten">Auto-Save: Aus</button>
+        <button type="button" id="btn-git" class="ed-btn" title="Git-Versionen & Snapshots">Git-Versionen</button>
+        <div class="ed-spacer"></div>
+        <button type="button" id="btn-split-preview" class="ed-btn" title="Split-Vorschau (P)">Split-Vorschau</button>
+        <button type="button" id="btn-preview" class="ed-btn" title="Vollbild-Vorschau">Vorschau</button>
+        <button type="button" id="btn-present" class="ed-btn" title="Präsentationsmodus starten">▶ Präsentieren</button>
+        <div class="ed-sep"></div>
+        <div class="ed-export-wrap">
+          <button type="button" id="btn-export-png" class="ed-btn" title="Aktuelle Folie als PNG exportieren">PNG</button>
+          <button type="button" id="btn-export-more" class="ed-btn" title="Weitere Export-Formate">Export ▾</button>
+        </div>
+        <button type="button" id="btn-help" class="ed-btn" title="Tastenkürzel (?)">?</button>
+        <button type="button" id="btn-save" class="ed-btn ed-primary" title="Speichern (Ctrl+S)">Speichern</button>
       </div>
-      <div class="ed-sep"></div>
-      <button type="button" id="btn-add-slide" class="ed-btn" title="Neue Folie">+ Folie</button>
-      <button type="button" id="btn-template" class="ed-btn" title="Folienvorlage wählen (T)">✨ Vorlage...</button>
-      <button type="button" id="btn-dup-slide" class="ed-btn" title="Folie duplizieren">Duplizieren</button>
-      <button type="button" id="btn-del-slide" class="ed-btn danger" title="Aktuelle Folie löschen">Löschen</button>
-      <div class="ed-sep"></div>
-      <button type="button" id="btn-undo" class="ed-btn" title="Rückgängig (Ctrl+Z)" disabled>↶ Undo</button>
-      <button type="button" id="btn-redo" class="ed-btn" title="Wiederherstellen (Ctrl+Shift+Z)" disabled>↷ Redo</button>
-      <div class="ed-sep"></div>
-      <button type="button" id="btn-grid" class="ed-btn active" title="Raster anzeigen (G)">Raster</button>
-      <button type="button" id="btn-snap" class="ed-btn active" title="Einrasten (S)">Snap</button>
-      <div class="ed-sep"></div>
-      <button type="button" id="btn-zoom-out" class="ed-btn" title="Verkleinern">−</button>
-      <span id="zoom-val" class="ed-zoom-lbl">100%</span>
-      <button type="button" id="btn-zoom-in" class="ed-btn" title="Vergrößern">+</button>
-      <button type="button" id="btn-zoom-reset" class="ed-btn" title="Auf Bühnengröße einpassen (F)">1:1</button>
-      <div class="ed-spacer"></div>
-      <button type="button" id="btn-split-preview" class="ed-btn" title="Split-Vorschau (P)">Split-Vorschau</button>
-      <button type="button" id="btn-preview" class="ed-btn" title="Vollbild-Vorschau">Vorschau</button>
-      <button type="button" id="btn-present" class="ed-btn" title="Präsentationsmodus starten">▶ Präsentieren</button>
-      <div class="ed-export-wrap">
-        <button type="button" id="btn-export-png" class="ed-btn" title="Aktuelle Folie als PNG exportieren">PNG</button>
-        <button type="button" id="btn-export-more" class="ed-btn" title="Weitere Export-Formate">Export ▾</button>
+      <div class="ed-toolbar-row ed-toolbar-sub">
+        <button type="button" id="btn-add-slide" class="ed-btn" title="Neue Folie">+ Folie</button>
+        <button type="button" id="btn-template" class="ed-btn" title="Folienvorlage wählen (T)">✨ Vorlage...</button>
+        <button type="button" id="btn-dup-slide" class="ed-btn" title="Folie duplizieren">Duplizieren</button>
+        <button type="button" id="btn-del-slide" class="ed-btn danger" title="Aktuelle Folie löschen">Löschen</button>
+        <div class="ed-spacer"></div>
+        <button type="button" id="btn-grid" class="ed-btn active" title="Raster anzeigen (G)">Raster</button>
+        <button type="button" id="btn-snap" class="ed-btn active" title="Einrasten (S)">Snap</button>
+        <div class="ed-sep"></div>
+        <button type="button" id="btn-zoom-out" class="ed-btn" title="Verkleinern">−</button>
+        <span id="zoom-val" class="ed-zoom-lbl">100%</span>
+        <button type="button" id="btn-zoom-in" class="ed-btn" title="Vergrößern">+</button>
+        <button type="button" id="btn-zoom-reset" class="ed-btn" title="Auf Bühnengröße einpassen (F)">1:1</button>
       </div>
-      <button type="button" id="btn-autosave" class="ed-btn" title="Automatisches Speichern umschalten">Auto-Save: Aus</button>
-      <button type="button" id="btn-git" class="ed-btn" title="Git-Versionen & Snapshots">Git-Versionen</button>
-      <button type="button" id="btn-help" class="ed-btn" title="Tastenkürzel (?)">?</button>
-      <button type="button" id="btn-save" class="ed-btn ed-primary" title="Speichern (Ctrl+S)">Speichern</button>
     </div>
     <div class="ed-workspace">
       <aside class="ed-left-panel">
