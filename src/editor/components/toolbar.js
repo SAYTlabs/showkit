@@ -183,6 +183,7 @@ const importTools = require('../tools/import');
 const exportTools = require('../tools/export');
 const arrange = require('../tools/arrange');
 const align = require('../tools/align');
+const uiManager = require('../ui/ui-manager');
 
 // ============================================================================
 // Initialization
@@ -643,7 +644,6 @@ function handleExport() {
   console.log('Export document');
   
   // Show export modal
-  const uiManager = require('../ui/ui-manager');
   uiManager.showModal('Export', createExportContent());
 }
 
@@ -847,7 +847,6 @@ function handleZoomFit() {
 function handlePan() {
   if (!canvas) return;
   
-  const zoom = require('../utils/zoom');
   zoom.togglePanMode();
   
   console.log('Pan mode toggled');

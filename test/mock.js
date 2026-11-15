@@ -76,7 +76,10 @@ globalThis.document = {
   body: mkEl('body')
 };
 
-globalThis.window = { addEventListener() {} };
+globalThis.window = { 
+  addEventListener() {},
+  fabric: undefined
+};
 globalThis.innerWidth = 1400;
 globalThis.getComputedStyle = () => ({ paddingLeft: '0px', paddingRight: '0px', paddingTop: '0px', paddingBottom: '0px' });
 globalThis.performance = { now: () => globalThis.__now };
@@ -90,4 +93,50 @@ globalThis.ResizeObserver = class {
 // FALLSTRICK: Browser exposen ResizeObserver am window!
 globalThis.window.ResizeObserver = globalThis.ResizeObserver;
 
-export { mkEl };
+// Mock Fabric.js canvas
+function mockCanvas() {
+  return {
+    width: 1200,
+    height: 800,
+    backgroundColor: '#ffffff',
+    on: () => {},
+    off: () => {},
+    renderAll: () => {},
+    add: () => {},
+    remove: () => {},
+    getActiveObject: () => null,
+    setActiveObject: () => {},
+    clear: () => {},
+    dispose: () => {},
+    setViewportTransform: () => {},
+    getZoom: () => 1,
+    setZoom: () => {},
+    toJSON: () => ({}),
+    getObjects: () => []
+  };
+}
+
+// Mock Fabric.js
+const mockFabric = {
+  Canvas: class Canvas {
+    constructor(el, options) {
+      return mockCanvas();
+    }
+  },
+  Pattern: class Pattern {},
+  Object: class FabricObject {},
+  Group: class Group {},
+  Rect: class Rect {},
+  Circle: class Circle {},
+  Ellipse: class Ellipse {},
+  Line: class Line {},
+  Polyline: class Polyline {},
+  Polygon: class Polygon {},
+  Path: class Path {},
+  Text: class Text {},
+  IText: class IText {},
+  Textbox: class Textbox {},
+  Image: class Image {}
+};
+
+export { mkEl, mockCanvas, mockFabric };
