@@ -582,6 +582,7 @@ function buildCanvas() {
   const canvasEl = el('canvas', { id: 'showkit-wysiwyg-canvas', parent: area });
 
   const size = CONFIG.CANVAS_SIZES[state.canvasSize];
+  window.__showkitCanvas = null;
   state.canvas = new fabric.Canvas('showkit-wysiwyg-canvas', {
     width: size.width,
     height: size.height,
@@ -589,9 +590,10 @@ function buildCanvas() {
     selection: true,
     preserveObjectStacking: true
   });
+  window.__showkitCanvas = state.canvas;
 
-  // Center canvas in viewport
-  setTimeout(centerCanvas, 50);
+  // Fit canvas into viewport on init
+  setTimeout(fitCanvasToView, 50);
 
   // Drop zone for drag & drop from palette
   // Fabric.js creates upper-canvas that intercepts events, register on all layers
@@ -654,7 +656,8 @@ function buildCanvas() {
   });
 
   if (state.gridEnabled) enableGrid();
-  centerCanvas();
+  // Fit on init (after layout settles); centerCanvas as fallback
+  setTimeout(() => { fitCanvasToView(); }, 100);
 }
 
 // Context menu
@@ -789,6 +792,14 @@ function applyPan() {
   if (!state.canvas) return;
   // viewportTransform: [zoom, 0, 0, zoom, panX, panY]
   state.canvas.setViewportTransform([state.zoom, 0, 0, state.zoom, state.pan.x, state.pan.y]);
+  // Fabric keeps the canvas element at full size; scale the wrapper via CSS so zoom is visible
+  const wrap = state.canvas.wrapperEl;
+  if (wrap) {
+    wrap.style.width = (state.canvas.width * state.zoom) + 'px';
+    wrap.style.height = (state.canvas.height * state.zoom) + 'px';
+    wrap.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px)`;
+    wrap.style.transformOrigin = '0 0';
+  }
 }
 
 function setZoom(z) {
@@ -1233,7 +1244,7 @@ function togglePreview(mode) {
 
 function showPreview() {
   const c = colors();
-  closePreview();
+  if (state.previewEl) { state.previewEl.remove(); state.previewEl = null; } // close old, keep previewMode
   if (!previewMode) return;
   saveCurrentSlideToSpec();
   const spec = state.spec;
@@ -1246,7 +1257,7 @@ function showPreview() {
   } else {
     state.previewEl = el('div', {
       parent: document.body,
-      style: { position: 'fixed', inset: '0', background: c.bg, zIndex: 500, overflow: 'auto', padding: '24px' }
+      style: { position: 'fixed', inset: '0', background: c.bg, zIndex: '9999', overflow: 'auto', padding: '24px' }
     });
   }
   renderPreviewContent(state.previewEl, spec, previewMode);
