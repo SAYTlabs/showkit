@@ -526,8 +526,14 @@ function updateStatus() {
   const info = document.getElementById('status-info');
   const zoom = document.getElementById('status-zoom');
   const objs = document.getElementById('status-objects');
+  const slide = document.getElementById('status-slide');
   if (info) info.textContent = state.selectedId ? 'Modul ausgewählt' : 'Bereit';
   if (zoom) zoom.textContent = `Zoom: ${Math.round(state.zoom * 100)}%`;
+  if (slide) {
+    const topic = state.spec?.topics?.[state.currentTopicIdx];
+    const total = topic?.slides?.length || 0;
+    slide.textContent = total ? `Folie ${state.currentSlideIdx + 1}/${total}` : '';
+  }
   if (objs) objs.textContent = `Module: ${state.objects.length}`;
 }
 
