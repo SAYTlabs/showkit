@@ -571,22 +571,32 @@ function buildCanvas() {
   });
 
   // Drop zone for drag & drop from palette
-  area.addEventListener('dragover', e => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-    area.style.outline = `2px dashed ${c.accent}`;
+  // Attach to area AND fabric container (upper-canvas blocks events)
+  const dropTargets = [area];
+  const fabricContainer = area.querySelector('.canvas-container');
+  if (fabricContainer) dropTargets.push(fabricContainer);
+  const upperCanvas = area.querySelector('.upper-canvas');
+  if (upperCanvas) dropTargets.push(upperCanvas);
+
+  dropTargets.forEach(target => {
+    target.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'copy';
+      area.style.outline = `2px dashed ${c.accent}`;
+    });
+    target.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      area.style.outline = 'none';
+      const kind = e.dataTransfer.getData('text/plain');
+      if (!MODULE_TYPES[kind]) return;
+      const pointer = state.canvas.getPointer(e);
+      addModule(kind, pointer.x, pointer.y);
+    });
   });
   area.addEventListener('dragleave', e => {
     if (e.target === area) area.style.outline = 'none';
-  });
-  area.addEventListener('drop', e => {
-    e.preventDefault();
-    area.style.outline = 'none';
-    const kind = e.dataTransfer.getData('text/plain');
-    if (!MODULE_TYPES[kind]) return;
-    // Convert drop position to canvas coordinates
-    const pointer = state.canvas.getPointer(e);
-    addModule(kind, pointer.x, pointer.y);
   });
 
   // Canvas events
