@@ -16,7 +16,9 @@ import {
   CHART_KIND_NAMES,
   getDefaultChartConfig,
   getDefaultConfig,
-  getKpiCardsLayout
+  getKpiCardsLayout,
+  applyRichSelectionColor,
+  sanitizeRichInlineHtml
 } from './defaults.js';
 import { renderSlideMiniPreview } from './preview.js';
 
@@ -1029,7 +1031,7 @@ function buildRichTextField(labelText, kind, cfg, rawValue, onUpdateHtml, onSync
   return wrap;
 }
 
-function buildTextFormattingControls(parentEl, kind, cfg, notifyCfg) {
+function buildTextFormattingControls(parentEl, kind, cfg, notifyCfg, richCtx = null) {
   const sec = mk('div', 'ed-text-format-sec');
   sec.appendChild(mk('div', 'ed-subsection-title', 'Textausrichtung & Typografie'));
 
@@ -1207,9 +1209,15 @@ function buildTextFormattingControls(parentEl, kind, cfg, notifyCfg) {
   TEXT_COLOR_SWATCHES.forEach((sw) => {
     const b = mk('button', 'ed-color-swatch' + ((cfg.color || '') === sw.val ? ' active' : '') + (!sw.val ? ' ed-swatch-auto' : ''), sw.val ? '' : 'Auto');
     b.type = 'button';
+    b.dataset.colorVal = sw.val;
     b.title = sw.label;
     if (sw.val) b.style.background = sw.bg;
+    b.addEventListener('mousedown', (e) => e.preventDefault());
     b.addEventListener('click', () => {
+      if (richCtx && richCtx.richEl && applyRichSelectionColor(richCtx.richEl, sw.val)) {
+        richCtx.onApplyHtml(sanitizeRichInlineHtml(richCtx.richEl.innerHTML));
+        return;
+      }
       if (!sw.val) delete cfg.color;
       else cfg.color = sw.val;
       notifyCfg(true, true);
@@ -1271,14 +1279,17 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
 
   if (kind === 'paragraph') {
     let htmlTa = null;
+    let richRef = null;
     const initialHtml = cfg.html ?? cfg.text ?? '';
+    const applyParagraphHtml = (htmlVal, commit) => {
+      cfg.html = htmlVal;
+      delete cfg.text;
+      if (htmlTa && htmlTa.value !== htmlVal) htmlTa.value = htmlVal;
+      notifyCfg(commit, false);
+    };
     parentEl.appendChild(
-      buildRichTextField('Rich-Text Editor', kind, cfg, initialHtml, (htmlVal, commit) => {
-        cfg.html = htmlVal;
-        delete cfg.text;
-        if (htmlTa && htmlTa.value !== htmlVal) htmlTa.value = htmlVal;
-        notifyCfg(commit, false);
-      }, (richNode) => {
+      buildRichTextField('Rich-Text Editor', kind, cfg, initialHtml, applyParagraphHtml, (richNode) => {
+        richRef = richNode;
         const htmlDet = document.createElement('details');
         htmlDet.className = 'ed-details';
         const htmlSum = document.createElement('summary');
@@ -1299,20 +1310,26 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
       parentEl.appendChild(parentEl._pendingHtmlDetails);
       delete parentEl._pendingHtmlDetails;
     }
-    buildTextFormattingControls(parentEl, kind, cfg, notifyCfg);
+    buildTextFormattingControls(parentEl, kind, cfg, notifyCfg, richRef ? {
+      richEl: richRef,
+      onApplyHtml: (htmlVal) => applyParagraphHtml(htmlVal, true)
+    } : null);
     return;
   }
 
   if (kind === 'foot') {
     let htmlTa = null;
+    let richRef = null;
     const initialHtml = cfg.html ?? cfg.text ?? '';
+    const applyFootHtml = (htmlVal, commit) => {
+      cfg.html = htmlVal;
+      delete cfg.text;
+      if (htmlTa && htmlTa.value !== htmlVal) htmlTa.value = htmlVal;
+      notifyCfg(commit, false);
+    };
     parentEl.appendChild(
-      buildRichTextField('Fußzeilen-Editor', kind, cfg, initialHtml, (htmlVal, commit) => {
-        cfg.html = htmlVal;
-        delete cfg.text;
-        if (htmlTa && htmlTa.value !== htmlVal) htmlTa.value = htmlVal;
-        notifyCfg(commit, false);
-      }, (richNode) => {
+      buildRichTextField('Fußzeilen-Editor', kind, cfg, initialHtml, applyFootHtml, (richNode) => {
+        richRef = richNode;
         const htmlDet = document.createElement('details');
         htmlDet.className = 'ed-details';
         const htmlSum = document.createElement('summary');
@@ -1333,7 +1350,10 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
       parentEl.appendChild(parentEl._pendingHtmlDetails);
       delete parentEl._pendingHtmlDetails;
     }
-    buildTextFormattingControls(parentEl, kind, cfg, notifyCfg);
+    buildTextFormattingControls(parentEl, kind, cfg, notifyCfg, richRef ? {
+      richEl: richRef,
+      onApplyHtml: (htmlVal) => applyFootHtml(htmlVal, true)
+    } : null);
     return;
   }
 

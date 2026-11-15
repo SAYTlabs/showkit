@@ -408,6 +408,185 @@ export function computeNextKpiBounds(curBounds, prevCfg, nextCfg, stageW = STAGE
 }
 
 /**
+ * Normalizes `<font color="...">` tags produced by browser contentEditable commands
+ * into `<span style="color: ...">...</span>` and strips unsafe tags or event handlers.
+ * Pure string helper; safe in Node and Browser.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function sanitizeRichInlineHtml(raw) {
+  if (typeof raw !== 'string') return '';
+  let out = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<font\b([^>]*)color\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))([^>]*)>/gi, (_m, _a, q1, q2, q3) => {
+      const col = (q1 || q2 || q3 || '').trim();
+      return col ? `<span style="color: ${col}">` : '<span>';
+    })
+    .replace(/<\/font>/gi, '</span>')
+    .replace(/<\/?(div|p)(?:\s[^>]*)?>/gi, (m) => (m.startsWith('</') ? '<br>' : ''))
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  out = out.replace(/(<br>\s*)+$/i, '');
+  return out.trim();
+}
+
+/**
+ * Returns the active non-collapsed DOM Range inside `rootEl`, or null if no text is selected.
+ * @param {HTMLElement|null} rootEl
+ * @returns {Range|null}
+ */
+export function getSelectionRangeInElement(rootEl) {
+  if (!rootEl || typeof window === 'undefined' || !window.getSelection) return null;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (!range || range.collapsed || !rootEl.contains(range.commonAncestorContainer)) return null;
+  return range;
+}
+
+function unwrapDomElement(el) {
+  if (!el || !el.parentNode) return;
+  const parent = el.parentNode;
+  while (el.firstChild) parent.insertBefore(el.firstChild, el);
+  el.remove();
+}
+
+function normalizeFontTagsToSpans(rootEl) {
+  if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return [];
+  const created = [];
+  Array.from(rootEl.querySelectorAll('font')).forEach((f) => {
+    const col = f.getAttribute('color') || f.style?.color || '';
+    const sp = document.createElement('span');
+    if (col) sp.style.color = col;
+    while (f.firstChild) sp.appendChild(f.firstChild);
+    f.replaceWith(sp);
+    created.push(sp);
+  });
+  return created;
+}
+
+function clearInlineColorOnNode(el) {
+  if (!el) return;
+  if (el.tagName === 'FONT') {
+    el.removeAttribute('color');
+    if (el.style) el.style.color = '';
+  } else if (el.style) {
+    el.style.color = '';
+    if (!el.getAttribute('style')?.trim()) el.removeAttribute('style');
+  }
+  if ((el.tagName === 'SPAN' || el.tagName === 'FONT') && el.attributes.length === 0) {
+    unwrapDomElement(el);
+  }
+}
+
+/**
+ * Applies or resets inline text color strictly on the current selection inside `rootEl`.
+ * Returns true if a non-collapsed selection inside `rootEl` was formatted, else false.
+ * @param {HTMLElement|null} rootEl
+ * @param {string} colorVal Empty string resets inline color on the selection back to block default
+ * @returns {boolean}
+ */
+export function applyRichSelectionColor(rootEl, colorVal) {
+  const range = getSelectionRangeInElement(rootEl);
+  if (!range || typeof document === 'undefined') return false;
+  const sel = window.getSelection();
+
+  if (!colorVal) {
+    // 1. Wenn die Auswahl innerhalb eines einzelnen gefaerbten Vorfahren liegt und nur einen Teil umfasst, sauber aufsplitten
+    let coloredAncestor = null;
+    let cur = range.commonAncestorContainer;
+    if (cur && cur.nodeType !== 1) cur = cur.parentElement;
+    while (cur && cur !== rootEl) {
+      if ((cur.style && cur.style.color) || (cur.tagName === 'FONT' && cur.hasAttribute('color'))) {
+        coloredAncestor = cur;
+        break;
+      }
+      cur = cur.parentElement;
+    }
+
+    if (coloredAncestor && (coloredAncestor.textContent || '') !== range.toString()) {
+      const beforeRange = document.createRange();
+      beforeRange.setStart(coloredAncestor, 0);
+      beforeRange.setEnd(range.startContainer, range.startOffset);
+      const afterRange = document.createRange();
+      afterRange.setStart(range.endContainer, range.endOffset);
+      afterRange.setEnd(coloredAncestor, coloredAncestor.childNodes.length);
+
+      const midFrag = range.extractContents();
+      const beforeFrag = beforeRange.extractContents();
+      const afterFrag = afterRange.extractContents();
+
+      Array.from(midFrag.querySelectorAll?.('font, [style*="color"]') || []).forEach(clearInlineColorOnNode);
+
+      const frag = document.createDocumentFragment();
+      if (beforeFrag.textContent || beforeFrag.firstChild) {
+        const bWrap = coloredAncestor.cloneNode(false);
+        bWrap.appendChild(beforeFrag);
+        frag.appendChild(bWrap);
+      }
+      const midSpan = document.createElement('span');
+      midSpan.appendChild(midFrag);
+      frag.appendChild(midSpan);
+      if (afterFrag.textContent || afterFrag.firstChild) {
+        const aWrap = coloredAncestor.cloneNode(false);
+        aWrap.appendChild(afterFrag);
+        frag.appendChild(aWrap);
+      }
+      coloredAncestor.replaceWith(frag);
+      const nextRange = document.createRange();
+      nextRange.selectNodeContents(midSpan);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+      unwrapDomElement(midSpan);
+      return true;
+    }
+
+    // 2. Ansonsten alle schneidenden/umfassenden gefaerbten Elemente innerhalb der Auswahl bereinigen
+    Array.from(rootEl.querySelectorAll('font, [style*="color"]')).forEach((el) => {
+      try {
+        if (range.intersectsNode(el)) clearInlineColorOnNode(el);
+      } catch (_) {}
+    });
+    return true;
+  }
+
+  let applied = false;
+  if (typeof document.execCommand === 'function') {
+    try {
+      document.execCommand('styleWithCSS', false, true);
+    } catch (_) {}
+    try {
+      applied = Boolean(document.execCommand('foreColor', false, colorVal));
+    } catch (_) {
+      applied = false;
+    }
+  }
+  const replaced = normalizeFontTagsToSpans(rootEl);
+  if (replaced.length && sel) {
+    const r = document.createRange();
+    r.selectNodeContents(replaced[replaced.length - 1]);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  if (!applied) {
+    const span = document.createElement('span');
+    span.style.color = colorVal;
+    try {
+      range.surroundContents(span);
+    } catch (_) {
+      span.appendChild(range.extractContents());
+      range.insertNode(span);
+    }
+    if (sel) {
+      const r = document.createRange();
+      r.selectNodeContents(span);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
+  }
+  return true;
+}
+
+/**
  * 12 Canva/PowerPoint-inspired slide templates returning valid ShowKit slide specs.
  * Pure data builders with zero DOM dependencies.
  * @type {Array<{ id: string, category: string, name: string, icon: string, description: string, build: () => Object }>}

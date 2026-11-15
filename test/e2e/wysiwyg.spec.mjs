@@ -1359,6 +1359,186 @@ async function main() {
       JSON.stringify({ state2, state3, state4, state2x2, stateBack2 }));
   }
 
+  // 12g. Partielle Textfarbe: Ausgewaehlter Teiltext im Inline-Editor & Inspector faerben
+  {
+    await page.click('#btn-add-slide');
+    await page.waitForTimeout(180);
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="paragraph"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="paragraph"]');
+    await page.waitForSelector('.ed-inspector .ed-color-swatch[data-color-val="#e6edf7"]', { timeout: 5000 });
+
+    // Basis-Blockfarbe setzen (ohne Textauswahl -> ganzer Block)
+    await page.click('.ed-inspector .ed-color-swatch[data-color-val="#e6edf7"]');
+    await page.waitForTimeout(150);
+
+    const getActiveCenter = () => page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const upper = document.querySelector('.upper-canvas');
+      const obj = c?.getActiveObject();
+      if (!c || !upper || !obj || typeof window.fabric === 'undefined') return null;
+      const rect = upper.getBoundingClientRect();
+      const center = {
+        x: (obj.left || 0) + ((obj.width || 0) * (obj.scaleX || 1)) / 2,
+        y: (obj.top || 0) + ((obj.height || 0) * (obj.scaleY || 1)) / 2
+      };
+      const pt = window.fabric.util.transformPoint(center, c.viewportTransform);
+      return { x: rect.left + pt.x, y: rect.top + pt.y };
+    });
+
+    const selectWordInEl = (selStr, word) => page.evaluate(({ selector, targetWord }) => {
+      const el = document.querySelector(selector);
+      if (!el) return false;
+      el.focus();
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node) {
+        const val = node.nodeValue || '';
+        const idx = val.indexOf(targetWord);
+        if (idx !== -1) {
+          const r = document.createRange();
+          r.setStart(node, idx);
+          r.setEnd(node, idx + targetWord.length);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(r);
+          return sel.toString() === targetWord;
+        }
+        node = walker.nextNode();
+      }
+      return false;
+    }, { selector: selStr, targetWord: word });
+
+    const pPt1 = await getActiveCenter();
+    await page.mouse.dblclick(pPt1.x, pPt1.y);
+    await page.waitForSelector('.ed-inline-edit-overlay .ed-inline-rich', { timeout: 5000 });
+    await page.evaluate(() => {
+      const el = document.querySelector('.ed-inline-edit-overlay .ed-inline-rich');
+      if (el) {
+        el.textContent = 'Erstes Cyan Letztes';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    const selCyanOk = await selectWordInEl('.ed-inline-edit-overlay .ed-inline-rich', 'Cyan');
+    await page.click('.ed-inline-edit-overlay .ed-inline-color-dot[data-rt-color="#38bdf8"]');
+    await page.waitForTimeout(100);
+    await page.click('.ed-inline-edit-overlay .ed-inline-actions button >> nth=0');
+    await page.waitForTimeout(180);
+
+    const afterPartialCyan = await page.evaluate(() => {
+      const wraps = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')];
+      const p = wraps[wraps.length - 1]?.firstElementChild;
+      const spans = p ? [...p.querySelectorAll('span, font')] : [];
+      const cyanSpan = spans.find((s) => s.textContent.trim() === 'Cyan');
+      return {
+        overlayOpen: Boolean(document.querySelector('.ed-inline-edit-overlay')),
+        blockColor: p ? getComputedStyle(p).color : '',
+        spanCount: spans.length,
+        cyanText: cyanSpan?.textContent || '',
+        cyanColor: cyanSpan ? getComputedStyle(cyanSpan).color : '',
+        fullText: p?.textContent?.trim() || ''
+      };
+    });
+
+    // Zweiter Doppelklick: Auto-Reset nur auf selektiertem Wort "Cyan"
+    const pPt2 = await getActiveCenter();
+    await page.mouse.dblclick(pPt2.x, pPt2.y);
+    await page.waitForSelector('.ed-inline-edit-overlay .ed-inline-rich', { timeout: 5000 });
+    const selCyanResetOk = await selectWordInEl('.ed-inline-edit-overlay .ed-inline-rich', 'Cyan');
+    await page.click('.ed-inline-edit-overlay .ed-inline-color-dot[data-rt-color=""]');
+    await page.waitForTimeout(100);
+    await page.click('.ed-inline-edit-overlay .ed-inline-actions button >> nth=0');
+    await page.waitForTimeout(180);
+
+    const afterAutoReset = await page.evaluate(() => {
+      const wraps = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')];
+      const p = wraps[wraps.length - 1]?.firstElementChild;
+      const coloredSpans = p ? [...p.querySelectorAll('span, font')].filter((s) => Boolean(s.style.color)) : [];
+      return {
+        blockColor: p ? getComputedStyle(p).color : '',
+        coloredSpanCount: coloredSpans.length,
+        fullText: p?.textContent?.trim() || ''
+      };
+    });
+
+    // Inspector-Richtext-Editor: Nur "Erstes" gruen faerben (#34d399 -> rgb(52, 211, 153))
+    await page.waitForSelector('.ed-inspector .ed-richtext-editor', { timeout: 5000 });
+    const selInspOk = await selectWordInEl('.ed-inspector .ed-richtext-editor', 'Erstes');
+    await page.click('.ed-inspector .ed-color-swatch[data-color-val="#34d399"]');
+    await page.waitForTimeout(180);
+
+    const afterInspPartial = await page.evaluate(() => {
+      const wraps = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')];
+      const p = wraps[wraps.length - 1]?.firstElementChild;
+      const spans = p ? [...p.querySelectorAll('span, font')] : [];
+      const greenSpan = spans.find((s) => s.textContent.trim() === 'Erstes');
+      return {
+        inspStillPresent: Boolean(document.querySelector('.ed-inspector .ed-richtext-editor')),
+        blockColor: p ? getComputedStyle(p).color : '',
+        spanCount: spans.length,
+        greenText: greenSpan?.textContent || '',
+        greenColor: greenSpan ? getComputedStyle(greenSpan).color : ''
+      };
+    });
+
+    // Heading Inline-Rich-Editor: Nur "Highlight" rot faerben (#f87171 -> rgb(248, 113, 113))
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="heading"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="heading"]');
+    await page.waitForTimeout(150);
+    const hPt = await getActiveCenter();
+    await page.mouse.dblclick(hPt.x, hPt.y);
+    await page.waitForSelector('.ed-inline-edit-overlay .ed-inline-rich', { timeout: 5000 });
+    await page.evaluate(() => {
+      const el = document.querySelector('.ed-inline-edit-overlay .ed-inline-rich');
+      if (el) {
+        el.textContent = 'Titel Highlight Ende';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    const selHeadingOk = await selectWordInEl('.ed-inline-edit-overlay .ed-inline-rich', 'Highlight');
+    await page.click('.ed-inline-edit-overlay .ed-inline-color-dot[data-rt-color="#f87171"]');
+    await page.waitForTimeout(100);
+    await page.click('.ed-inline-edit-overlay .ed-inline-actions button >> nth=0');
+    await page.waitForTimeout(180);
+
+    const afterHeadingPartial = await page.evaluate(() => {
+      const wraps = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')];
+      const h = wraps[wraps.length - 1]?.firstElementChild;
+      const spans = h ? [...h.querySelectorAll('span, font')] : [];
+      const redSpan = spans.find((s) => s.textContent.trim() === 'Highlight');
+      return {
+        headingTag: h?.tagName || '',
+        blockColor: h ? getComputedStyle(h).color : '',
+        spanCount: spans.length,
+        redText: redSpan?.textContent || '',
+        redColor: redSpan ? getComputedStyle(redSpan).color : '',
+        fullText: h?.textContent?.trim() || ''
+      };
+    });
+
+    ok('Partielle Textfarbe aendert im Inline-Overlay (Paragraph & Heading) sowie Inspector nur den markierten Textabschnitt',
+      selCyanOk && !afterPartialCyan.overlayOpen
+      && afterPartialCyan.blockColor === 'rgb(230, 237, 247)'
+      && afterPartialCyan.spanCount === 1
+      && afterPartialCyan.cyanText === 'Cyan'
+      && afterPartialCyan.cyanColor === 'rgb(56, 189, 248)'
+      && selCyanResetOk
+      && afterAutoReset.blockColor === 'rgb(230, 237, 247)'
+      && afterAutoReset.coloredSpanCount === 0
+      && selInspOk && afterInspPartial.inspStillPresent
+      && afterInspPartial.blockColor === 'rgb(230, 237, 247)'
+      && afterInspPartial.spanCount === 1
+      && afterInspPartial.greenText === 'Erstes'
+      && afterInspPartial.greenColor === 'rgb(52, 211, 153)'
+      && selHeadingOk
+      && afterHeadingPartial.blockColor !== 'rgb(248, 113, 113)'
+      && afterHeadingPartial.spanCount === 1
+      && afterHeadingPartial.redText === 'Highlight'
+      && afterHeadingPartial.redColor === 'rgb(248, 113, 113)',
+      JSON.stringify({ afterPartialCyan, afterAutoReset, afterInspPartial, afterHeadingPartial }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

@@ -128,7 +128,7 @@ export function applyTextStyle(node, spec) {
     }
     if (spec.color) {
       node.querySelectorAll('.p-title, .kicker, .big, .sub, th, td, li, p, .cl, .cv').forEach((child) => {
-        if (child && child.style) child.style.color = String(spec.color);
+        if (child && child.style && !child.style.color) child.style.color = String(spec.color);
       });
     }
   }

@@ -26,6 +26,7 @@ import {
   getKpiCardsLayout,
   getRecommendedModuleSize,
   computeNextKpiBounds,
+  sanitizeRichInlineHtml,
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
   DECK_THEMES,
@@ -673,6 +674,35 @@ A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
     && shrink42 && shrink42.w === 420 && shrink42.h === 120
     && keepWide === null
     && twoRows && twoRows.h === 252 && twoRows.w === 420);
+}
+
+// ============================================================================
+// 11. Partielle Textfarbe & Inline-HTML Bereinigung
+// ============================================================================
+
+{
+  const sanitized = sanitizeRichInlineHtml(
+    '<p>Hallo <font color="#38bdf8">Cyan</font> Welt<script>alert(1)</script></p>'
+  );
+  A('rich sanitizeRichInlineHtml wandelt <font color> in <span style> und entfernt unsichere Tags',
+    sanitized === 'Hallo <span style="color: #38bdf8">Cyan</span> Welt'
+    && !sanitized.includes('<script')
+    && !sanitized.includes('<font'));
+
+  const wrap = mkEl('div');
+  const coloredChild = mkEl('span');
+  coloredChild.style.color = '#38bdf8';
+  coloredChild.textContent = 'Cyan';
+  const plainChild = mkEl('span');
+  plainChild.textContent = 'Standard';
+  wrap.appendChild(coloredChild);
+  wrap.appendChild(plainChild);
+  wrap.querySelectorAll = () => [coloredChild, plainChild];
+  applyTextStyle(wrap, { color: '#ffffff' });
+  A('rich applyTextStyle ueberschreibt keine explizite Kind-Textfarbe',
+    wrap.style.color === '#ffffff'
+    && coloredChild.style.color === '#38bdf8'
+    && plainChild.style.color === '#ffffff');
 }
 
 // ============================================================================

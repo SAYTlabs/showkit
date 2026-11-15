@@ -13,7 +13,9 @@ import {
   MODULE_COLORS,
   getDefaultConfig,
   getKpiCardsLayout,
-  getRecommendedModuleSize
+  getRecommendedModuleSize,
+  sanitizeRichInlineHtml,
+  applyRichSelectionColor
 } from './defaults.js';
 import {
   calcScaledDimensions,
@@ -1082,16 +1084,6 @@ function toggleDecorationToken(cfg, tok) {
   else delete cfg.textDecoration;
 }
 
-function sanitizeRichInlineHtml(raw) {
-  if (typeof raw !== 'string') return '';
-  let out = raw
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<\/?(div|p)(?:\s[^>]*)?>/gi, (m) => (m.startsWith('</') ? '<br>' : ''))
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  out = out.replace(/(<br>\s*)+$/i, '');
-  return out.trim();
-}
-
 function applyTextFormatAction(kind, cfg, action) {
   if (!cfg || !action) return false;
   if (action.startsWith('text-align:')) {
@@ -1879,7 +1871,7 @@ export function createCanvasController(opts = {}) {
       { act: 'text-size:down', icon: 'fontDown', title: 'Schrift kleiner' },
       { act: 'text-size:up', icon: 'fontUp', title: 'Schrift größer' }
     ];
-    if (item.kind === 'paragraph' || item.kind === 'foot') {
+    if (item.kind === 'paragraph' || item.kind === 'foot' || item.kind === 'heading') {
       rtButtons.push({ act: 'rich:mark', icon: 'highlight', title: 'Text hervorheben' });
     }
 
@@ -1935,6 +1927,10 @@ export function createCanvasController(opts = {}) {
       dot.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (richInput && applyRichSelectionColor(richInput, sw.val)) {
+          richInput.focus();
+          return;
+        }
         draftStyle.color = sw.val;
         syncInlineVisuals();
       });
@@ -1943,13 +1939,16 @@ export function createCanvasController(opts = {}) {
     overlay.appendChild(rtBar);
 
     if (item.kind === 'heading') {
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.className = 'ed-inline-input';
-      inp.value = item.cfg.text ?? '';
-      overlay.appendChild(inp);
-      primaryInput = inp;
-      readPatch = () => ({ text: inp.value });
+      const rich = document.createElement('div');
+      rich.className = 'ed-inline-rich';
+      rich.contentEditable = 'true';
+      rich.style.minHeight = '36px';
+      rich.style.maxHeight = '90px';
+      rich.innerHTML = sanitizeRichInlineHtml(item.cfg.html || item.cfg.text || '');
+      overlay.appendChild(rich);
+      richInput = rich;
+      primaryInput = rich;
+      readPatch = () => ({ text: sanitizeRichInlineHtml(rich.innerHTML) });
     } else if (item.kind === 'panel') {
       const inp = document.createElement('input');
       inp.type = 'text';
@@ -2127,6 +2126,7 @@ export function createCanvasController(opts = {}) {
       }
       Object.assign(item.cfg, deepClone(patch));
       if ('html' in patch) delete item.cfg.text;
+      if ('text' in patch) delete item.cfg.html;
       renderLiveStage();
       if (hasCallback.onInlineEdit) callbacks.onInlineEdit(item.id, deepClone(patch));
       else callbacks.onChange({ reason: 'inline-edit', item });
