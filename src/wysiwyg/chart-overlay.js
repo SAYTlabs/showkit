@@ -16,6 +16,7 @@ import {
 } from '../chart-data.js';
 import { CHART_KIND_NAMES, getDefaultChartConfig } from './defaults.js';
 import { deepClone } from './history.js';
+import { openChartGalleryModal } from './chart-gallery.js';
 
 let stylesInjected = false;
 
@@ -222,7 +223,7 @@ export function openChartStudioOverlay({
   const existing = document.querySelector('.ed-chart-studio-overlay');
   if (existing) existing.remove();
 
-  const draftKind = kind || 'bar';
+  let draftKind = kind || 'bar';
   let draftCfg = deepClone(cfg || getDefaultChartConfig(draftKind));
   let gridState = chartCfgToTabularGrid(draftKind, draftCfg);
   let clickToAddEnabled = draftKind === 'xyPlot';
@@ -246,6 +247,11 @@ export function openChartStudioOverlay({
 
   const actions = document.createElement('div');
   actions.className = 'ed-chart-studio-actions';
+  const switchKindBtn = document.createElement('button');
+  switchKindBtn.type = 'button';
+  switchKindBtn.className = 'ed-chart-btn ed-chart-switch-kind-btn';
+  switchKindBtn.title = 'Diagrammtyp visuell wechseln (alle 12 Typen)';
+  switchKindBtn.textContent = 'Diagrammtyp (12)';
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
   cancelBtn.className = 'ed-chart-btn';
@@ -254,7 +260,7 @@ export function openChartStudioOverlay({
   applyBtn.type = 'button';
   applyBtn.className = 'ed-chart-btn primary ed-chart-studio-apply';
   applyBtn.textContent = '✓ Übernehmen';
-  actions.append(cancelBtn, applyBtn);
+  actions.append(switchKindBtn, cancelBtn, applyBtn);
   head.append(titleEl, actions);
   dialog.appendChild(head);
 
@@ -909,12 +915,27 @@ export function openChartStudioOverlay({
     onCancel?.();
   }
 
+  function syncDraftKindUi() {
+    titleEl.textContent = `Plot-, Daten- & Formel-Editor · ${CHART_KIND_NAMES[draftKind] || draftKind}`;
+    formulaBox.style.display = draftKind === 'xyPlot' ? 'flex' : 'none';
+    clickModeBtn.style.display = draftKind === 'xyPlot' ? 'inline-flex' : 'none';
+    clickToAddEnabled = draftKind === 'xyPlot';
+    clickModeBtn.classList.toggle('active', clickToAddEnabled);
+    plotHint.textContent = draftKind === 'xyPlot'
+      ? 'Punkte ziehen · Klick setzt Punkt · Rechtsklick löscht Punkt'
+      : (isPointDraggableKind(draftKind) ? 'Punkte/Balken direkt per Maus ziehen' : 'Live-Vorschau');
+  }
+
   function handleCommit() {
     cleanup();
-    onCommit?.(deepClone(draftCfg));
+    onCommit?.(deepClone(draftCfg), draftKind);
   }
 
   function onKeyDown(e) {
+    const galEl = typeof document !== 'undefined' && typeof document.querySelector === 'function'
+      ? document.querySelector('.ed-chart-gallery-overlay')
+      : null;
+    if (galEl && String(galEl.className || '').includes('ed-chart-gallery-overlay')) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -923,6 +944,24 @@ export function openChartStudioOverlay({
   }
 
   window.addEventListener('keydown', onKeyDown, true);
+  switchKindBtn.addEventListener('click', () => {
+    openChartGalleryModal({
+      mode: 'switch',
+      currentKind: draftKind,
+      currentCfg: draftCfg,
+      zIndex: 985,
+      onSelect: (nextKind, nextCfg) => {
+        draftKind = nextKind;
+        draftCfg = deepClone(nextCfg);
+        dragLockAxes = null;
+        gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+        syncDraftKindUi();
+        renderGridTable();
+        renderFormulaSection();
+        renderPreviewSvg();
+      }
+    });
+  });
   cancelBtn.addEventListener('click', handleCancel);
   applyBtn.addEventListener('click', handleCommit);
   overlay.addEventListener('mousedown', (e) => {

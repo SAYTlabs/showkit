@@ -21,7 +21,10 @@ import {
   MODULE_CATEGORIES,
   CHART_KINDS,
   CHART_KIND_NAMES,
+  CHART_CATEGORIES,
+  CHART_KIND_META,
   getDefaultChartConfig,
+  adaptChartConfig,
   getDefaultConfig,
   getKpiCardsLayout,
   getRecommendedModuleSize,
@@ -67,7 +70,8 @@ import {
 import * as EditorEntry from '../src/editor-wysiwyg.js';
 import { validateSpec, renderSlideBody } from '../src/spec.js';
 import { moduleKinds, renderModule, applyTextStyle } from '../src/modules.js';
-import { chartKinds } from '../src/charts.js';
+import { chart, chartKinds } from '../src/charts.js';
+import { createChartMiniThumb, openChartGalleryModal } from '../src/wysiwyg/chart-gallery.js';
 import {
   compileMathExpr,
   validateMathExpr,
@@ -912,6 +916,59 @@ A('def  MODULE_CATEGORIES enthaelt alle 15 Module ohne Luecke',
     directWrap.children[0].tag === 'svg'
     && directWrap.children.some((c) => c.classList?.contains('chart-direct-controls') || String(c.className || '').includes('chart-direct-controls'))
     && md.includes('Regler') && md.includes('a=2'));
+}
+
+// ============================================================================
+// 15. Diagramm-Galerie (CHART_CATEGORIES, CHART_KIND_META, Mini-SVGs, adaptChartConfig)
+// ============================================================================
+
+{
+  const validCatIds = new Set(CHART_CATEGORIES.map((c) => c.id));
+  const allMetaOk = CHART_KINDS.length === 12
+    && CHART_KINDS.every((k) => {
+      const m = CHART_KIND_META[k];
+      return m
+        && m.kind === k
+        && typeof m.title === 'string' && m.title.length > 0
+        && validCatIds.has(m.category) && m.category !== 'all'
+        && typeof m.badge === 'string' && m.badge.length > 0
+        && typeof m.hint === 'string' && m.hint.length > 0
+        && !`${m.title}${m.badge}${m.hint}`.includes('\u2014');
+    });
+  A('gal  CHART_KIND_META & CHART_CATEGORIES decken alle 12 Typen vollstaendig und ohne Em-Dash ab', allMetaOk);
+
+  const allThumbsOk = CHART_KINDS.every((k) => {
+    const svg = chart(k, getDefaultChartConfig(k));
+    const thumb = createChartMiniThumb(k, getDefaultChartConfig(k));
+    return svg?.tag === 'svg'
+      && thumb
+      && thumb.children?.[0]?.tag === 'svg';
+  });
+  A('gal  Alle 12 Diagrammtypen rendern live Mini-SVGs via chart() und createChartMiniThumb()', allThumbsOk);
+
+  const barSrc = { title: 'Umsatz', data: [{ label: 'Q1', value: 120 }, { label: 'Q2', value: 180 }] };
+  const asDonut = adaptChartConfig('bar', barSrc, 'donut');
+  const asHbars = adaptChartConfig('bar', barSrc, 'hbars');
+  const hbarsToPie = adaptChartConfig('hbars', asHbars, 'pie');
+  const hbarsToXy = adaptChartConfig('hbars', asHbars, 'xyPlot');
+  const xyToLine = adaptChartConfig('xyPlot', hbarsToXy, 'line');
+  const multiConv = adaptChartConfig('stackedBar', {
+    title: 'Mix',
+    categories: ['Jan', 'Feb'],
+    series: [{ name: 'S1', values: [10, 20] }]
+  }, 'groupedBars');
+
+  A('gal  adaptChartConfig erhaelt Titel & Daten ueber Typwechsel (inkl. hbars <-> xyPlot)',
+    asDonut.title === 'Umsatz' && asDonut.data?.[1]?.value === 180
+    && asHbars.rows?.length === 2 && asHbars.rows[1].v === 180 && asHbars.rows[0].label === 'Q1'
+    && hbarsToPie.data?.length === 2 && hbarsToPie.data[1].value === 180
+    && hbarsToXy.series?.[0]?.points?.length === 2 && hbarsToXy.series[0].points[1].y === 180
+    && xyToLine.data?.length === 2 && xyToLine.data[0].value === 120
+    && multiConv.labels?.[1] === 'Feb' && multiConv.series?.[0]?.values?.[1] === 20);
+
+  const overlay = openChartGalleryModal({ mode: 'insert' });
+  A('gal  openChartGalleryModal erstellt Gallery-Overlay sicher im DOM',
+    Boolean(overlay) && String(overlay.className).includes('ed-chart-gallery-overlay'));
 }
 
 // ============================================================================

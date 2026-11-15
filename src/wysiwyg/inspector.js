@@ -16,13 +16,16 @@ import {
   MODULE_NAMES,
   CHART_KINDS,
   CHART_KIND_NAMES,
+  CHART_KIND_META,
   getDefaultChartConfig,
+  adaptChartConfig,
   getDefaultConfig,
   getKpiCardsLayout,
   applyRichSelectionColor,
   sanitizeRichInlineHtml
 } from './defaults.js';
 import { renderSlideMiniPreview } from './preview.js';
+import { createChartMiniThumb, openChartGalleryModal } from './chart-gallery.js';
 
 const THEME_COLOR_FIELDS = [
   { key: 'bg', alias: null, label: 'Hintergrund (bg)' },
@@ -2049,75 +2052,6 @@ function buildVisualTableEditor(parentEl, cfg, notifyCfg) {
  * 5. VISUAL CHART EDITOR (ALL 11 CHART KINDS)
  * ============================================================================ */
 
-function adaptChartConfig(oldKind, oldCfg, newKind) {
-  const next = getDefaultChartConfig(newKind);
-  if (oldCfg?.title) next.title = oldCfg.title;
-
-  const singlePointKinds = new Set(['bar', 'donut', 'pie', 'line']);
-  if (singlePointKinds.has(oldKind) && singlePointKinds.has(newKind) && Array.isArray(oldCfg?.data)) {
-    next.data = deepClone(oldCfg.data);
-    return next;
-  }
-
-  if (newKind === 'xyPlot' && oldKind !== 'xyPlot') {
-    if (Array.isArray(oldCfg?.data) && oldCfg.data.length) {
-      next.series = [{
-        name: oldCfg.title || 'Daten',
-        mode: oldKind === 'line' ? 'line' : 'scatter',
-        color: '#38bdf8',
-        regression: oldKind !== 'line',
-        points: oldCfg.data.map((d, i) => ({
-          x: i + 1,
-          y: Number(d?.value ?? d?.v) || 0,
-          ...(d?.label != null ? { label: String(d.label) } : {})
-        }))
-      }];
-      delete next.xAxis.min;
-      delete next.xAxis.max;
-      return next;
-    }
-    if (Array.isArray(oldCfg?.series) && oldCfg.series.length) {
-      next.series = oldCfg.series.map((s, si) => ({
-        name: s?.name || `Serie ${si + 1}`,
-        mode: 'line',
-        color: s?.color || '#38bdf8',
-        points: (Array.isArray(s?.values) ? s.values : []).map((v, i) => ({
-          x: i + 1,
-          y: Number(v) || 0,
-          label: String((oldCfg.labels || oldCfg.categories || [])[i] ?? '')
-        }))
-      }));
-      delete next.xAxis.min;
-      delete next.xAxis.max;
-      return next;
-    }
-  }
-
-  if (oldKind === 'xyPlot' && singlePointKinds.has(newKind) && Array.isArray(oldCfg?.series)) {
-    const ptSeries = oldCfg.series.find((s) => Array.isArray(s?.points) && s.points.length);
-    if (ptSeries) {
-      next.data = ptSeries.points.map((p, i) => ({
-        label: p.label || String(p.x ?? i + 1),
-        value: Number(p.y) || 0
-      }));
-      return next;
-    }
-  }
-
-  const multiSeriesKinds = new Set(['stackedBar', 'lineMulti', 'groupedBars']);
-  if (multiSeriesKinds.has(oldKind) && multiSeriesKinds.has(newKind)) {
-    const oldCats = oldCfg?.categories || oldCfg?.labels;
-    if (Array.isArray(oldCats)) {
-      if (newKind === 'stackedBar') next.categories = deepClone(oldCats);
-      else next.labels = deepClone(oldCats);
-    }
-    if (Array.isArray(oldCfg?.series)) {
-      next.series = deepClone(oldCfg.series);
-    }
-  }
-  return next;
-}
-
 function collectChartParamNames(curKind, cc) {
   const names = new Set(Object.keys(cc?.params || {}));
   if (curKind === 'xyPlot' && Array.isArray(cc?.series)) {
@@ -2260,6 +2194,38 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
       }
     )
   );
+
+  const typeMeta = CHART_KIND_META[curKind] || { title: CHART_KIND_NAMES[curKind] || curKind, badge: '' };
+  const previewBtn = document.createElement('button');
+  previewBtn.type = 'button';
+  previewBtn.className = 'ed-chart-type-preview-btn';
+  previewBtn.title = 'Visuelle Übersicht aller 12 Diagrammtypen öffnen';
+  const miniThumb = createChartMiniThumb(curKind, cfg.cfg || getDefaultChartConfig(curKind));
+  if (miniThumb) previewBtn.appendChild(miniThumb);
+  const foot = document.createElement('div');
+  foot.className = 'ed-chart-type-preview-foot';
+  const footTitle = document.createElement('span');
+  footTitle.className = 'ed-chart-type-preview-title';
+  footTitle.textContent = typeMeta.title + (typeMeta.badge ? ` · ${typeMeta.badge}` : '');
+  const footCta = document.createElement('span');
+  footCta.className = 'ed-chart-type-preview-cta';
+  footCta.textContent = 'Alle 12 Typen...';
+  foot.appendChild(footTitle);
+  foot.appendChild(footCta);
+  previewBtn.appendChild(foot);
+  previewBtn.addEventListener('click', () => {
+    openChartGalleryModal({
+      mode: 'switch',
+      currentKind: curKind,
+      currentCfg: cfg.cfg || getDefaultChartConfig(curKind),
+      onSelect: (nextKind, nextCfg) => {
+        cfg.cfg = nextCfg;
+        cfg.kind = nextKind;
+        notifyCfg(true, true);
+      }
+    });
+  });
+  parentEl.appendChild(previewBtn);
 
   // Datenquelle (Folien-Tabelle live verknuepfen) + CSV-Schnellimport
   const slideTables = (chartCtx?.slideModules || [])

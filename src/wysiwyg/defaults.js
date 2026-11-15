@@ -136,6 +136,100 @@ export const CHART_KIND_NAMES = {
   xyPlot: 'XY- & Funktionsplot (xyPlot)'
 };
 
+export const CHART_CATEGORIES = [
+  { id: 'all', label: 'Alle (12)' },
+  { id: 'compare', label: 'Vergleich & Trend' },
+  { id: 'part', label: 'Anteile & KPI' },
+  { id: 'analysis', label: 'XY, Formeln & Analyse' }
+];
+
+export const CHART_KIND_META = {
+  bar: {
+    kind: 'bar',
+    title: 'Säulendiagramm',
+    category: 'compare',
+    badge: 'Standard',
+    hint: 'Kategorien oder Perioden vertikal vergleichen'
+  },
+  groupedBars: {
+    kind: 'groupedBars',
+    title: 'Gruppierte Säulen',
+    category: 'compare',
+    badge: 'Mehrserie',
+    hint: 'Mehrere Reihen je Kategorie nebeneinander darstellen'
+  },
+  stackedBar: {
+    kind: 'stackedBar',
+    title: 'Gestapelte Säulen',
+    category: 'compare',
+    badge: 'Summe + Anteil',
+    hint: 'Gesamtwert und einzelne Teilsegmente je Kategorie zeigen'
+  },
+  hbars: {
+    kind: 'hbars',
+    title: 'Horizontale Balken',
+    category: 'compare',
+    badge: 'Ranking',
+    hint: 'Rankings, Fortschritte und längere Beschriftungen sauber abbilden'
+  },
+  line: {
+    kind: 'line',
+    title: 'Liniendiagramm',
+    category: 'compare',
+    badge: 'Verlauf',
+    hint: 'Zeitreihe oder Trend einer einzelnen Kennzahl'
+  },
+  lineMulti: {
+    kind: 'lineMulti',
+    title: 'Mehrlinien-Chart',
+    category: 'compare',
+    badge: 'Mehrserie',
+    hint: 'Mehrere Trends gemeinsam über dieselben Zeitschritte vergleichen'
+  },
+  comboBarLine: {
+    kind: 'comboBarLine',
+    title: 'Kombi Balken + Linie',
+    category: 'compare',
+    badge: 'Dual-Achse',
+    hint: 'Absolute Mengen (Balken) und Quote/Marge (Linie) auf zwei Skalen'
+  },
+  donut: {
+    kind: 'donut',
+    title: 'Ringdiagramm',
+    category: 'part',
+    badge: 'Zentrum-KPI',
+    hint: 'Anteile am Ganzen mit Fokus-Kennzahl in der Ringmitte'
+  },
+  pie: {
+    kind: 'pie',
+    title: 'Kreisdiagramm',
+    category: 'part',
+    badge: 'Anteile',
+    hint: 'Klassische prozentuale Aufteilung mehrerer Segmente'
+  },
+  gauge: {
+    kind: 'gauge',
+    title: 'Tacho / Gauge',
+    category: 'part',
+    badge: 'Zielgrad',
+    hint: 'Einzelner Kennwert im Verhältnis zu Ziel- und Maximalwert'
+  },
+  waterfall: {
+    kind: 'waterfall',
+    title: 'Wasserfall',
+    category: 'analysis',
+    badge: 'Brücke',
+    hint: 'Weg vom Basiswert über Zu- und Abgänge bis zum Endergebnis'
+  },
+  xyPlot: {
+    kind: 'xyPlot',
+    title: 'XY- & Funktionsplot',
+    category: 'analysis',
+    badge: 'f(x) · Interaktiv',
+    hint: 'Funktionen f(x), Splines, Regression, Log-Skalen & Live-Slider'
+  }
+};
+
 const CHART_DEFAULTS = {
   bar: {
     data: [
@@ -351,6 +445,123 @@ const MODULE_DEFAULTS = {
 export function getDefaultChartConfig(chartKind) {
   const def = CHART_DEFAULTS[chartKind] || CHART_DEFAULTS.bar;
   return deepClone(def);
+}
+
+/**
+ * Konvertiert eine bestehende Chart-Konfiguration moeglichst verlustfrei auf einen anderen Diagrammtyp.
+ * @param {string} oldKind
+ * @param {Object} oldCfg
+ * @param {string} newKind
+ * @returns {Object}
+ */
+export function adaptChartConfig(oldKind, oldCfg, newKind) {
+  if (oldKind === newKind && oldCfg && typeof oldCfg === 'object') {
+    return deepClone(oldCfg);
+  }
+  const next = getDefaultChartConfig(newKind);
+  if (oldCfg?.title) next.title = oldCfg.title;
+
+  const singlePointKinds = new Set(['bar', 'donut', 'pie', 'line']);
+  if (singlePointKinds.has(oldKind) && singlePointKinds.has(newKind) && Array.isArray(oldCfg?.data)) {
+    next.data = deepClone(oldCfg.data);
+    return next;
+  }
+
+  if (singlePointKinds.has(oldKind) && newKind === 'hbars' && Array.isArray(oldCfg?.data) && oldCfg.data.length) {
+    const pal = ['#38bdf8', '#34d399', '#c084fc', '#fbbf24'];
+    next.rows = oldCfg.data.map((d, i) => ({
+      label: String(d?.label ?? `Punkt ${i + 1}`),
+      sub: '',
+      v: Number(d?.value ?? d?.v) || 0,
+      color: d?.color || pal[i % pal.length]
+    }));
+    const mx = Math.max(...next.rows.map((r) => r.v), 1);
+    next.max = Math.ceil(mx * 1.15);
+    next.unit = '';
+    return next;
+  }
+
+  if (oldKind === 'hbars' && singlePointKinds.has(newKind) && Array.isArray(oldCfg?.rows) && oldCfg.rows.length) {
+    next.data = oldCfg.rows.map((r, i) => ({
+      label: String(r?.label ?? `Zeile ${i + 1}`),
+      value: Number(r?.v ?? r?.value) || 0,
+      ...(r?.color ? { color: r.color } : {})
+    }));
+    return next;
+  }
+
+  if (newKind === 'xyPlot' && oldKind !== 'xyPlot') {
+    if (Array.isArray(oldCfg?.data) && oldCfg.data.length) {
+      next.series = [{
+        name: oldCfg.title || 'Daten',
+        mode: oldKind === 'line' ? 'line' : 'scatter',
+        color: '#38bdf8',
+        regression: oldKind !== 'line',
+        points: oldCfg.data.map((d, i) => ({
+          x: i + 1,
+          y: Number(d?.value ?? d?.v) || 0,
+          ...(d?.label != null ? { label: String(d.label) } : {})
+        }))
+      }];
+      delete next.xAxis.min;
+      delete next.xAxis.max;
+      return next;
+    }
+    if (Array.isArray(oldCfg?.rows) && oldCfg.rows.length) {
+      next.series = [{
+        name: oldCfg.title || 'Daten',
+        mode: 'scatter',
+        color: '#38bdf8',
+        points: oldCfg.rows.map((r, i) => ({
+          x: i + 1,
+          y: Number(r?.v ?? r?.value) || 0,
+          label: String(r?.label ?? '')
+        }))
+      }];
+      delete next.xAxis.min;
+      delete next.xAxis.max;
+      return next;
+    }
+    if (Array.isArray(oldCfg?.series) && oldCfg.series.length) {
+      next.series = oldCfg.series.map((s, si) => ({
+        name: s?.name || `Serie ${si + 1}`,
+        mode: 'line',
+        color: s?.color || '#38bdf8',
+        points: (Array.isArray(s?.values) ? s.values : []).map((v, i) => ({
+          x: i + 1,
+          y: Number(v) || 0,
+          label: String((oldCfg.labels || oldCfg.categories || [])[i] ?? '')
+        }))
+      }));
+      delete next.xAxis.min;
+      delete next.xAxis.max;
+      return next;
+    }
+  }
+
+  if (oldKind === 'xyPlot' && singlePointKinds.has(newKind) && Array.isArray(oldCfg?.series)) {
+    const ptSeries = oldCfg.series.find((s) => Array.isArray(s?.points) && s.points.length);
+    if (ptSeries) {
+      next.data = ptSeries.points.map((p, i) => ({
+        label: p.label || String(p.x ?? i + 1),
+        value: Number(p.y) || 0
+      }));
+      return next;
+    }
+  }
+
+  const multiSeriesKinds = new Set(['stackedBar', 'lineMulti', 'groupedBars']);
+  if (multiSeriesKinds.has(oldKind) && multiSeriesKinds.has(newKind)) {
+    const oldCats = oldCfg?.categories || oldCfg?.labels;
+    if (Array.isArray(oldCats)) {
+      if (newKind === 'stackedBar') next.categories = deepClone(oldCats);
+      else next.labels = deepClone(oldCats);
+    }
+    if (Array.isArray(oldCfg?.series)) {
+      next.series = deepClone(oldCfg.series);
+    }
+  }
+  return next;
 }
 
 /**

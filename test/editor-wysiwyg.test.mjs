@@ -16,6 +16,9 @@ import {
   MODULE_ICONS as DEF_ICONS,
   MODULE_NAMES as DEF_NAMES,
   CHART_KINDS as DEF_CHART_KINDS,
+  CHART_CATEGORIES as DEF_CHART_CATEGORIES,
+  CHART_KIND_META as DEF_CHART_KIND_META,
+  adaptChartConfig as defAdaptChartConfig,
   getDefaultChartConfig as defGetDefaultChartConfig,
   getDefaultConfig as defGetDefaultConfig,
   getKpiCardsLayout as defGetKpiCardsLayout,
@@ -339,10 +342,17 @@ const modularFiles = [
   'src/wysiwyg/canvas.js',
   'src/wysiwyg/inspector.js',
   'src/wysiwyg/preview.js',
-  'src/wysiwyg/startscreen.js'
+  'src/wysiwyg/startscreen.js',
+  'src/wysiwyg/chart-overlay.js',
+  'src/wysiwyg/chart-gallery.js'
 ];
-A('All 7 modular WYSIWYG files exist',
+A('All 9 modular WYSIWYG files exist',
   modularFiles.every((rel) => fs.existsSync(path.join(ROOT, rel))));
+
+A('CHART_CATEGORIES, CHART_KIND_META & adaptChartConfig exported cleanly for all 12 kinds',
+  Array.isArray(DEF_CHART_CATEGORIES) && DEF_CHART_CATEGORIES.length === 4
+  && DEF_CHART_KINDS.every((k) => DEF_CHART_KIND_META[k]?.title && DEF_CHART_KIND_META[k]?.hint)
+  && defAdaptChartConfig('bar', { title: 'T', data: [{ label: 'A', value: 12 }] }, 'xyPlot').series[0].points[0].y === 12);
 
 {
   const combined = modularFiles.map((rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')).join('\n');

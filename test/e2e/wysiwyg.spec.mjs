@@ -1761,6 +1761,87 @@ async function main() {
       JSON.stringify({ tblLinkedInfo: tblLinkedInfo.barCount, hasXyMetaInStage, csvUiRes, ptsBeforeInteract, afterDragY0, ptCountAfterClick, hasParamControlsInEditor, presTooltipVisible, legToggleRes, sliderRes }));
   }
 
+  // 12h. Visuelle Diagramm-Galerie: Alle 12 Typen mit Live-SVGs (Palette, Inspector & Plot-Studio)
+  {
+    await page.goto(`${BASE}/?edit=2`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.ed-tab[data-tab="modules"]', { timeout: 8000 });
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-chart-gallery-btn', { timeout: 8000 });
+
+    const getInspectorChartKind = () => page.evaluate(() => {
+      const fields = [...document.querySelectorAll('.ed-inspector .ed-field')];
+      const f = fields.find((x) => x.querySelector('.ed-field-label')?.textContent?.includes('Diagrammtyp'));
+      return f?.querySelector('select')?.value || '';
+    });
+
+    // 1) Palette -> Diagramm-Galerie (12) -> Suche & Kategorie -> Waterfall einfuegen
+    await page.click('.ed-palette-chart-gallery-btn');
+    await page.waitForSelector('.ed-chart-gallery-overlay .ed-chart-gallery-card', { timeout: 5000 });
+    const paletteGalStats = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.ed-chart-gallery-overlay .ed-chart-gallery-card')];
+      const svgCount = cards.filter((c) => c.querySelector('.ed-chart-gallery-thumb svg.chart')).length;
+      return { cardCount: cards.length, svgCount };
+    });
+
+    await page.click('.ed-chart-gallery-overlay .ed-cg-cat-btn[data-category="analysis"]');
+    const analysisCount = await page.locator('.ed-chart-gallery-overlay .ed-chart-gallery-card').count();
+    await page.fill('.ed-chart-gallery-overlay .ed-cg-search', 'Wasserfall');
+    const searchCount = await page.locator('.ed-chart-gallery-overlay .ed-chart-gallery-card').count();
+    await page.click('.ed-chart-gallery-overlay .ed-chart-gallery-card[data-chart-kind="waterfall"]');
+    await page.waitForSelector('.ed-chart-gallery-overlay', { state: 'detached', timeout: 3000 });
+    const kindAfterInsert = await getInspectorChartKind();
+    const hasInspectorPreviewSvg = await page.locator('.ed-chart-type-preview-btn svg.chart').count() > 0;
+
+    // 2) Inspector-Vorschaukachel -> Galerie im Switch-Modus -> zu gauge wechseln
+    await page.click('.ed-chart-type-preview-btn');
+    await page.waitForSelector('.ed-chart-gallery-overlay .ed-chart-gallery-card', { timeout: 5000 });
+    const switchInitial = await page.evaluate(() => ({
+      activeKind: document.querySelector('.ed-chart-gallery-card.active')?.getAttribute('data-chart-kind') || '',
+      hasActivePill: Boolean(document.querySelector('.ed-chart-gallery-card.active .ed-cg-active-pill')),
+      hasPreviewToggle: Boolean(document.querySelector('.ed-cg-preview-toggle input[type="checkbox"]'))
+    }));
+    await page.check('.ed-cg-preview-toggle input[type="checkbox"]');
+    const ownDataSvgCount = await page.locator('.ed-chart-gallery-overlay .ed-chart-gallery-thumb svg.chart').count();
+    await page.click('.ed-chart-gallery-overlay .ed-chart-gallery-card[data-chart-kind="gauge"]');
+    await page.waitForSelector('.ed-chart-gallery-overlay', { state: 'detached', timeout: 3000 });
+    const kindAfterInspectorSwitch = await getInspectorChartKind();
+
+    // 3) Plot-Studio Overlay -> Typ wechseln (12) -> Esc schliesst nur Galerie -> auf bar wechseln & uebernehmen
+    await page.click('.ed-chart-open-studio-btn');
+    await page.waitForSelector('.ed-chart-studio-overlay .ed-chart-switch-kind-btn', { timeout: 5000 });
+    await page.click('.ed-chart-switch-kind-btn');
+    await page.waitForSelector('.ed-chart-gallery-overlay', { timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.ed-chart-gallery-overlay', { state: 'detached', timeout: 3000 });
+    const studioSurvivedEsc = await page.locator('.ed-chart-studio-overlay').count() === 1;
+
+    await page.click('.ed-chart-switch-kind-btn');
+    await page.waitForSelector('.ed-chart-gallery-overlay', { timeout: 3000 });
+    await page.click('.ed-chart-gallery-overlay .ed-chart-gallery-card[data-chart-kind="bar"]');
+    await page.waitForSelector('.ed-chart-gallery-overlay', { state: 'detached', timeout: 3000 });
+    const studioTitleAfterSwitch = await page.textContent('.ed-chart-studio-title');
+    await page.click('.ed-chart-studio-apply');
+    await page.waitForSelector('.ed-chart-studio-overlay', { state: 'detached', timeout: 3000 });
+    const kindAfterStudioApply = await getInspectorChartKind();
+
+    ok('12h: Visuelle 12-Typen Diagramm-Galerie mit Live-SVGs (Palette, Inspector & Plot-Studio)',
+      paletteGalStats.cardCount === 12
+      && paletteGalStats.svgCount === 12
+      && analysisCount === 2
+      && searchCount === 1
+      && kindAfterInsert === 'waterfall'
+      && hasInspectorPreviewSvg
+      && switchInitial.activeKind === 'waterfall'
+      && switchInitial.hasActivePill
+      && switchInitial.hasPreviewToggle
+      && ownDataSvgCount === 12
+      && kindAfterInspectorSwitch === 'gauge'
+      && studioSurvivedEsc
+      && String(studioTitleAfterSwitch || '').includes('Säulendiagramm')
+      && kindAfterStudioApply === 'bar',
+      JSON.stringify({ paletteGalStats, analysisCount, searchCount, kindAfterInsert, hasInspectorPreviewSvg, switchInitial, ownDataSvgCount, kindAfterInspectorSwitch, studioSurvivedEsc, studioTitleAfterSwitch, kindAfterStudioApply }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

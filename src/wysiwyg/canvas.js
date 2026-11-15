@@ -1777,8 +1777,9 @@ export function createCanvasController(opts = {}) {
         }
         return tblObj.cfg.refId;
       },
-      onCommit: (nextChartCfg) => {
+      onCommit: (nextChartCfg, nextKind) => {
         if (!item.cfg) item.cfg = { kind: 'bar', cfg: {}, legend: [] };
+        if (nextKind) item.cfg.kind = nextKind;
         item.cfg.cfg = nextChartCfg;
         updateModuleVisual(item.id, null);
         if (hasCallback.onInlineEdit) callbacks.onInlineEdit(item.id, deepClone(item.cfg));

@@ -29,6 +29,7 @@ import {
   DECK_TEMPLATES,
   createDeckFromTemplate
 } from './wysiwyg/defaults.js';
+import { openChartGalleryModal } from './wysiwyg/chart-gallery.js';
 import {
   deepClone,
   calcScaledDimensions,
@@ -290,6 +291,28 @@ const EDITOR_CSS = `
   .ed-palette-item:hover { border-color: #38bdf8; background: #1e293b; }
   .ed-palette-ico { font-size: 16px; line-height: 1; color: #38bdf8; }
   .ed-palette-name { font-size: 11px; color: #cbd5e1; }
+  .ed-palette-chart-gallery-btn {
+    width: 100%;
+    margin-top: 6px;
+    padding: 7px 8px;
+    border-radius: 7px;
+    border: 1px dashed #334155;
+    background: rgba(56, 189, 248, 0.08);
+    color: #7dd3fc;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: border-color 0.12s, background 0.12s, color 0.12s;
+  }
+  .ed-palette-chart-gallery-btn:hover {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.16);
+    color: #e0f2fe;
+  }
 
   .ed-canvas-area {
     flex: 1; min-width: 0; min-height: 0; overflow: auto;
@@ -1418,11 +1441,38 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         grid.appendChild(item);
       });
       paletteEl.appendChild(grid);
+      if (catName === 'Data') {
+        const galBtn = document.createElement('button');
+        galBtn.type = 'button';
+        galBtn.className = 'ed-palette-chart-gallery-btn';
+        galBtn.title = 'Visuelle Übersicht aller 12 Diagrammtypen öffnen';
+        galBtn.innerHTML =
+          '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<rect x="3" y="3" width="7" height="7" rx="1"/>' +
+          '<rect x="14" y="3" width="7" height="7" rx="1"/>' +
+          '<rect x="3" y="14" width="7" height="7" rx="1"/>' +
+          '<path d="M14 20l2-3 2 2 3-4"/>' +
+          '</svg>' +
+          '<span>Diagramm-Galerie (12)</span>';
+        galBtn.addEventListener('click', () => {
+          openChartGalleryModal({
+            mode: 'insert',
+            onSelect: (nextKind, nextCfg) => {
+              addModuleAt('chart', undefined, undefined, {
+                kind: nextKind,
+                cfg: nextCfg,
+                legend: []
+              });
+            }
+          });
+        });
+        paletteEl.appendChild(galBtn);
+      }
     });
   }
 
-  function addModuleAt(kind, x, y) {
-    const cfg = getDefaultConfig(kind);
+  function addModuleAt(kind, x, y, cfgOverride) {
+    const cfg = cfgOverride ? deepClone(cfgOverride) : getDefaultConfig(kind);
     const bounds = x !== undefined && y !== undefined ? { x, y, ...getRecommendedModuleSize(kind, cfg) } : undefined;
     canvasCtrl.addModuleObject(kind, cfg, bounds);
     commitSlideHistory(true);
