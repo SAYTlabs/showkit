@@ -188,7 +188,8 @@ function buildToolbar() {
   // View group
   t.appendChild(iconBtn('＋', zoomIn, 'Zoom In'));
   t.appendChild(iconBtn('－', zoomOut, 'Zoom Out'));
-  t.appendChild(iconBtn('🔍', resetZoom, 'Reset Zoom'));
+  t.appendChild(iconBtn('🔍', resetZoom, 'Reset Zoom (100%)'));
+  t.appendChild(iconBtn('⛶', fitCanvasToView, 'Ganzes Canvas anzeigen (F)'));
   t.appendChild(iconBtn('▦', toggleGrid, 'Toggle Grid'));
   t.appendChild(iconBtn('🧲', toggleSnap, 'Toggle Snap'));
 
@@ -201,6 +202,13 @@ function buildToolbar() {
   }
   sel.value = state.canvasSize;
   sel.addEventListener('change', e => setCanvasSize(e.target.value));
+
+  el('span', { parent: t, text: '|', style: { margin: '0 6px', color: c.border } });
+
+  // Preview buttons
+  t.appendChild(iconBtn('👁', () => togglePreview('split'), 'Split-Screen Vorschau (P)'));
+  t.appendChild(iconBtn('🖥', () => togglePreview('full'), 'Vollbild Vorschau'));
+  t.appendChild(iconBtn('📝', () => togglePreview('markdown'), 'Markdown Vorschau'));
 
   // Theme toggle (right-aligned)
   const spacer = el('div', { parent: t, style: { flex: '1' } });
@@ -762,6 +770,21 @@ function centerCanvas() {
   applyPan();
 }
 
+// Fit entire canvas into view ("Weitwinkel"/Übersicht)
+function fitCanvasToView() {
+  if (!state.canvas) return;
+  const area = state.canvasAreaEl;
+  const size = CONFIG.CANVAS_SIZES[state.canvasSize];
+  const margin = 40;
+  const availW = area.clientWidth - margin * 2;
+  const availH = area.clientHeight - margin * 2;
+  const z = Math.max(CONFIG.MIN_ZOOM, Math.min(CONFIG.MAX_ZOOM, Math.min(availW / size.width, availH / size.height)));
+  state.zoom = z;
+  state.pan = { x: (area.clientWidth - size.width * z) / 2, y: (area.clientHeight - size.height * z) / 2 };
+  applyPan();
+  updateStatus();
+}
+
 function applyPan() {
   if (!state.canvas) return;
   // viewportTransform: [zoom, 0, 0, zoom, panX, panY]
@@ -921,65 +944,73 @@ function createModuleVisual(kind, cfg, w, h, mod) {
     left: 10, top: 8, fontSize: 13, fill: mod.color, fontFamily: 'system-ui', fontWeight: 'bold'
   }));
   const contentY = 32;
+  const PAD = 8; // inner padding for content
 
   if (kind === 'heading') {
     const lvl = Math.min(4, Math.max(1, cfg.level | 0 || 2));
-    const fs = lvl === 1 ? 32 : lvl === 2 ? 24 : lvl === 3 ? 18 : 14;
-    parts.push(new fabric.Text(cfg.text || '', { left: 10, top: contentY, fontSize: fs, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+    const fs = Math.min(lvl === 1 ? 32 : lvl === 2 ? 24 : lvl === 3 ? 18 : 14, (h - contentY - PAD) * 0.7);
+    parts.push(new fabric.Text(cfg.text || '', { left: PAD, top: contentY, fontSize: fs, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold', width: w - PAD * 2, splitChars: true }));
   } else if (kind === 'paragraph' || kind === 'foot') {
     // paragraph/foot use html field; strip tags for preview
     const plain = (cfg.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    parts.push(new fabric.Text(plain.slice(0, 200), { left: 10, top: contentY, fontSize: 12, fill: c.text, fontFamily: 'system-ui', width: w - 20, splitChars: true }));
+    const maxChars = Math.floor((h - contentY - PAD) / 16) * Math.floor((w - PAD * 2) / 7);
+    parts.push(new fabric.Text(plain.slice(0, Math.max(20, maxChars)), { left: PAD, top: contentY, fontSize: 12, fill: c.text, fontFamily: 'system-ui', width: w - PAD * 2, splitChars: true, lineHeight: 1.3 }));
   } else if (kind === 'list') {
     let y = contentY;
-    (cfg.items || []).slice(0, 6).forEach(item => {
-      parts.push(new fabric.Text('• ' + item, { left: 10, top: y, fontSize: 13, fill: c.text, fontFamily: 'system-ui' }));
+    const maxItems = Math.floor((h - contentY - PAD) / 20);
+    (cfg.items || []).slice(0, Math.max(1, maxItems)).forEach(item => {
+      parts.push(new fabric.Text('• ' + String(item).slice(0, Math.floor((w - PAD * 2) / 8)), { left: PAD, top: y, fontSize: 13, fill: c.text, fontFamily: 'system-ui' }));
       y += 20;
     });
   } else if (kind === 'kpiCards') {
     const items = cfg.items || [];
-    const cardW = (w - 20) / Math.min(items.length, 4);
-    items.slice(0, 4).forEach((item, i) => {
-      const cx = 10 + i * cardW;
-      parts.push(new fabric.Rect({ left: cx, top: contentY, width: cardW - 6, height: 50, fill: mod.color + '11', stroke: mod.color, strokeWidth: 1, rx: 3, ry: 3 }));
+    const n = Math.max(1, Math.min(items.length, 4));
+    const cardW = (w - PAD * 2) / n;
+    const cardH = Math.min(50, h - contentY - PAD);
+    items.slice(0, n).forEach((item, i) => {
+      const cx = PAD + i * cardW;
+      parts.push(new fabric.Rect({ left: cx, top: contentY, width: cardW - 6, height: cardH, fill: mod.color + '11', stroke: mod.color, strokeWidth: 1, rx: 3, ry: 3 }));
       const dec = item.dec | 0 || 0;
       const val = item.valueText != null ? String(item.valueText) : String(Number(item.value ?? 0).toFixed(dec));
-      parts.push(new fabric.Text(val, { left: cx + 6, top: contentY + 6, fontSize: 16, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
-      parts.push(new fabric.Text(String(item.label || ''), { left: cx + 6, top: contentY + 32, fontSize: 10, fill: c.border, fontFamily: 'system-ui' }));
+      parts.push(new fabric.Text(val, { left: cx + 6, top: contentY + 4, fontSize: Math.min(16, cardH * 0.4), fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+      parts.push(new fabric.Text(String(item.label || '').slice(0, 12), { left: cx + 6, top: contentY + cardH - 16, fontSize: 10, fill: c.border, fontFamily: 'system-ui' }));
     });
   } else if (kind === 'chart') {
     const chartType = cfg.kind || 'bar';
-    parts.push(new fabric.Text('📊 ' + chartType, { left: 10, top: contentY, fontSize: 13, fill: c.text, fontFamily: 'system-ui' }));
+    parts.push(new fabric.Text('📊 ' + chartType, { left: PAD, top: contentY, fontSize: 13, fill: c.text, fontFamily: 'system-ui' }));
     const barY = contentY + 24;
+    const chartH = h - barY - PAD;
     if (chartType === 'bar' || chartType === 'serie' || chartType === 'comboBarLine') {
-      const bw = (w - 20) / 6;
+      const bw = (w - PAD * 2) / 6;
       for (let i = 0; i < 5; i++) {
-        const bh = 10 + ((i * 7) % 40);
-        parts.push(new fabric.Rect({ left: 10 + i * bw, top: barY + (50 - bh), width: bw - 4, height: bh, fill: mod.color, opacity: 0.6 }));
+        const bh = Math.max(4, (10 + ((i * 7) % 40)) * (chartH / 60));
+        parts.push(new fabric.Rect({ left: PAD + i * bw, top: barY + (chartH - bh), width: bw - 4, height: bh, fill: mod.color, opacity: 0.6 }));
       }
-    } else if (chartType === 'pie') {
-      parts.push(new fabric.Circle({ left: w / 2 - 25, top: contentY + 10, radius: 25, fill: mod.color, opacity: 0.6 }));
+    } else if (chartType === 'pie' || chartType === 'donut') {
+      const r = Math.min(25, chartH / 2 - 4);
+      parts.push(new fabric.Circle({ left: w / 2 - r, top: barY + 4, radius: r, fill: mod.color, opacity: 0.6 }));
     } else if (chartType === 'gauge') {
-      parts.push(new fabric.Text('75%', { left: w / 2 - 20, top: contentY + 15, fontSize: 28, fill: mod.color, fontFamily: 'system-ui', fontWeight: 'bold' }));
+      parts.push(new fabric.Text('75%', { left: w / 2 - 20, top: barY + 4, fontSize: Math.min(28, chartH * 0.5), fill: mod.color, fontFamily: 'system-ui', fontWeight: 'bold' }));
     }
   } else if (kind === 'table') {
     const cols = cfg.headers || [];
     const rows = cfg.rows || [];
-    const colW = (w - 20) / Math.max(cols.length, 1);
-    cols.forEach((header, ci) => parts.push(new fabric.Text(String(header), { left: 10 + ci * colW, top: contentY, fontSize: 11, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' })));
-    rows.slice(0, 4).forEach((row, ri) => {
+    const colW = (w - PAD * 2) / Math.max(cols.length, 1);
+    const maxRows = Math.floor((h - contentY - PAD) / 16) - 1;
+    cols.forEach((header, ci) => parts.push(new fabric.Text(String(header).slice(0, 10), { left: PAD + ci * colW, top: contentY, fontSize: 11, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' })));
+    rows.slice(0, Math.max(1, maxRows)).forEach((row, ri) => {
       const ry = contentY + 18 + ri * 16;
-      row.forEach((cell, ci) => parts.push(new fabric.Text(String(cell), { left: 10 + ci * colW, top: ry, fontSize: 10, fill: c.text, fontFamily: 'system-ui' })));
+      row.forEach((cell, ci) => parts.push(new fabric.Text(String(cell).slice(0, 10), { left: PAD + ci * colW, top: ry, fontSize: 10, fill: c.text, fontFamily: 'system-ui' })));
     });
   } else if (kind === 'panel') {
-    parts.push(new fabric.Text(cfg.title || 'Panel', { left: 10, top: contentY, fontSize: 14, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
-    parts.push(new fabric.Text(`${cfg.modules?.length || 0} Module`, { left: 10, top: contentY + 20, fontSize: 12, fill: c.border, fontFamily: 'system-ui' }));
+    parts.push(new fabric.Text(String(cfg.title || 'Panel').slice(0, Math.floor((w - PAD * 2) / 9)), { left: PAD, top: contentY, fontSize: 14, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+    parts.push(new fabric.Text(`${cfg.modules?.length || 0} Module`, { left: PAD, top: contentY + 20, fontSize: 12, fill: c.border, fontFamily: 'system-ui' }));
   } else if (kind === 'grid2') {
     const cols = cfg.columns || [];
-    const colW = (w - 20) / Math.max(cols.length, 1);
+    const colW = (w - PAD * 2) / Math.max(cols.length, 1);
     cols.forEach((col, i) => {
-      const cx = 10 + i * colW;
-      parts.push(new fabric.Text(col.title || `Spalte ${i + 1}`, { left: cx, top: contentY, fontSize: 12, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
+      const cx = PAD + i * colW;
+      parts.push(new fabric.Text(String(col.title || `Spalte ${i + 1}`).slice(0, 12), { left: cx, top: contentY, fontSize: 12, fill: c.text, fontFamily: 'system-ui', fontWeight: 'bold' }));
       parts.push(new fabric.Text(`${col.modules?.length || 0} Module`, { left: cx, top: contentY + 16, fontSize: 10, fill: c.border, fontFamily: 'system-ui' }));
     });
   }
@@ -1181,8 +1212,135 @@ function setupKeyboard() {
       else if (e.key === 's' || e.key === 'S') { e.preventDefault(); saveDeck(); }
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       if (state.selectedId) { e.preventDefault(); deleteSelected(); }
+    } else if (e.key === 'p' || e.key === 'P') {
+      togglePreview(previewMode ? null : 'split');
+    } else if (e.key === 'f' || e.key === 'F') {
+      fitCanvasToView();
     }
   });
+}
+
+// ============================================================================
+// Preview / Split-Screen
+// ============================================================================
+let previewMode = null; // null | 'split' | 'full' | 'markdown'
+
+function togglePreview(mode) {
+  if (previewMode === mode) { closePreview(); return; }
+  previewMode = mode;
+  showPreview();
+}
+
+function showPreview() {
+  const c = colors();
+  closePreview();
+  if (!previewMode) return;
+  saveCurrentSlideToSpec();
+  const spec = state.spec;
+
+  if (previewMode === 'split') {
+    state.previewEl = el('div', {
+      parent: state.mainEl,
+      style: { width: '45%', background: c.panel, borderLeft: `1px solid ${c.border}`, overflow: 'auto', padding: '16px', flexShrink: 0 }
+    });
+  } else {
+    state.previewEl = el('div', {
+      parent: document.body,
+      style: { position: 'fixed', inset: '0', background: c.bg, zIndex: 500, overflow: 'auto', padding: '24px' }
+    });
+  }
+  renderPreviewContent(state.previewEl, spec, previewMode);
+  updateStatus();
+}
+
+function closePreview() {
+  if (state.previewEl) { state.previewEl.remove(); state.previewEl = null; }
+  previewMode = null;
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function renderPreviewContent(container, spec, mode) {
+  const c = colors();
+  container.innerHTML = '';
+  if (mode !== 'split') {
+    btn('✕ Schließen (P)', closePreview, { parent: container, style: { position: 'sticky', top: '0', marginBottom: '16px' } });
+    const modes = el('div', { parent: container, style: { display: 'flex', gap: '8px', marginBottom: '16px' } });
+    [['full', '🖥 Vollbild'], ['markdown', '📝 Markdown'], ['split', '⬛ Split']].forEach(([m, label]) => {
+      const b = btn(label, () => togglePreview(m), { parent: modes });
+      if (m === mode) b.style.fontWeight = 'bold';
+    });
+  }
+  if (mode === 'markdown') { renderMarkdownPreview(container, spec); return; }
+  (spec?.topics || []).forEach((topic, ti) => {
+    el('h2', { parent: container, text: topic.name || `Thema ${ti + 1}`, style: { color: c.accent, borderBottom: `2px solid ${c.accent}`, paddingBottom: '8px', marginTop: '24px' } });
+    (topic.slides || []).forEach((slide, si) => {
+      const slideEl = el('div', { parent: container, style: { margin: '16px 0', padding: '16px', background: c.panel, borderRadius: '8px', border: `1px solid ${c.border}` } });
+      el('h3', { parent: slideEl, text: `${si + 1}. ${slide.title || 'Folie'}`, style: { marginTop: '0', color: c.text } });
+      (slide.modules || []).forEach(m => renderModulePreview(slideEl, m, c));
+    });
+  });
+}
+
+function renderModulePreview(parent, m, c) {
+  const type = m.type || 'unknown';
+  const div = el('div', { parent, style: { margin: '8px 0', padding: '10px', background: c.bg, borderRadius: '6px', borderLeft: `3px solid ${MODULE_TYPES[type]?.color || c.border}` } });
+  el('div', { parent: div, text: `${MODULE_TYPES[type]?.icon || '❓'} ${MODULE_TYPES[type]?.name || type}`, style: { fontSize: '11px', color: c.border, marginBottom: '4px', textTransform: 'uppercase' } });
+  if (type === 'heading') el('div', { parent: div, text: m.text || '', style: { fontWeight: 'bold', fontSize: '18px', color: c.text } });
+  else if (type === 'paragraph' || type === 'foot') el('div', { parent: div, html: m.html || '', style: { color: c.text, fontSize: '14px' } });
+  else if (type === 'list') el('ul', { parent: div, html: (m.items || []).map(i => `<li style="color:${c.text}">${esc(String(i))}</li>`).join('') });
+  else if (type === 'kpiCards') {
+    const row = el('div', { parent: div, style: { display: 'flex', gap: '12px' } });
+    (m.items || []).forEach(item => {
+      const card = el('div', { parent: row, style: { padding: '8px 14px', background: c.panel, borderRadius: '6px', border: `1px solid ${c.border}` } });
+      el('div', { parent: card, text: String(item.valueText ?? item.value ?? ''), style: { fontSize: '22px', fontWeight: 'bold', color: c.accent } });
+      el('div', { parent: card, text: String(item.label || ''), style: { fontSize: '12px', color: c.border } });
+    });
+  }
+  else if (type === 'chart') el('div', { parent: div, text: `📊 ${m.kind || 'bar'} (Daten-Preview)`, style: { color: c.text } });
+  else if (type === 'table') {
+    const t = el('table', { parent: div, style: { borderCollapse: 'collapse', fontSize: '13px' } });
+    const hr = el('tr', { parent: t });
+    (m.headers || []).forEach(h => el('th', { parent: hr, text: String(h), style: { border: `1px solid ${c.border}`, padding: '4px 10px', background: c.panel, color: c.text } }));
+    (m.rows || []).forEach(row => {
+      const tr = el('tr', { parent: t });
+      row.forEach(cell => el('td', { parent: tr, text: String(cell), style: { border: `1px solid ${c.border}`, padding: '4px 10px', color: c.text } }));
+    });
+  }
+  else el('div', { parent: div, text: `[${type}]`, style: { color: c.border, fontStyle: 'italic' } });
+}
+
+function renderMarkdownPreview(container, spec) {
+  const c = colors();
+  const md = specToMarkdown(spec);
+  btn('📋 Markdown kopieren', () => {
+    navigator.clipboard.writeText(md).then(() => alert('Markdown kopiert!'));
+  }, { parent: container, style: { marginBottom: '16px' } });
+  el('pre', {
+    parent: container, text: md,
+    style: { background: c.panel, padding: '16px', borderRadius: '8px', overflow: 'auto', fontSize: '13px', lineHeight: '1.5', color: c.text, whiteSpace: 'pre-wrap', fontFamily: 'monospace' }
+  });
+}
+
+function specToMarkdown(spec) {
+  const lines = [`# ${spec?.brand || 'Präsentation'}`, ''];
+  (spec?.topics || []).forEach((topic, ti) => {
+    lines.push(`## ${topic.name || `Thema ${ti + 1}`}`, '');
+    (topic.slides || []).forEach((slide, si) => {
+      lines.push(`### Folie ${si + 1}: ${slide.title || 'Unbenannt'}`, '');
+      (slide.modules || []).forEach(m => {
+        const t = m.type || 'unknown';
+        if (t === 'heading') lines.push(`**${m.text || ''}** (H${m.level || 2})`, '');
+        else if (t === 'paragraph' || t === 'foot') lines.push((m.html || '').replace(/<[^>]+>/g, ''), '');
+        else if (t === 'list') { (m.items || []).forEach(i => lines.push(`- ${i}`)); lines.push(''); }
+        else if (t === 'kpiCards') { (m.items || []).forEach(i => lines.push(`- **${i.valueText ?? i.value}**: ${i.label}`)); lines.push(''); }
+        else if (t === 'chart') lines.push(`> 📊 Chart: ${m.kind || 'bar'}`, '');
+        else if (t === 'table') lines.push(`> 📋 Tabelle: ${(m.headers || []).join(', ')}`, '');
+        else lines.push(`> [${t}]`, '');
+      });
+    });
+  });
+  return lines.join('\n');
 }
 
 // ============================================================================
@@ -1202,10 +1360,11 @@ async function init() {
     buildStatus();
     setupKeyboard();
     loadSpec(state.spec);
+    fitCanvasToView();
     console.log('[showkit] WYSIWYG editor ready');
   } catch (err) {
     console.error('[showkit] Init failed:', err);
-    document.body.innerHTML = `<div style="padding:40px;font-family:system-ui;color:#e04848"><h2>Editor konnte nicht geladen werden</h2><p>${err.message}</p><p>Fabric.js konnte nicht vom CDN geladen werden. Bitte Internetverbindung prüfen.</p></div>`;
+    document.body.innerHTML = `<div style="padding:40px;font-family:system-ui;color:#e04848"><h2>Editor konnte nicht geladen werden</h2><p>${err.message}</p></div>`;
   }
 }
 
