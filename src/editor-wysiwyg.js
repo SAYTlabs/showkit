@@ -557,9 +557,14 @@ function buildCanvas() {
   const c = colors();
   const area = state.canvasAreaEl;
   area.innerHTML = '';
+  area.style.padding = '20px';
+  area.style.display = 'flex';
+  area.style.alignItems = 'flex-start';
+  area.style.justifyContent = 'center';
 
-  // Canvas element that Fabric.js will use
-  const canvasEl = el('canvas', { id: 'showkit-wysiwyg-canvas', parent: area });
+  // Wrapper to hold the canvas + grid
+  const wrapper = el('div', { parent: area, style: { position: 'relative', flexShrink: 0 } });
+  const canvasEl = el('canvas', { id: 'showkit-wysiwyg-canvas', parent: wrapper });
 
   const size = CONFIG.CANVAS_SIZES[state.canvasSize];
   state.canvas = new fabric.Canvas('showkit-wysiwyg-canvas', {
@@ -571,11 +576,11 @@ function buildCanvas() {
   });
 
   // Drop zone for drag & drop from palette
-  // Attach to area AND fabric container (upper-canvas blocks events)
-  const dropTargets = [area];
-  const fabricContainer = area.querySelector('.canvas-container');
+  // Fabric.js creates upper-canvas that intercepts events, register on all layers
+  const dropTargets = [area, wrapper];
+  const fabricContainer = wrapper.querySelector('.canvas-container');
   if (fabricContainer) dropTargets.push(fabricContainer);
-  const upperCanvas = area.querySelector('.upper-canvas');
+  const upperCanvas = wrapper.querySelector('.upper-canvas');
   if (upperCanvas) dropTargets.push(upperCanvas);
 
   dropTargets.forEach(target => {
