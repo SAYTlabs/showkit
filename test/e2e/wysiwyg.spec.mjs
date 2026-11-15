@@ -847,11 +847,35 @@ async function main() {
     await page.waitForTimeout(100);
     const floatHasDistBtn = await page.evaluate(() => Boolean(document.querySelector('.ed-float-toolbar [data-action="dist:horizontal"]')));
 
-    // Sprechernotizen eintragen & Referentenansicht (#btn-presenter) pruefen
+    // Sprechernotizen im PowerPoint-Notiz-Dock (#ed-notes-dock) & Markdown-Formatierung pruefen
+    await page.waitForSelector('#ed-notes-dock #ed-dock-notes-input', { timeout: 5000 });
+    await page.locator('#ed-dock-notes-input').fill('### Q4 Fokus\nBitte auf **Q4-KPIs** und *Marge* sowie ==Kernziel== hinweisen.\n- Punkt A\n> 💡 Hinweis');
+    await page.waitForTimeout(80);
+    await page.click('#ed-notes-dock [data-md-act="cue"]');
+    await page.waitForTimeout(80);
+
+    // Umschalten der Notiz-Ansicht (Editor / Split / Vorschau) & Groesse (Gross / Normal)
+    await page.click('#ed-notes-dock [data-notes-mode="preview"]');
+    const dockModePreview = await page.evaluate(() => document.querySelector('.ed-notes-dock-body')?.dataset?.mode);
+    await page.click('#ed-notes-dock [data-notes-mode="split"]');
+    const dockModeSplit = await page.evaluate(() => document.querySelector('.ed-notes-dock-body')?.dataset?.mode);
+    await page.click('#btn-notes-expand');
+    const isNotesExpanded = await page.evaluate(() => document.querySelector('#ed-notes-dock')?.classList.contains('expanded'));
+    await page.click('#btn-notes-expand');
     await page.click('.ed-insp-tab[data-insp-tab="slide"]');
-    await page.waitForSelector('#ed-slide-notes', { timeout: 5000 });
-    await page.locator('#ed-slide-notes').fill('Bitte auf Q4-KPIs und Marge hinweisen.');
-    await page.waitForTimeout(100);
+
+    const dockMdPreviewInfo = await page.evaluate(() => {
+      const prev = document.querySelector('#ed-dock-notes-preview');
+      const inspTa = document.querySelector('#ed-slide-notes');
+      return {
+        hasH3: Boolean(prev?.querySelector('h3.md-h3')),
+        hasStrong: Boolean(prev?.querySelector('strong')),
+        hasMark: Boolean(prev?.querySelector('mark.md-mark')),
+        hasQuote: Boolean(prev?.querySelector('blockquote.md-quote')),
+        hasCue: Boolean(prev?.querySelector('span.md-cue')),
+        inspSynced: Boolean(inspTa && inspTa.value.includes('**Q4-KPIs**'))
+      };
+    });
 
     await page.click('#btn-presenter');
     await page.waitForSelector('#preview-modal .ed-presenter-view', { timeout: 5000 });
@@ -859,7 +883,9 @@ async function main() {
       hasCurrentHost: Boolean(document.querySelector('.ed-presenter-current-host .wysiwyg-preview-scaler')),
       hasNextCard: Boolean(document.querySelector('.ed-presenter-next-card')),
       hasTimer: Boolean(document.querySelector('#presenter-timer')),
-      notesText: document.querySelector('#presenter-notes-body')?.textContent?.trim() || ''
+      notesText: document.querySelector('#presenter-notes-body')?.textContent?.trim() || '',
+      notesHasFormattedStrong: Boolean(document.querySelector('#presenter-notes-body strong')),
+      notesHasFormattedH3: Boolean(document.querySelector('#presenter-notes-body h3.md-h3'))
     }));
     await page.click('#preview-close');
     await page.waitForTimeout(100);
@@ -887,13 +913,48 @@ async function main() {
     await page.click('#git-modal-close');
     await page.waitForTimeout(80);
 
-    ok('Bild/Badge-Modul, Verteilen, Sprechernotizen, Referentenansicht & Git-Branches mit SVG-Graph funktionieren',
+    // Speichern & im echten Praesentationsmodus (#btn-present) pruefen, dass Sprechernotizen als Markdown rendern
+    await page.click('#btn-save');
+    await page.waitForTimeout(150);
+    await page.click('#btn-present');
+    await page.waitForSelector('#notesBtn', { timeout: 5000 });
+    await page.click('#notesBtn');
+    await page.waitForSelector('#presNotes.open', { timeout: 5000 });
+    const presModeNotesInfo = await page.evaluate(() => ({
+      hasNotesBtnBadge: Boolean(document.querySelector('#notesBtn.has-notes')),
+      isOpen: Boolean(document.querySelector('#presNotes.open')),
+      hasH3: Boolean(document.querySelector('#presNotesBody h3.md-h3')),
+      hasStrong: Boolean(document.querySelector('#presNotesBody strong')),
+      hasMark: Boolean(document.querySelector('#presNotesBody mark.md-mark')),
+      hasQuote: Boolean(document.querySelector('#presNotesBody blockquote.md-quote')),
+      hasCue: Boolean(document.querySelector('#presNotesBody span.md-cue'))
+    }));
+
+    ok('Bild/Badge-Modul, Verteilen, Sprechernotizen (PowerPoint-Dock + Markdown + Praesentationsmodus), Referentenansicht & Git-Branches mit SVG-Graph funktionieren',
       hasImageRendered
       && floatHasDistBtn
+      && dockModePreview === 'preview'
+      && dockModeSplit === 'split'
+      && isNotesExpanded === true
+      && dockMdPreviewInfo.hasH3
+      && dockMdPreviewInfo.hasStrong
+      && dockMdPreviewInfo.hasMark
+      && dockMdPreviewInfo.hasQuote
+      && dockMdPreviewInfo.hasCue
+      && dockMdPreviewInfo.inspSynced
       && presenterInfo.hasCurrentHost
       && presenterInfo.hasNextCard
       && presenterInfo.hasTimer
-      && presenterInfo.notesText.includes('Bitte auf Q4-KPIs und Marge hinweisen.')
+      && presenterInfo.notesText.includes('Q4-KPIs')
+      && presenterInfo.notesHasFormattedStrong
+      && presenterInfo.notesHasFormattedH3
+      && presModeNotesInfo.hasNotesBtnBadge
+      && presModeNotesInfo.isOpen
+      && presModeNotesInfo.hasH3
+      && presModeNotesInfo.hasStrong
+      && presModeNotesInfo.hasMark
+      && presModeNotesInfo.hasQuote
+      && presModeNotesInfo.hasCue
       && branchCreateRes.status() === 200
       && gitBranchAndGraphInfo.hasGraphSvg
       && gitBranchAndGraphInfo.nodeCount >= 1
@@ -901,7 +962,7 @@ async function main() {
       && gitBranchAndGraphInfo.selectedBranch === 'feature-variant'
       && gitBranchAndGraphInfo.chipCount >= 2
       && gitBranchAndGraphInfo.hasDragHandles,
-      JSON.stringify({ hasImageRendered, floatHasDistBtn, presenterInfo, gitBranchAndGraphInfo }));
+      JSON.stringify({ hasImageRendered, floatHasDistBtn, dockMdPreviewInfo, presenterInfo, presModeNotesInfo, gitBranchAndGraphInfo }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js

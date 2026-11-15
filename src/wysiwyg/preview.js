@@ -6,6 +6,7 @@
 
 import { renderModule } from '../modules.js';
 import { applyTheme } from '../style.js';
+import { renderNotesMarkdown } from '../dom.js';
 import { STAGE_WIDTH, STAGE_HEIGHT } from './defaults.js';
 
 const PREVIEW_W = 1280;
@@ -547,14 +548,14 @@ export function createPreviewController(opts = {}) {
 
       const notesBody = document.createElement('div');
       notesBody.id = 'presenter-notes-body';
-      notesBody.className = 'ed-presenter-notes-body';
+      notesBody.className = 'ed-presenter-notes-body md-notes-rendered';
       notesBody.style.fontSize = presenterNotesFontSize + 'px';
       const rawNotes = curItem?.slide?.notes ? String(curItem.slide.notes).trim() : '';
       if (rawNotes) {
-        notesBody.textContent = rawNotes;
+        notesBody.innerHTML = renderNotesMarkdown(rawNotes);
       } else {
         notesBody.classList.add('empty');
-        notesBody.textContent = 'Keine Sprechernotizen für diese Folie hinterlegt. (Im rechten Inspektor unter "Folie -> Sprechernotizen" bearbeitbar)';
+        notesBody.textContent = 'Keine Sprechernotizen für diese Folie hinterlegt. (Unten im Notiz-Dock unter der Folie oder rechts im Inspektor im Markdown-Format bearbeitbar)';
       }
 
       fontDownBtn.addEventListener('click', () => {

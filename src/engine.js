@@ -8,6 +8,7 @@
  */
 
 import { BASE_CSS, applyTheme } from './style.js';
+import { renderNotesMarkdown } from './dom.js';
 
 /* =====================================================================
  * Auto-Fit (v5)
@@ -172,6 +173,7 @@ export function createShow(o = {}) {
         const sl = {
           title, builder, menuTitle: so.menuTitle || title,
           centered: !!so.centered, onShow: so.onShow || null,
+          notes: typeof so.notes === 'string' ? so.notes : '',
           onCleanup: typeof so.onCleanup === 'function' ? so.onCleanup : null,
           _cleanup: null,
           built: false, sec: null, fit: null, body: null,
@@ -284,8 +286,50 @@ export function createShow(o = {}) {
       editBtn = createEditButton();
       topbar.appendChild(editBtn);
     }
+    const notesBtn = document.createElement('button');
+    notesBtn.id = 'notesBtn';
+    notesBtn.type = 'button';
+    notesBtn.textContent = '\uD83D\uDCDD Notizen';
+    notesBtn.title = 'Sprechernotizen ein-/ausblenden (Taste N)';
+    topbar.appendChild(notesBtn);
     topbar.appendChild(menuBtn);
     rootEl.appendChild(topbar);
+
+    const presNotes = document.createElement('div');
+    presNotes.id = 'presNotes';
+    const presNotesHead = document.createElement('div');
+    presNotesHead.classList.add('pres-notes-head');
+    const presNotesTitle = document.createElement('span');
+    presNotesTitle.id = 'presNotesTitle';
+    presNotesTitle.innerHTML = '<b>\uD83D\uDCDD Sprechernotizen</b>';
+    const presNotesCtrls = document.createElement('div');
+    presNotesCtrls.classList.add('pres-notes-ctrls');
+    const presNotesFontDown = document.createElement('button');
+    presNotesFontDown.id = 'presNotesFontDown';
+    presNotesFontDown.type = 'button';
+    presNotesFontDown.textContent = 'A\u2212';
+    presNotesFontDown.title = 'Schrift kleiner';
+    const presNotesFontUp = document.createElement('button');
+    presNotesFontUp.id = 'presNotesFontUp';
+    presNotesFontUp.type = 'button';
+    presNotesFontUp.textContent = 'A+';
+    presNotesFontUp.title = 'Schrift gr\u00F6\u00DFer';
+    const presNotesClose = document.createElement('button');
+    presNotesClose.id = 'presNotesClose';
+    presNotesClose.type = 'button';
+    presNotesClose.textContent = '\u2715';
+    presNotesClose.title = 'Sprechernotizen schlie\u00DFen (Taste N / Esc)';
+    presNotesCtrls.appendChild(presNotesFontDown);
+    presNotesCtrls.appendChild(presNotesFontUp);
+    presNotesCtrls.appendChild(presNotesClose);
+    presNotesHead.appendChild(presNotesTitle);
+    presNotesHead.appendChild(presNotesCtrls);
+    const presNotesBody = document.createElement('div');
+    presNotesBody.id = 'presNotesBody';
+    presNotesBody.classList.add('pres-notes-body', 'md-notes-rendered');
+    presNotes.appendChild(presNotesHead);
+    presNotes.appendChild(presNotesBody);
+    rootEl.appendChild(presNotes);
 
     const nav = document.createElement('div');
     nav.id = 'nav';
@@ -346,7 +390,7 @@ export function createShow(o = {}) {
     menu.appendChild(menuList);
     rootEl.appendChild(menu);
 
-    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuBtn, editBtn };
+    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuBtn, editBtn, notesBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose };
   }
 
   function createEditButton() {
@@ -397,6 +441,23 @@ export function createShow(o = {}) {
       if (m.r === undefined) m.el.classList.toggle('on', m.t === curT);
       else m.el.classList.toggle('on', m.t === curT && m.r === curR);
     });
+    const curSlide = TOPICS[curT] && TOPICS[curT].slides ? TOPICS[curT].slides[curR] : null;
+    const rawNotes = curSlide && typeof curSlide.notes === 'string' ? curSlide.notes.trim() : '';
+    if (chrome.notesBtn) {
+      chrome.notesBtn.classList.toggle('has-notes', Boolean(rawNotes));
+    }
+    if (chrome.presNotesTitle && curSlide) {
+      chrome.presNotesTitle.innerHTML = '<b>\uD83D\uDCDD Sprechernotizen</b> \u00B7 ' + (curSlide.title || 'Folie');
+    }
+    if (chrome.presNotesBody) {
+      if (rawNotes) {
+        chrome.presNotesBody.classList.remove('empty');
+        chrome.presNotesBody.innerHTML = renderNotesMarkdown(rawNotes);
+      } else {
+        chrome.presNotesBody.classList.add('empty');
+        chrome.presNotesBody.textContent = 'Keine Sprechernotizen f\u00FCr diese Folie hinterlegt.';
+      }
+    }
   }
 
   /* ---------------------------------------------------- Navigation */
@@ -475,6 +536,18 @@ export function createShow(o = {}) {
     }
   }
 
+  let presNotesFontSize = 15;
+  function closeNotes() {
+    if (chrome.presNotes) chrome.presNotes.classList.remove('open');
+    if (chrome.notesBtn) chrome.notesBtn.classList.remove('on');
+  }
+  function toggleNotes() {
+    if (!chrome.presNotes) return;
+    const next = !chrome.presNotes.classList.contains('open');
+    chrome.presNotes.classList.toggle('open', next);
+    if (chrome.notesBtn) chrome.notesBtn.classList.toggle('on', next);
+  }
+
   function openMenu() { chrome.menu.classList.add('open'); }
   function closeMenu() { chrome.menu.classList.remove('open'); }
   function toggleMenu() {
@@ -522,7 +595,17 @@ export function createShow(o = {}) {
         case 'Home': e.preventDefault(); go(0, 0); break;
         case 'End': e.preventDefault(); go(TOPICS.length - 1, 0); break;
         case 'o': case 'O': toggleMenu(); break;
-        case 'Escape': closeMenu(); break;
+        case 'n': case 'N':
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            const tgt = e.target;
+            const tag = tgt && tgt.tagName ? String(tgt.tagName).toUpperCase() : '';
+            if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !(tgt && tgt.isContentEditable)) {
+              e.preventDefault();
+              toggleNotes();
+            }
+          }
+          break;
+        case 'Escape': closeMenu(); closeNotes(); break;
         case 'f': case 'F': toggleFullscreen(); break;
         case 'e': case 'E':
           if (!e.ctrlKey && !e.metaKey && !e.altKey && opts.onEdit) {
@@ -577,6 +660,20 @@ export function createShow(o = {}) {
     if (chrome.editBtn) {
       on(chrome.editBtn, 'click', () => {
         if (opts.onEdit) opts.onEdit(globalIdx());
+      });
+    }
+    if (chrome.notesBtn) on(chrome.notesBtn, 'click', toggleNotes);
+    if (chrome.presNotesClose) on(chrome.presNotesClose, 'click', closeNotes);
+    if (chrome.presNotesFontDown) {
+      on(chrome.presNotesFontDown, 'click', () => {
+        presNotesFontSize = Math.max(12, presNotesFontSize - 2);
+        if (chrome.presNotesBody) chrome.presNotesBody.style.fontSize = presNotesFontSize + 'px';
+      });
+    }
+    if (chrome.presNotesFontUp) {
+      on(chrome.presNotesFontUp, 'click', () => {
+        presNotesFontSize = Math.min(28, presNotesFontSize + 2);
+        if (chrome.presNotesBody) chrome.presNotesBody.style.fontSize = presNotesFontSize + 'px';
       });
     }
     on(chrome.prev, 'click', prevTopic);
@@ -753,8 +850,9 @@ export function createShow(o = {}) {
     if (opts.onEdit && !chrome.editBtn) {
       const b = createEditButton();
       chrome.editBtn = b;
-      if (chrome.menuBtn && typeof chrome.topbar.insertBefore === 'function') {
-        chrome.topbar.insertBefore(b, chrome.menuBtn);
+      const refBtn = chrome.notesBtn || chrome.menuBtn;
+      if (refBtn && typeof chrome.topbar.insertBefore === 'function') {
+        chrome.topbar.insertBefore(b, refBtn);
       } else {
         chrome.topbar.appendChild(b);
       }

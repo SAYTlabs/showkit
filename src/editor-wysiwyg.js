@@ -6,6 +6,7 @@
  */
 
 import { BASE_CSS, THEME_DEFAULTS, applyTheme } from './style.js';
+import { renderNotesMarkdown } from './dom.js';
 import {
   STAGE_WIDTH,
   STAGE_HEIGHT,
@@ -478,9 +479,82 @@ const EDITOR_CSS = `
   .ed-presenter-notes-body {
     flex: 1; overflow-y: auto; background: #070d1a; border: 1px solid #1e293b;
     border-radius: 7px; padding: 12px; color: #f8fafc; line-height: 1.55;
-    white-space: pre-wrap; word-break: break-word;
+    word-break: break-word;
   }
   .ed-presenter-notes-body.empty { color: #64748b; font-style: italic; }
+
+  .ed-center-col {
+    flex: 1; display: flex; flex-direction: column; min-width: 240px; min-height: 0; overflow: hidden;
+  }
+  .ed-resizer-h {
+    height: 6px; width: 100%; flex-shrink: 0; cursor: row-resize;
+    background: #0f172a; position: relative; z-index: 25;
+    border-top: 1px solid #1e293b;
+    transition: background 0.12s;
+  }
+  .ed-resizer-h::after {
+    content: ""; position: absolute; left: 50%; top: 2px; width: 36px; height: 2px;
+    transform: translateX(-50%); border-radius: 2px; background: #334155;
+    transition: background 0.12s, width 0.12s;
+  }
+  .ed-resizer-h:hover, .ed-resizer-h.dragging { background: rgba(56, 189, 248, 0.18); }
+  .ed-resizer-h:hover::after, .ed-resizer-h.dragging::after { background: #38bdf8; width: 56px; }
+
+  .ed-notes-dock {
+    height: 156px; min-height: 92px; max-height: 520px; flex-shrink: 0;
+    background: #0f172a; border-top: 1px solid #1e293b;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .ed-notes-dock.expanded { height: 320px; }
+  .ed-notes-dock.collapsed {
+    height: 32px !important; min-height: 32px !important;
+  }
+  .ed-notes-dock.collapsed .ed-notes-dock-body,
+  .ed-notes-dock.collapsed .ed-notes-mode-tabs,
+  .ed-notes-dock.collapsed .ed-notes-md-bar {
+    display: none !important;
+  }
+  .ed-notes-dock-header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 4px 10px; min-height: 32px; box-sizing: border-box;
+    background: #111c33; border-bottom: 1px solid #1e293b;
+  }
+  .ed-notes-dock-left { display: flex; align-items: center; gap: 8px; }
+  .ed-notes-meta { font-size: 10px; color: #64748b; white-space: nowrap; }
+  .ed-notes-mode-tabs { display: flex; align-items: center; gap: 3px; }
+  .ed-notes-md-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+  .ed-notes-dock-body {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr;
+    gap: 8px; padding: 8px 10px; background: #09101f; overflow: hidden;
+  }
+  .ed-notes-dock-body[data-mode="edit"] { grid-template-columns: 1fr; }
+  .ed-notes-dock-body[data-mode="edit"] .ed-dock-notes-preview { display: none; }
+  .ed-notes-dock-body[data-mode="preview"] { grid-template-columns: 1fr; }
+  .ed-notes-dock-body[data-mode="preview"] .ed-dock-notes-textarea { display: none; }
+  .ed-dock-notes-textarea {
+    width: 100%; height: 100%; min-height: 0; resize: none; box-sizing: border-box;
+    background: #070d1a; color: #f8fafc; border: 1px solid #1e293b; border-radius: 6px;
+    padding: 8px 10px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    outline: none;
+  }
+  .ed-dock-notes-textarea:focus { border-color: #38bdf8; }
+  .ed-dock-notes-preview {
+    width: 100%; height: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box;
+    background: #070d1a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 6px;
+    padding: 8px 12px; font-size: 13px; line-height: 1.5;
+  }
+  .ed-dock-notes-preview.empty { color: #64748b; font-style: italic; font-size: 12px; }
+
+  .ed-insp-notes-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;
+  }
+  .ed-insp-notes-tabs { display: flex; gap: 3px; }
+  .ed-insp-notes-preview {
+    min-height: 68px; max-height: 190px; overflow-y: auto;
+    background: #070d1a; border: 1px solid #334155; border-radius: 6px;
+    padding: 8px 10px; font-size: 12.5px; line-height: 1.5; color: #e2e8f0;
+  }
+  .ed-insp-notes-preview.empty { color: #64748b; font-style: italic; }
 
   .ed-toast {
     position: fixed; bottom: 38px; left: 50%; transform: translateX(-50%) translateY(10px);
@@ -906,6 +980,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <button type="button" id="btn-template" class="ed-btn" title="Folienvorlage wählen (T)">✨ Vorlage...</button>
         <button type="button" id="btn-dup-slide" class="ed-btn" title="Folie duplizieren">Duplizieren</button>
         <button type="button" id="btn-del-slide" class="ed-btn danger" title="Aktuelle Folie löschen">Löschen</button>
+        <div class="ed-sep"></div>
+        <button type="button" id="btn-notes-toggle" class="ed-btn active" title="Sprechernotizen unter der Folie ein-/ausblenden (N)">📝 Notizen</button>
         <div class="ed-spacer"></div>
         <button type="button" id="btn-grid" class="ed-btn active" title="Raster anzeigen (G)">Raster</button>
         <button type="button" id="btn-snap" class="ed-btn active" title="Einrasten (S)">Snap</button>
@@ -928,7 +1004,40 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         </div>
       </aside>
       <div id="ed-resizer-left" class="ed-resizer" role="separator" aria-orientation="vertical" title="Seitenleiste anpassen (Doppelklick: Zurücksetzen)"></div>
-      <main class="ed-canvas-area"></main>
+      <div class="ed-center-col">
+        <main class="ed-canvas-area"></main>
+        <div id="ed-resizer-notes" class="ed-resizer-h" role="separator" aria-orientation="horizontal" title="Sprechernotizen-Höhe anpassen (Doppelklick: Standardgröße)"></div>
+        <section id="ed-notes-dock" class="ed-notes-dock">
+          <div class="ed-notes-dock-header">
+            <div class="ed-notes-dock-left">
+              <button type="button" id="btn-notes-collapse" class="ed-btn ed-btn-xs" title="Sprechernotizen ein-/ausklappen (N)">▾ 📝 Sprechernotizen</button>
+              <span id="ed-notes-meta" class="ed-notes-meta">Markdown aktiv</span>
+            </div>
+            <div class="ed-notes-mode-tabs">
+              <button type="button" class="ed-btn ed-btn-xs" data-notes-mode="edit" title="Nur Markdown-Editor">✎ Editor</button>
+              <button type="button" class="ed-btn ed-btn-xs active" data-notes-mode="split" title="Markdown-Editor & Live-Vorschau nebeneinander">◫ Split</button>
+              <button type="button" class="ed-btn ed-btn-xs" data-notes-mode="preview" title="Gerenderte Markdown-Vorschau">👁 Vorschau</button>
+            </div>
+            <div class="ed-notes-md-bar">
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="bold" title="Fett (**Text**)"><b>B</b></button>
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="italic" title="Kursiv (*Text*)"><i>I</i></button>
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="heading" title="Überschrift (### )">H3</button>
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="ul" title="Aufzählung (- )">• Liste</button>
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="ol" title="Nummerierte Liste (1. )">1. Liste</button>
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="task" title="Checkliste (- [ ] )">☑ Check</button>
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="quote" title="Zitat / Callout (> )">❝ Zitat</button>
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="mark" title="Hervorheben (==Text==)">==Mark==</button>
+              <button type="button" class="ed-btn ed-btn-xs" data-md-act="cue" title="Regieanweisung ([⏱ Pause])">⏱ Regie</button>
+              <span class="ed-sep"></span>
+              <button type="button" id="btn-notes-expand" class="ed-btn ed-btn-xs" title="Notiz-Editor vergrößern / verkleinern">⤢ Groß</button>
+            </div>
+          </div>
+          <div class="ed-notes-dock-body" data-mode="split">
+            <textarea id="ed-dock-notes-input" class="ed-dock-notes-textarea" placeholder="Sprechernotizen im Markdown-Format eingeben (z. B. **Fett**, ### Überschrift, - Stichpunkt, > 💡 Hinweis, [⏱ Pause])..."></textarea>
+            <div id="ed-dock-notes-preview" class="ed-dock-notes-preview md-notes-rendered"></div>
+          </div>
+        </section>
+      </div>
       <div id="ed-resizer-split" class="ed-resizer" role="separator" aria-orientation="vertical" style="display:none" title="Split-Vorschau anpassen (Doppelklick: Zurücksetzen)"></div>
       <div id="split-preview-host"></div>
       <div id="ed-resizer-right" class="ed-resizer" role="separator" aria-orientation="vertical" title="Eigenschaften anpassen (Doppelklick: Zurücksetzen)"></div>
@@ -973,6 +1082,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const outlineEl = root.querySelector('.ed-outline');
   const paletteEl = root.querySelector('.ed-palette');
   const canvasAreaEl = root.querySelector('.ed-canvas-area');
+  const notesDockEl = root.querySelector('#ed-notes-dock');
+  const resizerNotesEl = root.querySelector('#ed-resizer-notes');
+  const dockNotesBodyEl = root.querySelector('.ed-notes-dock-body');
+  const dockNotesInputEl = root.querySelector('#ed-dock-notes-input');
+  const dockNotesPreviewEl = root.querySelector('#ed-dock-notes-preview');
+  const notesMetaEl = root.querySelector('#ed-notes-meta');
+  const btnNotesToggle = root.querySelector('#btn-notes-toggle');
+  const btnNotesCollapse = root.querySelector('#btn-notes-collapse');
+  const btnNotesExpand = root.querySelector('#btn-notes-expand');
   const inspectorEl = root.querySelector('.ed-inspector');
   const splitHostEl = root.querySelector('#split-preview-host');
   const modalHostEl = root.querySelector('#preview-modal-host');
@@ -1209,6 +1327,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     refreshUndoRedoButtons();
     refreshOutlinePanel();
     refreshInspectorPanel();
+    syncNotesDock();
     refreshPreviewAndStatus();
   }
 
@@ -1387,12 +1506,14 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (!slide) return;
           Object.assign(slide, patch);
           if (patch.menuTitle === undefined && 'menuTitle' in patch) delete slide.menuTitle;
+          if (patch.notes === undefined && 'notes' in patch) delete slide.notes;
           canvasCtrl.updateSlideMeta?.({
             title: slide.title,
             centered: !!slide.centered
           });
           setDirty(true);
           refreshOutlinePanel();
+          syncNotesDock();
           if (commit) previewCtrl.refresh();
           else refreshPreviewAndStatus();
         },
@@ -1405,6 +1526,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (commit) previewCtrl.refresh();
         },
         onOpenTemplates: () => openTemplateModal(),
+        onOpenNotesDock: () => openAndExpandNotesDock(),
         onOpenPresenter: () => previewCtrl.openModal('presenter'),
         onRestoreFlowLayout: () => {
           const slide = getSlide();
@@ -1903,6 +2025,192 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     maxW: 620,
     defaultW: 332
   });
+
+  // PowerPoint-Style Speaker Notes Dock (Markdown Editor + Live Preview + Vertical Resizer)
+  function syncNotesDock() {
+    const slide = getSlide();
+    const raw = slide?.notes ? String(slide.notes) : '';
+    if (dockNotesInputEl && dockNotesInputEl.value !== raw) {
+      dockNotesInputEl.value = raw;
+    }
+    if (dockNotesPreviewEl) {
+      const trimmed = raw.trim();
+      if (trimmed) {
+        dockNotesPreviewEl.classList.remove('empty');
+        dockNotesPreviewEl.innerHTML = renderNotesMarkdown(trimmed);
+      } else {
+        dockNotesPreviewEl.classList.add('empty');
+        dockNotesPreviewEl.textContent = 'Live-Vorschau (Markdown wird hier sowie in der Präsentation & Referentenansicht formatiert gerendert)';
+      }
+    }
+    if (notesMetaEl) {
+      const words = raw.trim() ? raw.trim().split(/\s+/).length : 0;
+      notesMetaEl.textContent = words > 0 ? `${words} ${words === 1 ? 'Wort' : 'Wörter'} · Markdown` : 'Markdown aktiv';
+    }
+  }
+
+  function applyDockNotesChange(commit = false) {
+    const slide = getSlide();
+    if (!slide || !dockNotesInputEl) return;
+    const val = dockNotesInputEl.value;
+    if (val) slide.notes = val;
+    else delete slide.notes;
+    syncNotesDock();
+    const inspTa = inspectorEl?.querySelector('#ed-slide-notes');
+    if (inspTa && inspTa.value !== val) inspTa.value = val;
+    const inspPrev = inspectorEl?.querySelector('#ed-insp-notes-preview');
+    if (inspPrev) {
+      if (val.trim()) {
+        inspPrev.classList.remove('empty');
+        inspPrev.innerHTML = renderNotesMarkdown(val.trim());
+      } else {
+        inspPrev.classList.add('empty');
+        inspPrev.textContent = 'Noch keine Sprechernotizen eingetragen.';
+      }
+    }
+    setDirty(true);
+    refreshOutlinePanel();
+    if (commit) previewCtrl.refresh();
+    else refreshPreviewAndStatus();
+  }
+
+  function toggleNotesDockCollapse(forceOpen = null) {
+    if (!notesDockEl) return;
+    const willBeOpen = forceOpen !== null ? !!forceOpen : notesDockEl.classList.contains('collapsed');
+    notesDockEl.classList.toggle('collapsed', !willBeOpen);
+    if (resizerNotesEl) resizerNotesEl.style.display = willBeOpen ? 'block' : 'none';
+    if (btnNotesToggle) btnNotesToggle.classList.toggle('active', willBeOpen);
+    if (btnNotesCollapse) {
+      btnNotesCollapse.textContent = willBeOpen ? '▾ 📝 Sprechernotizen' : '▸ 📝 Sprechernotizen (Ausklappen)';
+    }
+    requestAnimationFrame(() => canvasCtrl.fitToView());
+  }
+
+  function openAndExpandNotesDock() {
+    if (!notesDockEl) return;
+    toggleNotesDockCollapse(true);
+    notesDockEl.style.height = '';
+    notesDockEl.classList.add('expanded');
+    if (btnNotesExpand) btnNotesExpand.textContent = '⤡ Normal';
+    requestAnimationFrame(() => {
+      canvasCtrl.fitToView();
+      dockNotesInputEl?.focus();
+    });
+  }
+
+  btnNotesToggle?.addEventListener('click', () => toggleNotesDockCollapse());
+  btnNotesCollapse?.addEventListener('click', () => toggleNotesDockCollapse());
+  btnNotesExpand?.addEventListener('click', () => {
+    if (!notesDockEl) return;
+    if (notesDockEl.classList.contains('collapsed')) {
+      openAndExpandNotesDock();
+      return;
+    }
+    notesDockEl.style.height = '';
+    const isExp = notesDockEl.classList.toggle('expanded');
+    btnNotesExpand.textContent = isExp ? '⤡ Normal' : '⤢ Groß';
+    requestAnimationFrame(() => canvasCtrl.fitToView());
+  });
+
+  notesDockEl?.querySelectorAll('[data-notes-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.notesMode || 'split';
+      if (dockNotesBodyEl) dockNotesBodyEl.dataset.mode = mode;
+      notesDockEl.querySelectorAll('[data-notes-mode]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      syncNotesDock();
+    });
+  });
+
+  dockNotesInputEl?.addEventListener('input', () => applyDockNotesChange(false));
+  dockNotesInputEl?.addEventListener('change', () => applyDockNotesChange(true));
+
+  notesDockEl?.querySelectorAll('[data-md-act]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!dockNotesInputEl) return;
+      if (dockNotesBodyEl && dockNotesBodyEl.dataset.mode === 'preview') {
+        dockNotesBodyEl.dataset.mode = 'split';
+        notesDockEl.querySelectorAll('[data-notes-mode]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.notesMode === 'split');
+        });
+      }
+      const act = btn.dataset.mdAct;
+      const val = dockNotesInputEl.value;
+      const start = typeof dockNotesInputEl.selectionStart === 'number' ? dockNotesInputEl.selectionStart : val.length;
+      const end = typeof dockNotesInputEl.selectionEnd === 'number' ? dockNotesInputEl.selectionEnd : val.length;
+      const sel = val.slice(start, end);
+      let replacement = sel;
+
+      if (act === 'bold') {
+        replacement = `**${sel || 'Wichtiger Punkt'}**`;
+      } else if (act === 'italic') {
+        replacement = `*${sel || 'Betonung'}*`;
+      } else if (act === 'mark') {
+        replacement = `==${sel || 'Hervorhebung'}==`;
+      } else if (act === 'cue') {
+        replacement = sel ? `[⏱ ${sel}]` : '[⏱ Pause]';
+      } else if (act === 'heading') {
+        const prefix = start > 0 && val[start - 1] !== '\n' ? '\n' : '';
+        replacement = `${prefix}### ${sel || 'Abschnitt'}`;
+      } else if (act === 'ul') {
+        const lines = (sel || 'Stichpunkt').split('\n').map((l) => `- ${l.replace(/^[-*+]\s+/, '')}`);
+        const prefix = start > 0 && val[start - 1] !== '\n' ? '\n' : '';
+        replacement = prefix + lines.join('\n');
+      } else if (act === 'ol') {
+        const lines = (sel || 'Erster Punkt').split('\n').map((l, idx) => `${idx + 1}. ${l.replace(/^\d+\.\s+/, '')}`);
+        const prefix = start > 0 && val[start - 1] !== '\n' ? '\n' : '';
+        replacement = prefix + lines.join('\n');
+      } else if (act === 'task') {
+        const lines = (sel || 'Aufgabe prüfen').split('\n').map((l) => `- [ ] ${l.replace(/^- \[[ xX]\]\s+/, '')}`);
+        const prefix = start > 0 && val[start - 1] !== '\n' ? '\n' : '';
+        replacement = prefix + lines.join('\n');
+      } else if (act === 'quote') {
+        const lines = (sel || '💡 Moderationshinweis').split('\n').map((l) => `> ${l.replace(/^>\s?/, '')}`);
+        const prefix = start > 0 && val[start - 1] !== '\n' ? '\n' : '';
+        replacement = prefix + lines.join('\n');
+      }
+
+      dockNotesInputEl.value = val.slice(0, start) + replacement + val.slice(end);
+      dockNotesInputEl.focus();
+      const newCursor = start + replacement.length;
+      try { dockNotesInputEl.setSelectionRange(newCursor, newCursor); } catch (_) {}
+      applyDockNotesChange(true);
+    });
+  });
+
+  if (resizerNotesEl && notesDockEl) {
+    resizerNotesEl.addEventListener('mousedown', (downEv) => {
+      if (downEv.button !== 0) return;
+      downEv.preventDefault();
+      const startY = downEv.clientY;
+      const startH = notesDockEl.getBoundingClientRect().height;
+      resizerNotesEl.classList.add('dragging');
+      notesDockEl.classList.remove('collapsed', 'expanded');
+      if (btnNotesExpand) btnNotesExpand.textContent = '⤢ Groß';
+
+      const onMove = (moveEv) => {
+        const dy = startY - moveEv.clientY;
+        const clamped = Math.round(Math.max(92, Math.min(500, startH + dy)));
+        notesDockEl.style.height = clamped + 'px';
+        canvasCtrl.fitToView();
+      };
+      const onUp = () => {
+        resizerNotesEl.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        canvasCtrl.fitToView();
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+    resizerNotesEl.addEventListener('dblclick', () => {
+      notesDockEl.classList.remove('collapsed', 'expanded');
+      notesDockEl.style.height = '156px';
+      if (btnNotesExpand) btnNotesExpand.textContent = '⤢ Groß';
+      canvasCtrl.fitToView();
+    });
+  }
 
   splitHostEl.addEventListener('click', (e) => {
     if (e.target.closest('.ed-split-close')) {
@@ -3014,6 +3322,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     } else if (!mod && e.key.toLowerCase() === 'r') {
       e.preventDefault();
       previewCtrl.openModal('presenter');
+    } else if (!mod && e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      toggleNotesDockCollapse();
     } else if (!mod && e.key.toLowerCase() === 'g') {
       e.preventDefault();
       btnGrid.click();

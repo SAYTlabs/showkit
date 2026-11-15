@@ -154,6 +154,7 @@ export function renderSpec(spec) {
       }, {
         centered: !!sd.centered,
         menuTitle: sd.menuTitle || sd.title,
+        notes: typeof sd.notes === 'string' ? sd.notes : '',
         onShow: sd.countUp ? countUp : null
       });
     });

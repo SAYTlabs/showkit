@@ -42,7 +42,7 @@ html, body {
   overflow: visible !important;
   perspective: none !important;
 }
-#topbar, #nav, #menu, #progress, .detail-hint,
+#topbar, #nav, #menu, #progress, #presNotes, .detail-hint,
 .topbar, .nav, .menu {
   display: none !important;
 }
@@ -78,7 +78,7 @@ html, body {
 `;
 
 const CHROME_HIDE_CSS = `
-#topbar, #nav, #menu, #progress, .detail-hint,
+#topbar, #nav, #menu, #progress, #presNotes, .detail-hint,
 .topbar, .nav, .menu {
   display: none !important;
 }

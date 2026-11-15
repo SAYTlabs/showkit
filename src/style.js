@@ -111,15 +111,97 @@ html, body {
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 60px; z-index: 20; pointer-events: none;
 }
-#topbar .brand { font-weight: 600; opacity: .9 }
+#topbar .brand { font-weight: 600; opacity: .9; margin-right: auto }
 #topbar .brand b { color: var(--blue) }
-#menuBtn {
+#notesBtn, #menuBtn {
   pointer-events: auto;
   background: var(--panel); color: var(--txt);
   border: 1px solid var(--line); border-radius: 8px;
   padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer;
 }
-#menuBtn:hover { border-color: var(--blue) }
+#notesBtn { margin-right: 8px; opacity: .88 }
+#notesBtn.has-notes { border-color: rgba(56, 189, 248, .55); color: var(--blue) }
+#notesBtn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600; opacity: 1 }
+#notesBtn:hover, #menuBtn:hover { border-color: var(--blue) }
+
+#presNotes {
+  position: absolute; left: 60px; right: 60px; bottom: 64px;
+  max-height: 36vh; min-height: 110px;
+  background: rgba(11, 19, 36, .95);
+  border: 1px solid var(--line); border-top: 2px solid var(--blue);
+  border-radius: 12px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .55);
+  backdrop-filter: blur(10px);
+  display: none; flex-direction: column;
+  z-index: 28; overflow: hidden;
+}
+#presNotes.open { display: flex }
+.pres-notes-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 14px; background: rgba(15, 23, 42, .9);
+  border-bottom: 1px solid var(--line); font-size: 12px; color: var(--mut);
+}
+.pres-notes-head b { color: var(--blue); font-weight: 600 }
+.pres-notes-ctrls { display: flex; align-items: center; gap: 6px }
+.pres-notes-ctrls button {
+  background: var(--panel2); color: var(--txt);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 3px 8px; font: inherit; font-size: 11px; cursor: pointer;
+}
+.pres-notes-ctrls button:hover { border-color: var(--blue) }
+.pres-notes-body {
+  padding: 12px 16px; overflow-y: auto;
+  font-size: 15px; line-height: 1.55; color: var(--txt);
+}
+.pres-notes-body.empty { color: var(--mut); font-style: italic }
+
+/* ===== Markdown Speaker Notes Formatierung ===== */
+.md-notes-rendered h1, .md-notes-rendered h2, .md-notes-rendered h3, .md-notes-rendered h4 {
+  margin: 0.45em 0 0.25em; line-height: 1.25; color: #f8fafc; font-weight: 700;
+}
+.md-notes-rendered h1:first-child, .md-notes-rendered h2:first-child,
+.md-notes-rendered h3:first-child, .md-notes-rendered h4:first-child,
+.md-notes-rendered p:first-child, .md-notes-rendered ul:first-child,
+.md-notes-rendered ol:first-child, .md-notes-rendered blockquote:first-child { margin-top: 0 }
+.md-notes-rendered .md-h1 { font-size: 1.25em; color: var(--blue, #38bdf8) }
+.md-notes-rendered .md-h2 { font-size: 1.12em; color: #e2e8f0 }
+.md-notes-rendered .md-h3 { font-size: 1.02em; color: #cbd5e1 }
+.md-notes-rendered .md-h4 { font-size: 0.95em; color: #94a3b8; text-transform: uppercase; letter-spacing: .04em }
+.md-notes-rendered .md-p { margin: 0 0 0.55em }
+.md-notes-rendered .md-p:last-child { margin-bottom: 0 }
+.md-notes-rendered .md-list { margin: 0.25em 0 0.6em; padding-left: 1.35em }
+.md-notes-rendered .md-list li { margin: 0.2em 0 }
+.md-notes-rendered .md-list li.md-task { list-style: none; margin-left: -1.1em; display: flex; align-items: baseline; gap: 6px }
+.md-notes-rendered .md-list li.md-task.done { color: #94a3b8; text-decoration: line-through }
+.md-notes-rendered .md-checkbox { color: var(--blue, #38bdf8); font-weight: 700 }
+.md-notes-rendered .md-quote {
+  margin: 0.4em 0 0.6em; padding: 6px 12px;
+  border-left: 3px solid var(--blue, #38bdf8);
+  background: rgba(56, 189, 248, .08); border-radius: 0 6px 6px 0;
+  color: #e2e8f0;
+}
+.md-notes-rendered .md-inline-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em; padding: 1px 5px; border-radius: 4px;
+  background: rgba(15, 23, 42, .85); border: 1px solid rgba(148, 163, 184, .25); color: #38bdf8;
+}
+.md-notes-rendered .md-code-block {
+  margin: 0.4em 0 0.6em; padding: 8px 10px; border-radius: 6px;
+  background: rgba(7, 13, 26, .9); border: 1px solid var(--line, #22304d);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em; overflow-x: auto; color: #e2e8f0;
+}
+.md-notes-rendered .md-mark {
+  background: rgba(251, 191, 36, .28); color: #fef08a;
+  padding: 0 4px; border-radius: 3px;
+}
+.md-notes-rendered .md-cue {
+  display: inline-block; padding: 1px 6px; border-radius: 999px;
+  font-size: 0.82em; font-weight: 700;
+  background: rgba(192, 132, 252, .18); border: 1px solid rgba(192, 132, 252, .45); color: #e9d5ff;
+}
+.md-notes-rendered .md-link { color: var(--blue, #38bdf8); text-decoration: underline }
+.md-notes-rendered .md-hr { border: none; border-top: 1px solid var(--line, #22304d); margin: 0.6em 0 }
 
 #nav {
   position: absolute; left: 0; right: 0; bottom: 0; height: 58px;

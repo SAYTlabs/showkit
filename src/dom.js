@@ -73,3 +73,159 @@ export function chip(a, b, invert = false) {
   const txt = rel.toLocaleString('de-DE', { maximumFractionDigits: 1 });
   return '<span class="chip ' + (good ? 'up' : 'down') + '">' + arrow + ' ' + sign + txt + ' %</span>';
 }
+
+function escMdHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatInlineMarkdown(raw) {
+  const codeTokens = [];
+  let text = escMdHtml(raw).replace(/`([^`]+)`/g, (_, code) => {
+    const idx = codeTokens.push('<code class="md-inline-code">' + code + '</code>') - 1;
+    return '\u0000CODE' + idx + '\u0000';
+  });
+
+  // Allow safe <mark>...</mark> or ==highlight==
+  text = text.replace(/&lt;mark&gt;([\s\S]*?)&lt;\/mark&gt;/gi, '<mark class="md-mark">$1</mark>');
+  text = text.replace(/==([^=\n]+)==/g, '<mark class="md-mark">$1</mark>');
+
+  // Links [label](https://...)
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a class="md-link" href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+  // Stage cues like [⏱ Pause] or [👉 Klick]
+  text = text.replace(/\[((?:⏱|👉|🎙|💡|⚠|Pause|Klick|Folie|Demo)[^\]]*)\]/gi, '<span class="md-cue">[$1]</span>');
+
+  // Bold + Italic, Bold, Italic, Strikethrough
+  text = text.replace(/\*\*\*([^*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+  text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  text = text.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+  text = text.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  text = text.replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+  text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+
+  return text.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codeTokens[Number(i)] || '');
+}
+
+/**
+ * Rendert Sprechernotizen im Markdown-Format als sicheres, strukturiertes HTML
+ * (fuer Editor-Vorschau, Referentenansicht und Praesentationsmodus).
+ * @param {string} md
+ * @returns {string} HTML-String
+ */
+export function renderNotesMarkdown(md) {
+  const src = String(md ?? '').replace(/\r\n/g, '\n').trim();
+  if (!src) return '';
+
+  const lines = src.split('\n');
+  const out = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // Code block ```
+    if (trimmed.startsWith('```')) {
+      const codeLines = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(escMdHtml(lines[i]));
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      out.push('<pre class="md-code-block"><code>' + codeLines.join('\n') + '</code></pre>');
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      out.push('<hr class="md-hr">');
+      i += 1;
+      continue;
+    }
+
+    // Headings # .. ####
+    const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      const lvl = hMatch[1].length;
+      out.push('<h' + lvl + ' class="md-h' + lvl + '">' + formatInlineMarkdown(hMatch[2]) + '</h' + lvl + '>');
+      i += 1;
+      continue;
+    }
+
+    // Blockquote >
+    if (trimmed.startsWith('>')) {
+      const qLines = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        qLines.push(formatInlineMarkdown(lines[i].trim().replace(/^>\s?/, '')));
+        i += 1;
+      }
+      out.push('<blockquote class="md-quote">' + qLines.join('<br>') + '</blockquote>');
+      continue;
+    }
+
+    // Unordered list or Checklist (- / * / +)
+    if (/^[-*+]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
+        const itemBody = lines[i].trim().replace(/^[-*+]\s+/, '');
+        const taskMatch = itemBody.match(/^\[([ xX])\]\s+(.+)$/);
+        if (taskMatch) {
+          const checked = taskMatch[1].toLowerCase() === 'x';
+          items.push(
+            '<li class="md-task' + (checked ? ' done' : '') + '">' +
+            '<span class="md-checkbox">' + (checked ? '☑' : '☐') + '</span> ' +
+            '<span>' + formatInlineMarkdown(taskMatch[2]) + '</span></li>'
+          );
+        } else {
+          items.push('<li>' + formatInlineMarkdown(itemBody) + '</li>');
+        }
+        i += 1;
+      }
+      out.push('<ul class="md-list">' + items.join('') + '</ul>');
+      continue;
+    }
+
+    // Ordered list (1. / 2.)
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        const itemBody = lines[i].trim().replace(/^\d+\.\s+/, '');
+        items.push('<li>' + formatInlineMarkdown(itemBody) + '</li>');
+        i += 1;
+      }
+      out.push('<ol class="md-list">' + items.join('') + '</ol>');
+      continue;
+    }
+
+    // Paragraph (collect consecutive regular lines)
+    const pLines = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !lines[i].trim().startsWith('```') &&
+      !/^(?:-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim()) &&
+      !/^(#{1,4})\s+/.test(lines[i].trim()) &&
+      !lines[i].trim().startsWith('>') &&
+      !/^[-*+]\s+/.test(lines[i].trim()) &&
+      !/^\d+\.\s+/.test(lines[i].trim())
+    ) {
+      pLines.push(formatInlineMarkdown(lines[i].trim()));
+      i += 1;
+    }
+    if (pLines.length) {
+      out.push('<p class="md-p">' + pLines.join('<br>') + '</p>');
+    }
+  }
+
+  return out.join('\n');
+}

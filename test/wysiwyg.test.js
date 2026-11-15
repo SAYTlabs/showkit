@@ -9,6 +9,7 @@
 
 import './mock.js';
 import { mkEl } from './mock.js';
+import { renderNotesMarkdown } from '../src/dom.js';
 import {
   STAGE_WIDTH,
   STAGE_HEIGHT,
@@ -551,6 +552,25 @@ A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
   A('notes specToMarkdown enthaelt Sprechernotizen & Bild-Markdown',
     mdWithNotes.includes('**Sprechernotizen:** Wichtiger Hinweis fuer den Vortrag')
     && mdWithNotes.includes('![Firmenlogo](logo.png)'));
+
+  const renderedMd = renderNotesMarkdown([
+    '### Kernbotschaft',
+    'Bitte **Q4-KPIs** und *Marge* sowie ==Fokus== betonen [⏱ Pause].',
+    '- Erster Punkt',
+    '- [x] Erledigt',
+    '> 💡 Wichtiger Hinweis',
+    '`code()`'
+  ].join('\n'));
+  A('notes renderNotesMarkdown rendert Heading, Fett/Kursiv, Mark, Regie-Cue, Liste, Checkliste, Zitat & Code',
+    renderedMd.includes('<h3 class="md-h3">Kernbotschaft</h3>')
+    && renderedMd.includes('<strong>Q4-KPIs</strong>')
+    && renderedMd.includes('<em>Marge</em>')
+    && renderedMd.includes('<mark class="md-mark">Fokus</mark>')
+    && renderedMd.includes('<span class="md-cue">[⏱ Pause]</span>')
+    && renderedMd.includes('<ul class="md-list">')
+    && renderedMd.includes('md-task done')
+    && renderedMd.includes('<blockquote class="md-quote">')
+    && renderedMd.includes('<code class="md-inline-code">code()</code>'));
 }
 
 // ============================================================================

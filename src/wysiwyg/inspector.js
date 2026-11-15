@@ -6,6 +6,7 @@
  */
 
 import { THEME_DEFAULTS } from '../style.js';
+import { renderNotesMarkdown } from '../dom.js';
 import { deepClone, alignModuleBounds, reorderModuleZ } from './history.js';
 import {
   MODULE_KINDS,
@@ -392,23 +393,75 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
   );
   container.appendChild(secSlide);
 
-  const secNotes = section('Sprechernotizen (Referent)');
+  const secNotes = section('Sprechernotizen (Markdown & Referent)');
   const notesWrap = mk('div', 'ed-field');
-  const notesLbl = mk('label', 'ed-field-label', 'Notizen für die Referentenansicht');
+  const notesHeadRow = mk('div', 'ed-insp-notes-head');
+  const notesLbl = mk('label', 'ed-field-label', 'Markdown-Notizen');
+  const notesTabBar = mk('div', 'ed-insp-notes-tabs');
+  const tabWrite = mk('button', 'ed-btn ed-btn-xs active', '✎ Markdown');
+  tabWrite.type = 'button';
+  tabWrite.dataset.inspNotesTab = 'write';
+  const tabPrev = mk('button', 'ed-btn ed-btn-xs', '👁 Vorschau');
+  tabPrev.type = 'button';
+  tabPrev.dataset.inspNotesTab = 'preview';
+  notesTabBar.append(tabWrite, tabPrev);
+  notesHeadRow.append(notesLbl, notesTabBar);
+
   const notesTa = document.createElement('textarea');
   notesTa.id = 'ed-slide-notes';
   notesTa.className = 'ed-textarea';
-  notesTa.rows = 3;
-  notesTa.placeholder = 'Stichpunkte, Sprechtext oder Hinweise für den Vortrag...';
+  notesTa.rows = 4;
+  notesTa.placeholder = 'Markdown unterstützt: **Fett**, *Kursiv*, ### Überschrift, - Aufzählung, > Hinweis, [⏱ Pause]...';
   notesTa.value = slide.notes || '';
+
+  const notesPrev = mk('div', 'ed-insp-notes-preview md-notes-rendered');
+  notesPrev.id = 'ed-insp-notes-preview';
+  notesPrev.style.display = 'none';
+  const syncInspNotesPreview = () => {
+    const raw = notesTa.value.trim();
+    if (raw) {
+      notesPrev.classList.remove('empty');
+      notesPrev.innerHTML = renderNotesMarkdown(raw);
+    } else {
+      notesPrev.classList.add('empty');
+      notesPrev.textContent = 'Noch keine Sprechernotizen eingetragen.';
+    }
+  };
+  syncInspNotesPreview();
+
+  tabWrite.addEventListener('click', () => {
+    tabWrite.classList.add('active');
+    tabPrev.classList.remove('active');
+    notesTa.style.display = '';
+    notesPrev.style.display = 'none';
+  });
+  tabPrev.addEventListener('click', () => {
+    tabPrev.classList.add('active');
+    tabWrite.classList.remove('active');
+    syncInspNotesPreview();
+    notesTa.style.display = 'none';
+    notesPrev.style.display = 'block';
+  });
+
   notesTa.addEventListener('input', () => {
+    syncInspNotesPreview();
     callbacks.onUpdateSlideProps({ notes: notesTa.value || undefined }, false);
   });
   notesTa.addEventListener('change', () => {
+    syncInspNotesPreview();
     callbacks.onUpdateSlideProps({ notes: notesTa.value || undefined }, true);
   });
-  notesWrap.append(notesLbl, notesTa);
+  notesWrap.append(notesHeadRow, notesTa, notesPrev);
   secNotes.appendChild(notesWrap);
+
+  if (typeof callbacks.onOpenNotesDock === 'function') {
+    const dockBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '⤢ Unten im großen Notiz-Editor öffnen (N)');
+    dockBtn.type = 'button';
+    dockBtn.id = 'btn-insp-notes-dock';
+    dockBtn.style.marginBottom = '6px';
+    dockBtn.addEventListener('click', () => callbacks.onOpenNotesDock());
+    secNotes.appendChild(dockBtn);
+  }
   if (typeof callbacks.onOpenPresenter === 'function') {
     const presBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '🎙 Referentenansicht öffnen (R)');
     presBtn.type = 'button';
