@@ -120,9 +120,16 @@ function loadFabric() {
   return new Promise((resolve, reject) => {
     if (typeof window.fabric !== 'undefined') return resolve(window.fabric);
     const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js';
+    s.src = '/vendor/fabric.min.js';
     s.onload = () => resolve(window.fabric);
-    s.onerror = () => reject(new Error('Fabric.js CDN load failed'));
+    s.onerror = () => {
+      // Fallback to CDN
+      const s2 = document.createElement('script');
+      s2.src = 'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js';
+      s2.onload = () => resolve(window.fabric);
+      s2.onerror = () => reject(new Error('Fabric.js load failed'));
+      document.head.appendChild(s2);
+    };
     document.head.appendChild(s);
   });
 }
