@@ -12,15 +12,20 @@ Mit ShowKit erstellst du interaktive HTML5/SVG-Präsentationen wahlweise als dek
 
 ---
 
-## 1. Demo-Decks starten
+## 1. Studio & Demo-Decks starten
 
 ```bash
-# JSON-Spec Demo starten (Standardport 4173, automatischer Ausweichport bei Belegung)
+# Empfohlen: Studio mit PowerPoint-Startbildschirm oeffnen
+npm run studio
+
+# Oder direkt das JSON-Spec Demo-Deck starten (Standardport 4173, automatischer Ausweichport bei Belegung)
 npm run dev:spec
 
 # Oder JS-Demo starten
 npm run dev
 ```
+
+Mit `npm run studio` startet ShowKit direkt auf dem **Startbildschirm** (`/?home=1`). Dort waehlst du eine von **6 Praesentationsvorlagen** und eines von **4 Farbthemes** aus - Ordner unter `decks/<slug>/`, `deck-spec.json`, ein eigenes **Git-Repository (inkl. Initial-Commit)** sowie **Auto-Save + Git Auto-Snapshot** werden vollautomatisch eingerichtet. Im Studio erreichst du den Startbildschirm jederzeit ueber **`⌂ Start`** (Taste `H`).
 
 Im Browser öffnen:
 - **Präsentation:** `http://127.0.0.1:4173/` (oder direkt zu einer Folie via `/?s=<index>`)
@@ -52,7 +57,9 @@ Im laufenden Studio Editor (`/?edit`) lassen sich HTML, PDF, PPTX, PNG (`2x`) un
 
 ## 3. Eigenes JSON-Spec-Deck anlegen
 
-Lege einen Ordner z. B. unter `decks/mein-deck/deck-spec.json` an:
+**Schnellster Weg (empfohlen):** Starte ShowKit Studio mit `npm run studio` (oder drücke im Studio **`⌂ Start`** / `H`), vergib einen Titel, wähle ein Farbtheme und klicke auf eine der 6 Deck-Vorlagen (*Leere Präsentation*, *Quartals-Report*, *Executive Pitch*, *Projekt-Roadmap*, *Tech & Architektur*, *Workshop & Training*). ShowKit erstellt `decks/<slug>/deck-spec.json` samt eigenem `.git`-Repository, Initial-Commit und aktiviertem Auto-Save automatisch.
+
+**Alternativ manuell per Datei:** Lege einen Ordner z. B. unter `decks/mein-deck/deck-spec.json` an:
 
 ```json
 {
@@ -144,13 +151,13 @@ Unterstützte `chart.kind`-Werte (alle 11 Typen):
 
 ## 5. Im Unified Studio Editor (`/?edit`) arbeiten
 
-1. **Folien-Filmstreifen & Vorlagen**: Links in der *Gliederung* siehst du Live-Miniaturvorschauen aller Folien, sortierst Folien per Drag & Drop und wählst über **`✨ Vorlage...`** (Taste `T`) eine der 7 Vorlagen (*Leere Folie*, *Titelfolie / Kapitel*, *KPI-Dashboard*, *2-Spalten-Vergleich*, *Chart & Kernaussagen*, *Datentabelle & Fazit*, *Architektur & Prozess*). `+ Folie` legt direkt eine neue Folie an.
+1. **Startbildschirm, Folien-Filmstreifen & 12 Folien-Vorlagen**: Über **`⌂ Start`** (Taste `H`) erstellst du neue Decks inkl. automatischem `.git`-Repo oder wechselst zwischen Dokumenten. Links in der *Gliederung* siehst du Live-Miniaturvorschauen aller Folien, sortierst Folien per Drag & Drop und wählst über **`✨ Vorlage...`** (Taste `T`) eine von 12 Folien-Vorlagen. `+ Folie` legt direkt eine neue Folie an.
 2. **Live-Slide Hauptbühne & Inline-Edit**: In der Mitte bearbeitest du die echte 16:9-ShowKit-Folie (SVG-Charts, KPIs, Tabellen, Theme). Ein Doppelklick auf Text, Liste, Panel, KPIs, Tabelle oder auf den Folientitel (`✎ Titel`) öffnet direkt die Inline-Bearbeitung auf der Bühne.
 3. **Schnell-Toolbar & Ausrichten**: Am ausgewählten Modul schwebt die Schnell-Toolbar (`Links`, `Mitte`, `Rechts`, `Breit`, `Vor`, `Zurück`, `Duplizieren`, `Löschen`). Noch mehr Ausrichtungsoptionen (`Oben`, `Vert. Mitte`, `Unten`, `Volle Breite`) findest du rechts unter *Ausrichten & Ebene*.
 4. **Module & Nested-Editoren**: Im Tab *Module* ziehst du beliebige Module per Drag & Drop auf die Bühne; rechts im Inspector pflegst du Datenreihen, Tabellen, alle 11 Chart-Typen, Theme-Farben und Kindmodule in `panel` / `grid2`.
-5. **Speichern, Auto-Save & Git-Versionen**: `Ctrl/Cmd+S` (oder aktiver `Auto-Save`-Toggle) speichert direkt nach `deck-spec.json` (`PUT /__save`). Über **`Git-Versionen`** (`/__git`) speicherst du Snapshot-Commits und stellst frühere Deck-Stände mit einem Klick wieder her.
+5. **Speichern, Auto-Save & Git-Versionen**: `Ctrl/Cmd+S` (oder der standardmäßig aktive `Auto-Save`-Toggle) speichert direkt nach `deck-spec.json` (`PUT /__save`). Bei Decks mit eigenem Git-Repo (automatisch aktiv bei über den Startbildschirm erstellten Decks) erzeugt `Auto-Snapshot` automatisch versionierte Commits beim Speichern; über **`Git-Versionen`** (`/__git`) verwaltest du zudem Branches, den visuellen SVG-Commit-Graph und Ein-Klick-Rollbacks (oder initialisierst Git nachträglich für ältere Ordner).
 
-Wichtigste Shortcuts im Studio Editor: `Ctrl/Cmd+S` (Speichern), `Ctrl/Cmd+Z` (Undo), `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` (Redo), `Ctrl/Cmd+C` / `V` / `D` (Kopieren/Einfügen/Duplizieren), `Entf`/`Backspace` (Löschen), `Pfeiltasten` (+ `Shift` für 10px), `T` (Vorlagen), `P` (Split-Vorschau), `G` (Raster), `S` (Snap), `F` (Bühne einpassen), `?` (Tastenkürzel-Hilfe).
+Wichtigste Shortcuts im Studio Editor: `H` (Startbildschirm), `Ctrl/Cmd+S` (Speichern), `Ctrl/Cmd+Z` (Undo), `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` (Redo), `Ctrl/Cmd+C` / `V` / `D` (Kopieren/Einfügen/Duplizieren), `Entf`/`Backspace` (Löschen), `Pfeiltasten` (+ `Shift` für 10px), `T` (Folienvorlagen), `N` (Sprechernotizen), `P` (Split-Vorschau), `G` (Raster), `S` (Snap), `F` (Bühne einpassen), `?` (Tastenkürzel-Hilfe).
 
 Weitere Details enthält [WYSIWYG-EDITOR-DOKUMENTATION.md](WYSIWYG-EDITOR-DOKUMENTATION.md).
 

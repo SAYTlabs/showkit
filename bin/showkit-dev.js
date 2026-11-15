@@ -18,6 +18,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
 import {
   exportDeckHtml,
@@ -35,48 +36,119 @@ function die(msg) {
 
 /* ----------------------------------------------------------- Argumente */
 
+const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flags = new Set();
 const pos = [];
 for (const a of args) {
   if (a === '--open' || a === '-o') flags.add('open');
+  else if (a === '--home') flags.add('home');
   else if (a === '--help' || a === '-h') {
-    console.log('Usage: node bin/showkit-dev.js <deck-ordner> [port] [--open|-o]');
-    console.log('       Studio-Editor: http://127.0.0.1:<port>/?edit (auch ?edit=1, ?edit=2)');
+    console.log('Usage: node bin/showkit-dev.js [deck-ordner] [port] [--open|-o] [--home]');
+    console.log('       Startbildschirm: http://127.0.0.1:<port>/?home=1');
+    console.log('       Studio-Editor:   http://127.0.0.1:<port>/?edit');
     process.exit(0);
   } else pos.push(a);
 }
-if (!pos.length) die('erwartet: <deck-ordner> [port] [--open|-o]');
 
-const deckDir = path.resolve(pos[0]);
-if (!fs.existsSync(deckDir) || !fs.statSync(deckDir).isDirectory()) {
-  die('Deck-Ordner nicht gefunden: ' + deckDir);
+let explicitDeckArg = null;
+let portArg = null;
+if (pos.length === 1) {
+  if (/^\d+$/.test(pos[0])) portArg = pos[0];
+  else explicitDeckArg = pos[0];
+} else if (pos.length >= 2) {
+  explicitDeckArg = pos[0];
+  portArg = pos[1];
 }
-const hasDeckJs = fs.existsSync(path.join(deckDir, 'deck.js'));
-const specFile = path.join(deckDir, 'deck-spec.json');
-const hasSpec = fs.existsSync(specFile);
-if (!hasDeckJs && !hasSpec) {
-  die('weder deck.js noch deck-spec.json im Deck-Ordner: ' + deckDir);
-}
-const port = parseInt(pos[1], 10) || 4173;
+
+const port = parseInt(portArg || '4173', 10) || 4173;
 
 /* Repo-Root finden (fuer die statische Auslieferung von src/ usw.) */
 function findRoot(start) {
-  let dir = start;
-  for (let i = 0; i < 12; i++) {
-    if (fs.existsSync(path.join(dir, 'package.json'))) return dir;
-    const up = path.dirname(dir);
-    if (up === dir) break;
-    dir = up;
+  if (start) {
+    let dir = start;
+    for (let i = 0; i < 12; i++) {
+      if (fs.existsSync(path.join(dir, 'package.json'))) return dir;
+      const up = path.dirname(dir);
+      if (up === dir) break;
+      dir = up;
+    }
   }
-  return process.cwd();
+  return PKG_ROOT;
 }
-const ROOT = findRoot(deckDir);
 
-const relDeck = hasDeckJs
-  ? path.relative(ROOT, path.join(deckDir, 'deck.js')).split(path.sep).join('/')
-  : '';
-const deckUrl = '/' + relDeck.split('/').map(encodeURIComponent).join('/');
+const initialSeedDir = explicitDeckArg ? path.resolve(explicitDeckArg) : null;
+const ROOT = fs.existsSync(path.join(findRoot(initialSeedDir), 'src'))
+  ? findRoot(initialSeedDir)
+  : PKG_ROOT;
+const DECKS_DIR = process.env.SHOWKIT_DECKS_DIR
+  ? path.resolve(process.env.SHOWKIT_DECKS_DIR)
+  : path.join(ROOT, 'decks');
+const EXAMPLES_DIR = path.join(ROOT, 'examples');
+const defaultHomeMode = flags.has('home') || !explicitDeckArg;
+
+function findDefaultDeckDir() {
+  const candidates = [];
+  if (fs.existsSync(DECKS_DIR)) {
+    try {
+      const entries = fs.readdirSync(DECKS_DIR, { withFileTypes: true });
+      for (const e of entries) {
+        if (!e.isDirectory()) continue;
+        const d = path.join(DECKS_DIR, e.name);
+        const sf = path.join(d, 'deck-spec.json');
+        if (fs.existsSync(sf)) {
+          candidates.push({ dir: d, mtime: fs.statSync(sf).mtimeMs });
+        }
+      }
+      candidates.sort((a, b) => b.mtime - a.mtime);
+    } catch (_) {}
+  }
+  if (candidates.length) return candidates[0].dir;
+  const specDemo = path.join(EXAMPLES_DIR, 'spec-demo');
+  if (fs.existsSync(path.join(specDemo, 'deck-spec.json'))) return specDemo;
+  const jsDemo = path.join(EXAMPLES_DIR, 'demo');
+  if (fs.existsSync(path.join(jsDemo, 'deck.js'))) return jsDemo;
+  return null;
+}
+
+let deckDir = explicitDeckArg ? path.resolve(explicitDeckArg) : findDefaultDeckDir();
+if (!deckDir || !fs.existsSync(deckDir) || !fs.statSync(deckDir).isDirectory()) {
+  die('Deck-Ordner nicht gefunden: ' + (deckDir || '(kein Standard-Deck vorhanden)'));
+}
+const initialDeckDir = deckDir;
+
+let hasDeckJs = false;
+let specFile = '';
+let hasSpec = false;
+let relDeck = '';
+let deckUrl = '';
+
+function setActiveDeck(nextDir) {
+  const resolved = path.resolve(nextDir);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+    throw new Error('Deck-Ordner nicht gefunden: ' + resolved);
+  }
+  const nextHasJs = fs.existsSync(path.join(resolved, 'deck.js'));
+  const nextSpecFile = path.join(resolved, 'deck-spec.json');
+  const nextHasSpec = fs.existsSync(nextSpecFile);
+  if (!nextHasJs && !nextHasSpec) {
+    throw new Error('weder deck.js noch deck-spec.json im Deck-Ordner: ' + resolved);
+  }
+  deckDir = resolved;
+  hasDeckJs = nextHasJs;
+  specFile = nextSpecFile;
+  hasSpec = nextHasSpec;
+  relDeck = hasDeckJs
+    ? path.relative(ROOT, path.join(deckDir, 'deck.js')).split(path.sep).join('/')
+    : '';
+  deckUrl = '/' + relDeck.split('/').map(encodeURIComponent).join('/');
+}
+
+try {
+  setActiveDeck(deckDir);
+} catch (err) {
+  die(err.message);
+}
 
 /* --------------------------------------------------------------- MIME */
 
@@ -104,20 +176,43 @@ function esc(s) {
 
 /** Start-HTML.
  * isEdit: false (Praesentation), true (Unified Studio Editor via /src/editor-wysiwyg.js)
+ * isHome: true (oeffnet direkt den PowerPoint-Startbildschirm)
  */
-function indexHtml(isEdit) {
+function buildActiveDeckMeta() {
+  const ctx = resolveGitContext();
+  const relFromRoot = path.relative(ROOT, deckDir).split(path.sep).join('/');
+  const relFromDecks = path.relative(DECKS_DIR, deckDir).split(path.sep).join('/');
+  let relPath = path.basename(deckDir);
+  if (relFromDecks && !relFromDecks.startsWith('..') && !path.isAbsolute(relFromDecks)) {
+    relPath = 'decks/' + relFromDecks;
+  } else if (relFromRoot && !relFromRoot.startsWith('..') && !path.isAbsolute(relFromRoot)) {
+    relPath = relFromRoot;
+  }
+  return {
+    name: path.basename(deckDir),
+    relPath,
+    hasSpec: fs.existsSync(specFile),
+    isRepo: ctx.isRepo,
+    isOwnRepo: ctx.isOwnRepo
+  };
+}
+
+function indexHtml(isEdit, isHome = false) {
   const title = path.basename(deckDir) + ' (showkit)';
+  const currentHasSpec = fs.existsSync(specFile);
+  const deckMetaJson = JSON.stringify(buildActiveDeckMeta()).replace(/<\//g, '<\\/');
+  const homeFlag = isHome ? 'window.__SHOWKIT_HOME = true;\n' : '';
   let boot;
-  if (hasSpec) {
+  if (currentHasSpec) {
     // Spec-Deck: Spec inline, Erboot ohne Module-Loader-Abhaengigkeit vom Ordner
     const specJson = fs.readFileSync(specFile, 'utf8').replace(/<\//g, '<\\/');
-    boot = '<script>window.SHOWKIT_SPEC = ' + specJson + ';</script>\n' +
+    boot = '<script>window.SHOWKIT_SPEC = ' + specJson + '; window.SHOWKIT_DECK_META = ' + deckMetaJson + '; ' + homeFlag + '</script>\n' +
       (isEdit
         ? '<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
         : '<script type="module">import { bootSpec } from \'/src/spec-deck.js\'; bootSpec();</script>\n');
   } else {
     boot = isEdit
-      ? '<script>window.SHOWKIT_SPEC = null;</script>\n<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
+      ? '<script>window.SHOWKIT_SPEC = null; window.SHOWKIT_DECK_META = ' + deckMetaJson + '; ' + homeFlag + '</script>\n<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
       : '<script type="module" src="' + deckUrl + '"></script>\n';
   }
   return '<!DOCTYPE html>\n' +
@@ -167,10 +262,10 @@ function serveStatic(req, res, urlPath) {
 /* ------------------------------------------------------------ Speichern */
 
 /**
- * PUT /__save: speichert die Spec als deck-spec.json im Deck-Ordner
- * (fester Zielpfad, kein Client-Pfad).
+ * PUT /__save: speichert die Spec als deck-spec.json im aktiven Deck-Ordner
+ * (fester Zielpfad, kein Client-Pfad). Optional ?autoCommit=1 bei eigenem Deck-Git-Repo.
  */
-function handleSave(req, res) {
+function handleSave(req, res, urlObj) {
   let body = '';
   let tooBig = false;
   req.on('data', (c) => {
@@ -192,14 +287,46 @@ function handleSave(req, res) {
       res.end(JSON.stringify({ ok: false, error: 'Spec ohne topics-Array' }));
       return;
     }
-    fs.writeFile(specFile, JSON.stringify(spec, null, 2), (err) => {
+    const serialized = JSON.stringify(spec, null, 2);
+    fs.writeFile(specFile, serialized, (err) => {
       if (err) {
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: false, error: err.message }));
         return;
       }
+      hasSpec = true;
+      let committed = false;
+      let commitHash = '';
+      let gitState = null;
+      const wantAutoCommit = urlObj && urlObj.searchParams.get('autoCommit') === '1';
+      if (wantAutoCommit) {
+        const ctx = resolveGitContext();
+        if (ctx.isRepo && ctx.isOwnRepo && ctx.specExists && ctx.specRelPath) {
+          try {
+            ensureGitIdentity(ctx.gitRoot);
+            runGit(ctx.gitRoot, ['add', '--', ctx.specRelPath]);
+            const st = runGit(ctx.gitRoot, ['status', '--porcelain', '--', ctx.specRelPath]).trim();
+            if (st) {
+              const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+              const reason = urlObj.searchParams.get('reason') === 'manual' ? 'Speichern' : 'Auto-Save';
+              runGit(ctx.gitRoot, ['commit', '-m', 'Auto-Snapshot (' + reason + ' ' + nowStr + ')', '--', ctx.specRelPath]);
+              committed = true;
+              try {
+                commitHash = runGit(ctx.gitRoot, ['rev-parse', '--short', 'HEAD']).trim();
+              } catch (_) {}
+            }
+            gitState = getGitStatusAndLog(ctx);
+          } catch (_) {}
+        }
+      }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: true, bytes: Buffer.byteLength(JSON.stringify(spec, null, 2)) }));
+      res.end(JSON.stringify({
+        ok: true,
+        bytes: Buffer.byteLength(serialized),
+        committed,
+        commitHash,
+        git: gitState
+      }));
     });
   });
 }
@@ -311,46 +438,96 @@ function runGit(cwd, gitArgs) {
   });
 }
 
-function resolveGitContext() {
-  const specExists = fs.existsSync(specFile);
+function ensureGitIdentity(repoDir) {
+  try {
+    const name = runGit(repoDir, ['config', 'user.name']).trim();
+    if (name) return;
+  } catch (_) {}
+  try { runGit(repoDir, ['config', 'user.name', 'ShowKit Studio']); } catch (_) {}
+  try {
+    const email = runGit(repoDir, ['config', 'user.email']).trim();
+    if (!email) runGit(repoDir, ['config', 'user.email', 'studio@showkit.local']);
+  } catch (_) {
+    try { runGit(repoDir, ['config', 'user.email', 'studio@showkit.local']); } catch (_2) {}
+  }
+}
+
+function initDeckGitRepo(targetDir, commitMsg = 'Initiale Präsentation erstellt') {
+  const realTarget = fs.realpathSync(targetDir);
+  if (realTarget === fs.realpathSync(ROOT)) {
+    throw new Error('Framework-Wurzelordner kann nicht neu initialisiert werden');
+  }
+  const hasOwnGit = fs.existsSync(path.join(realTarget, '.git'));
+  if (!hasOwnGit) {
+    try {
+      runGit(realTarget, ['init', '-b', 'main']);
+    } catch (_) {
+      runGit(realTarget, ['init']);
+      try { runGit(realTarget, ['symbolic-ref', 'HEAD', 'refs/heads/main']); } catch (_2) {}
+    }
+  }
+  ensureGitIdentity(realTarget);
+  const gitignorePath = path.join(realTarget, '.gitignore');
+  if (!fs.existsSync(gitignorePath)) {
+    fs.writeFileSync(gitignorePath, '.DS_Store\n', 'utf8');
+  }
+  const filesToAdd = [];
+  if (fs.existsSync(path.join(realTarget, 'deck-spec.json'))) filesToAdd.push('deck-spec.json');
+  if (fs.existsSync(path.join(realTarget, 'deck.js'))) filesToAdd.push('deck.js');
+  if (fs.existsSync(gitignorePath)) filesToAdd.push('.gitignore');
+  if (filesToAdd.length) {
+    runGit(realTarget, ['add', '--', ...filesToAdd]);
+    const st = runGit(realTarget, ['status', '--porcelain']).trim();
+    if (st) {
+      runGit(realTarget, ['commit', '-m', commitMsg]);
+    }
+  }
+}
+
+function resolveGitContext(targetDir = deckDir) {
+  const targetSpecFile = path.join(targetDir, 'deck-spec.json');
+  const specExists = fs.existsSync(targetSpecFile);
   const fallbackRel = specExists
-    ? path.relative(ROOT, specFile).split(path.sep).join('/')
+    ? path.relative(ROOT, targetSpecFile).split(path.sep).join('/')
     : '';
   const safeFallbackRel = fallbackRel && !fallbackRel.startsWith('..') && !path.isAbsolute(fallbackRel)
     ? fallbackRel
-    : (specExists ? path.basename(specFile) : '');
+    : (specExists ? path.basename(targetSpecFile) : '');
 
   let realDeckDir;
   try {
-    realDeckDir = fs.realpathSync(deckDir);
+    realDeckDir = fs.realpathSync(targetDir);
   } catch (_) {
-    return { isRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
+    return { isRepo: false, isOwnRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
   }
 
   let gitRoot;
   try {
     gitRoot = runGit(realDeckDir, ['rev-parse', '--show-toplevel']).trim();
   } catch (_) {
-    return { isRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
+    return { isRepo: false, isOwnRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
   }
   if (!gitRoot) {
-    return { isRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
+    return { isRepo: false, isOwnRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
   }
+  let realGitRoot = gitRoot;
+  try { realGitRoot = fs.realpathSync(gitRoot); } catch (_) {}
+  const isOwnRepo = realGitRoot === realDeckDir;
 
   let specRelPath = '';
   if (specExists) {
     try {
-      const realSpec = fs.realpathSync(specFile);
-      specRelPath = path.relative(gitRoot, realSpec).split(path.sep).join('/');
+      const realSpec = fs.realpathSync(targetSpecFile);
+      specRelPath = path.relative(realGitRoot, realSpec).split(path.sep).join('/');
     } catch (_) {
       specRelPath = safeFallbackRel;
     }
     if (!specRelPath || specRelPath.startsWith('..') || path.isAbsolute(specRelPath)) {
-      return { isRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
+      return { isRepo: false, isOwnRepo: false, gitRoot: null, specExists, specRelPath: safeFallbackRel };
     }
   }
 
-  return { isRepo: true, gitRoot, specExists, specRelPath };
+  return { isRepo: true, isOwnRepo, gitRoot: realGitRoot, specExists, specRelPath };
 }
 
 function getGitStatusAndLog(ctx = resolveGitContext()) {
@@ -358,6 +535,7 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
     return {
       ok: true,
       isRepo: false,
+      isOwnRepo: false,
       branch: '',
       branches: [],
       dirty: false,
@@ -444,6 +622,7 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
   return {
     ok: true,
     isRepo: true,
+    isOwnRepo: !!ctx.isOwnRepo,
     branch,
     branches,
     dirty,
@@ -525,6 +704,32 @@ async function handleGit(req, res) {
     return;
   }
 
+  const bodyAction = body.action;
+  if (bodyAction === 'init') {
+    try {
+      const realDeckDir = fs.realpathSync(deckDir);
+      if (realDeckDir === fs.realpathSync(ROOT)) {
+        sendJson(res, 400, { ok: false, error: 'Framework-Wurzelordner kann nicht initialisiert werden' });
+        return;
+      }
+      const existingCtx = resolveGitContext();
+      if (!existingCtx.isRepo || (body.standalone === true && !existingCtx.isOwnRepo)) {
+        const msg = typeof body.message === 'string' && body.message.trim()
+          ? body.message.trim()
+          : 'Initiale Präsentation erstellt';
+        initDeckGitRepo(deckDir, msg);
+      }
+      sendJson(res, 200, {
+        ok: true,
+        initialized: true,
+        ...getGitStatusAndLog(resolveGitContext())
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
   const ctx = resolveGitContext();
   if (!ctx.specExists) {
     sendJson(res, 400, { ok: false, error: 'Keine deck-spec.json im Deck-Ordner vorhanden' });
@@ -535,7 +740,7 @@ async function handleGit(req, res) {
     return;
   }
 
-  const action = body.action;
+  const action = bodyAction;
   if (action === 'commit') {
     if (body.spec !== undefined) {
       if (!body.spec || typeof body.spec !== 'object' || Array.isArray(body.spec) || !Array.isArray(body.spec.topics)) {
@@ -732,7 +937,376 @@ async function handleGit(req, res) {
     return;
   }
 
-  sendJson(res, 400, { ok: false, error: 'Unbekannte Git-Aktion (erlaubt: commit, restore, branch-create, branch-switch, branch-merge)' });
+  sendJson(res, 400, { ok: false, error: 'Unbekannte Git-Aktion (erlaubt: init, commit, restore, branch-create, branch-switch, branch-merge)' });
+}
+
+/* ----------------------------------------------------- Multi-Deck & Start */
+
+function slugifyDeckName(raw) {
+  const s = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[-_.]+|[-_.]+$/g, '')
+    .slice(0, 48);
+  return s || 'praesentation';
+}
+
+function uniqueDeckDir(desiredName) {
+  const baseSlug = slugifyDeckName(desiredName);
+  fs.mkdirSync(DECKS_DIR, { recursive: true });
+  let candidate = baseSlug;
+  let counter = 2;
+  while (fs.existsSync(path.join(DECKS_DIR, candidate))) {
+    candidate = baseSlug + '-' + counter;
+    counter += 1;
+  }
+  return path.join(DECKS_DIR, candidate);
+}
+
+function isInsideDir(targetPath, parentDir) {
+  try {
+    if (!fs.existsSync(targetPath) || !fs.existsSync(parentDir)) return false;
+    const realTarget = fs.realpathSync(targetPath);
+    const realParent = fs.realpathSync(parentDir);
+    return realTarget !== realParent && realTarget.startsWith(realParent + path.sep);
+  } catch (_) {
+    return false;
+  }
+}
+
+function resolveAllowedDeckDir(relOrPath) {
+  if (typeof relOrPath !== 'string' || !relOrPath.trim()) return null;
+  const trimmed = relOrPath.trim().replace(/\\/g, '/');
+  let candidate = null;
+  if (trimmed === path.basename(initialDeckDir) && !isInsideDir(initialDeckDir, ROOT)) {
+    candidate = initialDeckDir;
+  } else if (trimmed.startsWith('decks/')) {
+    const sub = trimmed.slice('decks/'.length);
+    if (!sub || sub.includes('..') || sub.includes('/')) return null;
+    candidate = path.join(DECKS_DIR, sub);
+    if (!isInsideDir(candidate, DECKS_DIR)) return null;
+  } else {
+    if (path.isAbsolute(trimmed)) {
+      let realCand = '';
+      try { realCand = fs.realpathSync(trimmed); } catch (_) { return null; }
+      if (
+        realCand === fs.realpathSync(initialDeckDir) ||
+        isInsideDir(realCand, DECKS_DIR) ||
+        isInsideDir(realCand, EXAMPLES_DIR)
+      ) {
+        candidate = realCand;
+      } else {
+        return null;
+      }
+    } else {
+      candidate = path.resolve(ROOT, trimmed);
+      if (!isInsideDir(candidate, DECKS_DIR) && !isInsideDir(candidate, EXAMPLES_DIR)) {
+        return null;
+      }
+    }
+  }
+  if (!candidate || !fs.existsSync(candidate) || !fs.statSync(candidate).isDirectory()) return null;
+  return candidate;
+}
+
+function stripTags(html) {
+  return String(html || '').replace(/<[^>]*>/g, '').trim();
+}
+
+function inspectDeckDir(dirPath, isExample = false) {
+  const sf = path.join(dirPath, 'deck-spec.json');
+  const hasSpecFile = fs.existsSync(sf);
+  const hasJsFile = fs.existsSync(path.join(dirPath, 'deck.js'));
+  if (!hasSpecFile && !hasJsFile) return null;
+
+  let mtimeMs = 0;
+  try {
+    mtimeMs = fs.statSync(hasSpecFile ? sf : path.join(dirPath, 'deck.js')).mtimeMs;
+  } catch (_) {}
+
+  let title = path.basename(dirPath);
+  let brand = title;
+  let topicCount = 0;
+  let slideCount = 0;
+  let thumbSpec = null;
+
+  if (hasSpecFile) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(sf, 'utf8'));
+      const topics = Array.isArray(parsed?.topics) ? parsed.topics : [];
+      topicCount = topics.length;
+      slideCount = topics.reduce((sum, t) => sum + (Array.isArray(t?.slides) ? t.slides.length : 0), 0);
+      const firstSlide = topics[0]?.slides?.[0] || null;
+      brand = stripTags(parsed?.brand) || title;
+      title = (firstSlide && firstSlide.title) || brand || path.basename(dirPath);
+      if (firstSlide) {
+        thumbSpec = {
+          brand: parsed?.brand || brand,
+          theme: parsed?.theme || null,
+          topics: [{ name: topics[0]?.name || 'Überblick', slides: [firstSlide] }]
+        };
+      }
+    } catch (_) {}
+  }
+
+  let realDir = dirPath;
+  let realActive = deckDir;
+  try { realDir = fs.realpathSync(dirPath); } catch (_) {}
+  try { realActive = fs.realpathSync(deckDir); } catch (_) {}
+
+  let relPath = path.basename(dirPath);
+  if (isInsideDir(dirPath, DECKS_DIR)) {
+    relPath = 'decks/' + path.relative(DECKS_DIR, dirPath).split(path.sep).join('/');
+  } else {
+    const r = path.relative(ROOT, dirPath).split(path.sep).join('/');
+    if (r && !r.startsWith('..') && !path.isAbsolute(r)) relPath = r;
+  }
+
+  const gitCtx = resolveGitContext(dirPath);
+  let branch = '';
+  if (gitCtx.isRepo) {
+    try {
+      branch = runGit(gitCtx.gitRoot, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+    } catch (_) {
+      try { branch = runGit(gitCtx.gitRoot, ['symbolic-ref', '--short', 'HEAD']).trim(); } catch (_2) {}
+    }
+  }
+
+  return {
+    name: path.basename(dirPath),
+    relPath,
+    title,
+    brand,
+    hasSpec: hasSpecFile,
+    hasDeckJs: hasJsFile,
+    isExample: !!isExample,
+    deletable: isInsideDir(dirPath, DECKS_DIR),
+    isActive: realDir === realActive,
+    topicCount,
+    slideCount,
+    mtimeMs,
+    thumbSpec,
+    git: {
+      isRepo: gitCtx.isRepo,
+      isOwnRepo: gitCtx.isOwnRepo,
+      branch
+    }
+  };
+}
+
+function listWorkspaceDecks() {
+  const seen = new Set();
+  const items = [];
+  const pushDir = (d, isExample) => {
+    let real = d;
+    try { real = fs.realpathSync(d); } catch (_) { return; }
+    if (seen.has(real)) return;
+    const info = inspectDeckDir(d, isExample);
+    if (!info) return;
+    seen.add(real);
+    items.push(info);
+  };
+
+  pushDir(deckDir, isInsideDir(deckDir, EXAMPLES_DIR));
+  if (initialDeckDir && fs.existsSync(initialDeckDir)) {
+    pushDir(initialDeckDir, isInsideDir(initialDeckDir, EXAMPLES_DIR));
+  }
+
+  if (fs.existsSync(DECKS_DIR)) {
+    try {
+      const entries = fs.readdirSync(DECKS_DIR, { withFileTypes: true });
+      entries.forEach((e) => {
+        if (e.isDirectory() && !e.name.startsWith('.')) {
+          pushDir(path.join(DECKS_DIR, e.name), false);
+        }
+      });
+    } catch (_) {}
+  }
+
+  if (fs.existsSync(EXAMPLES_DIR)) {
+    try {
+      const entries = fs.readdirSync(EXAMPLES_DIR, { withFileTypes: true });
+      entries.forEach((e) => {
+        if (e.isDirectory() && !e.name.startsWith('.')) {
+          pushDir(path.join(EXAMPLES_DIR, e.name), true);
+        }
+      });
+    } catch (_) {}
+  }
+
+  items.sort((a, b) => {
+    if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    if (a.isExample !== b.isExample) return a.isExample ? 1 : -1;
+    return (b.mtimeMs || 0) - (a.mtimeMs || 0);
+  });
+
+  return items;
+}
+
+async function handleDecks(req, res, pathname) {
+  if (pathname === '/__decks' && req.method === 'GET') {
+    const decks = listWorkspaceDecks();
+    sendJson(res, 200, {
+      ok: true,
+      activeDeck: buildActiveDeckMeta(),
+      decks
+    });
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { ok: false, error: '405 Methode nicht erlaubt' });
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+    return;
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    sendJson(res, 400, { ok: false, error: 'JSON-Objekt erwartet' });
+    return;
+  }
+
+  if (pathname === '/__decks/create') {
+    const spec = body.spec;
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec) || !Array.isArray(spec.topics) || !spec.topics.length) {
+      sendJson(res, 400, { ok: false, error: 'Gueltige Deck-Spec mit mindestens einem Thema erforderlich' });
+      return;
+    }
+    const desiredName = body.slug || body.name || body.title || 'praesentation';
+    const targetDir = uniqueDeckDir(desiredName);
+    try {
+      fs.mkdirSync(targetDir, { recursive: true });
+      fs.writeFileSync(path.join(targetDir, 'deck-spec.json'), JSON.stringify(spec, null, 2), 'utf8');
+      const shouldInitGit = body.initGit !== false;
+      if (shouldInitGit) {
+        const tplName = typeof body.templateName === 'string' && body.templateName.trim()
+          ? body.templateName.trim()
+          : (typeof body.templateId === 'string' ? body.templateId : 'Vorlage');
+        initDeckGitRepo(targetDir, 'Initiale Präsentation erstellt (' + tplName + ')');
+      }
+      setActiveDeck(targetDir);
+      sendJson(res, 200, {
+        ok: true,
+        deck: buildActiveDeckMeta(),
+        spec,
+        git: getGitStatusAndLog(resolveGitContext())
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: 'Dokument konnte nicht erstellt werden: ' + (err && err.message ? err.message : String(err)) });
+    }
+    return;
+  }
+
+  if (pathname === '/__decks/open') {
+    const targetDir = resolveAllowedDeckDir(body.relPath || body.path || '');
+    if (!targetDir) {
+      sendJson(res, 404, { ok: false, error: 'Dokument nicht gefunden oder ausserhalb des Arbeitsbereichs' });
+      return;
+    }
+    const targetSpec = path.join(targetDir, 'deck-spec.json');
+    if (!fs.existsSync(targetSpec)) {
+      sendJson(res, 400, { ok: false, error: 'Ausgewaehltes Deck hat keine deck-spec.json (reines JS-Deck)' });
+      return;
+    }
+    try {
+      const spec = JSON.parse(fs.readFileSync(targetSpec, 'utf8'));
+      setActiveDeck(targetDir);
+      sendJson(res, 200, {
+        ok: true,
+        deck: buildActiveDeckMeta(),
+        spec,
+        git: getGitStatusAndLog(resolveGitContext())
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: 'Dokument konnte nicht geoeffnet werden: ' + (err && err.message ? err.message : String(err)) });
+    }
+    return;
+  }
+
+  if (pathname === '/__decks/duplicate') {
+    const srcDir = resolveAllowedDeckDir(body.relPath || body.path || '');
+    if (!srcDir || !fs.existsSync(path.join(srcDir, 'deck-spec.json'))) {
+      sendJson(res, 404, { ok: false, error: 'Quell-Dokument mit deck-spec.json nicht gefunden' });
+      return;
+    }
+    const desiredName = body.name || body.title || (path.basename(srcDir) + '-kopie');
+    const targetDir = uniqueDeckDir(desiredName);
+    try {
+      fs.cpSync(srcDir, targetDir, {
+        recursive: true,
+        filter: (src) => path.basename(src) !== '.git' && path.basename(src) !== 'node_modules'
+      });
+      const targetSpecPath = path.join(targetDir, 'deck-spec.json');
+      const spec = JSON.parse(fs.readFileSync(targetSpecPath, 'utf8'));
+      if (typeof body.title === 'string' && body.title.trim()) {
+        spec.brand = '<b>' + body.title.trim() + '</b>';
+        if (spec.topics?.[0]?.slides?.[0]) {
+          spec.topics[0].slides[0].title = body.title.trim();
+        }
+        fs.writeFileSync(targetSpecPath, JSON.stringify(spec, null, 2), 'utf8');
+      }
+      if (body.initGit !== false) {
+        initDeckGitRepo(targetDir, 'Kopie erstellt von ' + path.basename(srcDir));
+      }
+      setActiveDeck(targetDir);
+      sendJson(res, 200, {
+        ok: true,
+        deck: buildActiveDeckMeta(),
+        spec,
+        git: getGitStatusAndLog(resolveGitContext())
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: 'Duplizieren fehlgeschlagen: ' + (err && err.message ? err.message : String(err)) });
+    }
+    return;
+  }
+
+  if (pathname === '/__decks/delete') {
+    const targetDir = resolveAllowedDeckDir(body.relPath || body.path || '');
+    if (!targetDir || !isInsideDir(targetDir, DECKS_DIR)) {
+      sendJson(res, 403, { ok: false, error: 'Nur eigene Decks unter decks/ koennen geloescht werden' });
+      return;
+    }
+    try {
+      const realTarget = fs.realpathSync(targetDir);
+      const realActive = fs.realpathSync(deckDir);
+      fs.rmSync(targetDir, { recursive: true, force: true });
+      let nextSpec = null;
+      if (realTarget === realActive) {
+        const canRestoreInitial = initialDeckDir
+          && fs.existsSync(path.join(initialDeckDir, 'deck-spec.json'))
+          && fs.realpathSync(initialDeckDir) !== realTarget;
+        const fallback = canRestoreInitial ? initialDeckDir : findDefaultDeckDir();
+        if (fallback) {
+          setActiveDeck(fallback);
+          if (fs.existsSync(specFile)) {
+            nextSpec = JSON.parse(fs.readFileSync(specFile, 'utf8'));
+          }
+        }
+      }
+      sendJson(res, 200, {
+        ok: true,
+        deleted: body.relPath || '',
+        deck: buildActiveDeckMeta(),
+        spec: nextSpec
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: 'Loeschen fehlgeschlagen: ' + (err && err.message ? err.message : String(err)) });
+    }
+    return;
+  }
+
+  sendJson(res, 404, { ok: false, error: 'Unbekannter Deck-Endpunkt' });
 }
 
 /* ------------------------------------------------------------ Live-Reload */
@@ -753,14 +1327,14 @@ function notifyReload() {
 function startWatch() {
   try {
     fs.watch(ROOT, { recursive: true }, notifyReload);
-    return;
-  } catch (_) { /* recursive nicht unterstuetzt: Fallback unten */ }
-  const dirs = [ROOT, deckDir];
-  dirs.forEach((d) => {
-    try {
-      fs.watch(d, notifyReload);
-    } catch (_) { /* Ordner weg: ignorieren */ }
-  });
+  } catch (_) {
+    [ROOT, deckDir].forEach((d) => {
+      try { fs.watch(d, notifyReload); } catch (_2) {}
+    });
+  }
+  if (!isInsideDir(DECKS_DIR, ROOT) && fs.existsSync(DECKS_DIR)) {
+    try { fs.watch(DECKS_DIR, { recursive: true }, notifyReload); } catch (_) {}
+  }
 }
 
 /* --------------------------------------------------------------- Server */
@@ -775,7 +1349,7 @@ const server = http.createServer((req, res) => {
       res.end('405 nur PUT');
       return;
     }
-    handleSave(req, res);
+    handleSave(req, res, u);
     return;
   }
 
@@ -802,6 +1376,17 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (p === '/__decks' || p.startsWith('/__decks/')) {
+    handleDecks(req, res, p).catch((err) => {
+      if (!res.headersSent) {
+        sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+      } else {
+        res.end();
+      }
+    });
+    return;
+  }
+
   if (p === '/__sse') {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -816,9 +1401,9 @@ const server = http.createServer((req, res) => {
 
   if (p === '/' || p === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    // Einheitlicher Studio-Editor fuer ?edit, ?edit=1 und ?edit=2
-    const isEdit = u.searchParams.has('edit');
-    res.end(indexHtml(isEdit));
+    const wantHome = u.searchParams.has('home') || (defaultHomeMode && !u.searchParams.has('edit') && !u.searchParams.has('present'));
+    const isEdit = u.searchParams.has('edit') || wantHome;
+    res.end(indexHtml(isEdit, wantHome));
     return;
   }
 
@@ -847,14 +1432,16 @@ server.once('listening', () => {
   const addr = server.address();
   const boundPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : currentPort;
   const url = 'http://127.0.0.1:' + boundPort;
+  const startUrl = defaultHomeMode ? url + '/?home=1' : url;
   console.log('showkit dev: ' + url);
-  console.log('showkit dev: Deck ' + (hasSpec ? 'deck-spec.json (Editor: ' + url + '/?edit)' : relDeck + ' (Repo-Root: ' + ROOT + ')'));
+  console.log('showkit dev: Startbildschirm: ' + url + '/?home=1 | Editor: ' + url + '/?edit');
+  console.log('showkit dev: Deck ' + (hasSpec ? 'deck-spec.json (' + deckDir + ')' : relDeck + ' (Repo-Root: ' + ROOT + ')'));
   console.log('showkit dev: Strg+C beendet');
 
   if (flags.has('open')) {
     const cmd = process.platform === 'darwin' ? 'open'
       : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-    const openArgs = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+    const openArgs = process.platform === 'win32' ? ['/c', 'start', '', startUrl] : [startUrl];
     try {
       const proc = spawn(cmd, openArgs, { stdio: 'ignore', detached: true });
       // PFLICHT-Guard: ohne Opener crasht der Server sonst asynchron (ENOENT)

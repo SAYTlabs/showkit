@@ -19,7 +19,10 @@ import {
   getDefaultChartConfig as defGetDefaultChartConfig,
   getDefaultConfig as defGetDefaultConfig,
   SLIDE_TEMPLATES as DEF_SLIDE_TEMPLATES,
-  createSlideFromTemplate as defCreateSlideFromTemplate
+  createSlideFromTemplate as defCreateSlideFromTemplate,
+  DECK_THEMES as DEF_DECK_THEMES,
+  DECK_TEMPLATES as DEF_DECK_TEMPLATES,
+  createDeckFromTemplate as defCreateDeckFromTemplate
 } from '../src/wysiwyg/defaults.js';
 
 import {
@@ -50,6 +53,9 @@ import {
   getDefaultConfig,
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
+  DECK_THEMES,
+  DECK_TEMPLATES,
+  createDeckFromTemplate,
   createHistoryState,
   pushHistorySnapshot,
   undoSnapshot,
@@ -326,9 +332,10 @@ const modularFiles = [
   'src/wysiwyg/history.js',
   'src/wysiwyg/canvas.js',
   'src/wysiwyg/inspector.js',
-  'src/wysiwyg/preview.js'
+  'src/wysiwyg/preview.js',
+  'src/wysiwyg/startscreen.js'
 ];
-A('All 6 modular WYSIWYG files exist',
+A('All 7 modular WYSIWYG files exist',
   modularFiles.every((rel) => fs.existsSync(path.join(ROOT, rel))));
 
 {
@@ -336,6 +343,12 @@ A('All 6 modular WYSIWYG files exist',
   A('Zero CommonJS require() or eval() in modular WYSIWYG sources',
     !/\brequire\s*\(/.test(combined) && !/\beval\s*\(/.test(combined));
   A('Zero em-dashes (U+2014) in modular WYSIWYG sources', !combined.includes('\u2014'));
+
+  A('Re-exported DECK_THEMES and DECK_TEMPLATES match src/wysiwyg/defaults.js',
+    DECK_THEMES === DEF_DECK_THEMES
+    && DECK_TEMPLATES === DEF_DECK_TEMPLATES
+    && typeof defCreateDeckFromTemplate === 'function'
+    && typeof createDeckFromTemplate === 'function');
 
   const requiredContracts = [
     '#wysiwyg-editor', '.ed-toolbar', '.ed-left-panel', '.ed-canvas-area',
@@ -349,9 +362,10 @@ A('All 6 modular WYSIWYG files exist',
     '.ed-slide-item', '.ed-topic-header', '/__save', '/__export', '__SHOWKIT_EDIT',
     '.ed-stage-shell', '.ed-live-stage', '.ed-float-toolbar', '.ed-inline-edit-overlay',
     '.ed-slide-thumb', '.ed-align-grid', 'btn-template', 'template-modal',
-    'btn-git', 'git-modal', 'btn-autosave', 'btn-help', 'help-modal', '/__git'
+    'btn-git', 'git-modal', 'btn-autosave', 'btn-help', 'help-modal', '/__git',
+    'btn-start-screen', 'start-modal', '/__decks'
   ];
-  A('All 49 required v2.0 E2E selectors & server endpoints present',
+  A('All 52 required v2.0 E2E selectors & server endpoints present',
     requiredContracts.every((tok) => combined.includes(tok)));
 }
 

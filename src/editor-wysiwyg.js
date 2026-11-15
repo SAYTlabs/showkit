@@ -21,7 +21,10 @@ import {
   getDefaultChartConfig,
   getDefaultConfig,
   SLIDE_TEMPLATES,
-  createSlideFromTemplate
+  createSlideFromTemplate,
+  DECK_THEMES,
+  DECK_TEMPLATES,
+  createDeckFromTemplate
 } from './wysiwyg/defaults.js';
 import {
   deepClone,
@@ -41,6 +44,7 @@ import {
 import { loadFabric, createCanvasController } from './wysiwyg/canvas.js';
 import { renderOutline, renderInspector } from './wysiwyg/inspector.js';
 import { createPreviewController, getGlobalSlideIndex, renderSlideMiniPreview } from './wysiwyg/preview.js';
+import { START_SCREEN_CSS, createStartScreenController } from './wysiwyg/startscreen.js';
 
 export {
   STAGE_WIDTH,
@@ -57,6 +61,9 @@ export {
   getDefaultConfig,
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
+  DECK_THEMES,
+  DECK_TEMPLATES,
+  createDeckFromTemplate,
   deepClone,
   calcScaledDimensions,
   snapshotModule,
@@ -822,6 +829,19 @@ const EDITOR_CSS = `
     outline: none; box-sizing: border-box;
   }
   .ed-inline-rich:focus { border-color: #38bdf8; }
+  .ed-deck-badge {
+    font-size: 10.5px; font-weight: 600; color: #94a3b8; background: #162033;
+    border: 1px solid #1e293b; border-radius: 999px; padding: 2px 8px;
+    max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ed-git-auto-row {
+    display: flex; align-items: center; gap: 6px; margin-left: auto;
+    font-size: 11px; color: #cbd5e1; cursor: pointer; user-select: none;
+  }
+  .ed-git-init-actions {
+    margin-top: 12px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+  }
+  ${START_SCREEN_CSS}
 `;
 
 function injectStyles() {
@@ -936,6 +956,18 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   let autoSaveEnabled = true;
   let autoSaveTimer = null;
   let saveInFlight = false;
+  let deckMeta = (typeof window !== 'undefined' && window.SHOWKIT_DECK_META) || null;
+  let lastAutoGitCommitAt = 0;
+
+  const AUTO_GIT_KEY = 'showkit_auto_git_snapshot_v1';
+  let autoGitSnapshot = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(AUTO_GIT_KEY) : null;
+      if (saved === '0') return false;
+      if (saved === '1') return true;
+    } catch (_) {}
+    return true;
+  })();
 
   const historyBySlide = new Map();
   const slideKey = (ti = curTopic, si = curSlide) => `${ti}:${si}`;
@@ -954,8 +986,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   root.innerHTML = `
     <div class="ed-toolbar">
       <div class="ed-toolbar-row ed-toolbar-top">
+        <button type="button" id="btn-start-screen" class="ed-btn" title="Startbildschirm: Neue Präsentation &amp; Dokumente öffnen (H)">⌂ Start</button>
         <div class="ed-brand">
           <span>ShowKit Editor</span>
+          <span id="ed-deck-badge" class="ed-deck-badge" title="Aktives Dokument"></span>
           <span class="ed-dirty-dot" id="ed-dirty-dot" title="Ungespeicherte Änderungen"></span>
         </div>
         <div class="ed-sep"></div>
@@ -1050,6 +1084,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       <span id="ed-status-sel">Keine Auswahl | Entf: Löschen | Ctrl+C/V: Kopieren | P: Vorschau | ?: Hilfe | Ctrl+S: Speichern</span>
     </div>
     <div id="preview-modal-host"></div>
+    <div id="start-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="template-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="git-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="help-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
@@ -1096,10 +1131,27 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const inspectorEl = root.querySelector('.ed-inspector');
   const splitHostEl = root.querySelector('#split-preview-host');
   const modalHostEl = root.querySelector('#preview-modal-host');
+  const startModalEl = root.querySelector('#start-modal');
+  const deckBadgeEl = root.querySelector('#ed-deck-badge');
   const templateModalEl = root.querySelector('#template-modal');
   const gitModalEl = root.querySelector('#git-modal');
   const helpModalEl = root.querySelector('#help-modal');
   const btnAutoSave = root.querySelector('#btn-autosave');
+
+  function updateDeckBadge(meta = deckMeta) {
+    if (meta && typeof meta === 'object') {
+      deckMeta = meta;
+      if (typeof window !== 'undefined') window.SHOWKIT_DECK_META = meta;
+    }
+    if (!deckBadgeEl) return;
+    const label = deckMeta?.relPath || deckMeta?.name || '';
+    deckBadgeEl.textContent = label;
+    deckBadgeEl.style.display = label ? 'inline-block' : 'none';
+    if (deckMeta?.name && typeof document !== 'undefined') {
+      document.title = `${deckMeta.name} (showkit)`;
+    }
+  }
+  updateDeckBadge();
 
   function showToast(msg, ms = 2400) {
     toastEl.textContent = msg;
@@ -1739,20 +1791,39 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
       if (!isFile && typeof fetch === 'function') {
         try {
-          const res = await fetch('/__save', {
+          const now = Date.now();
+          const canAutoCommit = Boolean(
+            deckMeta?.isOwnRepo &&
+            autoGitSnapshot &&
+            (!isAuto || (now - lastAutoGitCommitAt >= 30000))
+          );
+          const saveEndpoint = canAutoCommit
+            ? `/__save?autoCommit=1&reason=${isAuto ? 'auto' : 'manual'}`
+            : '/__save';
+          const res = await fetch(saveEndpoint, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: payload
           });
           if (res.ok) {
             let ok = true;
+            let committed = false;
             try {
               const json = await res.json();
               if (json && json.ok === false) ok = false;
+              if (json && json.committed) committed = true;
+              if (json && json.git) {
+                updateDeckBadge({ ...(deckMeta || {}), isRepo: !!json.git.isRepo, isOwnRepo: !!json.git.isOwnRepo });
+              }
             } catch (_) {}
             if (ok) {
+              if (committed) lastAutoGitCommitAt = Date.now();
               if (editSeq === seqAtStart) setDirty(false);
-              showToast(isAuto ? 'Auto-Save ✓' : 'Gespeichert ✓');
+              showToast(
+                committed
+                  ? (isAuto ? 'Auto-Save + Git ✓' : 'Gespeichert + Git-Snapshot ✓')
+                  : (isAuto ? 'Auto-Save ✓' : 'Gespeichert ✓')
+              );
               return;
             }
           } else if (res.status !== 404 && res.status !== 405 && res.status !== 501) {
@@ -2307,7 +2378,28 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     helpModalEl.innerHTML = '';
   }
 
+  const startScreenCtrl = createStartScreenController({
+    modalEl: startModalEl,
+    onCloseOtherDialogs: () => {
+      closePopups();
+      closeAllDialogs();
+    },
+    onDeckActivated: (nextSpec, nextMeta, resetPos = true) => {
+      lastAutoGitCommitAt = Date.now();
+      applyLoadedSpec(nextSpec, { resetPosition: resetPos, nextDeckMeta: nextMeta });
+    },
+    onLocalFallbackSpec: (nextSpec, nextMeta) => {
+      applyLoadedSpec(nextSpec, { resetPosition: true, nextDeckMeta: nextMeta });
+    },
+    showToast
+  });
+
+  function closeStartModal() {
+    startScreenCtrl.close();
+  }
+
   function closeAllDialogs() {
+    closeStartModal();
     closeTemplateModal();
     closeGitModal();
     closeHelpModal();
@@ -2315,13 +2407,20 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
   function isAnyDialogOpen() {
     return (
+      startModalEl?.classList.contains('open') ||
       templateModalEl?.classList.contains('open') ||
       gitModalEl?.classList.contains('open') ||
       helpModalEl?.classList.contains('open')
     );
   }
 
-  function applyLoadedSpec(nextRawSpec) {
+  root.querySelector('#btn-start-screen')?.addEventListener('click', () => startScreenCtrl.open());
+
+  function applyLoadedSpec(nextRawSpec, opts = {}) {
+    const resetPosition = !!(opts && opts.resetPosition);
+    if (opts && opts.nextDeckMeta) {
+      updateDeckBadge(opts.nextDeckMeta);
+    }
     const normalized = normalizeSpec(nextRawSpec);
     Object.keys(spec).forEach((k) => delete spec[k]);
     Object.assign(spec, normalized);
@@ -2329,9 +2428,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     clearTimeout(autoSaveTimer);
     autoSaveTimer = null;
     setDirty(false);
-    const nextTi = Math.max(0, Math.min(spec.topics.length - 1, curTopic));
+    canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
+    const nextTi = resetPosition ? 0 : Math.max(0, Math.min(spec.topics.length - 1, curTopic));
     const nextSlides = spec.topics[nextTi]?.slides || [];
-    const nextSi = Math.max(0, Math.min(nextSlides.length - 1, curSlide));
+    const nextSi = resetPosition ? 0 : Math.max(0, Math.min(nextSlides.length - 1, curSlide));
     selectSlide(nextTi, nextSi);
     previewCtrl.refresh();
   }
@@ -2754,7 +2854,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     gitModalEl.classList.add('open');
     gitModalEl.setAttribute('aria-hidden', 'false');
 
-    const renderGitEmpty = (headingText, detailText = '') => {
+    const renderGitEmpty = (headingText, detailText = '', options = {}) => {
       body.innerHTML = '';
       const box = document.createElement('div');
       box.className = 'ed-git-empty';
@@ -2768,6 +2868,43 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         const sub = document.createElement('div');
         sub.textContent = detailText;
         box.appendChild(sub);
+      }
+      if (options.canInit) {
+        const actRow = document.createElement('div');
+        actRow.className = 'ed-git-init-actions';
+        const initBtn = document.createElement('button');
+        initBtn.type = 'button';
+        initBtn.id = 'git-init-btn';
+        initBtn.className = 'ed-btn ed-primary';
+        initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
+        initBtn.addEventListener('click', async () => {
+          initBtn.disabled = true;
+          initBtn.textContent = 'Initialisiere...';
+          try {
+            syncCanvasToSlide(slideHasEditor);
+            const r = await fetch('/__git', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'init', standalone: true })
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || j.ok === false) {
+              showToast(`Git-Initialisierung fehlgeschlagen: ${j.error || r.status}`, 3500);
+              initBtn.disabled = false;
+              initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
+              return;
+            }
+            updateDeckBadge({ ...(deckMeta || {}), isRepo: true, isOwnRepo: !!j.isOwnRepo });
+            showToast('Git-Repository initialisiert ✓');
+            renderGitBody(j);
+          } catch (err) {
+            showToast(`Git-Fehler: ${err.message || 'Unbekannt'}`, 3500);
+            initBtn.disabled = false;
+            initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
+          }
+        });
+        actRow.appendChild(initBtn);
+        box.appendChild(actRow);
       }
       body.appendChild(box);
     };
@@ -2826,10 +2963,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       if (!gitModalEl.classList.contains('open')) return;
       if (!data || data.isRepo === false) {
         renderGitEmpty(
-          'Kein Git-Repository erkannt',
-          'Initialisiere ein Git-Repository im Projektordner, um Snapshots zu speichern und wiederherzustellen.'
+          'Noch kein Git-Repository für diese Präsentation',
+          'Mit einem Klick wird im Deck-Ordner automatisch ein Git-Repository inkl. erstem Snapshot angelegt (danach funktioniert Auto-Save direkt mit Git-Verlauf).',
+          { canInit: true }
         );
         return;
+      }
+
+      if (data.isOwnRepo !== undefined) {
+        updateDeckBadge({ ...(deckMeta || {}), isRepo: true, isOwnRepo: !!data.isOwnRepo });
       }
 
       body.innerHTML = '';
@@ -2855,6 +2997,24 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         pathEl.style.fontSize = '11px';
         pathEl.textContent = data.specRelPath;
         statusBar.appendChild(pathEl);
+      }
+      if (data.isOwnRepo) {
+        const autoLbl = document.createElement('label');
+        autoLbl.className = 'ed-git-auto-row';
+        autoLbl.title = 'Speichert beim Auto-Save automatisch einen Git-Snapshot (max. alle 30s) sowie sofort bei Ctrl+S';
+        const autoChk = document.createElement('input');
+        autoChk.type = 'checkbox';
+        autoChk.id = 'git-autosnapshot-chk';
+        autoChk.checked = autoGitSnapshot;
+        autoChk.addEventListener('change', () => {
+          autoGitSnapshot = autoChk.checked;
+          try { localStorage.setItem(AUTO_GIT_KEY, autoGitSnapshot ? '1' : '0'); } catch (_) {}
+          showToast(autoGitSnapshot ? 'Git Auto-Snapshot aktiviert ✓' : 'Git Auto-Snapshot pausiert');
+        });
+        const autoTxt = document.createElement('span');
+        autoTxt.textContent = 'Auto-Snapshot bei Auto-Save';
+        autoLbl.append(autoChk, autoTxt);
+        statusBar.appendChild(autoLbl);
       }
       body.appendChild(statusBar);
 
@@ -3140,6 +3300,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       .then(async (res) => {
         const json = await res.json().catch(() => ({}));
         if (!gitModalEl.classList.contains('open')) return;
+        if (res.status === 404) {
+          renderGitEmpty(
+            'Git-Endpunkt nicht verfügbar (404)',
+            'Der laufende Dev-Server kennt /__git noch nicht (ältere Server-Instanz oder reiner Datei-Server). Bitte Dev-Server im Terminal mit Strg+C stoppen und neu starten (z. B. npm run studio oder npm run dev:spec).'
+          );
+          return;
+        }
         if (!res.ok || json.ok === false) {
           renderGitEmpty(
             'Kein Git-Repository erkannt',
@@ -3195,6 +3362,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       ['G / S / F', 'Raster / Einrasten / Bühne einpassen'],
       ['P', 'Split-Vorschau ein-/ausblenden'],
       ['T', 'Folienvorlagen öffnen'],
+      ['H', 'Startbildschirm (Neue Präsentation & Dokumente)'],
       ['Doppelklick auf Text / Titel', 'Direkt auf der Live-Folie bearbeiten'],
       ['?', 'Diese Tastenkürzel anzeigen'],
       ['Esc', 'Dialog oder Auswahl schließen']
@@ -3289,6 +3457,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       return;
     }
 
+    if (!mod && e.key.toLowerCase() === 'h') {
+      e.preventDefault();
+      startScreenCtrl.open();
+      return;
+    }
+
     if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
       e.preventDefault();
       performUndo();
@@ -3359,13 +3533,16 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   buildPalette();
   selectSlide(initialPos.ti, initialPos.si);
   requestAnimationFrame(() => canvasCtrl.fitToView());
-  return { spec, canvas: canvasCtrl, preview: previewCtrl };
+  if ((typeof window !== 'undefined' && window.__SHOWKIT_HOME) || bootParams.has('home')) {
+    startScreenCtrl.open();
+  }
+  return { spec, canvas: canvasCtrl, preview: previewCtrl, startScreen: startScreenCtrl };
 }
 
-// Browser auto-boot whenever ?edit is present (?edit, ?edit=1, ?edit=2)
+// Browser auto-boot whenever ?edit or ?home is present (?edit, ?edit=1, ?edit=2, ?home=1)
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   const params = new URLSearchParams(window.location?.search || '');
-  if (params.has('edit')) {
+  if (params.has('edit') || params.has('home') || window.__SHOWKIT_HOME) {
     window.__SHOWKIT_EDIT = true;
     const boot = () => {
       if (window.SHOWKIT_SPEC) {

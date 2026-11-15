@@ -28,9 +28,13 @@ function ok(name, cond, detail = '') {
   }
 }
 
-async function startServer(deckDir, port) {
-  const proc = spawn(process.execPath, [path.join(ROOT, 'bin/showkit-dev.js'), deckDir, String(port)], {
+async function startServer(deckDir, port, envExtra = {}) {
+  const args = [path.join(ROOT, 'bin/showkit-dev.js')];
+  if (deckDir) args.push(deckDir);
+  if (port !== undefined && port !== null) args.push(String(port));
+  const proc = spawn(process.execPath, args, {
     cwd: ROOT,
+    env: { ...process.env, ...envExtra },
     stdio: ['ignore', 'pipe', 'pipe']
   });
 
@@ -67,7 +71,19 @@ async function main() {
   const tmpDeckDir = path.join(tmpDir, 'spec-demo');
   fs.cpSync(path.join(ROOT, 'examples/spec-demo'), tmpDeckDir, { recursive: true });
   const tmpSpecPath = path.join(tmpDeckDir, 'deck-spec.json');
-  const originalSpecRaw = fs.readFileSync(tmpSpecPath, 'utf8');
+  const repoSpecBefore = fs.readFileSync(path.join(ROOT, 'examples/spec-demo/deck-spec.json'), 'utf8');
+  let originalSpecRaw = fs.readFileSync(tmpSpecPath, 'utf8');
+  try {
+    const parsedTmp = JSON.parse(originalSpecRaw);
+    const totalSlides = Array.isArray(parsedTmp.topics)
+      ? parsedTmp.topics.reduce((acc, t) => acc + (Array.isArray(t.slides) ? t.slides.length : 0), 0)
+      : 0;
+    if (!Array.isArray(parsedTmp.topics) || parsedTmp.topics.length !== 3 || totalSlides !== 6 || (parsedTmp.topics[0]?.slides?.length || 0) < 2) {
+      const canonical = execFileSync('git', ['show', 'HEAD:examples/spec-demo/deck-spec.json'], { cwd: ROOT, encoding: 'utf8' });
+      fs.writeFileSync(tmpSpecPath, canonical, 'utf8');
+      originalSpecRaw = canonical;
+    }
+  } catch (_) {}
 
   // Isoliertes Temp-Git-Repo fuer /__git E2E-Tests (Repo im Workspace bleibt unberuehrt)
   execFileSync('git', ['init'], { cwd: tmpDir, stdio: 'ignore' });
@@ -76,7 +92,9 @@ async function main() {
   execFileSync('git', ['add', 'spec-demo/deck-spec.json'], { cwd: tmpDir, stdio: 'ignore' });
   execFileSync('git', ['commit', '-m', 'Initial E2E snapshot'], { cwd: tmpDir, stdio: 'ignore' });
 
-  server = await startServer(tmpDeckDir, PORT);
+  server = await startServer(tmpDeckDir, PORT, {
+    SHOWKIT_DECKS_DIR: path.join(tmpDir, 'decks')
+  });
 
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
@@ -449,7 +467,7 @@ async function main() {
   ok('Gespeicherte Spec auf Disk enthaelt bearbeiteten Heading (w=545, h=92) & Chart-Modul',
     Boolean(savedHeading && savedHeading._editor?.w === 545 && savedHeading._editor?.h === 92 && savedChart));
   ok('Original examples/spec-demo/deck-spec.json im Repo bleibt unveraendert',
-    repoSpecStillUntouched === originalSpecRaw);
+    repoSpecStillUntouched === repoSpecBefore);
 
   // 9. Live-Slide Hauptbuehne (.ed-live-stage) & Filmstreifen-Thumbnails pruefen
   const liveStageInfo = await page.evaluate(() => {
@@ -1083,6 +1101,182 @@ async function main() {
       && gitBranchAndGraphInfo.chipCount >= 2
       && gitBranchAndGraphInfo.hasDragHandles,
       JSON.stringify({ hasImageRendered, floatHasDistBtn, dockMdPreviewInfo, presenterInfo, presModeNotesInfo, gitBranchAndGraphInfo }));
+  }
+
+  // 12e. PowerPoint-Style Startbildschirm (?home=1), Vorlage -> neues Deck inkl. Auto-Git, Auto-Snapshot & Loeschen
+  {
+    const createdDeckDir = path.join(tmpDir, 'decks', 'e2e-neues-deck');
+    await page.goto(`${BASE}/?home=1`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#start-modal.open', { timeout: 8000 });
+    await page.waitForSelector('#start-modal .ed-start-tpl-grid .ed-start-card .wysiwyg-mini-host', { timeout: 8000 });
+
+    const startInitial = await page.evaluate(() => ({
+      isOpen: Boolean(document.querySelector('#start-modal.open')),
+      tplCount: document.querySelectorAll('#start-modal .ed-start-tpl-grid .ed-start-card').length,
+      thumbCount: document.querySelectorAll('#start-modal .ed-start-tpl-grid .wysiwyg-mini-host').length,
+      themeCount: document.querySelectorAll('#start-modal .ed-start-theme-btn').length,
+      autoGitChecked: Boolean(document.querySelector('#start-init-git-chk')?.checked),
+      deckCount: document.querySelectorAll('#start-modal .ed-start-deck-grid .ed-start-card').length
+    }));
+
+    // Theme waehlen & Titel eingeben -> aus Vorlage erstellen
+    await page.click('#start-modal .ed-start-theme-btn[data-theme-id="arctic"]');
+    await page.fill('#start-new-title', 'E2E Neues Deck');
+    await page.waitForTimeout(80);
+    const slugHint = await page.textContent('#start-modal .ed-start-slug-hint');
+
+    const createResPromise = page.waitForResponse(
+      (res) => res.url().includes('/__decks/create') && res.request().method() === 'POST',
+      { timeout: 10000 }
+    );
+    await page.click('#start-modal [data-create-deck-tpl="quarterly-report"]');
+    const createRes = await createResPromise;
+    const createJson = await createRes.json().catch(() => ({}));
+    await page.waitForTimeout(250);
+
+    const afterCreate = await page.evaluate(() => ({
+      modalClosed: !document.querySelector('#start-modal')?.classList.contains('open'),
+      deckBadge: document.querySelector('#ed-deck-badge')?.textContent?.trim() || '',
+      liveTitle: document.querySelector('.ed-live-stage .ed-live-title')?.textContent?.trim() || ''
+    }));
+    const specCreatedOnDisk = fs.existsSync(path.join(createdDeckDir, 'deck-spec.json'));
+    const gitCreatedOnDisk = fs.existsSync(path.join(createdDeckDir, '.git'));
+
+    // Git-Modal im neuen Deck pruefen (kein 404, initialer Snapshot + Auto-Snapshot aktiv)
+    await page.click('#btn-git');
+    await page.waitForSelector('#git-modal.open .ed-git-graph-svg', { timeout: 8000 });
+    const gitModalNewDeck = await page.evaluate(() => ({
+      modalText: document.querySelector('#git-modal')?.textContent || '',
+      autoSnapChecked: Boolean(document.querySelector('#git-autosnapshot-chk')?.checked),
+      commitCount: document.querySelectorAll('#git-modal .ed-git-item').length
+    }));
+    await page.click('#git-modal-close');
+    await page.waitForTimeout(100);
+
+    // Aenderung vornehmen & Speichern -> Auto-Snapshot-Commit muss automatisch erzeugt werden
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="heading"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="heading"]');
+    await page.waitForTimeout(150);
+    const saveSnapPromise = page.waitForResponse(
+      (res) => res.url().includes('/__save') && res.request().method() === 'PUT',
+      { timeout: 8000 }
+    );
+    await page.click('#btn-save');
+    const saveSnapRes = await saveSnapPromise;
+    const saveSnapJson = await saveSnapRes.json().catch(() => ({}));
+    await page.waitForTimeout(120);
+
+    await page.click('#btn-git');
+    await page.waitForSelector('#git-modal.open .ed-git-item', { timeout: 8000 });
+    const gitAfterSave = await page.evaluate(() => ({
+      commitCount: document.querySelectorAll('#git-modal .ed-git-item').length,
+      text: document.querySelector('#git-modal')?.textContent || ''
+    }));
+    await page.click('#git-modal-close');
+    await page.waitForTimeout(100);
+
+    // Startbildschirm erneut oeffnen & erstelltes Test-Deck sauber ueber UI loeschen
+    await page.click('#btn-start-screen');
+    await page.waitForSelector('#start-modal.open .ed-start-deck-grid .ed-start-card', { timeout: 8000 });
+    const delBtnSel = '#start-modal .ed-start-deck-grid .ed-start-card.active button.danger';
+    const hasActiveDeleteBtn = await page.isVisible(delBtnSel);
+    let deleteResStatus = 0;
+    if (hasActiveDeleteBtn) {
+      await page.click(delBtnSel);
+      await page.waitForTimeout(80);
+      const delPromise = page.waitForResponse(
+        (res) => res.url().includes('/__decks/delete') && res.request().method() === 'POST',
+        { timeout: 8000 }
+      );
+      await page.click(delBtnSel);
+      const delRes = await delPromise;
+      deleteResStatus = delRes.status();
+      await page.waitForTimeout(150);
+    }
+    const deckDeletedOnDisk = !fs.existsSync(createdDeckDir);
+    await page.click('#start-modal-close');
+    await page.waitForTimeout(100);
+
+    // Zudem standalone non-git Ordner (ausserhalb von tmpDir/.git) + POST /__git { action: 'init' } pruefen
+    const ungitRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-ungit-'));
+    const ungitDir = path.join(ungitRoot, 'ungit-standalone');
+    fs.mkdirSync(ungitDir, { recursive: true });
+    fs.copyFileSync(tmpSpecPath, path.join(ungitDir, 'deck-spec.json'));
+    let initProc = null;
+    let initGitResStatus = 0;
+    let initGitOk = false;
+    try {
+      const initPort = PORT + 5;
+      initProc = await startServer(ungitDir, initPort, {
+        SHOWKIT_DECKS_DIR: path.join(ungitRoot, 'decks-ungit')
+      });
+      const beforeInit = await (await fetch(`http://127.0.0.1:${initPort}/__git`)).json();
+      const initHttp = await fetch(`http://127.0.0.1:${initPort}/__git`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'init' })
+      });
+      initGitResStatus = initHttp.status;
+      const initJson = await initHttp.json().catch(() => ({}));
+      initGitOk = beforeInit.isRepo === false
+        && initJson.ok === true
+        && initJson.isRepo === true
+        && initJson.isOwnRepo === true
+        && fs.existsSync(path.join(ungitDir, '.git'))
+        && Array.isArray(initJson.commits) && initJson.commits.length >= 1;
+    } finally {
+      if (initProc) {
+        try { initProc.kill('SIGTERM'); } catch (_) {}
+      }
+      if (fs.existsSync(ungitRoot)) {
+        try { fs.rmSync(ungitRoot, { recursive: true, force: true }); } catch (_) {}
+      }
+    }
+
+    ok('Startbildschirm (?home=1), Vorlage -> neues Deck mit Auto-Git, Auto-Snapshot, Loeschen & /__git init funktionieren',
+      startInitial.isOpen
+      && startInitial.tplCount === 6
+      && startInitial.thumbCount === 6
+      && startInitial.themeCount === 4
+      && startInitial.autoGitChecked === true
+      && startInitial.deckCount >= 1
+      && (slugHint || '').includes('e2e-neues-deck')
+      && createRes.status() === 200
+      && createJson.ok === true
+      && afterCreate.modalClosed
+      && afterCreate.deckBadge.includes('e2e-neues-deck')
+      && afterCreate.liveTitle.includes('E2E Neues Deck')
+      && specCreatedOnDisk
+      && gitCreatedOnDisk
+      && !gitModalNewDeck.modalText.includes('404')
+      && gitModalNewDeck.modalText.includes('Initiale Präsentation erstellt')
+      && gitModalNewDeck.autoSnapChecked === true
+      && gitModalNewDeck.commitCount >= 1
+      && saveSnapRes.status() === 200
+      && saveSnapJson.committed === true
+      && gitAfterSave.commitCount >= 2
+      && gitAfterSave.text.includes('Auto-Snapshot')
+      && hasActiveDeleteBtn
+      && deleteResStatus === 200
+      && deckDeletedOnDisk
+      && initGitResStatus === 200
+      && initGitOk,
+      JSON.stringify({
+        startInitial,
+        slugHint,
+        createStatus: createRes.status(),
+        afterCreate,
+        specCreatedOnDisk,
+        gitCreatedOnDisk,
+        gitCommitCount: gitModalNewDeck.commitCount,
+        saveCommitted: saveSnapJson.committed,
+        gitAfterSaveCommits: gitAfterSave.commitCount,
+        deleteResStatus,
+        deckDeletedOnDisk,
+        initGitResStatus,
+        initGitOk
+      }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js

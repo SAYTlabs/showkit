@@ -24,7 +24,10 @@ import {
   getDefaultChartConfig,
   getDefaultConfig,
   SLIDE_TEMPLATES,
-  createSlideFromTemplate
+  createSlideFromTemplate,
+  DECK_THEMES,
+  DECK_TEMPLATES,
+  createDeckFromTemplate
 } from '../src/wysiwyg/defaults.js';
 import {
   deepClone,
@@ -443,6 +446,19 @@ A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
     return (s.modules || []).every((m) => m._editor && m._editor.y >= minY && (m._editor.y + m._editor.h) <= 530);
   });
   A('tpl  alle 12 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
+
+  const deckTplsOk = DECK_TEMPLATES.length === 6
+    && DECK_THEMES.length === 4
+    && DECK_TEMPLATES.every((dt) => {
+      const ds = createDeckFromTemplate(dt.id, { title: 'Test Deck', themeId: 'arctic' });
+      const errs = validateSpec(ds);
+      const modsOk = (ds.topics || []).every((t) => (t.slides || []).every((s) => {
+        const minY = s.centered ? 120 : 62;
+        return (s.modules || []).every((m) => m._editor && m._editor.y >= minY && (m._editor.y + m._editor.h) <= 530);
+      }));
+      return errs.length === 0 && modsOk && ds.theme?.bg === '#f8fafc';
+    });
+  A('dtpl alle 6 DECK_TEMPLATES + 4 DECK_THEMES bestehen validateSpec() & Kopfbereich-Pruefung', deckTplsOk);
 
   // alignModuleBounds & reorderModuleZ
   const baseBounds = { x: 120, y: 90, w: 200, h: 100 };

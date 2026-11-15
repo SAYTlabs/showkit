@@ -895,3 +895,357 @@ export function createSlideFromTemplate(templateId = 'blank') {
   const tpl = SLIDE_TEMPLATES.find((t) => t.id === templateId) || SLIDE_TEMPLATES[0];
   return deepClone(tpl.build());
 }
+
+/**
+ * Curated presentation color themes selectable on the Studio Start Screen.
+ * @type {Array<{ id: string, name: string, description: string, theme: Record<string, string> }>}
+ */
+export const DECK_THEMES = [
+  {
+    id: 'midnight',
+    name: 'Midnight Dark',
+    description: 'Tiefes Marineblau mit klarem Cyan-Akzent (ShowKit Standard)',
+    theme: {
+      bg: '#070d1a',
+      panel: '#0f172a',
+      panel2: '#141f36',
+      line: '#22304d',
+      txt: '#e6edf7',
+      mut: '#93a4bf',
+      blue: '#38bdf8',
+      green: '#34d399',
+      lime: '#a3e635',
+      amber: '#fbbf24',
+      red: '#f87171',
+      purple: '#c084fc',
+      slate: '#64748b'
+    }
+  },
+  {
+    id: 'emerald',
+    name: 'Emerald Slate',
+    description: 'Dunkles Schiefergruen mit Smaragd- und Eisblau-Kontrast',
+    theme: {
+      bg: '#061318',
+      panel: '#0b1e25',
+      panel2: '#102a33',
+      line: '#1b3f4a',
+      txt: '#ecfdf5',
+      mut: '#94b8b4',
+      blue: '#34d399',
+      green: '#22c55e',
+      lime: '#a3e635',
+      amber: '#fbbf24',
+      red: '#fb7185',
+      purple: '#38bdf8',
+      slate: '#64748b'
+    }
+  },
+  {
+    id: 'royal',
+    name: 'Royal Indigo',
+    description: 'Edles Nachtviolett mit Magenta- und Violett-Akzenten',
+    theme: {
+      bg: '#0c091a',
+      panel: '#161130',
+      panel2: '#1e1740',
+      line: '#2f2559',
+      txt: '#f3e8ff',
+      mut: '#b3a3d9',
+      blue: '#a78bfa',
+      green: '#34d399',
+      lime: '#a3e635',
+      amber: '#fbbf24',
+      red: '#f472b6',
+      purple: '#f472b6',
+      slate: '#7c7399'
+    }
+  },
+  {
+    id: 'arctic',
+    name: 'Clean Light',
+    description: 'Helles Business-Design fuer Tageslicht & Ausdrucke',
+    theme: {
+      bg: '#f8fafc',
+      panel: '#ffffff',
+      panel2: '#f1f5f9',
+      line: '#cbd5e1',
+      txt: '#0f172a',
+      mut: '#475569',
+      blue: '#0284c7',
+      green: '#059669',
+      lime: '#65a30d',
+      amber: '#d97706',
+      red: '#dc2626',
+      purple: '#7c3aed',
+      slate: '#64748b'
+    }
+  }
+];
+
+function cloneTplSlide(templateId, title, extra = {}) {
+  const s = createSlideFromTemplate(templateId);
+  return Object.assign(s, { title }, extra);
+}
+
+/**
+ * Complete PowerPoint-style starter presentation decks for the Start Screen.
+ * Every template produces a schema-valid ShowKit deck spec with header-safe bounds.
+ * @type {Array<{ id: string, category: string, name: string, icon: string, description: string, badge: string, defaultThemeId: string, build: (title?: string) => Object }>}
+ */
+export const DECK_TEMPLATES = [
+  {
+    id: 'blank-deck',
+    category: 'starter',
+    name: 'Leere Präsentation',
+    icon: '□',
+    badge: '2 Folien',
+    description: 'Minimaler Neustart mit Titelfolie und einer freien Arbeitsfolie.',
+    defaultThemeId: 'midnight',
+    build: (title = 'Neue Präsentation') => ({
+      brand: `<b>${title}</b>`,
+      menuTitle: 'Inhalt',
+      topics: [
+        {
+          name: 'Einstieg',
+          slides: [
+            cloneTplSlide('title', title, {
+              menuTitle: 'Titel',
+              notes: '### Begrüßung\n- Thema kurz vorstellen\n- Ziel der Präsentation nennen'
+            }),
+            cloneTplSlide('blank', 'Überblick', {
+              menuTitle: 'Überblick',
+              notes: '### Kernaussagen\n- Hauptpunkt 1\n- Hauptpunkt 2'
+            })
+          ]
+        }
+      ]
+    })
+  },
+  {
+    id: 'quarterly-report',
+    category: 'business',
+    name: 'Quartals-Reporting',
+    icon: '▦',
+    badge: '4 Folien',
+    description: 'Management-Update mit KPI-Karten, Umsatzchart, Segmentanteil und Maßnahmen.',
+    defaultThemeId: 'midnight',
+    build: (title = 'Quartals-Reporting Q4') => ({
+      brand: `<b>${title}</b> · Business Review`,
+      menuTitle: 'Reporting',
+      topics: [
+        {
+          name: 'Überblick',
+          slides: [
+            cloneTplSlide('title', title, {
+              menuTitle: 'Titelfolie',
+              notes: '### Executive Einstieg\n- Kurze Zusammenfassung der Quartalsentwicklung\n- [⏱ 1 Min] Übergang zu den Kennzahlen'
+            }),
+            cloneTplSlide('kpi-dashboard', 'Kennzahlen & Quartalsverlauf', {
+              menuTitle: 'KPI-Dashboard',
+              countUp: true,
+              notes: '### Wichtige Zahlen\n- Umsatz deutlich über Vorjahr\n- **Marge** trotz Wachstum stabil'
+            })
+          ]
+        },
+        {
+          name: 'Analyse',
+          slides: [
+            cloneTplSlide('donut-breakdown', 'Umsatzanteile nach Bereich', {
+              menuTitle: 'Segmente',
+              notes: '### Segment-Verteilung\n- Kernprodukt bleibt stärkster Treiber'
+            })
+          ]
+        },
+        {
+          name: 'Ausblick',
+          slides: [
+            cloneTplSlide('executive-summary', 'Prioritäten nächstes Quartal', {
+              menuTitle: 'Prioritäten',
+              notes: '### Nächste Schritte\n- Fokus auf Profitabilität & Skalierung'
+            })
+          ]
+        }
+      ]
+    })
+  },
+  {
+    id: 'executive-pitch',
+    category: 'business',
+    name: 'Produkt- & Startup-Pitch',
+    icon: '★',
+    badge: '5 Folien',
+    description: 'Überzeugendes Pitch-Deck mit Vision, Marktpotenzial, Traktion, System und Roadmap.',
+    defaultThemeId: 'royal',
+    build: (title = 'Produkt-Pitch') => ({
+      brand: `<b>${title}</b> · Pitch Deck`,
+      menuTitle: 'Storyline',
+      topics: [
+        {
+          name: 'Vision',
+          slides: [
+            cloneTplSlide('title', title, {
+              menuTitle: 'Vision',
+              notes: '### Hook\n- Warum dieses Problem jetzt gelöst werden muss'
+            }),
+            cloneTplSlide('quote-spotlight', 'Warum jetzt & Kundenstimme', {
+              menuTitle: 'Problem & Wirkung'
+            })
+          ]
+        },
+        {
+          name: 'Markt & Produkt',
+          slides: [
+            cloneTplSlide('chart-insights', 'Wachstum & Markttraktion', {
+              menuTitle: 'Traktion'
+            }),
+            cloneTplSlide('architecture', 'Lösungsarchitektur', {
+              menuTitle: 'Produkt'
+            })
+          ]
+        },
+        {
+          name: 'Planung',
+          slides: [
+            cloneTplSlide('roadmap-timeline', 'Meilensteine & Rollout', {
+              menuTitle: 'Roadmap'
+            })
+          ]
+        }
+      ]
+    })
+  },
+  {
+    id: 'project-roadmap',
+    category: 'planning',
+    name: 'Projektstatus & Roadmap',
+    icon: '▥',
+    badge: '4 Folien',
+    description: 'Status-Ampel, 4-Phasen-Zeitplan, Meilenstein-Tabelle und To-dos.',
+    defaultThemeId: 'emerald',
+    build: (title = 'Projektstatus & Roadmap') => ({
+      brand: `<b>${title}</b> · PMO`,
+      menuTitle: 'Projektplan',
+      topics: [
+        {
+          name: 'Status',
+          slides: [
+            cloneTplSlide('title', title, {
+              menuTitle: 'Start'
+            }),
+            cloneTplSlide('gauge-health', 'Projektstatus & Ampel', {
+              menuTitle: 'Status-Ampel',
+              notes: '### Ampel-Review\n- Kritischer Pfad im Plan\n- Offene Entscheidungen am Ende klären'
+            })
+          ]
+        },
+        {
+          name: 'Zeitplan',
+          slides: [
+            cloneTplSlide('roadmap-timeline', '4-Phasen-Zeitstrahl', {
+              menuTitle: 'Zeitstrahl'
+            }),
+            cloneTplSlide('table-summary', 'Risiken & Maßnahmen', {
+              menuTitle: 'Maßnahmen'
+            })
+          ]
+        }
+      ]
+    })
+  },
+  {
+    id: 'tech-showcase',
+    category: 'tech',
+    name: 'Technik & Architektur',
+    icon: '◫',
+    badge: '4 Folien',
+    description: 'Systemaufbau, Stack-Anteile, Vergleichsmatrix und Entscheidungszusammenfassung.',
+    defaultThemeId: 'midnight',
+    build: (title = 'Systemarchitektur') => ({
+      brand: `<b>${title}</b> · Engineering`,
+      menuTitle: 'Architektur',
+      topics: [
+        {
+          name: 'Konzept',
+          slides: [
+            cloneTplSlide('title', title, {
+              menuTitle: 'Titel'
+            }),
+            cloneTplSlide('architecture', 'Komponenten & Datenfluss', {
+              menuTitle: 'Architektur'
+            })
+          ]
+        },
+        {
+          name: 'Bewertung',
+          slides: [
+            cloneTplSlide('two-col', 'Option A vs. Option B', {
+              menuTitle: 'Vergleich'
+            }),
+            cloneTplSlide('table-summary', 'SLAs & Betriebsmetriken', {
+              menuTitle: 'Metriken'
+            })
+          ]
+        }
+      ]
+    })
+  },
+  {
+    id: 'workshop-deck',
+    category: 'starter',
+    name: 'Workshop & Agenda',
+    icon: '☰',
+    badge: '4 Folien',
+    description: 'Helles oder dunkles Workshop-Deck mit Agenda, Leitfragen und Ergebnissen.',
+    defaultThemeId: 'arctic',
+    build: (title = 'Team-Workshop') => ({
+      brand: `<b>${title}</b> · Workshop`,
+      menuTitle: 'Agenda',
+      topics: [
+        {
+          name: 'Einstieg',
+          slides: [
+            cloneTplSlide('title', title, {
+              menuTitle: 'Willkommen',
+              notes: '### Check-in\n- Erwartungen abfragen\n- Timeboxing erklären'
+            }),
+            cloneTplSlide('two-col', 'Agenda & Spielregeln', {
+              menuTitle: 'Agenda'
+            })
+          ]
+        },
+        {
+          name: 'Erarbeitung',
+          slides: [
+            cloneTplSlide('quote-spotlight', 'Leitfrage & Fokus', {
+              menuTitle: 'Leitfrage'
+            }),
+            cloneTplSlide('executive-summary', 'Ergebnisse & Action Items', {
+              menuTitle: 'Ergebnisse'
+            })
+          ]
+        }
+      ]
+    })
+  }
+];
+
+/**
+ * Builds a complete deep-cloned deck spec from a `DECK_TEMPLATES` entry and optional theme/title.
+ * Falls back to `'blank-deck'` if `templateId` is unknown.
+ * @param {string} [templateId='blank-deck']
+ * @param {{ title?: string, brand?: string, themeId?: string, theme?: Record<string, string> }} [opts={}]
+ * @returns {Object}
+ */
+export function createDeckFromTemplate(templateId = 'blank-deck', opts = {}) {
+  const tpl = DECK_TEMPLATES.find((t) => t.id === templateId) || DECK_TEMPLATES[0];
+  const title = typeof opts.title === 'string' && opts.title.trim() ? opts.title.trim() : tpl.name;
+  const spec = deepClone(tpl.build(title));
+  if (typeof opts.brand === 'string' && opts.brand.trim()) {
+    spec.brand = opts.brand.trim();
+  }
+  const resolvedThemeId = opts.themeId || tpl.defaultThemeId || 'midnight';
+  const themeEntry = DECK_THEMES.find((t) => t.id === resolvedThemeId) || DECK_THEMES[0];
+  spec.theme = deepClone(opts.theme && typeof opts.theme === 'object' ? opts.theme : themeEntry.theme);
+  return spec;
+}

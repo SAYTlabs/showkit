@@ -9,6 +9,7 @@
     "showkit-export": "bin/showkit-export.js"
   },
   "scripts": {
+    "studio": "node bin/showkit-dev.js --home --open",
     "dev": "node bin/showkit-dev.js examples/demo",
     "dev:spec": "node bin/showkit-dev.js examples/spec-demo",
     "export": "node bin/showkit-export.js examples/demo --out dist/demo.html",
