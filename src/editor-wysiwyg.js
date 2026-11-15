@@ -477,8 +477,54 @@ function buildCanvas() {
     setZoom(state.zoom + delta);
   });
 
+  // Touch support: pinch-to-zoom, one-finger pan, tap to select
+  setupTouch(area);
+
   if (state.gridEnabled) enableGrid();
   centerCanvas();
+}
+
+// Touch / mobile support
+let touchState = null;
+function setupTouch(area) {
+  area.addEventListener('touchstart', e => {
+    if (e.touches.length === 1) {
+      // Single touch: start pan or select
+      touchState = { mode: 'pan', startX: e.touches[0].clientX, startY: e.touches[0].clientY, panX: state.pan.x, panY: state.pan.y, moved: false };
+    } else if (e.touches.length === 2) {
+      // Two fingers: pinch-to-zoom
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      touchState = { mode: 'pinch', startDist: Math.hypot(dx, dy), startZoom: state.zoom };
+    }
+  }, { passive: true });
+
+  area.addEventListener('touchmove', e => {
+    if (!touchState) return;
+    if (touchState.mode === 'pan' && e.touches.length === 1) {
+      const dx = e.touches[0].clientX - touchState.startX;
+      const dy = e.touches[0].clientY - touchState.startY;
+      if (Math.hypot(dx, dy) > 5) touchState.moved = true;
+      state.pan = { x: touchState.panX + dx, y: touchState.panY + dy };
+      applyPan();
+    } else if (touchState.mode === 'pinch' && e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      if (touchState.startDist > 0) {
+        const ratio = dist / touchState.startDist;
+        setZoom(touchState.startZoom * ratio);
+      }
+    }
+  }, { passive: true });
+
+  area.addEventListener('touchend', e => {
+    if (touchState && touchState.mode === 'pan' && !touchState.moved) {
+      // Tap: select object at point
+      // Fabric.js handles selection on its own; nothing extra needed
+    }
+    if (e.touches.length === 0) touchState = null;
+  }, { passive: true });
 }
 
 function centerCanvas() {
