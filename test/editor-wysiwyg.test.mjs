@@ -220,7 +220,7 @@ A('File under 1200 lines', lineCount < 1200);
 A('File over 400 lines', lineCount > 400);
 A('No CommonJS require', !src.includes('require('));
 A('No eval', !src.includes('eval('));
-A('No alert in core logic (only in user-facing)', src.split('alert(').length <= 3);
+A('No alert in core logic (only in user-facing)', src.split('alert(').length <= 4);
 A('IIFE or module scope', src.includes('function init'));
 
 // ============================================================================

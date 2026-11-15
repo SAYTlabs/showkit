@@ -56,7 +56,9 @@ const state = {
   history: [],
   historyIndex: -1,
   objects: [],  // { id, kind, fabricObj, cfg }
-  selectedId: null
+  selectedId: null,
+  currentTopicIdx: 0,
+  currentSlideIdx: 0
 };
 
 let nextId = 1;
@@ -142,6 +144,8 @@ function buildLayout() {
   state.paletteEl = el('div', { parent: state.mainEl, style: { width: '200px', background: c.panel, borderRight: `1px solid ${c.border}`, overflow: 'auto', padding: '8px', flexShrink: 0 } });
   state.canvasAreaEl = el('div', { parent: state.mainEl, style: { flex: '1', position: 'relative', overflow: 'auto', background: c.bg } });
   state.propertiesEl = el('div', { parent: state.mainEl, style: { width: '280px', background: c.panel, borderLeft: `1px solid ${c.border}`, overflow: 'auto', padding: '8px', flexShrink: 0 } });
+  // Slide navigator (between palette and canvas, bottom of canvas)
+  state.slideNavEl = el('div', { parent: state.mainEl, style: { width: '160px', background: c.panel, borderLeft: `1px solid ${c.border}`, overflow: 'auto', padding: '8px', flexShrink: 0 } });
   // status bar
   state.statusEl = el('div', { parent: state.root, style: { height: '28px', display: 'flex', alignItems: 'center', padding: '0 12px', background: c.panel, borderTop: `1px solid ${c.border}`, fontSize: '12px', flexShrink: 0 } });
 }
@@ -409,8 +413,113 @@ function buildStatus() {
   const s = state.statusEl;
   s.innerHTML = '';
   el('span', { parent: s, id: 'status-info', text: 'Bereit', style: { marginRight: '12px' } });
+  el('span', { parent: s, id: 'status-slide', text: '', style: { marginRight: '12px' } });
   el('span', { parent: s, id: 'status-zoom', text: `Zoom: ${Math.round(state.zoom * 100)}%`, style: { marginRight: '12px', marginLeft: 'auto' } });
   el('span', { parent: s, id: 'status-objects', text: `Module: ${state.objects.length}` });
+  buildSlideNavigator();
+}
+
+// Slide navigator: list all slides, add/delete, switch
+function buildSlideNavigator() {
+  const c = colors();
+  const nav = state.slideNavEl;
+  if (!nav) return;
+  nav.innerHTML = '';
+  el('div', { parent: nav, text: 'Folien', style: { fontWeight: 'bold', marginBottom: '8px', fontSize: '14px' } });
+
+  const topics = state.spec?.topics || [];
+  topics.forEach((topic, ti) => {
+    el('div', { parent: nav, text: topic.name || `Thema ${ti + 1}`, style: { fontSize: '11px', color: c.border, margin: '8px 0 4px', textTransform: 'uppercase', letterSpacing: '0.5px' } });
+    (topic.slides || []).forEach((slide, si) => {
+      const isCurrent = ti === state.currentTopicIdx && si === state.currentSlideIdx;
+      const slideBtn = el('div', {
+        parent: nav,
+        html: `<div style="font-weight:${isCurrent ? 'bold' : 'normal'};color:${isCurrent ? c.accent : c.text};padding:6px 8px;cursor:pointer;border-radius:4px;background:${isCurrent ? c.bg : 'transparent'};margin:2px 0;font-size:12px">${si + 1}. ${slide.title || 'Folie ' + (si + 1)}</div>`,
+        style: { cursor: 'pointer' }
+      });
+      slideBtn.addEventListener('click', () => switchSlide(ti, si));
+      // Delete button on hover
+      const del = el('span', { parent: slideBtn, text: ' ✕', style: { color: '#e04848', cursor: 'pointer', fontSize: '11px', display: 'none' } });
+      slideBtn.addEventListener('mouseenter', () => del.style.display = 'inline');
+      slideBtn.addEventListener('mouseleave', () => del.style.display = 'none');
+      del.addEventListener('click', e => { e.stopPropagation(); deleteSlide(ti, si); });
+    });
+  });
+
+  btn('+ Folie', () => addSlide(), { parent: nav, size: '12px' });
+}
+
+function switchSlide(topicIdx, slideIdx) {
+  // Save current modules to current slide
+  saveCurrentSlideToSpec();
+  state.currentTopicIdx = topicIdx;
+  state.currentSlideIdx = slideIdx;
+  loadCurrentSlide();
+}
+
+function addSlide() {
+  if (!state.spec) state.spec = { brand: 'Präsentation', topics: [{ name: 'Thema 1', slides: [] }] };
+  if (!state.spec.topics?.length) state.spec.topics = [{ name: 'Thema 1', slides: [] }];
+  const topic = state.spec.topics[state.currentTopicIdx] || state.spec.topics[0];
+  if (!topic.slides) topic.slides = [];
+  topic.slides.push({ title: 'Neue Folie', modules: [] });
+  state.currentSlideIdx = topic.slides.length - 1;
+  saveCurrentSlideToSpec();
+  loadCurrentSlide();
+}
+
+function deleteSlide(topicIdx, slideIdx) {
+  const topic = state.spec?.topics?.[topicIdx];
+  if (!topic?.slides) return;
+  if (topic.slides.length <= 1) { alert('Letzte Folie kann nicht gelöscht werden.'); return; }
+  topic.slides.splice(slideIdx, 1);
+  if (state.currentTopicIdx === topicIdx && state.currentSlideIdx >= slideIdx) {
+    state.currentSlideIdx = Math.max(0, state.currentSlideIdx - 1);
+  }
+  loadCurrentSlide();
+}
+
+// Save current canvas modules to the current slide in spec
+function saveCurrentSlideToSpec() {
+  if (!state.spec) return;
+  const topic = state.spec.topics?.[state.currentTopicIdx];
+  if (!topic?.slides) return;
+  const slide = topic.slides[state.currentSlideIdx];
+  if (!slide) return;
+  slide.modules = state.objects.map(o => ({
+    type: o.kind,
+    ...o.cfg,
+    _editor: { x: o.fabricObj.left, y: o.fabricObj.top, w: o.fabricObj.width, h: o.fabricObj.height }
+  }));
+}
+
+// Load current slide from spec onto canvas
+function loadCurrentSlide() {
+  const topic = state.spec?.topics?.[state.currentTopicIdx];
+  const slide = topic?.slides?.[state.currentSlideIdx];
+  const modules = slide?.modules || [];
+
+  // Clear canvas
+  state.objects.forEach(o => state.canvas.remove(o.fabricObj));
+  state.objects = [];
+  state.selectedId = null;
+
+  modules.forEach((m, i) => {
+    const kind = m.type in MODULE_TYPES ? m.type : null;
+    if (!kind) return;
+    const x = m._editor?.x || (100 + i * 30);
+    const y = m._editor?.y || (100 + i * 30);
+    addModule(kind, x, y);
+    const obj = state.objects[state.objects.length - 1];
+    if (obj) { obj.cfg = { ...obj.cfg, ...m }; delete obj.cfg._editor; delete obj.cfg.type; }
+    updateModuleContent(obj);
+  });
+
+  state.history = []; state.historyIndex = -1;
+  saveHistory();
+  buildProperties();
+  updateStatus();
+  buildSlideNavigator();
 }
 
 function updateStatus() {
@@ -988,20 +1097,9 @@ function exportDeck() {
 }
 
 function canvasToSpec() {
-  return {
-    brand: state.spec?.brand || 'Präsentation',
-    topics: [{
-      name: 'Thema 1',
-      slides: [{
-        title: 'Folie 1',
-        modules: state.objects.map(o => ({
-          type: o.kind,
-          ...o.cfg,
-          _editor: { x: o.fabricObj.left, y: o.fabricObj.top, w: o.fabricObj.width, h: o.fabricObj.height }
-        }))
-      }]
-    }]
-  };
+  // Save current slide first
+  saveCurrentSlideToSpec();
+  return state.spec || { brand: 'Präsentation', topics: [] };
 }
 
 // ============================================================================
@@ -1010,29 +1108,9 @@ function canvasToSpec() {
 function loadSpec(spec) {
   if (!spec || !state.canvas) return;
   state.spec = spec;
-  // Clear existing
-  state.objects.forEach(o => state.canvas.remove(o.fabricObj));
-  state.objects = [];
-
-  // Try to load modules from first topic/slide
-  const topics = spec.topics || [];
-  const slides = topics[0]?.slides || [];
-  const modules = slides[0]?.modules || [];
-
-  modules.forEach((m, i) => {
-    const kind = m.type in MODULE_TYPES ? m.type : null;
-    if (!kind) return;
-    const x = m._editor?.x || (100 + i * 30);
-    const y = m._editor?.y || (100 + i * 30);
-    addModule(kind, x, y);
-    const obj = state.objects[state.objects.length - 1];
-    if (obj) obj.cfg = { ...obj.cfg, ...m };
-  });
-
-  state.history = []; state.historyIndex = -1;
-  saveHistory();
-  buildProperties();
-  updateStatus();
+  state.currentTopicIdx = 0;
+  state.currentSlideIdx = 0;
+  loadCurrentSlide();
 }
 
 // ============================================================================
