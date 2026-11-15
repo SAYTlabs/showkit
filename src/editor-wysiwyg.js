@@ -467,6 +467,7 @@ function buildCanvas() {
   state.canvas.on('selection:cleared', () => { state.selectedId = null; buildProperties(); updateStatus(); });
   state.canvas.on('object:moving', onObjectMoving);
   state.canvas.on('object:scaling', () => { if (state.selectedId) buildProperties(); });
+  state.canvas.on('mouse:up', () => { hideSnapLines(); });
 
   // Zoom with mouse wheel
   area.addEventListener('wheel', e => {
@@ -556,13 +557,63 @@ function onSelection(e) {
 }
 
 function onObjectMoving(e) {
-  if (!state.snapEnabled) return;
   const obj = e.target;
+  if (!state.snapEnabled) return;
+
+  // 1) Grid snap
   const g = CONFIG.GRID_SIZE;
-  obj.set({
-    left: Math.round(obj.left / g) * g,
-    top: Math.round(obj.top / g) * g
-  });
+  let snapX = Math.round(obj.left / g) * g;
+  let snapY = Math.round(obj.top / g) * g;
+
+  // 2) Object edge snap
+  const SNAP = CONFIG.SNAP_DISTANCE / state.zoom;
+  let lineX = null, lineY = null;
+  for (const other of state.objects) {
+    if (other.fabricObj === obj) continue;
+    const o = other.fabricObj;
+    const oLeft = o.left, oRight = o.left + (o.width * (o.scaleX || 1));
+    const oTop = o.top, oBottom = o.top + (o.height * (o.scaleY || 1));
+    const mLeft = obj.left, mRight = obj.left + (obj.width * (obj.scaleX || 1));
+    const mTop = obj.top, mBottom = obj.top + (obj.height * (obj.scaleY || 1));
+
+    // Left/Right edges
+    if (Math.abs(mLeft - oLeft) < SNAP) { snapX = oLeft + (obj.left - mLeft); lineX = oLeft; }
+    else if (Math.abs(mLeft - oRight) < SNAP) { snapX = oRight + (obj.left - mLeft); lineX = oRight; }
+    else if (Math.abs(mRight - oLeft) < SNAP) { snapX = oLeft - (mRight - obj.left); lineX = oLeft; }
+    else if (Math.abs(mRight - oRight) < SNAP) { snapX = oRight - (mRight - obj.left); lineX = oRight; }
+
+    // Top/Bottom edges
+    if (Math.abs(mTop - oTop) < SNAP) { snapY = oTop + (obj.top - mTop); lineY = oTop; }
+    else if (Math.abs(mTop - oBottom) < SNAP) { snapY = oBottom + (obj.top - mTop); lineY = oBottom; }
+    else if (Math.abs(mBottom - oTop) < SNAP) { snapY = oTop - (mBottom - obj.top); lineY = oTop; }
+    else if (Math.abs(mBottom - oBottom) < SNAP) { snapY = oBottom - (mBottom - obj.top); lineY = oBottom; }
+  }
+
+  obj.set({ left: snapX, top: snapY });
+  showSnapLines(lineX, lineY);
+}
+
+// Visual snap indicators
+let snapLineX = null, snapLineY = null;
+
+function showSnapLines(x, y) {
+  hideSnapLines();
+  const size = CONFIG.CANVAS_SIZES[state.canvasSize];
+  const stroke = colors().accent;
+  if (x !== null) {
+    snapLineX = new fabric.Line([x, 0, x, size.height], { stroke, strokeWidth: 1, selectable: false, evented: false, name: 'snapline' });
+    state.canvas.add(snapLineX);
+  }
+  if (y !== null) {
+    snapLineY = new fabric.Line([0, y, size.width, y], { stroke, strokeWidth: 1, selectable: false, evented: false, name: 'snapline' });
+    state.canvas.add(snapLineY);
+  }
+  state.canvas.renderAll();
+}
+
+function hideSnapLines() {
+  [snapLineX, snapLineY].forEach(l => { if (l) state.canvas.remove(l); });
+  snapLineX = null; snapLineY = null;
 }
 
 // ============================================================================
