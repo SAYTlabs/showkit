@@ -322,6 +322,31 @@ A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
     && laidOut[1].x === 300 && laidOut[1].y === 180 && laidOut[1].w === 400 && laidOut[1].h === 240
     && laidOut[2].y === 480);
 
+  const lowCenteredMod = { type: 'text', html: 'Untertitel', _editor: { x: 80, y: 80, w: 800, h: 90 } };
+  const centeredLaidOut = autoLayoutSlideModules(
+    [lowCenteredMod, { type: 'paragraph', html: 'Flow darunter', _editor: { x: 120, y: 190, w: 720, h: 100 } }],
+    { centered: true, avoidHeaderOverlap: true }
+  );
+  const flowCentered = autoLayoutSlideModules(
+    [{ type: 'paragraph', html: 'Flow auf Titelfolie' }],
+    { centered: true, avoidHeaderOverlap: true }
+  );
+  A('cnv  autoLayoutSlideModules schuetzt Titelfolien-Kopf ohne Input-Mutation',
+    lowCenteredMod._editor.y === 80
+    && centeredLaidOut[0].y >= 120
+    && centeredLaidOut[1].y >= centeredLaidOut[0].y + centeredLaidOut[0].h
+    && flowCentered[0].y >= 130);
+
+  const normalLowMod = { type: 'text', html: 'Zu hoch', _editor: { x: 40, y: 20, w: 400, h: 60 } };
+  const normalLaidOut = autoLayoutSlideModules(
+    [{ type: 'heading', text: 'Neu' }, normalLowMod],
+    { centered: false, avoidHeaderOverlap: true }
+  );
+  A('cnv  autoLayoutSlideModules haelt Kopfabstand bei Normalfolien ein',
+    normalLowMod._editor.y === 20
+    && normalLaidOut[1].y >= 54
+    && normalLaidOut[0].y >= 58);
+
   const testSpec = {
     brand: '<b>TestMarke</b>',
     theme: { bg: '#070d1a', blue: '#38bdf8' },
@@ -411,6 +436,13 @@ A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
   A('tpl  alle 12 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
     tplValid && tplRender && tplB.modules[0]._editor.x !== 999
     && tplFallback.title === createSlideFromTemplate('blank').title);
+
+  const tplHeaderClearance = SLIDE_TEMPLATES.every((tpl) => {
+    const s = createSlideFromTemplate(tpl.id);
+    const minY = s.centered ? 120 : 62;
+    return (s.modules || []).every((m) => m._editor && m._editor.y >= minY && (m._editor.y + m._editor.h) <= 530);
+  });
+  A('tpl  alle 12 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
 
   // alignModuleBounds & reorderModuleZ
   const baseBounds = { x: 120, y: 90, w: 200, h: 100 };

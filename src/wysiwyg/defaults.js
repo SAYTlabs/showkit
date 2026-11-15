@@ -341,12 +341,12 @@ export const SLIDE_TEMPLATES = [
           type: 'heading',
           text: 'Kernaussage dieser Folie',
           level: 2,
-          _editor: { x: 40, y: 40, w: 880, h: 60 }
+          _editor: { x: 40, y: 66, w: 880, h: 60 }
         },
         {
           type: 'paragraph',
           html: 'Hier Ihren <b>wichtigsten Text</b> oder eine kurze Zusammenfassung einfügen.',
-          _editor: { x: 40, y: 120, w: 880, h: 140 }
+          _editor: { x: 40, y: 142, w: 880, h: 140 }
         }
       ]
     })
@@ -365,18 +365,18 @@ export const SLIDE_TEMPLATES = [
           type: 'heading',
           text: 'KAPITEL / ÜBERBLICK',
           level: 4,
-          _editor: { x: 140, y: 110, w: 680, h: 44 }
+          _editor: { x: 140, y: 134, w: 680, h: 44 }
         },
         {
           type: 'heading',
           text: 'Strategische Roadmap & Kennzahlen',
           level: 1,
-          _editor: { x: 80, y: 170, w: 800, h: 90 }
+          _editor: { x: 80, y: 194, w: 800, h: 90 }
         },
         {
           type: 'paragraph',
           html: '<p class="sub">Quartalsbericht, Meilensteine und Ausblick für das nächste Geschäftsjahr</p>',
-          _editor: { x: 120, y: 280, w: 720, h: 100 }
+          _editor: { x: 120, y: 304, w: 720, h: 100 }
         }
       ]
     })
@@ -399,7 +399,7 @@ export const SLIDE_TEMPLATES = [
             { label: 'Aktive Kunden', value: 1420, dec: 0, delta: 1280 },
             { label: 'NPS Score', value: 64, dec: 0, delta: 58 }
           ],
-          _editor: { x: 40, y: 30, w: 880, h: 115 }
+          _editor: { x: 40, y: 66, w: 880, h: 110 }
         },
         {
           type: 'chart',
@@ -417,7 +417,7 @@ export const SLIDE_TEMPLATES = [
             ['Umsatz (EUR)', '#38bdf8'],
             ['Marge (%)', '#fbbf24']
           ],
-          _editor: { x: 40, y: 165, w: 880, h: 295 }
+          _editor: { x: 40, y: 190, w: 880, h: 270 }
         },
         {
           type: 'foot',
@@ -462,7 +462,7 @@ export const SLIDE_TEMPLATES = [
               ]
             }
           ],
-          _editor: { x: 40, y: 40, w: 880, h: 410 }
+          _editor: { x: 40, y: 66, w: 880, h: 392 }
         },
         {
           type: 'foot',
@@ -495,7 +495,7 @@ export const SLIDE_TEMPLATES = [
             ]
           },
           legend: [],
-          _editor: { x: 40, y: 50, w: 500, h: 370 }
+          _editor: { x: 40, y: 66, w: 500, h: 384 }
         },
         {
           type: 'panel',
@@ -508,7 +508,7 @@ export const SLIDE_TEMPLATES = [
               items: ['+38 % gegenüber Jahresbeginn', 'Stabiler Trend im Kernsegment', 'Nächster Fokus: Retention']
             }
           ],
-          _editor: { x: 560, y: 50, w: 360, h: 370 }
+          _editor: { x: 560, y: 66, w: 360, h: 384 }
         },
         {
           type: 'foot',
@@ -535,7 +535,7 @@ export const SLIDE_TEMPLATES = [
             ['Kundenservice', '94,5 %', '92,0 %', 'Im Ziel'],
             ['Produktentwicklung', '18 Releases', '20 Releases', 'Auf Kurs']
           ],
-          _editor: { x: 40, y: 40, w: 880, h: 220 }
+          _editor: { x: 40, y: 66, w: 880, h: 210 }
         },
         {
           type: 'panel',
@@ -548,7 +548,7 @@ export const SLIDE_TEMPLATES = [
               items: ['Release-Kadenz im letzten Sprint stabilisieren', 'Best-Practice-Prozesse aus DACH skalieren']
             }
           ],
-          _editor: { x: 40, y: 280, w: 880, h: 170 }
+          _editor: { x: 40, y: 292, w: 880, h: 162 }
         },
         {
           type: 'foot',
@@ -578,7 +578,7 @@ export const SLIDE_TEMPLATES = [
           ],
           color: '#38bdf8',
           total: 100,
-          _editor: { x: 40, y: 40, w: 880, h: 240 }
+          _editor: { x: 40, y: 66, w: 880, h: 230 }
         },
         {
           type: 'stackRow',
@@ -589,7 +589,7 @@ export const SLIDE_TEMPLATES = [
             { nm: 'QA & DevOps', v: 25, color: '#c084fc' }
           ],
           total: 100,
-          _editor: { x: 40, y: 310, w: 880, h: 70 }
+          _editor: { x: 40, y: 314, w: 880, h: 70 }
         },
         {
           type: 'stackLegend',
@@ -598,7 +598,7 @@ export const SLIDE_TEMPLATES = [
             { n: 'Frontend & UX (30 %)', v: 30, c: '#34d399' },
             { n: 'QA & DevOps (25 %)', v: 25, c: '#c084fc' }
           ],
-          _editor: { x: 40, y: 400, w: 880, h: 60 }
+          _editor: { x: 40, y: 404, w: 880, h: 60 }
         }
       ]
     })
@@ -615,7 +615,7 @@ export const SLIDE_TEMPLATES = [
         {
           type: 'paragraph',
           html: '<b>Kernergebnis:</b> Die Transformation liegt im Zeitplan und liefert ab Q3 wiederkehrende Effizienzgewinne.',
-          _editor: { x: 40, y: 32, w: 880, h: 58 }
+          _editor: { x: 40, y: 66, w: 880, h: 54 }
         },
         {
           type: 'panel',
@@ -624,7 +624,7 @@ export const SLIDE_TEMPLATES = [
             { type: 'paragraph', html: 'Standardisierung der Kernprozesse über alle Standorte.' },
             { type: 'list', ordered: false, items: ['Einheitliche Datenbasis', 'Klare Governance', 'Schnelles Onboarding'] }
           ],
-          _editor: { x: 40, y: 108, w: 280, h: 340 }
+          _editor: { x: 40, y: 136, w: 280, h: 318 }
         },
         {
           type: 'panel',
@@ -633,7 +633,7 @@ export const SLIDE_TEMPLATES = [
             { type: 'paragraph', html: 'Operative Stabilität und erste Einsparungen realisiert.' },
             { type: 'list', ordered: false, items: ['Pilotphase abgeschlossen', '99,9 % Verfügbarkeit', '+22 % Durchsatz'] }
           ],
-          _editor: { x: 340, y: 108, w: 280, h: 340 }
+          _editor: { x: 340, y: 136, w: 280, h: 318 }
         },
         {
           type: 'panel',
@@ -642,7 +642,7 @@ export const SLIDE_TEMPLATES = [
             { type: 'paragraph', html: 'Freigabe für den internationalen Rollout im kommenden Quartal.' },
             { type: 'list', ordered: true, items: ['Budgetfreigabe Welle 2', 'Schulungsplan aktivieren', 'Go-Live Monitoring'] }
           ],
-          _editor: { x: 640, y: 108, w: 280, h: 340 }
+          _editor: { x: 640, y: 136, w: 280, h: 318 }
         },
         {
           type: 'foot',
@@ -677,7 +677,7 @@ export const SLIDE_TEMPLATES = [
             ]
           },
           legend: [],
-          _editor: { x: 40, y: 40, w: 450, h: 405 }
+          _editor: { x: 40, y: 66, w: 450, h: 388 }
         },
         {
           type: 'kpiCards',
@@ -685,7 +685,7 @@ export const SLIDE_TEMPLATES = [
             { label: 'Wachstumstreiber', value: 45, dec: 0, unit: '% Cloud', delta: 36 },
             { label: 'Wiederkehrend', value: 75, dec: 0, unit: '% ARR', delta: 68 }
           ],
-          _editor: { x: 510, y: 40, w: 410, h: 120 }
+          _editor: { x: 510, y: 66, w: 410, h: 118 }
         },
         {
           type: 'panel',
@@ -694,7 +694,7 @@ export const SLIDE_TEMPLATES = [
             { type: 'paragraph', html: 'Der Bereich <b>Cloud & SaaS</b> wächst überproportional und trägt fast die Hälfte des Volumens.' },
             { type: 'list', ordered: false, items: ['Höhere Skaleneffekte im Betrieb', 'Ausbau des Partner-Ökosystems', 'Rückgang einmaliger Projektkosten'] }
           ],
-          _editor: { x: 510, y: 180, w: 410, h: 265 }
+          _editor: { x: 510, y: 200, w: 410, h: 254 }
         },
         {
           type: 'foot',
@@ -720,7 +720,7 @@ export const SLIDE_TEMPLATES = [
             { type: 'paragraph', html: '<b>Architektur & Setup</b>' },
             { type: 'list', ordered: false, items: ['Design-System', 'API-Spezifikation', 'Basis-Security'] }
           ],
-          _editor: { x: 40, y: 38, w: 208, h: 292 }
+          _editor: { x: 40, y: 66, w: 208, h: 276 }
         },
         {
           type: 'panel',
@@ -729,7 +729,7 @@ export const SLIDE_TEMPLATES = [
             { type: 'paragraph', html: '<b>Pilotkunden-Start</b>' },
             { type: 'list', ordered: false, items: ['Kern-Workflows live', 'Feedback-Schleife', 'Reporting v1'] }
           ],
-          _editor: { x: 264, y: 38, w: 208, h: 292 }
+          _editor: { x: 264, y: 66, w: 208, h: 276 }
         },
         {
           type: 'panel',
@@ -738,7 +738,7 @@ export const SLIDE_TEMPLATES = [
             { type: 'paragraph', html: '<b>Automatisierung</b>' },
             { type: 'list', ordered: false, items: ['Self-Service Portal', 'Multi-Mandanten', 'Performance-Tuning'] }
           ],
-          _editor: { x: 488, y: 38, w: 208, h: 292 }
+          _editor: { x: 488, y: 66, w: 208, h: 276 }
         },
         {
           type: 'panel',
@@ -747,7 +747,7 @@ export const SLIDE_TEMPLATES = [
             { type: 'paragraph', html: '<b>Voll-Rollout</b>' },
             { type: 'list', ordered: false, items: ['SSO & Audit-Logs', 'SLA 99,95 %', 'Internationalisierung'] }
           ],
-          _editor: { x: 712, y: 38, w: 208, h: 292 }
+          _editor: { x: 712, y: 66, w: 208, h: 276 }
         },
         {
           type: 'stackRow',
@@ -758,7 +758,7 @@ export const SLIDE_TEMPLATES = [
             { nm: 'Enterprise & Compliance', v: 25, color: '#fbbf24' }
           ],
           total: 100,
-          _editor: { x: 40, y: 355, w: 880, h: 90 }
+          _editor: { x: 40, y: 360, w: 880, h: 90 }
         },
         {
           type: 'foot',
@@ -792,7 +792,7 @@ export const SLIDE_TEMPLATES = [
               html: 'Bereichsleitung Strategie & Operations'
             }
           ],
-          _editor: { x: 40, y: 45, w: 530, h: 400 }
+          _editor: { x: 40, y: 66, w: 530, h: 388 }
         },
         {
           type: 'kpiCards',
@@ -800,7 +800,7 @@ export const SLIDE_TEMPLATES = [
             { label: 'Zeitersparnis', value: 50, dec: 0, unit: '%', delta: 25 },
             { label: 'Zufriedenheit', value: 4.8, dec: 1, unit: '/ 5' }
           ],
-          _editor: { x: 590, y: 45, w: 330, h: 125 }
+          _editor: { x: 590, y: 66, w: 330, h: 120 }
         },
         {
           type: 'panel',
@@ -816,7 +816,7 @@ export const SLIDE_TEMPLATES = [
               ]
             }
           ],
-          _editor: { x: 590, y: 190, w: 330, h: 255 }
+          _editor: { x: 590, y: 202, w: 330, h: 252 }
         },
         {
           type: 'foot',
@@ -847,7 +847,7 @@ export const SLIDE_TEMPLATES = [
             color: '#34d399'
           },
           legend: [],
-          _editor: { x: 40, y: 40, w: 340, h: 250 }
+          _editor: { x: 40, y: 66, w: 340, h: 234 }
         },
         {
           type: 'panel',
@@ -855,7 +855,7 @@ export const SLIDE_TEMPLATES = [
           modules: [
             { type: 'paragraph', html: 'Gesamtstatus <b>Grün-Gelb (78 %)</b>: Kritischer Pfad ist abgesichert.' }
           ],
-          _editor: { x: 40, y: 308, w: 340, h: 140 }
+          _editor: { x: 40, y: 316, w: 340, h: 138 }
         },
         {
           type: 'kpiCards',
@@ -863,7 +863,7 @@ export const SLIDE_TEMPLATES = [
             { label: 'Meilensteine erledigt', value: 14, dec: 0, unit: 'von 18' },
             { label: 'Offene Risiken', value: 2, dec: 0, unit: 'in Klärung' }
           ],
-          _editor: { x: 400, y: 40, w: 520, h: 118 }
+          _editor: { x: 400, y: 66, w: 520, h: 114 }
         },
         {
           type: 'table',
@@ -873,7 +873,7 @@ export const SLIDE_TEMPLATES = [
             ['Datenmigration', 'Data Team', 'Fokus', 'Generalprobe am Freitag'],
             ['Rollout & Training', 'Enablement', 'Im Plan', 'Schulungsunterlagen finalisieren']
           ],
-          _editor: { x: 400, y: 178, w: 520, h: 270 }
+          _editor: { x: 400, y: 196, w: 520, h: 258 }
         },
         {
           type: 'foot',

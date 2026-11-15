@@ -104,17 +104,27 @@ export function renderSlideBody(s, body) {
     return body;
   }
 
+  const minSafeY = s && s.centered ? 120 : 54;
+  let minEdY = Infinity;
+  mods.forEach((m) => {
+    if (m && m._editor && typeof m._editor.y === 'number') {
+      if (m._editor.y < minEdY) minEdY = m._editor.y;
+    }
+  });
+  const shiftY = Number.isFinite(minEdY) && minEdY < minSafeY ? (minSafeY - minEdY) : 0;
+
   const stage = el('div', 'wysiwyg-stage-runtime');
   const flowFallback = [];
   mods.forEach((m) => {
     const modEl = renderModule(m);
     if (m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
       const ed = m._editor;
+      const effY = Math.min(540 - 28, Math.round(ed.y + shiftY));
       const w = typeof ed.w === 'number' && ed.w > 0 ? ed.w : 400;
       const h = typeof ed.h === 'number' && ed.h > 0 ? ed.h : 100;
       const wrap = el('div', 'wysiwyg-module-runtime');
       wrap.style.left = ((ed.x / 960) * 100).toFixed(4) + '%';
-      wrap.style.top = ((ed.y / 540) * 100).toFixed(4) + '%';
+      wrap.style.top = ((effY / 540) * 100).toFixed(4) + '%';
       wrap.style.width = ((w / 960) * 100).toFixed(4) + '%';
       wrap.style.minHeight = ((h / 540) * 100).toFixed(4) + '%';
       wrap.appendChild(modEl);

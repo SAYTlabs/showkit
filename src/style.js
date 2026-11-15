@@ -76,6 +76,7 @@ html, body {
   flex: 1;
   display: flex; flex-direction: column;
   gap: 16px; min-height: 0; overflow: hidden;
+  width: 100%;
 }
 
 .topic-tag { color: var(--mut); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px }
@@ -84,6 +85,7 @@ html, body {
 
 .title-slide { justify-content: center; text-align: center }
 .title-slide .slide-fit { align-items: center; justify-content: center }
+.title-slide:not(:has(.wysiwyg-stage-runtime)) .slide-body { flex: 0 1 auto; margin-top: 18px }
 .title-slide h1 { font-size: 54px; margin: 10px 0 0 }
 .kicker { color: var(--blue); text-transform: uppercase; letter-spacing: .35em; font-size: 14px; font-weight: 600 }
 .sub { color: var(--mut); margin-top: 14px; font-size: 17px }
@@ -444,6 +446,74 @@ svg .axis { color: var(--mut) }
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
+}
+.wysiwyg-preview-host .slide.canvas-slide {
+  padding: 0;
+}
+.wysiwyg-preview-host .slide.canvas-slide .slide-fit,
+#deck .slide:has(.wysiwyg-stage-runtime) .slide-fit {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  display: block;
+}
+.wysiwyg-preview-host .slide.canvas-slide > .slide-fit > .topic-tag,
+#deck .slide:has(.wysiwyg-stage-runtime) > .slide-fit > .topic-tag {
+  position: absolute;
+  top: 2.22%;
+  left: 4.1667%;
+  right: 12%;
+  margin: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.wysiwyg-preview-host .slide.canvas-slide > .slide-fit > h1,
+#deck .slide:has(.wysiwyg-stage-runtime) > .slide-fit > h1 {
+  position: absolute;
+  top: 4.85%;
+  left: 4.1667%;
+  right: 12%;
+  margin: 0;
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wysiwyg-preview-host .slide.title-slide.canvas-slide > .slide-fit > .topic-tag,
+#deck .slide.title-slide:has(.wysiwyg-stage-runtime) > .slide-fit > .topic-tag {
+  top: 5.2%;
+  left: 4.1667%;
+  right: 4.1667%;
+  text-align: center;
+}
+.wysiwyg-preview-host .slide.title-slide.canvas-slide > .slide-fit > h1,
+#deck .slide.title-slide:has(.wysiwyg-stage-runtime) > .slide-fit > h1 {
+  top: 8.6%;
+  left: 4.1667%;
+  right: 4.1667%;
+  text-align: center;
+  margin: 0;
+}
+.wysiwyg-preview-host .slide.canvas-slide .slide-body,
+#deck .slide:has(.wysiwyg-stage-runtime) .slide-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.wysiwyg-preview-host .slide.canvas-slide .wysiwyg-stage-runtime,
+#deck .slide:has(.wysiwyg-stage-runtime) .wysiwyg-stage-runtime {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+.wysiwyg-preview-host .slide.title-slide .wysiwyg-module-runtime,
+#deck .slide.title-slide .wysiwyg-module-runtime {
+  text-align: center;
+  align-items: center;
+  justify-content: center;
 }
 .wysiwyg-module-runtime {
   position: absolute;

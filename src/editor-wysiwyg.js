@@ -943,6 +943,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const getSlide = (ti = curTopic, si = curSlide) => getTopic(ti)?.slides?.[si] || getTopic(0)?.slides?.[0];
   const getSlideMeta = () => ({
     topicName: getTopic(curTopic)?.name || `Thema ${curTopic + 1}`,
+    topicIndex: curTopic + 1,
+    topicCount: Math.max(1, (spec.topics || []).length),
     theme: spec.theme
   });
 
@@ -1221,10 +1223,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       refreshInspectorPanel();
       refreshOutlinePanel();
     },
-    onSlideTitleEdit: (nextTitle) => {
+    onSlideTitleEdit: (nextTitle, nextCentered) => {
       const slide = getSlide();
       if (!slide) return;
       slide.title = nextTitle;
+      if (typeof nextCentered === 'boolean') {
+        slide.centered = nextCentered;
+      }
       setDirty(true);
       refreshOutlinePanel();
       refreshInspectorPanel();

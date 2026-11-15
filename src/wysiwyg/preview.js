@@ -154,9 +154,15 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
   const slide = topic?.slides?.[slideIdx] || topic?.slides?.[0];
   if (!slide) return null;
 
+  const modules = Array.isArray(slide.modules) ? slide.modules : [];
+  const isCanvas = slide.layout === 'canvas' || (
+    slide.layout !== 'flow' &&
+    modules.some((m) => m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number')
+  );
+
   const sec = document.createElement('section');
-  sec.className = 'slide active' + (slide.centered ? ' title-slide' : '');
-  if (compact) sec.style.padding = '24px 32px';
+  sec.className = 'slide active' + (slide.centered ? ' title-slide' : '') + (isCanvas ? ' canvas-slide' : '');
+  if (compact && !isCanvas) sec.style.padding = '24px 32px';
 
   const fit = document.createElement('div');
   fit.className = 'slide-fit';
@@ -164,33 +170,44 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
   const tag = document.createElement('div');
   tag.className = 'topic-tag';
   tag.innerHTML = `Thema <b>${topicIdx + 1} / ${Math.max(1, topics.length)}</b> · ${esc(topic?.name || 'Thema')}`;
+  if (compact && isCanvas) {
+    tag.style.fontSize = slide.centered ? '10.5px' : '10px';
+  }
 
   const h1 = document.createElement('h1');
   h1.textContent = slide.title || 'Ohne Titel';
-  if (compact && !slide.centered) {
-    h1.style.fontSize = '22px';
-    h1.style.marginBottom = '10px';
+  if (compact) {
+    if (isCanvas) {
+      h1.style.fontSize = slide.centered ? '38px' : '22px';
+    } else if (!slide.centered) {
+      h1.style.fontSize = '22px';
+      h1.style.marginBottom = '10px';
+    }
   }
 
   const body = document.createElement('div');
   body.className = 'slide-body';
 
-  const modules = Array.isArray(slide.modules) ? slide.modules : [];
-  const isCanvas = slide.layout === 'canvas' || (
-    slide.layout !== 'flow' &&
-    modules.some((m) => m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number')
-  );
-
   if (isCanvas) {
+    const minSafeY = slide.centered ? 120 : 54;
+    let minEdY = Infinity;
+    modules.forEach((m) => {
+      if (m && m._editor && typeof m._editor.y === 'number') {
+        if (m._editor.y < minEdY) minEdY = m._editor.y;
+      }
+    });
+    const shiftY = Number.isFinite(minEdY) && minEdY < minSafeY ? (minSafeY - minEdY) : 0;
+
     const stage = document.createElement('div');
     stage.className = 'wysiwyg-stage-runtime';
     modules.forEach((m) => {
       const node = safeRenderModule(m);
       if (m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
+        const effY = Math.min(STAGE_HEIGHT - 28, Math.round(m._editor.y + shiftY));
         const wrap = document.createElement('div');
         wrap.className = 'wysiwyg-module-runtime';
         wrap.style.left = ((m._editor.x / STAGE_WIDTH) * 100).toFixed(4) + '%';
-        wrap.style.top = ((m._editor.y / STAGE_HEIGHT) * 100).toFixed(4) + '%';
+        wrap.style.top = ((effY / STAGE_HEIGHT) * 100).toFixed(4) + '%';
         wrap.style.width = (((m._editor.w || 400) / STAGE_WIDTH) * 100).toFixed(4) + '%';
         wrap.style.minHeight = (((m._editor.h || 100) / STAGE_HEIGHT) * 100).toFixed(4) + '%';
         wrap.appendChild(node);

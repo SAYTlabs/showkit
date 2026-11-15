@@ -559,16 +559,136 @@ async function main() {
     && afterTplInfo.hasSvg && afterTplInfo.hasPanel,
     JSON.stringify({ autoSaveDefaultOn, tplModalInfo, cardCountAfterCustom, slideCountBeforeTpl, afterTplInfo }));
 
-  // 11b. Inline-Folientitel-Bearbeitung via .ed-title-edit-pill
+  // 11b. Folienkopf-Paritaet (Editor vs Vorschau) & Inline-Folientitel-Bearbeitung
+  const normalHeaderInfo = await page.evaluate(() => {
+    const slideEl = document.querySelector('.ed-live-stage .slide');
+    const hdrEl = document.querySelector('.ed-live-stage .ed-live-header');
+    const tagEl = document.querySelector('.ed-live-stage .ed-live-header .topic-tag');
+    const titleEl = document.querySelector('.ed-live-stage .ed-live-title');
+    if (!slideEl || !hdrEl || !tagEl || !titleEl) return null;
+    const tagRect = tagEl.getBoundingClientRect();
+    const titleRect = titleEl.getBoundingClientRect();
+    const cs = getComputedStyle(titleEl);
+    return {
+      isTitleSlide: slideEl.classList.contains('title-slide'),
+      tagText: tagEl.textContent.trim(),
+      stacked: tagRect.bottom <= titleRect.top + 2,
+      fontSize: parseFloat(cs.fontSize),
+      textAlign: cs.textAlign
+    };
+  });
+  ok('Editor-Live-Stage zeigt gestapelten Thema-Zaehler + Folientitel linksbuendig',
+    Boolean(normalHeaderInfo)
+    && !normalHeaderInfo.isTitleSlide
+    && /Thema\s+\d+\s*\/\s*\d+/i.test(normalHeaderInfo.tagText)
+    && normalHeaderInfo.stacked
+    && normalHeaderInfo.fontSize >= 20 && normalHeaderInfo.fontSize <= 25
+    && normalHeaderInfo.textAlign !== 'center',
+    JSON.stringify(normalHeaderInfo));
+
   await page.click('.ed-title-edit-pill');
   await page.waitForSelector('.ed-inline-edit-overlay .ed-inline-input', { timeout: 5000 });
   await page.fill('.ed-inline-edit-overlay .ed-inline-input', 'Inline Bearbeiteter Folientitel');
+  await page.click('.ed-inline-edit-overlay .ed-float-btn');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
-  const inlineTitleAfter = await page.textContent('.ed-live-stage .ed-live-title');
-  ok('Inline-Folientitel-Overlay aktualisiert .ed-live-title sofort',
-    inlineTitleAfter?.trim() === 'Inline Bearbeiteter Folientitel',
-    String(inlineTitleAfter));
+  const inlineCenteredInfo = await page.evaluate(() => {
+    const slideEl = document.querySelector('.ed-live-stage .slide');
+    const titleEl = document.querySelector('.ed-live-stage .ed-live-title');
+    const prevSlide = document.querySelector('.wysiwyg-preview-host .slide.canvas-slide.title-slide');
+    const prevTag = prevSlide?.querySelector('.topic-tag');
+    const prevH1 = prevSlide?.querySelector('h1');
+    const prevFirstMod = prevSlide?.querySelector('.wysiwyg-module-runtime');
+    const cs = titleEl ? getComputedStyle(titleEl) : null;
+    const tagRect = prevTag?.getBoundingClientRect();
+    const h1Rect = prevH1?.getBoundingClientRect();
+    const modRect = prevFirstMod?.getBoundingClientRect();
+    return {
+      titleText: titleEl?.textContent?.trim(),
+      editorCenteredClass: Boolean(slideEl?.classList.contains('title-slide')),
+      editorFontSize: cs ? parseFloat(cs.fontSize) : 0,
+      editorTextAlign: cs?.textAlign,
+      previewCenteredClass: Boolean(prevSlide),
+      previewStacked: Boolean(tagRect && h1Rect && tagRect.bottom <= h1Rect.top + 2),
+      previewNoOverlap: Boolean(h1Rect && modRect && modRect.top >= h1Rect.bottom - 1)
+    };
+  });
+  ok('Inline-Folientitel-Overlay schaltet Titel & Titelfolien-Zentrierung in Editor + Vorschau um',
+    inlineCenteredInfo.titleText === 'Inline Bearbeiteter Folientitel'
+    && inlineCenteredInfo.editorCenteredClass
+    && inlineCenteredInfo.editorFontSize >= 36
+    && inlineCenteredInfo.editorTextAlign === 'center'
+    && inlineCenteredInfo.previewCenteredClass
+    && inlineCenteredInfo.previewStacked
+    && inlineCenteredInfo.previewNoOverlap,
+    JSON.stringify(inlineCenteredInfo));
+
+  // Titelfolien-Modus fuer nachfolgende Tests wieder zurueckschalten
+  await page.click('.ed-title-edit-pill');
+  await page.waitForSelector('.ed-inline-edit-overlay .ed-float-btn', { timeout: 5000 });
+  await page.click('.ed-inline-edit-overlay .ed-float-btn');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+
+  // Slide 0 ("Demo AG", centered:true) im Editor + Vollbild-Modal pruefen (ohne Ueberlappung)
+  await page.click('.ed-tab[data-tab="outline"]');
+  const activeSlideIdxBefore0 = await page.evaluate(() => {
+    const items = Array.from(document.querySelectorAll('.ed-slide-item'));
+    return items.findIndex((el) => el.classList.contains('active'));
+  });
+  await page.locator('.ed-slide-item').first().click();
+  await page.waitForTimeout(150);
+  await page.click('#btn-preview');
+  await page.waitForFunction(() => {
+    const m = document.querySelector('#preview-modal');
+    return Boolean(m && getComputedStyle(m).display !== 'none');
+  }, { timeout: 5000 });
+  await page.click('#preview-modal .ed-modal-tab[data-mode="live"]');
+  await page.waitForSelector('#preview-modal .ed-modal-stage .slide', { timeout: 5000 });
+  const slide0ModalInfo = await page.evaluate(() => {
+    const edTitle = document.querySelector('.ed-live-stage .ed-live-title');
+    const edSlide = document.querySelector('.ed-live-stage .slide');
+    const edHdr = document.querySelector('.ed-live-stage .ed-live-header');
+    const firstObj = window.__showkitCanvas?.getObjects?.()[0] || null;
+    const edHdrBottom = edHdr ? (edHdr.offsetTop + edHdr.offsetHeight) : 0;
+    const edObjTop = typeof firstObj?.top === 'number' ? firstObj.top : null;
+    const modalSlide = document.querySelector('#preview-modal .ed-modal-stage .slide');
+    const modalTag = modalSlide?.querySelector('.topic-tag');
+    const modalH1 = modalSlide?.querySelector('h1');
+    const modalMod = modalSlide?.querySelector('.wysiwyg-module-runtime');
+    const tagRect = modalTag?.getBoundingClientRect();
+    const h1Rect = modalH1?.getBoundingClientRect();
+    const modRect = modalMod?.getBoundingClientRect();
+    return {
+      edIsTitleSlide: Boolean(edSlide?.classList.contains('title-slide')),
+      edTitle: edTitle?.textContent?.trim(),
+      edHdrBottom,
+      edObjTop,
+      edNoOverlap: edObjTop === null || edObjTop >= edHdrBottom,
+      modalIsTitleSlide: Boolean(modalSlide?.classList.contains('title-slide')),
+      modalTagText: modalTag?.textContent?.trim(),
+      modalStacked: Boolean(tagRect && h1Rect && tagRect.bottom <= h1Rect.top + 2),
+      modalNoOverlap: Boolean(h1Rect && modRect && modRect.top >= h1Rect.bottom - 1)
+    };
+  });
+  await page.click('#preview-close');
+  await page.waitForFunction(() => {
+    const m = document.querySelector('#preview-modal');
+    return Boolean(!m || getComputedStyle(m).display === 'none');
+  });
+  if (activeSlideIdxBefore0 >= 0) {
+    await page.locator('.ed-slide-item').nth(activeSlideIdxBefore0).click();
+    await page.waitForTimeout(120);
+  }
+  ok('Titelfolie 0 stimmt in Editor-Stage und Vollbild-Vorschau ohne Ueberlappung ueberein',
+    slide0ModalInfo.edIsTitleSlide
+    && slide0ModalInfo.edNoOverlap
+    && slide0ModalInfo.modalIsTitleSlide
+    && Boolean(slide0ModalInfo.edTitle)
+    && /Thema\s+1\s*\/\s*\d+/i.test(slide0ModalInfo.modalTagText || '')
+    && slide0ModalInfo.modalStacked
+    && slide0ModalInfo.modalNoOverlap,
+    JSON.stringify(slide0ModalInfo));
 
   // 12. Git-Versionierung: GET /__git API & #btn-git Modal + Snapshot-Commit + Restore
   const gitApiRes = await page.request.get(`${BASE}/__git`);

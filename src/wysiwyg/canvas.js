@@ -146,13 +146,16 @@ function extractChartSeriesValues(cfg) {
 /**
  * Computes auto-layout positions on 960x540 for modules lacking `_editor`.
  * @param {Array<Object>} modules
+ * @param {{ centered?: boolean, avoidHeaderOverlap?: boolean }} [opts]
  * @returns {Array<{ x: number, y: number, w: number, h: number }>}
  */
-export function autoLayoutSlideModules(modules) {
+export function autoLayoutSlideModules(modules, opts = {}) {
   const list = Array.isArray(modules) ? modules : [];
   const results = new Array(list.length);
   const footIndices = [];
   const mainIndices = [];
+  const isCentered = !!(opts && opts.centered);
+  const avoidOverlap = !!(opts && opts.avoidHeaderOverlap);
 
   list.forEach((m, i) => {
     if (m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
@@ -172,7 +175,7 @@ export function autoLayoutSlideModules(modules) {
 
   if (mainIndices.length) {
     const gap = 14;
-    const topMargin = 28;
+    const topMargin = isCentered ? 130 : (avoidOverlap ? 58 : 28);
     const bottomLimit = footIndices.length ? 470 : 510;
     const availH = Math.max(120, bottomLimit - topMargin);
     const desired = mainIndices.map((idx) => {
@@ -197,6 +200,21 @@ export function autoLayoutSlideModules(modules) {
   footIndices.forEach((idx, pos) => {
     results[idx] = { x: 40, y: 480 + pos * 44, w: 880, h: 40 };
   });
+
+  if (avoidOverlap && results.length) {
+    const minSafeY = isCentered ? 120 : 54;
+    let minY = Infinity;
+    results.forEach((r) => {
+      if (r && typeof r.y === 'number' && r.y < minY) minY = r.y;
+    });
+    if (Number.isFinite(minY) && minY < minSafeY) {
+      const deltaY = minSafeY - minY;
+      results.forEach((r) => {
+        if (!r) return;
+        r.y = Math.min(STAGE_HEIGHT - 28, Math.round(r.y + deltaY));
+      });
+    }
+  }
 
   return results;
 }
@@ -1149,16 +1167,38 @@ const LIVE_STAGE_CSS = `
     stroke-dashoffset: var(--off, 0) !important;
   }
   .ed-live-header {
-    position: absolute; top: 6px; left: 40px; right: 112px; height: 24px;
-    display: flex; align-items: center; gap: 10px; overflow: hidden; z-index: 1;
+    position: absolute; top: 12px; left: 40px; right: 118px; height: auto;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 3px 8px; margin-left: -8px; border-radius: 6px;
+    border: 1px dashed transparent; transition: border-color 0.14s, background 0.14s;
+    overflow: hidden; z-index: 2;
+  }
+  .ed-live-header.ed-header-hover {
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(56, 189, 248, 0.06);
   }
   .ed-live-stage .ed-live-header .topic-tag {
-    margin: 0; font-size: 10px; white-space: nowrap; flex-shrink: 0;
+    margin: 0; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--mut, #93a4bf); white-space: nowrap; flex-shrink: 0; line-height: 1.25;
+  }
+  .ed-live-stage .ed-live-header .topic-tag b {
+    color: var(--blue, #38bdf8); font-weight: 600;
   }
   .ed-live-stage .ed-live-header .ed-live-title {
-    margin: 0; font-size: 14px; font-weight: 650; line-height: 1.2;
+    margin: 0; font-size: 22.5px; font-weight: 650; line-height: 1.18;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    color: var(--txt, #e6edf7);
+    color: var(--txt, #e6edf7); max-width: 100%;
+  }
+  .ed-live-stage .slide.title-slide .ed-live-header {
+    top: 26px; left: 40px; right: 40px; margin-left: 0;
+    align-items: center; justify-content: center; text-align: center; gap: 5px;
+    padding: 5px 12px;
+  }
+  .ed-live-stage .slide.title-slide .ed-live-header .topic-tag {
+    font-size: 10.5px;
+  }
+  .ed-live-stage .slide.title-slide .ed-live-header .ed-live-title {
+    font-size: 40px; font-weight: 700; line-height: 1.15; text-align: center;
   }
   .ed-live-stage .ed-live-modules {
     position: absolute; inset: 0; width: 960px; height: 540px;
@@ -1355,7 +1395,8 @@ export function createCanvasController(opts = {}) {
   };
   let currentSlideTitle = 'Ohne Titel';
   let currentSlideCentered = false;
-  let currentMeta = { topicName: 'Thema', theme: null };
+  let currentMeta = { topicName: 'Thema', topicIndex: 1, topicCount: 1, theme: null };
+  let headerEl = null;
   let nextId = 1;
   let isPanning = false;
   let panLast = { x: 0, y: 0 };
@@ -1396,10 +1437,17 @@ export function createCanvasController(opts = {}) {
 
     const header = document.createElement('div');
     header.className = 'ed-live-header';
+    headerEl = header;
 
-    const tag = document.createElement('span');
+    const tag = document.createElement('div');
     tag.className = 'topic-tag';
-    tag.textContent = currentMeta.topicName || 'Thema';
+    const tIdx = Math.max(1, Number(currentMeta.topicIndex) || 1);
+    const tCnt = Math.max(1, Number(currentMeta.topicCount) || 1);
+    const tName = currentMeta.topicName || 'Thema';
+    tag.innerHTML = 'Thema <b>' + tIdx + ' / ' + tCnt + '</b> \u00B7 ';
+    const tSpan = document.createElement('span');
+    tSpan.textContent = tName;
+    tag.appendChild(tSpan);
 
     const h1 = document.createElement('h1');
     h1.className = 'ed-live-title';
@@ -1545,11 +1593,12 @@ export function createCanvasController(opts = {}) {
     if (!stageShellEl) return;
     closeInlineOverlay();
 
+    let draftCentered = currentSlideCentered;
+    const stageW = Math.round(STAGE_WIDTH * zoom);
+    const ovW = Math.min(520, Math.max(260, stageW - 48));
     const overlay = document.createElement('div');
     overlay.className = 'ed-inline-edit-overlay';
-    overlay.style.left = '36px';
-    overlay.style.top = '4px';
-    overlay.style.width = Math.min(480, Math.max(240, Math.round(STAGE_WIDTH * zoom - 48))) + 'px';
+    overlay.style.width = ovW + 'px';
     overlay.style.zIndex = '30';
 
     const inp = document.createElement('input');
@@ -1557,12 +1606,47 @@ export function createCanvasController(opts = {}) {
     inp.className = 'ed-inline-input';
     inp.value = currentSlideTitle || '';
     inp.placeholder = 'Folientitel eingeben...';
+    inp.style.fontSize = '15px';
+    inp.style.fontWeight = '650';
+
+    const centerToggleBtn = document.createElement('button');
+    centerToggleBtn.type = 'button';
+    centerToggleBtn.className = 'ed-float-btn' + (draftCentered ? ' active' : '');
+    centerToggleBtn.textContent = '★ Titelfolie / Zentriert';
+    centerToggleBtn.title = 'Folientitel groß & zentriert als Titelfolie darstellen';
+
+    const syncOverlayPos = () => {
+      if (draftCentered) {
+        overlay.style.left = Math.max(8, Math.round((stageW - ovW) / 2)) + 'px';
+        overlay.style.top = Math.max(8, Math.round(22 * zoom)) + 'px';
+        inp.style.textAlign = 'center';
+      } else {
+        overlay.style.left = Math.max(8, Math.round(36 * zoom)) + 'px';
+        overlay.style.top = Math.max(6, Math.round(10 * zoom)) + 'px';
+        inp.style.textAlign = 'left';
+      }
+      centerToggleBtn.classList.toggle('active', draftCentered);
+    };
+    syncOverlayPos();
+
+    centerToggleBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    centerToggleBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      draftCentered = !draftCentered;
+      syncOverlayPos();
+    });
 
     const actions = document.createElement('div');
     actions.className = 'ed-inline-actions';
     actions.innerHTML = '<span>Folientitel · Enter: Speichern · Esc: Abbrechen</span>';
 
     const btnWrap = document.createElement('span');
+    btnWrap.style.display = 'inline-flex';
+    btnWrap.style.gap = '4px';
     const okBtn = document.createElement('button');
     okBtn.type = 'button';
     okBtn.className = 'ed-float-btn';
@@ -1571,7 +1655,7 @@ export function createCanvasController(opts = {}) {
     cancelBtn.type = 'button';
     cancelBtn.className = 'ed-float-btn';
     cancelBtn.textContent = '✕';
-    btnWrap.append(okBtn, cancelBtn);
+    btnWrap.append(centerToggleBtn, okBtn, cancelBtn);
     actions.appendChild(btnWrap);
 
     overlay.append(inp, actions);
@@ -1588,13 +1672,14 @@ export function createCanvasController(opts = {}) {
     const commit = () => {
       if (settled) return;
       settled = true;
-      const nextTitle = inp.value.trim();
+      const nextTitle = inp.value.trim() || currentSlideTitle;
+      const centeredChanged = draftCentered !== currentSlideCentered;
       closeInlineOverlay();
-      if (nextTitle && nextTitle !== currentSlideTitle) {
+      if (nextTitle !== currentSlideTitle || centeredChanged) {
         currentSlideTitle = nextTitle;
-        renderLiveStage();
-        if (hasCallback.onSlideTitleEdit) callbacks.onSlideTitleEdit(nextTitle);
-        else callbacks.onChange({ reason: 'slide-title', title: nextTitle });
+        updateSlideMeta({ title: nextTitle, centered: draftCentered });
+        if (hasCallback.onSlideTitleEdit) callbacks.onSlideTitleEdit(nextTitle, draftCentered);
+        else callbacks.onChange({ reason: 'slide-title', title: nextTitle, centered: draftCentered });
       }
     };
 
@@ -2614,6 +2699,17 @@ export function createCanvasController(opts = {}) {
         e.target._guideRect.set({ opacity: 0.25, strokeDashArray: [4, 4] });
         canvas.requestRenderAll?.();
       }
+      if (headerEl) headerEl.classList.remove('ed-header-hover');
+    });
+    canvas.on('mouse:move', (e) => {
+      if (!headerEl) return;
+      if (e?.target) {
+        headerEl.classList.remove('ed-header-hover');
+        return;
+      }
+      const ptr = e?.e && typeof canvas.getPointer === 'function' ? canvas.getPointer(e.e) : (e?.pointer || null);
+      const headerH = currentSlideCentered ? 105 : 60;
+      headerEl.classList.toggle('ed-header-hover', !!(ptr && ptr.y >= 0 && ptr.y < headerH));
     });
     canvas.on('mouse:dblclick', (e) => {
       const found = objects.find((o) => o.fabricObj === e.target);
@@ -2624,7 +2720,8 @@ export function createCanvasController(opts = {}) {
         return;
       }
       const ptr = e?.e && typeof canvas.getPointer === 'function' ? canvas.getPointer(e.e) : (e?.pointer || null);
-      if (ptr && ptr.y < 48) {
+      const headerH = currentSlideCentered ? 105 : 60;
+      if (ptr && ptr.y < headerH) {
         openInlineSlideTitleEditor();
       }
     });
@@ -2774,6 +2871,8 @@ export function createCanvasController(opts = {}) {
     if (meta && typeof meta === 'object') {
       currentMeta = {
         topicName: meta.topicName ?? currentMeta.topicName ?? 'Thema',
+        topicIndex: meta.topicIndex ?? currentMeta.topicIndex ?? 1,
+        topicCount: meta.topicCount ?? currentMeta.topicCount ?? 1,
         theme: meta.theme !== undefined ? meta.theme : currentMeta.theme
       };
     }
@@ -2785,7 +2884,7 @@ export function createCanvasController(opts = {}) {
     clearObjects();
 
     const list = Array.isArray(slide?.modules) ? slide.modules : [];
-    const layout = autoLayoutSlideModules(list);
+    const layout = autoLayoutSlideModules(list, { centered: currentSlideCentered, avoidHeaderOverlap: true });
 
     withSuppressedSelection(() => {
       list.forEach((m, i) => {
@@ -2812,6 +2911,8 @@ export function createCanvasController(opts = {}) {
     if (meta.title !== undefined) currentSlideTitle = meta.title || 'Ohne Titel';
     if (meta.centered !== undefined) currentSlideCentered = !!meta.centered;
     if (meta.topicName !== undefined) currentMeta.topicName = meta.topicName;
+    if (meta.topicIndex !== undefined) currentMeta.topicIndex = meta.topicIndex;
+    if (meta.topicCount !== undefined) currentMeta.topicCount = meta.topicCount;
     if (meta.theme !== undefined) currentMeta.theme = meta.theme;
     renderLiveStage();
   }
