@@ -272,9 +272,12 @@ console.log('\n=== Clipboard & Scaled Dimensions ===\n');
 console.log('\n=== Slide Templates, Alignment & Z-Order ===\n');
 
 {
-  const expectedIds = ['blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture'];
-  A('All 7 SLIDE_TEMPLATES registered with id, name, icon, description, build',
-    SLIDE_TEMPLATES.length === 7
+  const expectedIds = [
+    'blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture',
+    'executive-summary', 'donut-breakdown', 'roadmap-timeline', 'quote-spotlight', 'gauge-health'
+  ];
+  A('All 12 SLIDE_TEMPLATES registered with id, name, icon, description, build',
+    SLIDE_TEMPLATES.length === 12
     && expectedIds.every((id) => {
       const t = SLIDE_TEMPLATES.find((x) => x.id === id);
       return t && typeof t.name === 'string' && typeof t.icon === 'string' && typeof t.build === 'function';
@@ -285,7 +288,7 @@ console.log('\n=== Slide Templates, Alignment & Z-Order ===\n');
     return s && typeof s.title === 'string' && Array.isArray(s.modules) && s.modules.length >= 2
       && s.modules.every((m) => MODULE_KINDS.includes(m.type) && m._editor && typeof m._editor.x === 'number');
   });
-  A('createSlideFromTemplate(id) builds valid module specs with _editor bounds for all 7 templates', slidesOk);
+  A('createSlideFromTemplate(id) builds valid module specs with _editor bounds for all 12 templates', slidesOk);
 
   const b = { x: 100, y: 120, w: 300, h: 160 };
   A('alignModuleBounds supports left, center, right, top, middle, bottom, fullWidth',

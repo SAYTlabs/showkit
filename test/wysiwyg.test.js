@@ -378,9 +378,12 @@ A('def  MODULE_CATEGORIES enthaelt alle 13 Module ohne Luecke',
   A('prv  renderSlideMiniPreview rendert skalierte 16:9 Live-Miniatur',
     !!miniWrapper && miniWrapper.style.transform === 'scale(0.2000)' && miniSvgCount === 1);
 
-  // Alle 7 SLIDE_TEMPLATES & createSlideFromTemplate
-  const expectedTplIds = ['blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture'];
-  let tplValid = SLIDE_TEMPLATES.length === 7 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
+  // Alle 12 SLIDE_TEMPLATES & createSlideFromTemplate
+  const expectedTplIds = [
+    'blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture',
+    'executive-summary', 'donut-breakdown', 'roadmap-timeline', 'quote-spotlight', 'gauge-health'
+  ];
+  let tplValid = SLIDE_TEMPLATES.length === 12 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
   let tplRender = true;
   for (const tpl of SLIDE_TEMPLATES) {
     const slide = createSlideFromTemplate(tpl.id);
@@ -403,7 +406,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 13 Module ohne Luecke',
   tplA.modules[0]._editor.x = 999;
   const tplB = createSlideFromTemplate('kpi-dashboard');
   const tplFallback = createSlideFromTemplate('unbekannt');
-  A('tpl  alle 7 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
+  A('tpl  alle 12 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
     tplValid && tplRender && tplB.modules[0]._editor.x !== 999
     && tplFallback.title === createSlideFromTemplate('blank').title);
 

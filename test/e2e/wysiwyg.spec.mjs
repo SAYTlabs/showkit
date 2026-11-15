@@ -524,14 +524,22 @@ async function main() {
     && afterAlignRight.xInp === expectedRightX,
     JSON.stringify({ floatVisible, activeWidth, expectedCenterX, afterAlignCenter, expectedRightX, afterAlignRight }));
 
-  // 11. Slide Template Picker (#btn-template) fuegt Vorlagen-Folie ein
+  // 11. Slide Template Picker (#btn-template) & Auto-Save Default pruefen
+  const autoSaveDefaultOn = await page.evaluate(() => {
+    const b = document.querySelector('#btn-autosave');
+    return Boolean(b && b.classList.contains('active') && b.textContent.includes('An'));
+  });
   const slideCountBeforeTpl = await page.evaluate(() => document.querySelectorAll('.ed-slide-item').length);
   await page.click('#btn-template');
   await page.waitForSelector('#template-modal.open .ed-tpl-modal', { timeout: 5000 });
   const tplModalInfo = await page.evaluate(() => ({
     cardCount: document.querySelectorAll('#template-modal .ed-tpl-card').length,
-    thumbCount: document.querySelectorAll('#template-modal .ed-tpl-thumb .wysiwyg-mini-host').length
+    thumbCount: document.querySelectorAll('#template-modal .ed-tpl-thumb .wysiwyg-mini-host').length,
+    hasSaveCustomBtn: Boolean(document.querySelector('#btn-save-custom-tpl'))
   }));
+  await page.click('#btn-save-custom-tpl');
+  await page.waitForTimeout(100);
+  const cardCountAfterCustom = await page.evaluate(() => document.querySelectorAll('#template-modal .ed-tpl-card').length);
   await page.click('#template-modal .ed-tpl-card[data-template-id="chart-insights"] .ed-btn.ed-primary');
   await page.waitForFunction(() => !document.querySelector('#template-modal')?.classList.contains('open'), { timeout: 5000 });
   await page.waitForTimeout(200);
@@ -542,12 +550,14 @@ async function main() {
     hasSvg: Boolean(document.querySelector('.ed-live-stage svg.chart')),
     hasPanel: Boolean([...document.querySelectorAll('.ed-live-stage .panel .p-title')].some((h) => h.textContent.includes('Kernaussagen')))
   }));
-  ok('Slide Template Picker (#btn-template) zeigt 7 Vorlagen und fuegt Vorlagen-Folie ein',
-    tplModalInfo.cardCount === 7 && tplModalInfo.thumbCount === 7
+  ok('Slide Template Picker (#btn-template) zeigt 12 Vorlagen + eigene Vorlagen & Auto-Save ist standardmaessig aktiv',
+    autoSaveDefaultOn
+    && tplModalInfo.cardCount === 12 && tplModalInfo.thumbCount === 12
+    && tplModalInfo.hasSaveCustomBtn && cardCountAfterCustom === 13
     && afterTplInfo.slideCount === slideCountBeforeTpl + 1
     && afterTplInfo.liveTitle === 'Entwicklung & Kernaussagen'
     && afterTplInfo.hasSvg && afterTplInfo.hasPanel,
-    JSON.stringify({ tplModalInfo, slideCountBeforeTpl, afterTplInfo }));
+    JSON.stringify({ autoSaveDefaultOn, tplModalInfo, cardCountAfterCustom, slideCountBeforeTpl, afterTplInfo }));
 
   // 11b. Inline-Folientitel-Bearbeitung via .ed-title-edit-pill
   await page.click('.ed-title-edit-pill');

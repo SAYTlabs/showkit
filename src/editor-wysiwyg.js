@@ -472,7 +472,7 @@ const EDITOR_CSS = `
     box-shadow: 0 22px 64px rgba(0,0,0,0.72); width: 100%; max-height: 86vh;
     display: flex; flex-direction: column; overflow: hidden; color: #e2e8f0;
   }
-  .ed-tpl-modal { max-width: 920px; }
+  .ed-tpl-modal { max-width: 960px; }
   .ed-git-modal { max-width: 680px; }
   .ed-help-modal { max-width: 620px; }
   .ed-dialog-head {
@@ -482,6 +482,14 @@ const EDITOR_CSS = `
   .ed-dialog-title { font-size: 14px; font-weight: 700; color: #f8fafc; }
   .ed-dialog-body { padding: 14px 16px; overflow-y: auto; flex: 1; min-height: 0; }
 
+  .ed-tpl-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #1e293b;
+  }
+  .ed-tpl-filter-group { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ed-tpl-filter-btn {
+    border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600;
+  }
   .ed-tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 12px; }
   .ed-tpl-card {
     background: #162033; border: 1px solid #1e293b; border-radius: 8px; padding: 10px;
@@ -494,6 +502,12 @@ const EDITOR_CSS = `
     border-radius: 5px; background: #070d1a; border: 1px solid #1e293b;
   }
   .ed-tpl-head { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; color: #f8fafc; }
+  .ed-tpl-head-spacer { flex: 1; }
+  .ed-tpl-del-btn {
+    background: transparent; border: none; color: #94a3b8; cursor: pointer;
+    font-size: 12px; padding: 1px 5px; border-radius: 4px;
+  }
+  .ed-tpl-del-btn:hover { background: #7f1d1d; color: #fca5a5; }
   .ed-tpl-ico { color: #38bdf8; }
   .ed-tpl-desc { font-size: 11px; color: #94a3b8; line-height: 1.4; flex: 1; }
   .ed-tpl-actions { display: flex; gap: 6px; margin-top: 2px; }
@@ -747,7 +761,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   let slideHasEditor = false;
   let clipboardMod = null;
   let toastTimer = null;
-  let autoSaveEnabled = false;
+  let autoSaveEnabled = true;
   let autoSaveTimer = null;
   let saveInFlight = false;
 
@@ -774,7 +788,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <button type="button" id="btn-undo" class="ed-btn" title="Rückgängig (Ctrl+Z)" disabled>↶ Undo</button>
         <button type="button" id="btn-redo" class="ed-btn" title="Wiederherstellen (Ctrl+Shift+Z)" disabled>↷ Redo</button>
         <div class="ed-sep"></div>
-        <button type="button" id="btn-autosave" class="ed-btn" title="Automatisches Speichern umschalten">Auto-Save: Aus</button>
+        <button type="button" id="btn-autosave" class="ed-btn active" title="Automatisches Speichern umschalten (Standard: Aktiv)">Auto-Save: An ✓</button>
         <button type="button" id="btn-git" class="ed-btn" title="Git-Versionen & Snapshots">Git-Versionen</button>
         <div class="ed-spacer"></div>
         <button type="button" id="btn-split-preview" class="ed-btn" title="Split-Vorschau (P)">Split-Vorschau</button>
@@ -1414,10 +1428,34 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     refreshPreviewAndStatus();
   }
 
+  function flushAutoSaveKeepalive() {
+    if (!dirty || !autoSaveEnabled) return;
+    if (window.location?.protocol === 'file:' || typeof fetch !== 'function') return;
+    try {
+      syncCanvasToSlide(slideHasEditor);
+      const payload = JSON.stringify(spec, null, 2);
+      fetch('/__save', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  window.addEventListener('pagehide', flushAutoSaveKeepalive);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushAutoSaveKeepalive();
+  });
+
   async function saveDeck(opts = {}) {
     const isAuto = !!(opts && opts.isAuto);
-    if (saveInFlight) {
-      if (isAuto && autoSaveEnabled) {
+    if (!isAuto) {
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
+    }
+    if (saveInFlight && isAuto) {
+      if (autoSaveEnabled) {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = setTimeout(() => saveDeck({ isAuto: true }), 600);
       }
@@ -1842,18 +1880,73 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     previewCtrl.refresh();
   }
 
-  function insertTemplateSlide(tplId, replaceEmpty = false) {
+  const CUSTOM_TPL_STORAGE_KEY = 'showkit_custom_templates_v1';
+  let activeTemplateFilter = 'all';
+
+  function loadCustomTemplates() {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(CUSTOM_TPL_STORAGE_KEY) : null;
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((t) => t && t.id && t.slide && Array.isArray(t.slide.modules)) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveCustomTemplates(list) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(CUSTOM_TPL_STORAGE_KEY, JSON.stringify(list));
+      }
+    } catch (_) {}
+  }
+
+  let customTemplates = loadCustomTemplates();
+
+  function buildSlideFromAnyTemplate(tplId) {
+    const custom = customTemplates.find((x) => x.id === tplId);
+    if (custom && custom.slide) return deepClone(custom.slide);
+    return createSlideFromTemplate(tplId);
+  }
+
+  function saveCurrentSlideAsCustomTemplate() {
+    syncCanvasToSlide(slideHasEditor);
+    const cur = getSlide();
+    if (!cur) return;
+    const baseName = (cur.title || 'Eigene Folie').trim();
+    const modCount = (cur.modules || []).length;
+    const entry = {
+      id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      category: 'custom',
+      isCustom: true,
+      name: baseName,
+      icon: '★',
+      description: `Eigene Vorlage (${modCount} ${modCount === 1 ? 'Modul' : 'Module'})`,
+      slide: deepClone(cur)
+    };
+    customTemplates.unshift(entry);
+    saveCustomTemplates(customTemplates);
+    showToast(`Folie "${baseName}" als eigene Vorlage gespeichert ✓`);
+    if (templateModalEl?.classList.contains('open')) {
+      openTemplateModal();
+    }
+  }
+
+  function insertTemplateSlide(tplId, replaceCurrent = false) {
     const t = getTopic();
     if (!t) return;
-    const templated = createSlideFromTemplate(tplId);
-    const tplMeta = SLIDE_TEMPLATES.find((x) => x.id === tplId);
+    const templated = buildSlideFromAnyTemplate(tplId);
+    const tplMeta = SLIDE_TEMPLATES.find((x) => x.id === tplId) || customTemplates.find((x) => x.id === tplId);
     const label = tplMeta?.name || tplId;
-    if (replaceEmpty) {
+    if (replaceCurrent) {
       const cur = getSlide();
-      if (cur && (!cur.modules || cur.modules.length === 0)) {
+      if (cur) {
         cur.title = templated.title;
         if (templated.centered) cur.centered = true;
         else delete cur.centered;
+        if (templated.countUp) cur.countUp = true;
+        else delete cur.countUp;
         cur.modules = deepClone(templated.modules || []);
         historyBySlide.clear();
         setDirty(true);
@@ -1883,7 +1976,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     head.className = 'ed-dialog-head';
     const title = document.createElement('span');
     title.className = 'ed-dialog-title';
-    title.textContent = 'Folienvorlage wählen';
+    title.textContent = 'Folienvorlage wählen oder eigene speichern';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.id = 'tpl-modal-close';
@@ -1894,70 +1987,143 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
     const body = document.createElement('div');
     body.className = 'ed-dialog-body';
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'ed-tpl-toolbar';
+    const filterGroup = document.createElement('div');
+    filterGroup.className = 'ed-tpl-filter-group';
+
+    const categories = [
+      { id: 'all', label: `Alle (${SLIDE_TEMPLATES.length + customTemplates.length})` },
+      { id: 'structure', label: 'Basis & Struktur' },
+      { id: 'data', label: 'Daten & KPIs' },
+      { id: 'strategy', label: 'Strategie & Roadmap' },
+      { id: 'custom', label: `Eigene (${customTemplates.length})` }
+    ];
+
     const grid = document.createElement('div');
     grid.className = 'ed-tpl-grid';
-
-    const curSlideEmpty = (getSlide()?.modules || []).length === 0;
     const previewTopicName = getTopic(curTopic)?.name || 'Vorschau';
 
-    SLIDE_TEMPLATES.forEach((tpl) => {
-      const card = document.createElement('div');
-      card.className = 'ed-tpl-card';
-      card.dataset.templateId = tpl.id;
+    const renderCards = () => {
+      grid.querySelectorAll('.ed-tpl-thumb').forEach((th) => th._miniRo?.disconnect?.());
+      grid.innerHTML = '';
+      const allTpls = [...customTemplates, ...SLIDE_TEMPLATES];
+      const filtered = activeTemplateFilter === 'all'
+        ? allTpls
+        : allTpls.filter((tpl) => (tpl.category || 'structure') === activeTemplateFilter);
 
-      const thumb = document.createElement('div');
-      thumb.className = 'ed-tpl-thumb';
-      const previewSlide = createSlideFromTemplate(tpl.id);
-      renderSlideMiniPreview(
-        thumb,
-        { theme: spec.theme, topics: [{ name: previewTopicName, slides: [previewSlide] }] },
-        0,
-        0
-      );
+      if (filtered.length === 0) {
+        const emptyMsg = document.createElement('div');
+        emptyMsg.style.cssText = 'grid-column: 1 / -1; text-align: center; padding: 28px 12px; color: #94a3b8; font-size: 12px;';
+        emptyMsg.textContent = 'Noch keine eigenen Vorlagen gespeichert. Klicken Sie oben rechts auf "+ Aktuelle Folie als Vorlage speichern".';
+        grid.appendChild(emptyMsg);
+        return;
+      }
 
-      const cardHead = document.createElement('div');
-      cardHead.className = 'ed-tpl-head';
-      const ico = document.createElement('span');
-      ico.className = 'ed-tpl-ico';
-      ico.textContent = tpl.icon || '+';
-      const nameEl = document.createElement('span');
-      nameEl.textContent = tpl.name;
-      cardHead.append(ico, nameEl);
+      filtered.forEach((tpl) => {
+        const card = document.createElement('div');
+        card.className = 'ed-tpl-card';
+        card.dataset.templateId = tpl.id;
+        card.dataset.templateCategory = tpl.category || 'structure';
 
-      const desc = document.createElement('div');
-      desc.className = 'ed-tpl-desc';
-      desc.textContent = tpl.description || '';
+        const thumb = document.createElement('div');
+        thumb.className = 'ed-tpl-thumb';
+        const previewSlide = buildSlideFromAnyTemplate(tpl.id);
+        renderSlideMiniPreview(
+          thumb,
+          { theme: spec.theme, topics: [{ name: previewTopicName, slides: [previewSlide] }] },
+          0,
+          0
+        );
 
-      const actions = document.createElement('div');
-      actions.className = 'ed-tpl-actions';
-      const insertBtn = document.createElement('button');
-      insertBtn.type = 'button';
-      insertBtn.className = 'ed-btn ed-btn-sm ed-primary';
-      insertBtn.textContent = 'Als neue Folie';
-      insertBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        insertTemplateSlide(tpl.id, false);
-      });
-      actions.appendChild(insertBtn);
+        const cardHead = document.createElement('div');
+        cardHead.className = 'ed-tpl-head';
+        const ico = document.createElement('span');
+        ico.className = 'ed-tpl-ico';
+        ico.textContent = tpl.icon || '+';
+        const nameEl = document.createElement('span');
+        nameEl.textContent = tpl.name;
+        cardHead.append(ico, nameEl);
 
-      if (curSlideEmpty) {
+        if (tpl.isCustom) {
+          const spacer = document.createElement('span');
+          spacer.className = 'ed-tpl-head-spacer';
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'ed-tpl-del-btn';
+          delBtn.title = 'Eigene Vorlage löschen';
+          delBtn.textContent = '✕';
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            customTemplates = customTemplates.filter((x) => x.id !== tpl.id);
+            saveCustomTemplates(customTemplates);
+            openTemplateModal();
+          });
+          cardHead.append(spacer, delBtn);
+        }
+
+        const desc = document.createElement('div');
+        desc.className = 'ed-tpl-desc';
+        desc.textContent = tpl.description || '';
+
+        const actions = document.createElement('div');
+        actions.className = 'ed-tpl-actions';
+        const insertBtn = document.createElement('button');
+        insertBtn.type = 'button';
+        insertBtn.className = 'ed-btn ed-btn-sm ed-primary';
+        insertBtn.textContent = 'Als neue Folie';
+        insertBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          insertTemplateSlide(tpl.id, false);
+        });
+        actions.appendChild(insertBtn);
+
         const applyBtn = document.createElement('button');
         applyBtn.type = 'button';
         applyBtn.className = 'ed-btn ed-btn-sm';
-        applyBtn.textContent = 'Aktuelle füllen';
+        applyBtn.textContent = 'Auf aktuelle anwenden';
         applyBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           insertTemplateSlide(tpl.id, true);
         });
         actions.appendChild(applyBtn);
-      }
 
-      card.addEventListener('click', () => insertTemplateSlide(tpl.id, false));
-      card.append(thumb, cardHead, desc, actions);
-      grid.appendChild(card);
+        card.addEventListener('click', () => insertTemplateSlide(tpl.id, false));
+        card.append(thumb, cardHead, desc, actions);
+        grid.appendChild(card);
+      });
+    };
+
+    categories.forEach((cat) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ed-btn ed-btn-xs ed-tpl-filter-btn' + (activeTemplateFilter === cat.id ? ' active' : '');
+      btn.dataset.tplCategory = cat.id;
+      btn.textContent = cat.label;
+      btn.addEventListener('click', () => {
+        activeTemplateFilter = cat.id;
+        filterGroup.querySelectorAll('.ed-tpl-filter-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.tplCategory === cat.id);
+        });
+        renderCards();
+      });
+      filterGroup.appendChild(btn);
     });
 
-    body.appendChild(grid);
+    const saveCurrentBtn = document.createElement('button');
+    saveCurrentBtn.type = 'button';
+    saveCurrentBtn.id = 'btn-save-custom-tpl';
+    saveCurrentBtn.className = 'ed-btn ed-btn-sm';
+    saveCurrentBtn.textContent = '+ Aktuelle Folie als Vorlage speichern';
+    saveCurrentBtn.addEventListener('click', () => {
+      activeTemplateFilter = 'all';
+      saveCurrentSlideAsCustomTemplate();
+    });
+
+    toolbar.append(filterGroup, saveCurrentBtn);
+    renderCards();
+    body.append(toolbar, grid);
     modal.append(head, body);
     modal.addEventListener('click', (e) => e.stopPropagation());
 

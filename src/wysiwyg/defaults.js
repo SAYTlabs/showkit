@@ -309,13 +309,14 @@ export function getDefaultConfig(kind) {
 }
 
 /**
- * 7 Canva/PowerPoint-inspired slide templates returning valid ShowKit slide specs.
+ * 12 Canva/PowerPoint-inspired slide templates returning valid ShowKit slide specs.
  * Pure data builders with zero DOM dependencies.
- * @type {Array<{ id: string, name: string, icon: string, description: string, build: () => Object }>}
+ * @type {Array<{ id: string, category: string, name: string, icon: string, description: string, build: () => Object }>}
  */
 export const SLIDE_TEMPLATES = [
   {
     id: 'blank',
+    category: 'structure',
     name: 'Leere Folie',
     icon: '□',
     description: 'Schlichte Folie mit Überschrift und Textabsatz',
@@ -338,6 +339,7 @@ export const SLIDE_TEMPLATES = [
   },
   {
     id: 'title',
+    category: 'structure',
     name: 'Titelfolie / Kapitel',
     icon: '★',
     description: 'Zentrierte Titelfolie mit Kicker, Haupttitel und Untertitel',
@@ -367,6 +369,7 @@ export const SLIDE_TEMPLATES = [
   },
   {
     id: 'kpi-dashboard',
+    category: 'data',
     name: 'KPI-Dashboard',
     icon: '⊞',
     description: '4 KPI-Karten, Kombi-Diagramm (Balken + Linie) und Fußnote',
@@ -412,6 +415,7 @@ export const SLIDE_TEMPLATES = [
   },
   {
     id: 'two-col',
+    category: 'structure',
     name: '2-Spalten-Vergleich',
     icon: '◫',
     description: 'Zweispaltiger Vergleich mit vorbefüllten Inhalten und Fußnote',
@@ -456,6 +460,7 @@ export const SLIDE_TEMPLATES = [
   },
   {
     id: 'chart-insights',
+    category: 'data',
     name: 'Chart & Kernaussagen',
     icon: '◔',
     description: 'Säulendiagramm links kombiniert mit Insights-Panel rechts',
@@ -501,6 +506,7 @@ export const SLIDE_TEMPLATES = [
   },
   {
     id: 'table-summary',
+    category: 'data',
     name: 'Datentabelle & Fazit',
     icon: '▦',
     description: 'Strukturierte Datentabelle oben mit Fazit-Panel darunter',
@@ -540,6 +546,7 @@ export const SLIDE_TEMPLATES = [
   },
   {
     id: 'architecture',
+    category: 'strategy',
     name: 'Architektur & Prozess',
     icon: '▁▃▆',
     description: 'Reifegrad-Treppe, Ressourcen-Stapelzeile und Legende',
@@ -578,6 +585,286 @@ export const SLIDE_TEMPLATES = [
             { n: 'QA & DevOps (25 %)', v: 25, c: '#c084fc' }
           ],
           _editor: { x: 40, y: 400, w: 880, h: 60 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'executive-summary',
+    category: 'strategy',
+    name: 'Executive Summary (3 Säulen)',
+    icon: 'Ⅲ',
+    description: 'Leitaussage oben mit 3 parallelen Strategie-Säulen und Fußnote',
+    build: () => ({
+      title: 'Executive Summary',
+      modules: [
+        {
+          type: 'paragraph',
+          html: '<b>Kernergebnis:</b> Die Transformation liegt im Zeitplan und liefert ab Q3 wiederkehrende Effizienzgewinne.',
+          _editor: { x: 40, y: 32, w: 880, h: 58 }
+        },
+        {
+          type: 'panel',
+          title: '1. Fokus & Strategie',
+          modules: [
+            { type: 'paragraph', html: 'Standardisierung der Kernprozesse über alle Standorte.' },
+            { type: 'list', ordered: false, items: ['Einheitliche Datenbasis', 'Klare Governance', 'Schnelles Onboarding'] }
+          ],
+          _editor: { x: 40, y: 108, w: 280, h: 340 }
+        },
+        {
+          type: 'panel',
+          title: '2. Erreichte Meilensteine',
+          modules: [
+            { type: 'paragraph', html: 'Operative Stabilität und erste Einsparungen realisiert.' },
+            { type: 'list', ordered: false, items: ['Pilotphase abgeschlossen', '99,9 % Verfügbarkeit', '+22 % Durchsatz'] }
+          ],
+          _editor: { x: 340, y: 108, w: 280, h: 340 }
+        },
+        {
+          type: 'panel',
+          title: '3. Nächste Entscheidungen',
+          modules: [
+            { type: 'paragraph', html: 'Freigabe für den internationalen Rollout im kommenden Quartal.' },
+            { type: 'list', ordered: true, items: ['Budgetfreigabe Welle 2', 'Schulungsplan aktivieren', 'Go-Live Monitoring'] }
+          ],
+          _editor: { x: 640, y: 108, w: 280, h: 340 }
+        },
+        {
+          type: 'foot',
+          html: 'Vorstandsvorlage | Zusammenfassung der Projektleitung',
+          _editor: { x: 40, y: 470, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'donut-breakdown',
+    category: 'data',
+    name: 'Budget- & Umsatz-Split (Donut)',
+    icon: '◎',
+    description: 'Donut-Diagramm links mit Schwerpunkt-Analyse und KPI-Karten rechts',
+    build: () => ({
+      title: 'Budget- & Umsatzverteilung',
+      countUp: true,
+      modules: [
+        {
+          type: 'chart',
+          kind: 'donut',
+          cfg: {
+            title: 'Anteil nach Geschäftsbereich',
+            centerValue: '100%',
+            centerSub: 'Gesamtvolumen',
+            data: [
+              { label: 'Cloud & SaaS', value: 45, color: '#38bdf8' },
+              { label: 'Enterprise', value: 30, color: '#34d399' },
+              { label: 'Services', value: 15, color: '#fbbf24' },
+              { label: 'Partner', value: 10, color: '#c084fc' }
+            ]
+          },
+          legend: [],
+          _editor: { x: 40, y: 40, w: 450, h: 405 }
+        },
+        {
+          type: 'kpiCards',
+          items: [
+            { label: 'Wachstumstreiber', value: 45, dec: 0, unit: '% Cloud', delta: 36 },
+            { label: 'Wiederkehrend', value: 75, dec: 0, unit: '% ARR', delta: 68 }
+          ],
+          _editor: { x: 510, y: 40, w: 410, h: 120 }
+        },
+        {
+          type: 'panel',
+          title: 'Wichtigste Verschiebungen',
+          modules: [
+            { type: 'paragraph', html: 'Der Bereich <b>Cloud & SaaS</b> wächst überproportional und trägt fast die Hälfte des Volumens.' },
+            { type: 'list', ordered: false, items: ['Höhere Skaleneffekte im Betrieb', 'Ausbau des Partner-Ökosystems', 'Rückgang einmaliger Projektkosten'] }
+          ],
+          _editor: { x: 510, y: 180, w: 410, h: 265 }
+        },
+        {
+          type: 'foot',
+          html: 'Quelle: Finanzbericht & Segmentrechnung',
+          _editor: { x: 40, y: 470, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'roadmap-timeline',
+    category: 'strategy',
+    name: 'Roadmap & Meilensteine (Q1-Q4)',
+    icon: '↦',
+    description: '4 Quartals-Spalten nebeneinander mit Fortschritts-Leiste darunter',
+    build: () => ({
+      title: 'Produkt- & Projekt-Roadmap',
+      modules: [
+        {
+          type: 'panel',
+          title: 'Q1 | Fundament',
+          modules: [
+            { type: 'paragraph', html: '<b>Architektur & Setup</b>' },
+            { type: 'list', ordered: false, items: ['Design-System', 'API-Spezifikation', 'Basis-Security'] }
+          ],
+          _editor: { x: 40, y: 38, w: 208, h: 292 }
+        },
+        {
+          type: 'panel',
+          title: 'Q2 | Beta-Launch',
+          modules: [
+            { type: 'paragraph', html: '<b>Pilotkunden-Start</b>' },
+            { type: 'list', ordered: false, items: ['Kern-Workflows live', 'Feedback-Schleife', 'Reporting v1'] }
+          ],
+          _editor: { x: 264, y: 38, w: 208, h: 292 }
+        },
+        {
+          type: 'panel',
+          title: 'Q3 | Skalierung',
+          modules: [
+            { type: 'paragraph', html: '<b>Automatisierung</b>' },
+            { type: 'list', ordered: false, items: ['Self-Service Portal', 'Multi-Mandanten', 'Performance-Tuning'] }
+          ],
+          _editor: { x: 488, y: 38, w: 208, h: 292 }
+        },
+        {
+          type: 'panel',
+          title: 'Q4 | Enterprise',
+          modules: [
+            { type: 'paragraph', html: '<b>Voll-Rollout</b>' },
+            { type: 'list', ordered: false, items: ['SSO & Audit-Logs', 'SLA 99,95 %', 'Internationalisierung'] }
+          ],
+          _editor: { x: 712, y: 38, w: 208, h: 292 }
+        },
+        {
+          type: 'stackRow',
+          name: 'Kapazitätsfokus im Jahresverlauf',
+          parts: [
+            { nm: 'Plattform-Kern', v: 40, color: '#38bdf8' },
+            { nm: 'Kunden-Features', v: 35, color: '#34d399' },
+            { nm: 'Enterprise & Compliance', v: 25, color: '#fbbf24' }
+          ],
+          total: 100,
+          _editor: { x: 40, y: 355, w: 880, h: 90 }
+        },
+        {
+          type: 'foot',
+          html: 'Roadmap-Stand: Quartalsplanung Produkt & Engineering',
+          _editor: { x: 40, y: 470, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'quote-spotlight',
+    category: 'structure',
+    name: 'Key Statement & Callout',
+    icon: '❝',
+    description: 'Prägnantes Zitat- oder Leitbild-Panel mit Wirkungs-KPIs daneben',
+    build: () => ({
+      title: 'Kundenstimme & Wirkung',
+      countUp: true,
+      modules: [
+        {
+          type: 'panel',
+          title: 'Key Statement',
+          modules: [
+            {
+              type: 'paragraph',
+              html: '<b>„Mit der neuen Plattform haben wir unsere Abstimmungszyklen halbiert und liefern Ergebnisse in Echtzeit.“</b>',
+              fontSize: 22
+            },
+            {
+              type: 'paragraph',
+              html: 'Bereichsleitung Strategie & Operations'
+            }
+          ],
+          _editor: { x: 40, y: 45, w: 530, h: 400 }
+        },
+        {
+          type: 'kpiCards',
+          items: [
+            { label: 'Zeitersparnis', value: 50, dec: 0, unit: '%', delta: 25 },
+            { label: 'Zufriedenheit', value: 4.8, dec: 1, unit: '/ 5' }
+          ],
+          _editor: { x: 590, y: 45, w: 330, h: 125 }
+        },
+        {
+          type: 'panel',
+          title: 'Erfolgsfaktoren',
+          modules: [
+            {
+              type: 'list',
+              ordered: false,
+              items: [
+                'Direkte Live-Bearbeitung ohne Medienbruch',
+                'Konsistente Vorlagen für alle Teams',
+                'Versionssicherheit durch Git-Snapshots'
+              ]
+            }
+          ],
+          _editor: { x: 590, y: 190, w: 330, h: 255 }
+        },
+        {
+          type: 'foot',
+          html: 'Referenzbericht aus dem Pilotprogramm',
+          _editor: { x: 40, y: 470, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'gauge-health',
+    category: 'data',
+    name: 'Projekt-Status & Health-Check',
+    icon: '◕',
+    description: 'Gauge-Fortschrittsanzeige, KPI-Kurzstatus und Maßnahmen-Tabelle',
+    build: () => ({
+      title: 'Projekt-Status & Risiko-Radar',
+      countUp: true,
+      modules: [
+        {
+          type: 'chart',
+          kind: 'gauge',
+          cfg: {
+            value: 78,
+            max: 100,
+            unit: '%',
+            label: 'Gesamt-Zielerreichung',
+            color: '#34d399'
+          },
+          legend: [],
+          _editor: { x: 40, y: 40, w: 340, h: 250 }
+        },
+        {
+          type: 'panel',
+          title: 'Ampel-Einschätzung',
+          modules: [
+            { type: 'paragraph', html: 'Gesamtstatus <b>Grün-Gelb (78 %)</b>: Kritischer Pfad ist abgesichert.' }
+          ],
+          _editor: { x: 40, y: 308, w: 340, h: 140 }
+        },
+        {
+          type: 'kpiCards',
+          items: [
+            { label: 'Meilensteine erledigt', value: 14, dec: 0, unit: 'von 18' },
+            { label: 'Offene Risiken', value: 2, dec: 0, unit: 'in Klärung' }
+          ],
+          _editor: { x: 400, y: 40, w: 520, h: 118 }
+        },
+        {
+          type: 'table',
+          headers: ['Teilprojekt', 'Verantwortung', 'Status', 'Nächste Maßnahme'],
+          rows: [
+            ['Kernplattform', 'Engineering', 'Im Plan', 'Release-Kandidat abnehmen'],
+            ['Datenmigration', 'Data Team', 'Fokus', 'Generalprobe am Freitag'],
+            ['Rollout & Training', 'Enablement', 'Im Plan', 'Schulungsunterlagen finalisieren']
+          ],
+          _editor: { x: 400, y: 178, w: 520, h: 270 }
+        },
+        {
+          type: 'foot',
+          html: 'Lenkungsausschuss | Statusbericht aktuelle Kalenderwoche',
+          _editor: { x: 40, y: 470, w: 880, h: 40 }
         }
       ]
     })
