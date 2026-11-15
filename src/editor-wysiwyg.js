@@ -480,8 +480,80 @@ function buildCanvas() {
   // Touch support: pinch-to-zoom, one-finger pan, tap to select
   setupTouch(area);
 
+  // Right-click context menu
+  area.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const pointer = state.canvas.getPointer(e);
+    const target = state.canvas.findTarget(e);
+    if (target) {
+      const found = state.objects.find(o => o.fabricObj === target);
+      if (found) { state.selectedId = found.id; state.canvas.setActiveObject(target); buildProperties(); }
+    }
+    showContextMenu(e.clientX, e.clientY);
+  });
+
   if (state.gridEnabled) enableGrid();
   centerCanvas();
+}
+
+// Context menu
+let contextMenuEl = null;
+function showContextMenu(x, y) {
+  hideContextMenu();
+  const c = colors();
+  contextMenuEl = el('div', { parent: document.body, style: {
+    position: 'fixed', left: x + 'px', top: y + 'px', background: c.panel,
+    border: `1px solid ${c.border}`, borderRadius: '6px', padding: '4px',
+    boxShadow: '0 4px 12px rgba(0,0,0,0.3)', zIndex: 1000, fontSize: '13px', minWidth: '160px'
+  }});
+  const hasSelection = !!state.selectedId;
+  const items = [
+    { label: '📋 Kopieren', shortcut: 'Ctrl+C', fn: copySelected, disabled: !hasSelection },
+    { label: '📌 Einfügen', shortcut: 'Ctrl+V', fn: pasteModule, disabled: !state.clipboard },
+    { label: '🗑 Löschen', shortcut: 'Del', fn: deleteSelected, disabled: !hasSelection, danger: true },
+    { label: '─' },
+    { label: '⬆ In den Vordergrund', fn: bringToFront, disabled: !hasSelection },
+    { label: '⬇ In den Hintergrund', fn: sendToBack, disabled: !hasSelection },
+    { label: '─' },
+    { label: '🔍 Zoom zurück', fn: resetZoom }
+  ];
+  items.forEach(item => {
+    if (item.label === '─') { el('div', { parent: contextMenuEl, style: { borderTop: `1px solid ${c.border}`, margin: '4px 0' } }); return; }
+    const m = el('div', {
+      parent: contextMenuEl, text: item.label,
+      style: {
+        padding: '6px 10px', cursor: item.disabled ? 'default' : 'pointer', borderRadius: '4px',
+        color: item.disabled ? c.border : (item.danger ? '#e04848' : c.text), opacity: item.disabled ? 0.5 : 1
+      }
+    });
+    if (!item.disabled) {
+      m.addEventListener('mouseenter', () => m.style.background = c.bg);
+      m.addEventListener('mouseleave', () => m.style.background = 'transparent');
+      m.addEventListener('click', () => { hideContextMenu(); item.fn(); });
+    }
+  });
+  // Close on outside click
+  setTimeout(() => document.addEventListener('click', hideContextMenu, { once: true }), 0);
+}
+
+function hideContextMenu() {
+  if (contextMenuEl) { contextMenuEl.remove(); contextMenuEl = null; }
+}
+
+function bringToFront() {
+  if (!state.selectedId) return;
+  const obj = state.objects.find(o => o.id === state.selectedId);
+  if (!obj) return;
+  state.canvas.bringToFront(obj.fabricObj);
+  state.canvas.renderAll();
+}
+
+function sendToBack() {
+  if (!state.selectedId) return;
+  const obj = state.objects.find(o => o.id === state.selectedId);
+  if (!obj) return;
+  state.canvas.sendToBack(obj.fabricObj);
+  state.canvas.renderAll();
 }
 
 // Touch / mobile support
