@@ -301,10 +301,10 @@ const editorWysiwygContent = readFileSync(
   join(__dirname, '../src/editor-wysiwyg.js'), 'utf8'
 );
 
-A('Entry point: has Fabric.js loader', editorWysiwygContent.includes('fabricReady'));
-A('Entry point: has initEditor function', editorWysiwygContent.includes('initEditor'));
-A('Entry point: has auto-initialization', editorWysiwygContent.includes('DOMContentLoaded'));
-A('Entry point: has backward compatibility', editorWysiwygContent.includes('window.SHOWKIT'));
+A('Entry point: has Fabric.js loader', editorWysiwygContent.includes('loadFabric'));
+A('Entry point: has init function', editorWysiwygContent.includes('async function init'));
+A('Entry point: has auto-initialization', editorWysiwygContent.includes("params.get('edit') === '2'"));
+A('Entry point: has backward compatibility', editorWysiwygContent.includes('window.SHOWKIT_SPEC'));
 
 // ============================================================================
 // Test No Duplicate Requires
