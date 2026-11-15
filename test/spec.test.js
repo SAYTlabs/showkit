@@ -5,13 +5,17 @@
 
 import './mock.js';                     // MUSS zuerst importiert werden
 import { mkEl } from './mock.js';
-import { renderSpec, validateSpec } from '../src/spec.js';
+import { renderSpec, validateSpec, renderSlideBody } from '../src/spec.js';
 import { renderModule, registerModule, getModule, moduleKinds } from '../src/modules.js';
-import { exportSpecHtml } from '../src/export.js';
+import { exportSpecHtml, exportDeckHtml, exportDeckPdf, exportSpecPdf, exportDeckPptx, exportSpecPptx, buildPptxBuffer } from '../src/export.js';
+import { parseExportArgs } from '../bin/showkit-export.js';
 import { el } from '../src/dom.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import vm from 'node:vm';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 let passCount = 0, failCount = 0;
@@ -86,9 +90,16 @@ show.topics.forEach((t, ti) => t.slides.forEach((sl, ri) => {
 }));
 A('specR alle Folien baubar', built);
 
-/* ------------------------------------------------ Module API */
+/* ------------------------------------------------ Module API (alle 13 Module) */
 
-A('modM 9 Basistypen registriert', moduleKinds().length >= 9);
+const BUILTIN_13 = [
+  'heading', 'paragraph', 'list', 'kpiCards', 'chart', 'table',
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot'
+];
+const currentKinds = moduleKinds();
+A('modM alle 13 eingebauten Modultypen registriert',
+  currentKinds.length === 13 && BUILTIN_13.every((k) => currentKinds.includes(k)));
+
 let threw = '';
 try { renderModule({ type: 'gibtsnicht' }); } catch (e) { threw = e.message; }
 A('modM unbekannter Typ wirft laut', threw.indexOf('Unbekannter Modul-Typ') === 0);
@@ -102,6 +113,107 @@ A('modM getModule unbekannt wirft', (() => {
   try { getModule('x'); return false; } catch (e) { return true; }
 })());
 
+// 4 neue Stack-Module: kanonisches Schema + Alias-Normalisierung
+{
+  const sr = renderModule({
+    type: 'stackRow',
+    name: 'Umsatz',
+    total: 100,
+    parts: [{ nm: 'A', v: 60, color: '#38bdf8' }, { nm: 'B', v: 40, color: '#c084fc' }]
+  });
+  const srAlias = renderModule({
+    type: 'stackRow',
+    label: 'Alias',
+    items: [{ title: 'T1', value: 25, accent: '#34d399' }]
+  });
+  A('modM stackRow rendert .srow mit .hbar-Segmenten (inkl. Alias)',
+    sr._class.has('srow') && sr.children[1].children.length === 2
+    && srAlias._class.has('srow') && srAlias.children[0].textContent === 'Alias');
+
+  const st = renderModule({
+    type: 'staircase',
+    title: 'Funnel',
+    color: '#38bdf8',
+    total: 100,
+    steps: [['Anfragen', 100], ['Deals', 35]]
+  });
+  const stAlias = renderModule({
+    type: 'staircase',
+    title: 'Alias-Funnel',
+    steps: [{ label: 'S1', value: 50 }]
+  });
+  A('modM staircase rendert .panel mit .stair/.srow (inkl. Objekt-Steps)',
+    st._class.has('panel') && st.children[1]._class.has('stair') && st.children[1].children.length === 2
+    && stAlias.children[1].children.length === 1);
+
+  const sc = renderModule({
+    type: 'stackCol',
+    height: 180,
+    total: 100,
+    segs: [{ n: 'A', v: 70, c: '#38bdf8' }, { n: 'B', v: 30, c: '#34d399' }]
+  });
+  const scAlias = renderModule({
+    type: 'stackCol',
+    items: [{ title: 'X', value: 40, color: '#fbbf24' }]
+  });
+  A('modM stackCol rendert .stackcol mit Hoehe und Segmenten (inkl. Alias)',
+    sc._class.has('stackcol') && sc.style.height === '180px' && sc.children.length === 2
+    && scAlias._class.has('stackcol') && scAlias.children.length === 1);
+
+  const sl = renderModule({
+    type: 'stackLegend',
+    segs: [{ n: 'A', c: '#38bdf8' }, { n: 'B', c: '#c084fc' }]
+  });
+  const slAlias = renderModule({
+    type: 'stackLegend',
+    items: [{ label: 'L1', color: '#34d399' }]
+  });
+  A('modM stackLegend rendert .hints mit Legendeneintraegen (inkl. Alias)',
+    sl._class.has('hints') && sl.children.length === 2
+    && slAlias._class.has('hints') && slAlias.children[0].children[1].textContent === 'L1');
+}
+
+/* ------------------------------------------------ Hybrid Canvas Layout */
+
+{
+  const flowSlide = {
+    title: 'Flow',
+    modules: [
+      { type: 'heading', text: 'Flow Titel', level: 2 },
+      { type: 'paragraph', html: 'Absatz' }
+    ]
+  };
+  const flowBody = mkEl('div');
+  renderSlideBody(flowSlide, flowBody);
+  A('hyb  Folie ohne _editor bleibt Flow-Layout (keine .wysiwyg-stage-runtime)',
+    flowBody.children.length === 2 && !flowBody.children.some((c) => c._class && c._class.has('wysiwyg-stage-runtime')));
+
+  const canvasSlide = {
+    title: 'Canvas',
+    modules: [
+      { type: 'heading', text: 'Pos', level: 2, _editor: { x: 48, y: 54, w: 480, h: 108 } },
+      { type: 'foot', html: 'Unten' }
+    ]
+  };
+  const canvasBody = mkEl('div');
+  renderSlideBody(canvasSlide, canvasBody);
+  const stageEl = canvasBody.children[0];
+  const modWrap = stageEl && stageEl.children[0];
+  A('hyb  Folie mit _editor rendert .wysiwyg-stage-runtime + .wysiwyg-module-runtime in %',
+    stageEl && stageEl._class.has('wysiwyg-stage-runtime')
+    && modWrap && modWrap._class.has('wysiwyg-module-runtime')
+    && modWrap.style.left === ((48 / 960) * 100).toFixed(4) + '%'
+    && modWrap.style.top === ((54 / 540) * 100).toFixed(4) + '%'
+    && modWrap.style.width === ((480 / 960) * 100).toFixed(4) + '%'
+    && modWrap.style.minHeight === ((108 / 540) * 100).toFixed(4) + '%'
+    && canvasBody.children.length === 2 && canvasBody.children[1]._edSpec.type === 'foot');
+
+  const forcedFlowBody = mkEl('div');
+  renderSlideBody({ title: 'ForcedFlow', layout: 'flow', modules: [{ type: 'heading', text: 'F', _editor: { x: 10, y: 10, w: 100, h: 50 } }] }, forcedFlowBody);
+  A('hyb  layout:"flow" uebersteuert _editor-Koordinaten',
+    forcedFlowBody.children.length === 1 && !forcedFlowBody.children[0]._class.has('wysiwyg-stage-runtime'));
+}
+
 /* ------------------------------------------------ Validation */
 
 A('val  gueltige Spec: keine Fehler', validateSpec(SPEC).length === 0);
@@ -110,10 +222,55 @@ const errs = validateSpec({ topics: [{ name: 'X', slides: [{ title: 'S', modules
 A('val  unbekannter Modul-Typ erkannt', errs.length === 1 && /nope/.test(errs[0]));
 A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [{ title: 'S', modules: [42] }] }] }).length === 1);
 
-/* ------------------------------------------------ Demo-Spec (echte Datei) */
+// Schema-Validierung fuer neue Charts, Stack-Module, Alt-Fehler & rekursive Container
+{
+  const badParagraph = validateSpec({ topics: [{ name: 'T', slides: [{ title: 'S', modules: [{ type: 'paragraph', text: 'falsch' }] }] }] });
+  const badKpi = validateSpec({ topics: [{ name: 'T', slides: [{ title: 'S', modules: [{ type: 'kpiCards', cards: [] }] }] }] });
+  const badChart = validateSpec({ topics: [{ name: 'T', slides: [{ title: 'S', modules: [{ type: 'chart', kind: 'bar', cfg: {} }] }] }] });
+  const badStack = validateSpec({ topics: [{ name: 'T', slides: [{ title: 'S', modules: [{ type: 'stackRow', name: 'X', parts: [] }] }] }] });
+  const badNested = validateSpec({
+    topics: [{
+      name: 'T',
+      slides: [{
+        title: 'S',
+        modules: [{ type: 'panel', title: 'P', modules: [{ type: 'paragraph', text: 'nested-bad' }] }]
+      }]
+    }]
+  });
+  const badLayout = validateSpec({ topics: [{ name: 'T', slides: [{ title: 'S', layout: 'grid', modules: [] }] }] });
+  A('val  ungueltiges paragraph/kpiCards/chart/stackRow/nested/layout erkannt',
+    badParagraph.length === 1 && badKpi.length === 1 && badChart.length === 1
+    && badStack.length === 1 && badNested.length === 1 && badLayout.length === 1);
+
+  const validAllNew = {
+    topics: [{
+      name: 'AllNew',
+      slides: [{
+        title: 'Charts & Stacks',
+        layout: 'canvas',
+        modules: [
+          { type: 'chart', kind: 'bar', cfg: { data: [{ label: 'Q1', value: 10 }] }, _editor: { x: 20, y: 20, w: 300, h: 200 } },
+          { type: 'chart', kind: 'donut', cfg: { segments: [{ label: 'A', value: 60 }, { label: 'B', value: 40 }] } },
+          { type: 'chart', kind: 'pie', cfg: { categories: ['X', 'Y'], values: [30, 70] } },
+          { type: 'chart', kind: 'line', cfg: { data: [{ label: 'Jan', value: 5 }, { label: 'Feb', value: 9 }] } },
+          { type: 'chart', kind: 'stackedBar', cfg: { categories: ['A'], series: [{ name: 'S1', values: [12] }] } },
+          { type: 'stackRow', name: 'Mix', parts: [{ nm: 'A', v: 10, color: '#38bdf8' }] },
+          { type: 'staircase', title: 'Stufen', steps: [['A', 100], ['B', 50]] },
+          { type: 'stackCol', segs: [{ n: 'A', v: 100, c: '#38bdf8' }] },
+          { type: 'stackLegend', segs: [{ n: 'A', c: '#38bdf8' }] }
+        ]
+      }]
+    }]
+  };
+  A('val  alle 5 neuen Charts + 4 Stack-Module + layout:"canvas" bestehen validateSpec()',
+    validateSpec(validAllNew).length === 0);
+}
+
+/* ------------------------------------------------ Demo-Specs (echte Dateien) */
 
 {
-  const demo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'examples', 'spec-demo', 'deck-spec.json');
+  const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const demo = path.join(rootDir, 'examples', 'spec-demo', 'deck-spec.json');
   const ds = JSON.parse(fs.readFileSync(demo, 'utf8'));
   A('demo deck-spec.json parses', typeof ds === 'object' && !!ds.topics);
   A('demo validateSpec ohne Fehler', validateSpec(ds).length === 0);
@@ -123,29 +280,128 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
   try {
     dshow.mount(mkEl('div'));
     dshow.topics.forEach((t, ti) => t.slides.forEach((sl, ri) => dshow.go(ti, ri)));
+    dshow.dispose();
   } catch (e) { err = e; }
-  A('demo alle Folien senza Fehler baubar', err === null);
+  A('demo alle Folien ohne Fehler baubar', err === null);
+
+  const testDeckPath = path.join(rootDir, 'examples', 'test', 'deck-spec.json');
+  const td = JSON.parse(fs.readFileSync(testDeckPath, 'utf8'));
+  A('test-deck examples/test/deck-spec.json parses & validateSpec 0 Fehler',
+    typeof td === 'object' && validateSpec(td).length === 0);
+  let tdErr = null;
+  try {
+    const tshow = renderSpec(td);
+    tshow.mount(mkEl('div'));
+    tshow.topics.forEach((t, ti) => t.slides.forEach((sl, ri) => tshow.go(ti, ri)));
+    tshow.dispose();
+  } catch (e) { tdErr = e; }
+  A('test-deck alle Folien (inkl. bar/donut/stack*) ohne Fehler baubar', tdErr === null);
 }
 
-/* ------------------------------------------------ Spec-Export */
+/* ------------------------------------------------ Spec-Export & PDF/PPTX Helper */
 
 {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-spectest-'));
-  const specFile = path.join(tmp, 'deck-spec.json');
-  fs.writeFileSync(specFile, JSON.stringify(SPEC));
-  let err = null, res = null;
-  try { res = exportSpecHtml(specFile, 'Test-Deck'); } catch (e) { err = e; }
-  A('exp  exportSpecHtml laeuft', err === null && typeof res.html === 'string');
-  A('exp  Spec inline gesetzt', err === null && res.html.indexOf('SHOWKIT_SPEC') !== -1);
-  A('exp  keine import/export-Rest-Zeilen', err === null && !/^\s*(import|export)\b/m.test(res.code));
-  if (err === null) {
-    fs.writeFileSync(path.join(tmp, 'out.html'), res.html);
+  try {
+    const specFile = path.join(tmp, 'deck-spec.json');
+    fs.writeFileSync(specFile, JSON.stringify(SPEC));
+    let err = null, res = null;
+    const t0 = Date.now();
+    try { res = exportSpecHtml(specFile, 'Test-Deck'); } catch (e) { err = e; }
+    const elapsedMs = Date.now() - t0;
+    A('exp  exportSpecHtml laeuft schnell (< 2000ms) und liefert HTML+Bytes',
+      err === null && typeof res.html === 'string' && res.bytes > 0 && elapsedMs < 2000);
+    A('exp  Spec inline gesetzt', err === null && res.html.indexOf('SHOWKIT_SPEC') !== -1);
+    A('exp  keine import/export-Rest-Zeilen', err === null && !/^\s*(import|export)\b/m.test(res.code));
+
+    // Bundle-Code syntaktisch gueltig (inkl. var cmpPanel = panel Alias-Aufloesung)
+    let vmErr = null;
+    try { new vm.Script(res.code); } catch (e) { vmErr = e; }
+    A('exp  gebundelter Code syntaktisch gueltig (vm.Script) & Alias-Bindings vorhanden',
+      vmErr === null && res.code.includes('var cmpPanel = panel;'));
+
+    const outHtml = path.join(tmp, 'sub', 'out.html');
+    const resDir = exportDeckHtml(tmp, { title: 'DirDeck', outFile: outHtml });
+    A('exp  exportDeckHtml erkennt Verzeichnis mit deck-spec.json und schreibt outFile',
+      resDir.outFile === outHtml && fs.existsSync(outHtml) && resDir.html.includes('DirDeck'));
+
+    // kaputte JSON laut abweisen
+    fs.writeFileSync(path.join(tmp, 'bad.json'), '{ kaputt');
+    let threw2 = '';
+    try { exportSpecHtml(path.join(tmp, 'bad.json')); } catch (e) { threw2 = e.message; }
+    A('exp  kaputte Spec-JSON bricht ab mit klarer Meldung', threw2.indexOf('ungueltig') !== -1 || threw2.length > 0);
+
+    // Export-API Vorhandensein
+    A('exp  PDF/PPTX Export-Funktionen exportiert',
+      typeof exportDeckPdf === 'function' && typeof exportSpecPdf === 'function'
+      && typeof exportDeckPptx === 'function' && typeof exportSpecPptx === 'function'
+      && typeof buildPptxBuffer === 'function');
+
+    // Zero-Dependency ZIP / OpenXML PPTX Builder pruefen
+    let emptyErr = '';
+    try { buildPptxBuffer([]); } catch (e) { emptyErr = e.message; }
+    A('pptx buildPptxBuffer([]) wirft bei leerem Array', emptyErr.length > 0);
+
+    const fakePng1 = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const fakePng2 = Buffer.from('89504e470d0a1a0a0000000d49484453', 'hex');
+    const pptxBuf = buildPptxBuffer([fakePng1, fakePng2]);
+
+    // ZIP EOCD und Central Directory parsen
+    const eocdOff = pptxBuf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    const totalEntries = eocdOff !== -1 ? pptxBuf.readUInt16LE(eocdOff + 10) : 0;
+    const cdSize = eocdOff !== -1 ? pptxBuf.readUInt32LE(eocdOff + 12) : 0;
+    const cdOffset = eocdOff !== -1 ? pptxBuf.readUInt32LE(eocdOff + 16) : 0;
+    const zipEntries = new Map();
+    let ptr = cdOffset;
+    while (eocdOff !== -1 && ptr < cdOffset + cdSize) {
+      if (pptxBuf.readUInt32LE(ptr) !== 0x02014b50) break;
+      const method = pptxBuf.readUInt16LE(ptr + 10);
+      const compSize = pptxBuf.readUInt32LE(ptr + 20);
+      const nameLen = pptxBuf.readUInt16LE(ptr + 28);
+      const extraLen = pptxBuf.readUInt16LE(ptr + 30);
+      const cmtLen = pptxBuf.readUInt16LE(ptr + 32);
+      const lfhOff = pptxBuf.readUInt32LE(ptr + 42);
+      const name = pptxBuf.subarray(ptr + 46, ptr + 46 + nameLen).toString('utf8');
+      const lfhNameLen = pptxBuf.readUInt16LE(lfhOff + 26);
+      const lfhExtraLen = pptxBuf.readUInt16LE(lfhOff + 28);
+      const dataStart = lfhOff + 30 + lfhNameLen + lfhExtraLen;
+      const rawPayload = pptxBuf.subarray(dataStart, dataStart + compSize);
+      const content = method === 8 ? zlib.inflateRawSync(rawPayload) : rawPayload;
+      zipEntries.set(name, content);
+      ptr += 46 + nameLen + extraLen + cmtLen;
+    }
+
+    const presXml = zipEntries.get('ppt/presentation.xml')?.toString('utf8') || '';
+    const slide2Xml = zipEntries.get('ppt/slides/slide2.xml')?.toString('utf8') || '';
+    A('pptx buildPptxBuffer erzeugt valides ZIP mit 18 OpenXML-Eintraegen & 16:9-Folien',
+      pptxBuf.readUInt32LE(0) === 0x04034b50
+      && eocdOff !== -1 && totalEntries === 18 && zipEntries.size === 18
+      && zipEntries.has('[Content_Types].xml')
+      && zipEntries.has('_rels/.rels')
+      && presXml.includes('cx="12192000" cy="6858000"')
+      && slide2Xml.includes('rId2')
+      && Buffer.compare(zipEntries.get('ppt/media/image1.png'), fakePng1) === 0
+      && Buffer.compare(zipEntries.get('ppt/media/image2.png'), fakePng2) === 0);
+
+    // CLI Argument-Parser & --help
+    const parsedOutPdf = parseExportArgs(['examples/spec-demo', '--out', 'dist/out.pdf', '--title=Quartal']);
+    const parsedMulti = parseExportArgs(['--spec', 'examples/spec-demo/deck-spec.json', '--pdf', 'a.pdf', '--pptx', 'b.pptx']);
+    const parsedHelp = parseExportArgs(['--help']);
+    let badFlagErr = '';
+    try { parseExportArgs(['examples/demo', '--unknown']); } catch (e) { badFlagErr = e.message; }
+    let missingValErr = '';
+    try { parseExportArgs(['examples/demo', '--out']); } catch (e) { missingValErr = e.message; }
+    A('cli  parseExportArgs unterstuetzt --out/--pdf/--pptx/--spec/--title/--help & Fehlerfaelle',
+      parsedOutPdf.deck === 'examples/spec-demo' && parsedOutPdf.out === 'dist/out.pdf' && parsedOutPdf.title === 'Quartal'
+      && parsedMulti.specMode === true && parsedMulti.pdf === 'a.pdf' && parsedMulti.pptx === 'b.pptx'
+      && parsedHelp.help === true && badFlagErr.includes('unbekannte') && missingValErr.includes('Wert erwartet'));
+
+    const cliHelpRun = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'showkit-export.js'), '--help'], { encoding: 'utf8' });
+    A('cli  showkit-export.js --help beendet mit 0 und zeigt --pdf/--pptx',
+      cliHelpRun.status === 0 && cliHelpRun.stdout.includes('--pdf') && cliHelpRun.stdout.includes('--pptx'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
-  // kaputte JSON laut abweisen
-  fs.writeFileSync(path.join(tmp, 'bad.json'), '{ kaputt');
-  let threw2 = '';
-  try { exportSpecHtml(path.join(tmp, 'bad.json')); } catch (e) { threw2 = e.message; }
-  A('exp  kaputte Spec-JSON bricht ab mit klarer Meldung', threw2.indexOf('ungueltig') !== -1 || threw2.length > 0);
 }
 
 /* ------------------------------------------------ el() Mehrfach-Klassen */

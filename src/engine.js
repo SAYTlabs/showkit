@@ -82,6 +82,7 @@ function endAnim(el, cls) {
 
 const FROM_CLASSES = ['fromL', 'fromR', 'fromD', 'fromU', 'exitL', 'exitR', 'exitU', 'exitD'];
 const EXITS = { L: 'exitR', R: 'exitL', D: 'exitU', U: 'exitD' };
+let engineActiveMounts = 0;
 
 /**
  * Erzeugt eine Show.
@@ -110,8 +111,37 @@ export function createShow(o = {}) {
   let chips = [], dots = [], menuItems = [];
   let queue = [];
   let rafPending = false;
+  let rafId = null;
   let roRef = null;
   let styleInjected = false;
+  let styleEl = null;
+  let listeners = [];
+  const timers = new Set();
+  const idleIds = new Set();
+
+  function on(target, type, fn, options) {
+    if (!target || typeof target.addEventListener !== 'function') return;
+    target.addEventListener(type, fn, options);
+    listeners.push([target, type, fn, options]);
+  }
+
+  function setManagedTimeout(fn, ms) {
+    const id = setTimeout(() => {
+      timers.delete(id);
+      if (mounted) fn();
+    }, ms);
+    timers.add(id);
+    return id;
+  }
+
+  function removeNodeSafe(node) {
+    if (!node) return;
+    if (typeof node.remove === 'function') {
+      node.remove();
+    } else if (node.parentNode && typeof node.parentNode.removeChild === 'function') {
+      node.parentNode.removeChild(node);
+    }
+  }
 
   const totalSlides = () => TOPICS.reduce((a, t) => a + t.slides.length, 0);
   const globalIdx = () => {
@@ -140,6 +170,8 @@ export function createShow(o = {}) {
         const sl = {
           title, builder, menuTitle: so.menuTitle || title,
           centered: !!so.centered, onShow: so.onShow || null,
+          onCleanup: typeof so.onCleanup === 'function' ? so.onCleanup : null,
+          _cleanup: null,
           built: false, sec: null, fit: null, body: null,
           idx: 0, animUntil: 0
         };
@@ -196,12 +228,25 @@ export function createShow(o = {}) {
   /* --------------------------------------------------- Lazy-Build */
 
   function idle(fn) {
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => fn());
-    else setTimeout(fn, 30);
+    if (typeof requestIdleCallback === 'function') {
+      const entry = { type: 'ric', id: 0 };
+      entry.id = requestIdleCallback(() => {
+        idleIds.delete(entry);
+        if (mounted) fn();
+      });
+      idleIds.add(entry);
+    } else {
+      const entry = { type: 'to', id: 0 };
+      entry.id = setTimeout(() => {
+        idleIds.delete(entry);
+        if (mounted) fn();
+      }, 30);
+      idleIds.add(entry);
+    }
   }
 
   function pump() {
-    if (!queue.length) return;
+    if (!mounted || !queue.length) return;
     const batch = queue.splice(0, 2);   // max. 2 Folien pro Tick
     batch.forEach((sl) => buildSlide(sl));
     if (queue.length) idle(pump);
@@ -359,6 +404,13 @@ export function createShow(o = {}) {
     const prevTopicIdx = curT, prevRowIdx = curR;
     const old = ready ? TOPICS[prevTopicIdx].slides[prevRowIdx] : null;
     if (old && old !== sl) {
+      if (typeof old._cleanup === 'function') {
+        try { old._cleanup(); } catch (_) {}
+        old._cleanup = null;
+      }
+      if (typeof old.onCleanup === 'function') {
+        try { old.onCleanup(old.sec); } catch (_) {}
+      }
       old.sec.classList.remove('active');
       const xc = EXITS[d];
       old.sec.classList.add('anim', xc);
@@ -372,10 +424,13 @@ export function createShow(o = {}) {
     curT = ti; curR = ri;
     ready = true;
     sl.animUntil = performance.now() + 1600;
-    if (sl.onShow) sl.onShow(sl.sec);
+    if (sl.onShow) {
+      const cleanup = sl.onShow(sl.sec);
+      if (typeof cleanup === 'function') sl._cleanup = cleanup;
+    }
     updateChrome();
-    setTimeout(() => {
-      if (TOPICS[curT].slides[curR] === sl) fitSlide(sl);
+    setManagedTimeout(() => {
+      if (TOPICS[curT] && TOPICS[curT].slides[curR] === sl) fitSlide(sl);
     }, opts.fitDelay);
   }
 
@@ -412,18 +467,25 @@ export function createShow(o = {}) {
    * (Layout braucht nach.getWindow-Resize oft zwei Anlaeufe).
    */
   function scheduleRefit() {
-    if (rafPending) return;
+    if (!mounted || rafPending) return;
     rafPending = true;
-    requestAnimationFrame(() => {
+    const run = () => {
+      rafId = null;
       rafPending = false;
+      if (!mounted) return;
       refitAll();
-      setTimeout(refitAll, 650);
-    });
+      setManagedTimeout(refitAll, 650);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(run);
+    } else {
+      setManagedTimeout(run, 16);
+    }
   }
 
   function wireTriggers() {
     // Tastatur
-    document.addEventListener('keydown', (e) => {
+    on(document, 'keydown', (e) => {
       switch (e.key) {
         case 'ArrowRight': nextTopic(); break;
         case 'ArrowLeft': prevTopic(); break;
@@ -438,12 +500,12 @@ export function createShow(o = {}) {
       }
     });
 
-    // Touch (Swipe)
+    // Touch (Swipe) auf Stage
     let tx = 0, ty = 0;
-    document.addEventListener('touchstart', (e) => {
+    on(deckEl, 'touchstart', (e) => {
       if (e.touches && e.touches[0]) { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }
     }, { passive: true });
-    document.addEventListener('touchend', (e) => {
+    on(deckEl, 'touchend', (e) => {
       if (!e.changedTouches || !e.changedTouches.length) return;
       const dx = e.changedTouches[0].clientX - tx;
       const dy = e.changedTouches[0].clientY - ty;
@@ -455,7 +517,7 @@ export function createShow(o = {}) {
     });
 
     // Fenster-Resize (rAF-gedrosselt + 650 ms Zweitanlauf)
-    window.addEventListener('resize', scheduleRefit);
+    if (typeof window !== 'undefined') on(window, 'resize', scheduleRefit);
 
     // ResizeObserver auf JEDEM .slide-fit: wichtigster Fix der Geschichte.
     // Feuert auch dann, wenn die Folie erst spaeter eine Hoehe bekommt
@@ -468,30 +530,30 @@ export function createShow(o = {}) {
     }
 
     // Tab Rueckkehr: Layout kann sich veraendert haben
-    document.addEventListener('visibilitychange', () => {
+    on(document, 'visibilitychange', () => {
       if (!document.hidden) refitAll();
     });
-    window.addEventListener('load', refitAll);
+    if (typeof window !== 'undefined') on(window, 'load', refitAll);
 
     // Chrome-Klicks (Delegation)
-    chrome.prev.addEventListener('click', prevTopic);
-    chrome.up.addEventListener('click', detailUp);
-    chrome.down.addEventListener('click', detailDown);
-    chrome.next.addEventListener('click', nextTopic);
-    chrome.menuBtn.addEventListener('click', toggleMenu);
-    chrome.topics.addEventListener('click', (e) => {
+    on(chrome.prev, 'click', prevTopic);
+    on(chrome.up, 'click', detailUp);
+    on(chrome.down, 'click', detailDown);
+    on(chrome.next, 'click', nextTopic);
+    on(chrome.menuBtn, 'click', toggleMenu);
+    on(chrome.topics, 'click', (e) => {
       const b = e.target && e.target.closest ? e.target.closest('button') : null;
       if (!b || b.dataset.t == null) return;
       const t = +b.dataset.t;
       go(t, 0, t > curT ? 'R' : 'L');
     });
-    chrome.rowdots.addEventListener('click', (e) => {
+    on(chrome.rowdots, 'click', (e) => {
       const b = e.target && e.target.closest ? e.target.closest('button') : null;
       if (!b || b.dataset.r == null) return;
       const r = +b.dataset.r;
       go(curT, r, r > curR ? 'D' : 'U');
     });
-    chrome.menuList.addEventListener('click', (e) => {
+    on(chrome.menuList, 'click', (e) => {
       const li = e.target && e.target.closest ? e.target.closest('li') : null;
       if (!li || li.dataset.t == null) return;
       const t = +li.dataset.t;
@@ -499,7 +561,7 @@ export function createShow(o = {}) {
       else go(t, 0, t > curT ? 'R' : 'L');
       closeMenu();
     });
-    chrome.menu.addEventListener('click', (e) => {
+    on(chrome.menu, 'click', (e) => {
       if (e.target === chrome.menu) closeMenu();
     });
   }
@@ -508,7 +570,7 @@ export function createShow(o = {}) {
 
   /**
    * Mountet die Show in einen Root-Container.
- * Idempotenz: ein zweiter Aufruf wirft. Nach dem Mount zeigt die Engine
+   * Idempotenz: ein zweiter Aufruf wirft. Nach dem Mount zeigt die Engine
    * noch nichts an: die gewuenschte Startfolie per go(0, 0, 'R') aufrufen.
    * @param {HTMLElement} root Wird zu position:relative; height:100%
    */
@@ -522,12 +584,19 @@ export function createShow(o = {}) {
     root.style.height = '100%';
 
     if (!styleInjected) {
-      const st = document.createElement('style');
-      st.id = 'showkit-base-css';
-      st.textContent = BASE_CSS;
-      document.head.appendChild(st);
+      const existing = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+        ? document.getElementById('showkit-base-css')
+        : null;
+      if (!existing || existing.tagName !== 'STYLE') {
+        const st = document.createElement('style');
+        st.id = 'showkit-base-css';
+        st.textContent = BASE_CSS;
+        if (document.head) document.head.appendChild(st);
+        styleEl = st;
+      }
       styleInjected = true;
     }
+    engineActiveMounts++;
     if (opts.theme) applyTheme(root, opts.theme);
 
     deckEl = document.createElement('div');
@@ -541,11 +610,106 @@ export function createShow(o = {}) {
     pump();
   }
 
+  /**
+   * Baut die gemountete Show sauber ab, entfernt alle Listener/Observer/Styles
+   * und setzt den Zustand so zurueck, dass mount() erneut aufgerufen werden kann.
+   */
+  function dispose() {
+    if (!mounted) return;
+    mounted = false;
+    engineActiveMounts = Math.max(0, engineActiveMounts - 1);
+
+    listeners.forEach(([target, type, fn, options]) => {
+      if (target && typeof target.removeEventListener === 'function') {
+        target.removeEventListener(type, fn, options);
+      }
+    });
+    listeners = [];
+
+    timers.forEach((id) => clearTimeout(id));
+    timers.clear();
+
+    idleIds.forEach((entry) => {
+      if (entry.type === 'ric' && typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(entry.id);
+      } else {
+        clearTimeout(entry.id);
+      }
+    });
+    idleIds.clear();
+
+    if (rafId != null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = null;
+    rafPending = false;
+
+    if (roRef) {
+      if (typeof roRef.disconnect === 'function') roRef.disconnect();
+      roRef = null;
+    }
+
+    TOPICS.forEach((t) => t.slides.forEach((sl) => {
+      if (typeof sl._cleanup === 'function') {
+        try { sl._cleanup(); } catch (_) {}
+        sl._cleanup = null;
+      }
+      if (typeof sl.onCleanup === 'function') {
+        try { sl.onCleanup(sl.sec); } catch (_) {}
+      }
+      if (sl.sec) {
+        if (sl.sec._ea && typeof sl.sec.removeEventListener === 'function') {
+          sl.sec.removeEventListener('animationend', sl.sec._ea);
+          sl.sec._ea = null;
+        }
+        if (sl.sec._cuRun != null) sl.sec._cuRun++;
+      }
+      sl.built = false;
+      sl.sec = null;
+      sl.fit = null;
+      sl.body = null;
+      sl.idx = 0;
+      sl.animUntil = 0;
+    }));
+
+    if (rootEl) {
+      rootEl.innerHTML = '';
+      if (Array.isArray(rootEl.children)) rootEl.children.length = 0;
+      rootEl = null;
+    }
+    deckEl = null;
+    chrome = {};
+    chips = [];
+    dots = [];
+    menuItems = [];
+    queue = [];
+    curT = 0;
+    curR = 0;
+    ready = false;
+
+    if (engineActiveMounts === 0) {
+      removeNodeSafe(styleEl);
+      if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+        const baseCss = document.getElementById('showkit-base-css');
+        if (baseCss && (baseCss === styleEl || baseCss.id === 'showkit-base-css')) {
+          removeNodeSafe(baseCss);
+        }
+        const deckCss = document.getElementById('showkit-deck-css');
+        if (deckCss && deckCss.id === 'showkit-deck-css') {
+          removeNodeSafe(deckCss);
+        }
+      }
+    }
+    styleEl = null;
+    styleInjected = false;
+  }
+
   return {
     topic,
     mount,
     go,
     refitAll,
+    dispose,
     get topics() { return TOPICS; }
   };
 }

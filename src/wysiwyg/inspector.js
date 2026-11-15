@@ -1,0 +1,1931 @@
+/**
+ * @file inspector.js: Outline tree (Topics & Slides), Module Property Editors
+ * for all 13 ShowKit module types (including visual Table, Chart, and nested
+ * Panel/Grid2 editors), Slide/Topic Inspector ("Flow-Layout wiederherstellen"),
+ * and Deck & Theme Color Inspector.
+ */
+
+import { THEME_DEFAULTS } from '../style.js';
+import { deepClone } from './history.js';
+import {
+  MODULE_KINDS,
+  MODULE_ICONS,
+  MODULE_NAMES,
+  CHART_KINDS,
+  CHART_KIND_NAMES,
+  getDefaultChartConfig,
+  getDefaultConfig
+} from './defaults.js';
+
+const THEME_COLOR_FIELDS = [
+  { key: 'bg', alias: null, label: 'Hintergrund (bg)' },
+  { key: 'panel', alias: null, label: 'Panel (panel)' },
+  { key: 'txt', alias: 'ink', label: 'Textfarbe (txt)' },
+  { key: 'mut', alias: 'muted', label: 'Sekundärtext (mut)' },
+  { key: 'blue', alias: 'accent', label: 'Akzentfarbe 1 (blue)' },
+  { key: 'purple', alias: 'accent2', label: 'Akzentfarbe 2 (purple)' },
+  { key: 'line', alias: null, label: 'Rahmen & Linien (line)' }
+];
+
+const NESTABLE_MODULE_KINDS = MODULE_KINDS.filter((k) => k !== 'panel' && k !== 'grid2');
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function mk(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function toHexColor(val, fallback = '#38bdf8') {
+  const s = String(val || '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s;
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+  }
+  return fallback;
+}
+
+/**
+ * Renders the Topics & Slides outline into `.ed-outline`.
+ * Preserves E2E selectors `.ed-topic-header` and `.ed-slide-item`.
+ */
+export function renderOutline(containerEl, state, callbacks) {
+  if (!containerEl) return;
+  const { spec, curTopic, curSlide } = state;
+  const topics = spec?.topics || [];
+  containerEl.innerHTML = '';
+
+  const topActions = mk('div', 'ed-outline-top');
+  const addTopicBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Neues Thema');
+  addTopicBtn.type = 'button';
+  addTopicBtn.id = 'btn-add-topic';
+  addTopicBtn.addEventListener('click', () => callbacks.onAddTopic());
+  topActions.appendChild(addTopicBtn);
+  containerEl.appendChild(topActions);
+
+  let globalCounter = 0;
+
+  topics.forEach((topic, ti) => {
+    const topicWrap = mk('div', 'ed-topic-group');
+
+    const th = mk('div', 'ed-topic-header' + (ti === curTopic ? ' active' : ''));
+    th.dataset.topic = String(ti);
+
+    const thLabel = mk('span', 'ed-topic-name', topic.name || `Thema ${ti + 1}`);
+    thLabel.title = 'Doppelklick zum Umbenennen';
+    thLabel.addEventListener('click', () => callbacks.onSelectSlide(ti, 0));
+    thLabel.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      startInlineRename(thLabel, topic.name || '', (nextName) => {
+        if (nextName) callbacks.onRenameTopic(ti, nextName);
+      });
+    });
+
+    const thTools = mk('span', 'ed-outline-tools');
+    const addSl = iconBtn('+', 'Folie hinzufügen', () => callbacks.onAddSlideInTopic(ti));
+    const upT = iconBtn('↑', 'Thema nach oben', () => callbacks.onMoveTopic(ti, -1), ti === 0);
+    const dnT = iconBtn('↓', 'Thema nach unten', () => callbacks.onMoveTopic(ti, 1), ti >= topics.length - 1);
+    const dupT = iconBtn('⧉', 'Thema duplizieren', () => callbacks.onDuplicateTopic(ti));
+    const delT = iconBtn('×', 'Thema löschen', () => callbacks.onDeleteTopic(ti), topics.length <= 1);
+    delT.classList.add('danger');
+
+    thTools.append(addSl, upT, dnT, dupT, delT);
+    th.append(thLabel, thTools);
+    topicWrap.appendChild(th);
+
+    const slides = topic.slides || [];
+    slides.forEach((slide, si) => {
+      globalCounter++;
+      const isActive = ti === curTopic && si === curSlide;
+      const item = mk('div', 'ed-slide-item' + (isActive ? ' active' : ''));
+      item.dataset.topic = String(ti);
+      item.dataset.slide = String(si);
+
+      const numSpan = mk('span', 'ed-slide-num', String(globalCounter));
+      const titleText = slide.menuTitle || slide.title || 'Ohne Titel';
+      const titleSpan = mk('span', 'ed-slide-title', titleText);
+      const countSpan = mk('span', 'ed-slide-count', String((slide.modules || []).length));
+
+      const tools = mk('span', 'ed-outline-tools');
+      const upS = iconBtn('↑', 'Folie nach oben', () => callbacks.onMoveSlide(ti, si, -1), si === 0);
+      const dnS = iconBtn('↓', 'Folie nach unten', () => callbacks.onMoveSlide(ti, si, 1), si >= slides.length - 1);
+      const dupS = iconBtn('⧉', 'Folie duplizieren', () => callbacks.onDuplicateSlideAt(ti, si));
+      const delS = iconBtn('×', 'Folie löschen', () => callbacks.onDeleteSlideAt(ti, si), slides.length <= 1 && topics.length <= 1);
+      delS.classList.add('danger');
+      tools.append(upS, dnS, dupS, delS);
+
+      item.append(numSpan, titleSpan, countSpan, tools);
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        callbacks.onSelectSlide(ti, si);
+      });
+      topicWrap.appendChild(item);
+    });
+
+    containerEl.appendChild(topicWrap);
+  });
+}
+
+function iconBtn(label, title, onClick, disabled = false) {
+  const b = mk('button', 'ed-mini-btn', label);
+  b.type = 'button';
+  b.title = title;
+  b.disabled = !!disabled;
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!b.disabled) onClick();
+  });
+  return b;
+}
+
+function startInlineRename(targetEl, currentVal, onSave) {
+  const input = mk('input', 'ed-inline-rename');
+  input.type = 'text';
+  input.value = currentVal;
+  targetEl.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let done = false;
+  const finish = (commit) => {
+    if (done) return;
+    done = true;
+    const val = input.value.trim();
+    if (commit && val && val !== currentVal) {
+      onSave(val);
+    } else {
+      targetEl.textContent = currentVal;
+      input.replaceWith(targetEl);
+    }
+  };
+  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finish(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      finish(false);
+    }
+  });
+}
+
+/**
+ * Renders the right-hand Inspector panel with tabs:
+ * `module` (Module properties), `slide` (Slide & Topic), `deck` (Deck & Theme).
+ */
+export function renderInspector(containerEl, state, callbacks) {
+  if (!containerEl) return;
+  const {
+    spec,
+    curTopic,
+    curSlide,
+    selectedModule,
+    inspectorTab = 'slide',
+    slideCanvasModified = false
+  } = state;
+
+  const activeTab = inspectorTab === 'module' && !selectedModule ? 'slide' : inspectorTab;
+  const scrollPrev = containerEl.scrollTop;
+
+  containerEl.innerHTML = '';
+
+  const tabBar = mk('div', 'ed-insp-tabs');
+  const tabs = [
+    { id: 'module', label: 'Modul', disabled: !selectedModule },
+    { id: 'slide', label: 'Folie' },
+    { id: 'deck', label: 'Deck & Theme' }
+  ];
+  tabs.forEach((t) => {
+    const btn = mk('button', 'ed-insp-tab' + (activeTab === t.id ? ' active' : ''), t.label);
+    btn.type = 'button';
+    btn.dataset.inspTab = t.id;
+    btn.disabled = !!t.disabled;
+    btn.addEventListener('click', () => callbacks.onSwitchInspectorTab(t.id));
+    tabBar.appendChild(btn);
+  });
+  containerEl.appendChild(tabBar);
+
+  const body = mk('div', 'ed-insp-body');
+  containerEl.appendChild(body);
+
+  if (activeTab === 'module' && selectedModule) {
+    renderModuleInspector(body, selectedModule, callbacks);
+  } else if (activeTab === 'deck') {
+    renderDeckThemeInspector(body, spec, callbacks);
+  } else {
+    renderSlideTopicInspector(body, spec, curTopic, curSlide, slideCanvasModified, callbacks);
+  }
+
+  containerEl.scrollTop = scrollPrev;
+}
+
+/* ============================================================================
+ * 1. SLIDE & TOPIC INSPECTOR
+ * ============================================================================ */
+
+function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified, callbacks) {
+  const topic = spec?.topics?.[ti];
+  const slide = topic?.slides?.[si];
+  if (!topic || !slide) {
+    container.appendChild(mk('div', 'ed-insp-empty', 'Keine Folie ausgewählt.'));
+    return;
+  }
+
+  const hasEditorCoords = (slide.modules || []).some((m) => m && m._editor);
+
+  const secSlide = section('Aktuelle Folie');
+  secSlide.appendChild(
+    fieldInput('Folientitel', slide.title || '', 'text', (v, commit) => {
+      callbacks.onUpdateSlideProps({ title: v }, commit);
+    })
+  );
+  secSlide.appendChild(
+    fieldInput('Menü-Kurztitel (optional)', slide.menuTitle || '', 'text', (v, commit) => {
+      callbacks.onUpdateSlideProps({ menuTitle: v || undefined }, commit);
+    })
+  );
+  secSlide.appendChild(
+    fieldCheckbox('Zentriertes Layout (centered)', !!slide.centered, (checked) => {
+      callbacks.onUpdateSlideProps({ centered: checked }, true);
+    })
+  );
+  secSlide.appendChild(
+    fieldCheckbox('Zahlen beim Öffnen animieren (countUp)', !!slide.countUp, (checked) => {
+      callbacks.onUpdateSlideProps({ countUp: checked }, true);
+    })
+  );
+  container.appendChild(secSlide);
+
+  const secLayout = section('Layout-Modus');
+  const statusBadge = mk(
+    'div',
+    'ed-layout-status',
+    hasEditorCoords || slideCanvasModified
+      ? 'Modus: Freies Canvas-Layout (_editor-Koordinaten aktiv)'
+      : 'Modus: Automatisches Flow-Layout (responsiv)'
+  );
+  secLayout.appendChild(statusBadge);
+
+  const restoreBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', 'Flow-Layout wiederherstellen');
+  restoreBtn.type = 'button';
+  restoreBtn.id = 'btn-restore-flow';
+  restoreBtn.title = 'Entfernt gespeicherte _editor-Koordinaten auf dieser Folie';
+  restoreBtn.disabled = !hasEditorCoords && !slideCanvasModified;
+  restoreBtn.addEventListener('click', () => callbacks.onRestoreFlowLayout());
+  secLayout.appendChild(restoreBtn);
+  container.appendChild(secLayout);
+
+  const secTopic = section('Aktuelles Thema');
+  secTopic.appendChild(
+    fieldInput('Themenname', topic.name || '', 'text', (v, commit) => {
+      callbacks.onRenameTopic(ti, v, commit);
+    })
+  );
+  container.appendChild(secTopic);
+
+  const secMods = section(`Module auf dieser Folie (${(slide.modules || []).length})`);
+  const mods = slide.modules || [];
+  if (!mods.length) {
+    secMods.appendChild(
+      mk('div', 'ed-insp-hint', 'Noch keine Module. Ziehe ein Modul aus dem linken Bereich auf die Bühne.')
+    );
+  } else {
+    const list = mk('div', 'ed-slide-mod-list');
+    mods.forEach((m, idx) => {
+      const kind = m.kind || 'heading';
+      const row = mk('button', 'ed-slide-mod-row');
+      row.type = 'button';
+      row.innerHTML =
+        `<span class="ed-slide-mod-ico">${esc(MODULE_ICONS[kind] || '?')}</span>` +
+        `<span class="ed-slide-mod-name">${esc(MODULE_NAMES[kind] || kind)}</span>` +
+        `<span class="ed-slide-mod-idx">#${idx + 1}</span>`;
+      row.addEventListener('click', () => callbacks.onSelectModuleByIndex(idx, m.id));
+      list.appendChild(row);
+    });
+    secMods.appendChild(list);
+  }
+  container.appendChild(secMods);
+}
+
+/* ============================================================================
+ * 2. DECK & THEME INSPECTOR
+ * ============================================================================ */
+
+function renderDeckThemeInspector(container, spec, callbacks) {
+  const secDeck = section('Deck-Metadaten');
+  secDeck.appendChild(
+    fieldInput('Marke / Titel (brand)', spec?.brand || '', 'text', (v, commit) => {
+      callbacks.onUpdateDeckMeta({ brand: v }, commit);
+    })
+  );
+  secDeck.appendChild(
+    fieldInput('Menü-Überschrift (menuTitle)', spec?.menuTitle || '', 'text', (v, commit) => {
+      callbacks.onUpdateDeckMeta({ menuTitle: v }, commit);
+    })
+  );
+  container.appendChild(secDeck);
+
+  const secTheme = section('Theme-Farben');
+  const theme = spec?.theme || {};
+
+  THEME_COLOR_FIELDS.forEach((f) => {
+    const currentRaw = theme[f.key] || (f.alias ? theme[f.alias] : '') || THEME_DEFAULTS[f.key] || '#ffffff';
+    const currentHex = toHexColor(currentRaw, toHexColor(THEME_DEFAULTS[f.key], '#38bdf8'));
+
+    const row = mk('div', 'ed-color-row');
+    const lbl = mk('label', 'ed-field-label', f.label);
+    const controls = mk('div', 'ed-color-controls');
+
+    const picker = document.createElement('input');
+    picker.type = 'color';
+    picker.className = 'ed-color-picker';
+    picker.value = currentHex;
+    picker.dataset.themeKey = f.key;
+
+    const hexInput = document.createElement('input');
+    hexInput.type = 'text';
+    hexInput.className = 'ed-input ed-color-hex';
+    hexInput.value = currentRaw;
+
+    picker.addEventListener('input', () => {
+      hexInput.value = picker.value;
+      callbacks.onUpdateThemeColor(f.key, picker.value, false);
+    });
+    picker.addEventListener('change', () => {
+      hexInput.value = picker.value;
+      callbacks.onUpdateThemeColor(f.key, picker.value, true);
+    });
+
+    hexInput.addEventListener('input', () => {
+      const val = hexInput.value.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(val)) picker.value = val;
+      callbacks.onUpdateThemeColor(f.key, val, false);
+    });
+    hexInput.addEventListener('change', () => {
+      callbacks.onUpdateThemeColor(f.key, hexInput.value.trim(), true);
+    });
+
+    controls.append(picker, hexInput);
+    row.append(lbl, controls);
+    secTheme.appendChild(row);
+  });
+
+  const resetThemeBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', 'Standardfarben wiederherstellen');
+  resetThemeBtn.type = 'button';
+  resetThemeBtn.style.marginTop = '8px';
+  resetThemeBtn.addEventListener('click', () => callbacks.onResetTheme());
+  secTheme.appendChild(resetThemeBtn);
+
+  container.appendChild(secTheme);
+}
+
+/* ============================================================================
+ * 3. MODULE INSPECTOR (ALL 13 MODULES)
+ * ============================================================================ */
+
+function renderModuleInspector(container, selected, callbacks) {
+  const { id, kind, cfg, bounds } = selected;
+  const modCfg = deepClone(cfg || getDefaultConfig(kind));
+
+  const header = mk('div', 'ed-mod-head');
+  const titleBadge = mk('div', 'ed-mod-badge');
+  titleBadge.innerHTML =
+    `<span class="ed-mod-badge-ico">${esc(MODULE_ICONS[kind] || '?')}</span>` +
+    `<span>${esc(MODULE_NAMES[kind] || kind)}</span>`;
+
+  const actionRow = mk('div', 'ed-mod-actions');
+  const frontBtn = mk('button', 'ed-btn ed-btn-xs', 'Vorne');
+  frontBtn.type = 'button';
+  frontBtn.title = 'In den Vordergrund';
+  frontBtn.addEventListener('click', () => callbacks.onBringToFront(id));
+
+  const backBtn = mk('button', 'ed-btn ed-btn-xs', 'Hinten');
+  backBtn.type = 'button';
+  backBtn.title = 'In den Hintergrund';
+  backBtn.addEventListener('click', () => callbacks.onSendToBack(id));
+
+  const dupBtn = mk('button', 'ed-btn ed-btn-xs', 'Duplizieren');
+  dupBtn.type = 'button';
+  dupBtn.addEventListener('click', () => callbacks.onDuplicateModule(id));
+
+  const delBtn = mk('button', 'ed-btn ed-btn-xs danger', 'Löschen');
+  delBtn.type = 'button';
+  delBtn.addEventListener('click', () => callbacks.onDeleteModule(id));
+
+  actionRow.append(frontBtn, backBtn, dupBtn, delBtn);
+  header.append(titleBadge, actionRow);
+  container.appendChild(header);
+
+  const posSec = section('Position & Größe (960 × 540)');
+  const grid = mk('div', 'ed-pos-grid');
+  const geomFields = [
+    { key: 'x', label: 'X', val: bounds?.x ?? 0 },
+    { key: 'y', label: 'Y', val: bounds?.y ?? 0 },
+    { key: 'w', label: 'Breite', val: bounds?.w ?? 200 },
+    { key: 'h', label: 'Höhe', val: bounds?.h ?? 100 }
+  ];
+  const geomState = {
+    x: Math.round(bounds?.x ?? 0),
+    y: Math.round(bounds?.y ?? 0),
+    w: Math.round(bounds?.w ?? 200),
+    h: Math.round(bounds?.h ?? 100)
+  };
+  geomFields.forEach((gf) => {
+    const cell = mk('div', 'ed-pos-cell');
+    const lbl = mk('label', 'ed-pos-lbl', gf.label);
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.className = 'ed-input ed-pos-inp';
+    inp.value = String(Math.round(gf.val));
+    if (gf.key === 'w' || gf.key === 'h') inp.min = '20';
+
+    inp.addEventListener('input', () => {
+      const n = Number(inp.value);
+      if (!Number.isFinite(n)) return;
+      geomState[gf.key] = gf.key === 'w' || gf.key === 'h' ? Math.max(20, Math.round(n)) : Math.round(n);
+      callbacks.onUpdateModuleBounds(id, { ...geomState }, false);
+    });
+    inp.addEventListener('change', () => {
+      const n = Number(inp.value);
+      if (!Number.isFinite(n)) return;
+      geomState[gf.key] = gf.key === 'w' || gf.key === 'h' ? Math.max(20, Math.round(n)) : Math.round(n);
+      callbacks.onUpdateModuleBounds(id, { ...geomState }, true);
+    });
+
+    cell.append(lbl, inp);
+    grid.appendChild(cell);
+  });
+  posSec.appendChild(grid);
+  container.appendChild(posSec);
+
+  const contentSec = section('Inhalt & Konfiguration');
+  const notifyCfg = (commit = false, rebuildInspector = false) => {
+    callbacks.onUpdateModuleCfg(id, deepClone(modCfg), commit, rebuildInspector);
+  };
+  buildModuleCfgEditor(contentSec, kind, modCfg, notifyCfg);
+  container.appendChild(contentSec);
+}
+
+/**
+ * Shared recursive module config editor used both for top-level modules
+ * and nested child modules inside `panel` / `grid2`.
+ */
+function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
+  if (kind === 'heading') {
+    parentEl.appendChild(
+      fieldInput('Text', cfg.text ?? '', 'text', (v, commit) => {
+        cfg.text = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldSelect(
+        'Ebene (Level)',
+        String(cfg.level || 2),
+        [
+          { value: '1', label: 'H1 (Haupttitel)' },
+          { value: '2', label: 'H2 (Folientitel)' },
+          { value: '3', label: 'H3 (Untertitel)' },
+          { value: '4', label: 'H4 (Klein)' }
+        ],
+        (v) => {
+          cfg.level = Number(v);
+          notifyCfg(true, false);
+        }
+      )
+    );
+    return;
+  }
+
+  if (kind === 'paragraph') {
+    parentEl.appendChild(
+      fieldTextarea('Inhalt (HTML erlaubt)', cfg.html ?? cfg.text ?? '', 4, (v, commit) => {
+        cfg.html = v;
+        delete cfg.text;
+        notifyCfg(commit, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'foot') {
+    parentEl.appendChild(
+      fieldTextarea('Fußzeilentext (HTML erlaubt)', cfg.html ?? cfg.text ?? '', 2, (v, commit) => {
+        cfg.html = v;
+        delete cfg.text;
+        notifyCfg(commit, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'list') {
+    if (!Array.isArray(cfg.items)) cfg.items = [];
+    parentEl.appendChild(
+      fieldCheckbox('Nummerierte Liste (<ol>)', !!cfg.ordered, (checked) => {
+        cfg.ordered = checked;
+        notifyCfg(true, false);
+      })
+    );
+
+    const listWrap = mk('div', 'ed-rep-list');
+    cfg.items.forEach((itemVal, idx) => {
+      const row = mk('div', 'ed-rep-row');
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ed-input';
+      inp.value = typeof itemVal === 'string' ? itemVal : (itemVal?.text || '');
+      inp.addEventListener('input', () => {
+        cfg.items[idx] = inp.value;
+        notifyCfg(false, false);
+      });
+      inp.addEventListener('change', () => {
+        cfg.items[idx] = inp.value;
+        notifyCfg(true, false);
+      });
+
+      const del = iconBtn('×', 'Punkt entfernen', () => {
+        cfg.items.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      row.append(inp, del);
+      listWrap.appendChild(row);
+    });
+    parentEl.appendChild(listWrap);
+
+    const addBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Listenpunkt');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => {
+      cfg.items.push('Neuer Listenpunkt');
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addBtn);
+    return;
+  }
+
+  if (kind === 'kpiCards') {
+    if (!Array.isArray(cfg.items)) cfg.items = [];
+    cfg.items.forEach((item, idx) => {
+      const card = mk('div', 'ed-subcard');
+      const cardHead = mk('div', 'ed-subcard-head');
+      cardHead.appendChild(mk('span', 'ed-subcard-title', `KPI #${idx + 1}`));
+      const del = iconBtn('×', 'Karte löschen', () => {
+        cfg.items.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      cardHead.appendChild(del);
+      card.appendChild(cardHead);
+
+      card.appendChild(
+        fieldInput('Bezeichnung (label)', item.label ?? '', 'text', (v, c) => {
+          item.label = v;
+          notifyCfg(c, false);
+        })
+      );
+      const row2 = mk('div', 'ed-two-col');
+      row2.appendChild(
+        fieldInput('Wert (value)', item.value ?? '', 'text', (v, c) => {
+          const num = Number(v);
+          item.value = v !== '' && Number.isFinite(num) ? num : v;
+          notifyCfg(c, false);
+        })
+      );
+      row2.appendChild(
+        fieldInput('Einheit (unit)', item.unit ?? '', 'text', (v, c) => {
+          item.unit = v;
+          notifyCfg(c, false);
+        })
+      );
+      card.appendChild(row2);
+
+      const row3 = mk('div', 'ed-two-col');
+      row3.appendChild(
+        fieldInput('Dezimalstellen', item.dec ?? 0, 'number', (v, c) => {
+          item.dec = Number(v) || 0;
+          notifyCfg(c, false);
+        })
+      );
+      row3.appendChild(
+        fieldInput('Vergleich / Delta', item.delta ?? '', 'text', (v, c) => {
+          if (v === '') delete item.delta;
+          else {
+            const num = Number(v);
+            item.delta = Number.isFinite(num) ? num : v;
+          }
+          notifyCfg(c, false);
+        })
+      );
+      card.appendChild(row3);
+
+      card.appendChild(
+        fieldInput('Untertitel / Zusatz (sub / extra)', item.sub ?? item.extra ?? '', 'text', (v, c) => {
+          if (item.extra !== undefined && item.sub === undefined) {
+            if (v) item.extra = v;
+            else delete item.extra;
+          } else {
+            if (v) item.sub = v;
+            else delete item.sub;
+            delete item.extra;
+          }
+          notifyCfg(c, false);
+        })
+      );
+      card.appendChild(
+        fieldSelect(
+          'Badge-Stil (tone)',
+          item.tone || '',
+          [
+            { value: '', label: 'Ohne' },
+            { value: 'up', label: 'Positiv (up)' },
+            { value: 'down', label: 'Negativ (down)' },
+            { value: 'mut', label: 'Neutral (mut)' }
+          ],
+          (v) => {
+            if (v) item.tone = v;
+            else delete item.tone;
+            notifyCfg(true, false);
+          }
+        )
+      );
+      parentEl.appendChild(card);
+    });
+
+    const addCard = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ KPI-Karte');
+    addCard.type = 'button';
+    addCard.addEventListener('click', () => {
+      cfg.items.push({ label: 'Neue Kennzahl', value: 100, dec: 0, unit: '%', delta: 90 });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addCard);
+    return;
+  }
+
+  if (kind === 'table') {
+    buildVisualTableEditor(parentEl, cfg, notifyCfg);
+    return;
+  }
+
+  if (kind === 'chart') {
+    buildVisualChartEditor(parentEl, cfg, notifyCfg);
+    return;
+  }
+
+  if (kind === 'panel') {
+    parentEl.appendChild(
+      fieldInput('Panel-Überschrift', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    if (!Array.isArray(cfg.modules)) cfg.modules = [];
+    parentEl.appendChild(mk('div', 'ed-subsection-title', `Verschachtelte Module (${cfg.modules.length})`));
+    buildNestedModulesEditor(parentEl, cfg.modules, notifyCfg);
+    return;
+  }
+
+  if (kind === 'grid2') {
+    if (!Array.isArray(cfg.columns)) {
+      cfg.columns = [
+        { title: 'Linke Spalte', modules: [] },
+        { title: 'Rechte Spalte', modules: [] }
+      ];
+    }
+    while (cfg.columns.length < 2) {
+      cfg.columns.push({ title: `Spalte ${cfg.columns.length + 1}`, modules: [] });
+    }
+
+    cfg.columns.slice(0, 2).forEach((col, colIdx) => {
+      if (!Array.isArray(col.modules)) col.modules = [];
+      const colBox = mk('div', 'ed-subcard');
+      colBox.appendChild(
+        mk('div', 'ed-subcard-head', colIdx === 0 ? 'Spalte 1 (Links)' : 'Spalte 2 (Rechts)')
+      );
+      colBox.appendChild(
+        fieldInput('Spaltentitel', col.title ?? '', 'text', (v, c) => {
+          col.title = v;
+          notifyCfg(c, false);
+        })
+      );
+      buildNestedModulesEditor(colBox, col.modules, notifyCfg);
+      parentEl.appendChild(colBox);
+    });
+    return;
+  }
+
+  if (kind === 'stackRow') {
+    const curName = cfg.name ?? cfg.label ?? '';
+    const parts = Array.isArray(cfg.parts) ? cfg.parts : (Array.isArray(cfg.items) ? cfg.items.map((x) => ({
+      nm: x.nm ?? x.title ?? x.label ?? '',
+      v: Number(x.v ?? x.value ?? 0),
+      color: x.color ?? x.c ?? '#38bdf8'
+    })) : []);
+    cfg.name = curName;
+    cfg.parts = parts;
+    delete cfg.label;
+    delete cfg.items;
+
+    parentEl.appendChild(
+      fieldInput('Zeilenname (name)', cfg.name, 'text', (v, c) => {
+        cfg.name = v;
+        notifyCfg(c, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Gesamtwert (total)', cfg.total ?? '', 'number', (v, c) => {
+        if (v === '') delete cfg.total;
+        else cfg.total = Number(v) || 0;
+        notifyCfg(c, false);
+      })
+    );
+
+    buildColorValueRows(parentEl, cfg.parts, {
+      nameKey: 'nm',
+      valKey: 'v',
+      colorKey: 'color',
+      addLabel: '+ Segment',
+      defaultItem: () => ({ nm: 'Segment', v: 25, color: '#38bdf8' }),
+      notifyCfg
+    });
+    return;
+  }
+
+  if (kind === 'staircase') {
+    if (!Array.isArray(cfg.steps)) cfg.steps = [];
+    cfg.steps = cfg.steps.map((st) =>
+      Array.isArray(st) ? [st[0] ?? '', Number(st[1] ?? 0)] : [st?.label ?? st?.title ?? '', Number(st?.value ?? st?.v ?? 0)]
+    );
+    parentEl.appendChild(
+      fieldInput('Titel (title)', cfg.title ?? '', 'text', (v, c) => {
+        cfg.title = v;
+        notifyCfg(c, false);
+      })
+    );
+    const row2 = mk('div', 'ed-two-col');
+    row2.appendChild(
+      fieldInput('Gesamtwert (total)', cfg.total ?? '', 'number', (v, c) => {
+        if (v === '') delete cfg.total;
+        else cfg.total = Number(v) || 0;
+        notifyCfg(c, false);
+      })
+    );
+    row2.appendChild(
+      fieldColor('Balkenfarbe', cfg.color || '#38bdf8', (v, c) => {
+        cfg.color = v;
+        notifyCfg(c, false);
+      })
+    );
+    parentEl.appendChild(row2);
+
+    const listWrap = mk('div', 'ed-rep-list');
+    cfg.steps.forEach((step, idx) => {
+      const row = mk('div', 'ed-rep-row');
+      const lInp = document.createElement('input');
+      lInp.type = 'text';
+      lInp.className = 'ed-input';
+      lInp.placeholder = 'Stufe';
+      lInp.value = String(step[0] ?? '');
+      lInp.addEventListener('input', () => {
+        step[0] = lInp.value;
+        notifyCfg(false, false);
+      });
+      lInp.addEventListener('change', () => {
+        step[0] = lInp.value;
+        notifyCfg(true, false);
+      });
+
+      const vInp = document.createElement('input');
+      vInp.type = 'number';
+      vInp.className = 'ed-input ed-num-sm';
+      vInp.value = String(step[1] ?? 0);
+      vInp.addEventListener('input', () => {
+        step[1] = Number(vInp.value) || 0;
+        notifyCfg(false, false);
+      });
+      vInp.addEventListener('change', () => {
+        step[1] = Number(vInp.value) || 0;
+        notifyCfg(true, false);
+      });
+
+      const del = iconBtn('×', 'Stufe entfernen', () => {
+        cfg.steps.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      row.append(lInp, vInp, del);
+      listWrap.appendChild(row);
+    });
+    parentEl.appendChild(listWrap);
+
+    const addBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Stufe');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => {
+      cfg.steps.push([`Stufe ${cfg.steps.length + 1}`, 50]);
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addBtn);
+    return;
+  }
+
+  if (kind === 'stackCol') {
+    const segs = Array.isArray(cfg.segs) ? cfg.segs : (Array.isArray(cfg.items) ? cfg.items.map((x) => ({
+      n: x.n ?? x.title ?? x.label ?? '',
+      v: Number(x.v ?? x.value ?? 0),
+      c: x.c ?? x.color ?? '#38bdf8'
+    })) : []);
+    cfg.segs = segs;
+    delete cfg.items;
+
+    const row2 = mk('div', 'ed-two-col');
+    row2.appendChild(
+      fieldInput('Gesamtwert (total)', cfg.total ?? '', 'number', (v, c) => {
+        if (v === '') delete cfg.total;
+        else cfg.total = Number(v) || 0;
+        notifyCfg(c, false);
+      })
+    );
+    row2.appendChild(
+      fieldInput('Höhe px (height)', cfg.height ?? 240, 'number', (v, c) => {
+        cfg.height = Number(v) || 240;
+        notifyCfg(c, false);
+      })
+    );
+    parentEl.appendChild(row2);
+
+    buildColorValueRows(parentEl, cfg.segs, {
+      nameKey: 'n',
+      valKey: 'v',
+      colorKey: 'c',
+      addLabel: '+ Säulensegment',
+      defaultItem: () => ({ n: 'Segment', v: 20, c: '#38bdf8' }),
+      notifyCfg
+    });
+    return;
+  }
+
+  if (kind === 'stackLegend') {
+    const segs = Array.isArray(cfg.segs) ? cfg.segs : (Array.isArray(cfg.items) ? cfg.items.map((x) => ({
+      n: x.n ?? x.label ?? '',
+      v: x.v ?? x.value ?? '',
+      c: x.c ?? x.color ?? '#38bdf8'
+    })) : []);
+    cfg.segs = segs;
+    delete cfg.items;
+
+    buildColorValueRows(parentEl, cfg.segs, {
+      nameKey: 'n',
+      valKey: 'v',
+      colorKey: 'c',
+      optionalVal: true,
+      addLabel: '+ Legendeneintrag',
+      defaultItem: () => ({ n: 'Eintrag', v: 20, c: '#38bdf8' }),
+      notifyCfg
+    });
+    return;
+  }
+
+  parentEl.appendChild(
+    fieldTextarea('Konfiguration (JSON)', JSON.stringify(cfg, null, 2), 6, (v, commit) => {
+      if (!commit) return;
+      try {
+        const parsed = JSON.parse(v);
+        Object.keys(cfg).forEach((k) => delete cfg[k]);
+        Object.assign(cfg, parsed);
+        notifyCfg(true, false);
+      } catch (_) {}
+    })
+  );
+}
+
+function buildColorValueRows(parentEl, arr, opts) {
+  const { nameKey, valKey, colorKey, optionalVal = false, addLabel, defaultItem, notifyCfg } = opts;
+  const listWrap = mk('div', 'ed-rep-list');
+
+  arr.forEach((item, idx) => {
+    const row = mk('div', 'ed-rep-row');
+
+    const cp = document.createElement('input');
+    cp.type = 'color';
+    cp.className = 'ed-color-picker ed-cp-sm';
+    cp.value = toHexColor(item[colorKey], '#38bdf8');
+    cp.addEventListener('input', () => {
+      item[colorKey] = cp.value;
+      notifyCfg(false, false);
+    });
+    cp.addEventListener('change', () => {
+      item[colorKey] = cp.value;
+      notifyCfg(true, false);
+    });
+
+    const nInp = document.createElement('input');
+    nInp.type = 'text';
+    nInp.className = 'ed-input';
+    nInp.placeholder = 'Name';
+    nInp.value = String(item[nameKey] ?? '');
+    nInp.addEventListener('input', () => {
+      item[nameKey] = nInp.value;
+      notifyCfg(false, false);
+    });
+    nInp.addEventListener('change', () => {
+      item[nameKey] = nInp.value;
+      notifyCfg(true, false);
+    });
+
+    const vInp = document.createElement('input');
+    vInp.type = 'number';
+    vInp.className = 'ed-input ed-num-sm';
+    vInp.placeholder = 'Wert';
+    vInp.value = item[valKey] ?? '';
+    vInp.addEventListener('input', () => {
+      if (optionalVal && vInp.value === '') delete item[valKey];
+      else item[valKey] = Number(vInp.value) || 0;
+      notifyCfg(false, false);
+    });
+    vInp.addEventListener('change', () => {
+      if (optionalVal && vInp.value === '') delete item[valKey];
+      else item[valKey] = Number(vInp.value) || 0;
+      notifyCfg(true, false);
+    });
+
+    const del = iconBtn('×', 'Entfernen', () => {
+      arr.splice(idx, 1);
+      notifyCfg(true, true);
+    });
+    del.classList.add('danger');
+
+    row.append(cp, nInp, vInp, del);
+    listWrap.appendChild(row);
+  });
+
+  parentEl.appendChild(listWrap);
+  const addBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', addLabel);
+  addBtn.type = 'button';
+  addBtn.addEventListener('click', () => {
+    arr.push(defaultItem());
+    notifyCfg(true, true);
+  });
+  parentEl.appendChild(addBtn);
+}
+
+/* ============================================================================
+ * 4. VISUAL TABLE EDITOR
+ * ============================================================================ */
+
+function buildVisualTableEditor(parentEl, cfg, notifyCfg) {
+  if (!Array.isArray(cfg.headers) || !cfg.headers.length) cfg.headers = ['Spalte 1', 'Spalte 2'];
+  if (!Array.isArray(cfg.rows)) cfg.rows = [];
+
+  const colsCount = cfg.headers.length;
+  cfg.rows.forEach((r) => {
+    while (r.length < colsCount) r.push('');
+  });
+
+  const btnBar = mk('div', 'ed-table-toolbar');
+  const addColBtn = mk('button', 'ed-btn ed-btn-xs', '+ Spalte');
+  addColBtn.type = 'button';
+  addColBtn.addEventListener('click', () => {
+    cfg.headers.push(`Spalte ${cfg.headers.length + 1}`);
+    cfg.rows.forEach((r) => r.push(''));
+    notifyCfg(true, true);
+  });
+  const addRowBtn = mk('button', 'ed-btn ed-btn-xs', '+ Zeile');
+  addRowBtn.type = 'button';
+  addRowBtn.addEventListener('click', () => {
+    cfg.rows.push(cfg.headers.map(() => ''));
+    notifyCfg(true, true);
+  });
+  btnBar.append(addColBtn, addRowBtn);
+  parentEl.appendChild(btnBar);
+
+  const tableScroll = mk('div', 'ed-table-scroll');
+  const tbl = mk('table', 'ed-vis-table');
+  const thead = document.createElement('thead');
+  const hRow = document.createElement('tr');
+
+  cfg.headers.forEach((h, ci) => {
+    const th = document.createElement('th');
+    const wrap = mk('div', 'ed-th-wrap');
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'ed-input ed-cell-inp';
+    inp.value = String(h ?? '');
+    inp.addEventListener('input', () => {
+      cfg.headers[ci] = inp.value;
+      notifyCfg(false, false);
+    });
+    inp.addEventListener('change', () => {
+      cfg.headers[ci] = inp.value;
+      notifyCfg(true, false);
+    });
+    wrap.appendChild(inp);
+
+    if (cfg.headers.length > 1) {
+      const rmCol = iconBtn('×', 'Spalte entfernen', () => {
+        cfg.headers.splice(ci, 1);
+        cfg.rows.forEach((r) => r.splice(ci, 1));
+        notifyCfg(true, true);
+      });
+      rmCol.classList.add('danger');
+      wrap.appendChild(rmCol);
+    }
+    th.appendChild(wrap);
+    hRow.appendChild(th);
+  });
+  const actTh = document.createElement('th');
+  actTh.style.width = '28px';
+  hRow.appendChild(actTh);
+  thead.appendChild(hRow);
+  tbl.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  cfg.rows.forEach((row, ri) => {
+    const tr = document.createElement('tr');
+    cfg.headers.forEach((_, ci) => {
+      const td = document.createElement('td');
+      const cell = row[ci];
+      const cellText = cell && typeof cell === 'object' ? (cell.html ?? '') : String(cell ?? '');
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ed-input ed-cell-inp';
+      inp.value = cellText;
+      inp.addEventListener('input', () => {
+        if (row[ci] && typeof row[ci] === 'object') row[ci].html = inp.value;
+        else row[ci] = inp.value;
+        notifyCfg(false, false);
+      });
+      inp.addEventListener('change', () => {
+        if (row[ci] && typeof row[ci] === 'object') row[ci].html = inp.value;
+        else row[ci] = inp.value;
+        notifyCfg(true, false);
+      });
+      td.appendChild(inp);
+      tr.appendChild(td);
+    });
+
+    const actTd = document.createElement('td');
+    const rmRow = iconBtn('×', 'Zeile entfernen', () => {
+      cfg.rows.splice(ri, 1);
+      notifyCfg(true, true);
+    });
+    rmRow.classList.add('danger');
+    actTd.appendChild(rmRow);
+    tr.appendChild(actTd);
+    tbody.appendChild(tr);
+  });
+  tbl.appendChild(tbody);
+  tableScroll.appendChild(tbl);
+  parentEl.appendChild(tableScroll);
+}
+
+/* ============================================================================
+ * 5. VISUAL CHART EDITOR (ALL 11 CHART KINDS)
+ * ============================================================================ */
+
+function adaptChartConfig(oldKind, oldCfg, newKind) {
+  const next = getDefaultChartConfig(newKind);
+  if (oldCfg?.title) next.title = oldCfg.title;
+
+  const singlePointKinds = new Set(['bar', 'donut', 'pie', 'line']);
+  if (singlePointKinds.has(oldKind) && singlePointKinds.has(newKind) && Array.isArray(oldCfg?.data)) {
+    next.data = deepClone(oldCfg.data);
+    return next;
+  }
+
+  const multiSeriesKinds = new Set(['stackedBar', 'lineMulti', 'groupedBars']);
+  if (multiSeriesKinds.has(oldKind) && multiSeriesKinds.has(newKind)) {
+    const oldCats = oldCfg?.categories || oldCfg?.labels;
+    if (Array.isArray(oldCats)) {
+      if (newKind === 'stackedBar') next.categories = deepClone(oldCats);
+      else next.labels = deepClone(oldCats);
+    }
+    if (Array.isArray(oldCfg?.series)) {
+      next.series = deepClone(oldCfg.series);
+    }
+  }
+  return next;
+}
+
+function buildVisualChartEditor(parentEl, cfg, notifyCfg) {
+  const curKind = cfg.kind || 'bar';
+  if (!cfg.cfg || typeof cfg.cfg !== 'object') cfg.cfg = getDefaultChartConfig(curKind);
+
+  parentEl.appendChild(
+    fieldSelect(
+      'Diagrammtyp',
+      curKind,
+      CHART_KINDS.map((k) => ({ value: k, label: CHART_KIND_NAMES[k] || k })),
+      (nextKind) => {
+        cfg.cfg = adaptChartConfig(curKind, cfg.cfg, nextKind);
+        cfg.kind = nextKind;
+        notifyCfg(true, true);
+      }
+    )
+  );
+
+  const cc = cfg.cfg;
+
+  const metaRow = mk('div', 'ed-two-col');
+  metaRow.appendChild(
+    fieldInput('Titel (optional)', cc.title ?? '', 'text', (v, c) => {
+      if (v) cc.title = v;
+      else delete cc.title;
+      notifyCfg(c, false);
+    })
+  );
+  metaRow.appendChild(
+    fieldSelect(
+      'Zahlenformat',
+      cfg.fmt || '',
+      [
+        { value: '', label: 'Standard' },
+        { value: 'k', label: 'Tausender (k)' }
+      ],
+      (v) => {
+        if (v) cfg.fmt = v;
+        else delete cfg.fmt;
+        notifyCfg(true, false);
+      }
+    )
+  );
+  parentEl.appendChild(metaRow);
+
+  if (curKind === 'bar' || curKind === 'donut' || curKind === 'pie' || curKind === 'line') {
+    if (!Array.isArray(cc.data)) cc.data = getDefaultChartConfig(curKind).data;
+    if (curKind === 'donut') {
+      const cRow = mk('div', 'ed-two-col');
+      cRow.appendChild(
+        fieldInput('Zentrum-Wert', cc.centerLabel ?? '', 'text', (v, c) => {
+          cc.centerLabel = v;
+          notifyCfg(c, false);
+        })
+      );
+      cRow.appendChild(
+        fieldInput('Zentrum-Label', cc.centerSub ?? '', 'text', (v, c) => {
+          cc.centerSub = v;
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(cRow);
+    }
+
+    const useColor = curKind === 'donut' || curKind === 'pie' || cc.data.some((d) => d.color);
+    const listWrap = mk('div', 'ed-rep-list');
+    cc.data.forEach((pt, idx) => {
+      const row = mk('div', 'ed-rep-row');
+      if (useColor) {
+        const cp = document.createElement('input');
+        cp.type = 'color';
+        cp.className = 'ed-color-picker ed-cp-sm';
+        cp.value = toHexColor(pt.color, '#38bdf8');
+        cp.addEventListener('input', () => {
+          pt.color = cp.value;
+          notifyCfg(false, false);
+        });
+        cp.addEventListener('change', () => {
+          pt.color = cp.value;
+          notifyCfg(true, false);
+        });
+        row.appendChild(cp);
+      }
+      const lInp = document.createElement('input');
+      lInp.type = 'text';
+      lInp.className = 'ed-input';
+      lInp.value = String(pt.label ?? '');
+      lInp.addEventListener('input', () => {
+        pt.label = lInp.value;
+        notifyCfg(false, false);
+      });
+      lInp.addEventListener('change', () => {
+        pt.label = lInp.value;
+        notifyCfg(true, false);
+      });
+
+      const vInp = document.createElement('input');
+      vInp.type = 'number';
+      vInp.className = 'ed-input ed-num-sm';
+      vInp.value = String(pt.value ?? 0);
+      vInp.addEventListener('input', () => {
+        pt.value = Number(vInp.value) || 0;
+        notifyCfg(false, false);
+      });
+      vInp.addEventListener('change', () => {
+        pt.value = Number(vInp.value) || 0;
+        notifyCfg(true, false);
+      });
+
+      const del = iconBtn('×', 'Datenpunkt löschen', () => {
+        cc.data.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      row.append(lInp, vInp, del);
+      listWrap.appendChild(row);
+    });
+    parentEl.appendChild(listWrap);
+
+    const addPt = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Datenpunkt');
+    addPt.type = 'button';
+    addPt.addEventListener('click', () => {
+      cc.data.push({
+        label: `Punkt ${cc.data.length + 1}`,
+        value: 50,
+        ...(useColor ? { color: '#38bdf8' } : {})
+      });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addPt);
+  } else if (curKind === 'stackedBar' || curKind === 'lineMulti' || curKind === 'groupedBars') {
+    const catKey = curKind === 'stackedBar' ? 'categories' : 'labels';
+    if (!Array.isArray(cc[catKey])) {
+      cc[catKey] = cc.categories || cc.labels || ['Q1', 'Q2', 'Q3', 'Q4'];
+    }
+    if (!Array.isArray(cc.series)) cc.series = [];
+
+    if (curKind === 'lineMulti') {
+      const mm = mk('div', 'ed-two-col');
+      mm.appendChild(
+        fieldInput('Min Y', cc.min ?? 0, 'number', (v, c) => {
+          cc.min = Number(v) || 0;
+          notifyCfg(c, false);
+        })
+      );
+      mm.appendChild(
+        fieldInput('Max Y', cc.max ?? 100, 'number', (v, c) => {
+          cc.max = Number(v) || 100;
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(mm);
+    } else if (curKind === 'groupedBars') {
+      parentEl.appendChild(
+        fieldInput('Max Y (optional)', cc.max ?? '', 'number', (v, c) => {
+          if (v === '') delete cc.max;
+          else cc.max = Number(v) || 100;
+          notifyCfg(c, false);
+        })
+      );
+    }
+
+    const cats = cc[catKey];
+    parentEl.appendChild(mk('div', 'ed-subsection-title', 'Kategorien (X-Achse)'));
+    const catWrap = mk('div', 'ed-chip-inputs');
+    cats.forEach((cat, ci) => {
+      const chip = mk('div', 'ed-chip-inp-wrap');
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ed-input ed-chip-inp';
+      inp.value = String(cat);
+      inp.addEventListener('input', () => {
+        cats[ci] = inp.value;
+        notifyCfg(false, false);
+      });
+      inp.addEventListener('change', () => {
+        cats[ci] = inp.value;
+        notifyCfg(true, false);
+      });
+      chip.appendChild(inp);
+      if (cats.length > 1) {
+        const rm = iconBtn('×', 'Kategorie entfernen', () => {
+          cats.splice(ci, 1);
+          cc.series.forEach((s) => Array.isArray(s.values) && s.values.splice(ci, 1));
+          notifyCfg(true, true);
+        });
+        rm.classList.add('danger');
+        chip.appendChild(rm);
+      }
+      catWrap.appendChild(chip);
+    });
+    const addCat = mk('button', 'ed-btn ed-btn-xs', '+ Kat.');
+    addCat.type = 'button';
+    addCat.addEventListener('click', () => {
+      cats.push(`K${cats.length + 1}`);
+      cc.series.forEach((s) => {
+        if (!Array.isArray(s.values)) s.values = [];
+        s.values.push(0);
+      });
+      notifyCfg(true, true);
+    });
+    catWrap.appendChild(addCat);
+    parentEl.appendChild(catWrap);
+
+    parentEl.appendChild(mk('div', 'ed-subsection-title', 'Datenreihen'));
+    cc.series.forEach((s, si) => {
+      if (!Array.isArray(s.values)) s.values = [];
+      while (s.values.length < cats.length) s.values.push(0);
+
+      const box = mk('div', 'ed-subcard');
+      const head = mk('div', 'ed-rep-row');
+      const cp = document.createElement('input');
+      cp.type = 'color';
+      cp.className = 'ed-color-picker ed-cp-sm';
+      cp.value = toHexColor(s.color, '#38bdf8');
+      cp.addEventListener('input', () => {
+        s.color = cp.value;
+        notifyCfg(false, false);
+      });
+      cp.addEventListener('change', () => {
+        s.color = cp.value;
+        notifyCfg(true, false);
+      });
+
+      const nameInp = document.createElement('input');
+      nameInp.type = 'text';
+      nameInp.className = 'ed-input';
+      nameInp.value = String(s.name ?? '');
+      nameInp.addEventListener('input', () => {
+        s.name = nameInp.value;
+        notifyCfg(false, false);
+      });
+      nameInp.addEventListener('change', () => {
+        s.name = nameInp.value;
+        notifyCfg(true, false);
+      });
+
+      const delS = iconBtn('×', 'Serie entfernen', () => {
+        cc.series.splice(si, 1);
+        notifyCfg(true, true);
+      });
+      delS.classList.add('danger');
+      head.append(cp, nameInp, delS);
+      box.appendChild(head);
+
+      const valsGrid = mk('div', 'ed-series-vals');
+      cats.forEach((cName, ci) => {
+        const cell = mk('div', 'ed-series-cell');
+        cell.appendChild(mk('span', 'ed-series-clbl', String(cName)));
+        const vInp = document.createElement('input');
+        vInp.type = 'number';
+        vInp.className = 'ed-input ed-pos-inp';
+        vInp.value = String(s.values[ci] ?? 0);
+        vInp.addEventListener('input', () => {
+          s.values[ci] = Number(vInp.value) || 0;
+          notifyCfg(false, false);
+        });
+        vInp.addEventListener('change', () => {
+          s.values[ci] = Number(vInp.value) || 0;
+          notifyCfg(true, false);
+        });
+        cell.appendChild(vInp);
+        valsGrid.appendChild(cell);
+      });
+      box.appendChild(valsGrid);
+      parentEl.appendChild(box);
+    });
+
+    const addSeries = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Datenreihe');
+    addSeries.type = 'button';
+    addSeries.addEventListener('click', () => {
+      cc.series.push({
+        name: `Serie ${cc.series.length + 1}`,
+        values: cats.map(() => 25),
+        color: '#c084fc'
+      });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addSeries);
+  } else if (curKind === 'comboBarLine') {
+    if (!Array.isArray(cc.labels)) cc.labels = ['Q1', 'Q2', 'Q3', 'Q4'];
+    if (!cc.bars) cc.bars = { name: 'Balken', values: [100, 120, 110, 140], color: '#38bdf8' };
+    if (!cc.line) cc.line = { name: 'Linie', values: [10, 12, 11, 15], color: '#fbbf24' };
+
+    const meta1 = mk('div', 'ed-two-col');
+    meta1.appendChild(
+      fieldInput('Max Balken', cc.maxBar ?? 200, 'number', (v, c) => {
+        cc.maxBar = Number(v) || 200;
+        notifyCfg(c, false);
+      })
+    );
+    meta1.appendChild(
+      fieldInput('Max Linie', cc.maxLine ?? 30, 'number', (v, c) => {
+        cc.maxLine = Number(v) || 30;
+        notifyCfg(c, false);
+      })
+    );
+    parentEl.appendChild(meta1);
+
+    const meta2 = mk('div', 'ed-two-col');
+    meta2.appendChild(
+      fieldInput('Einheit Balken', cc.unitBar ?? '', 'text', (v, c) => {
+        cc.unitBar = v;
+        notifyCfg(c, false);
+      })
+    );
+    meta2.appendChild(
+      fieldInput('Einheit Linie', cc.unitLine ?? '', 'text', (v, c) => {
+        cc.unitLine = v;
+        notifyCfg(c, false);
+      })
+    );
+    parentEl.appendChild(meta2);
+
+    const listWrap = mk('div', 'ed-rep-list');
+    cc.labels.forEach((lbl, idx) => {
+      const row = mk('div', 'ed-rep-row');
+      const lInp = document.createElement('input');
+      lInp.type = 'text';
+      lInp.className = 'ed-input';
+      lInp.value = String(lbl ?? '');
+      lInp.addEventListener('input', () => {
+        cc.labels[idx] = lInp.value;
+        notifyCfg(false, false);
+      });
+      lInp.addEventListener('change', () => {
+        cc.labels[idx] = lInp.value;
+        notifyCfg(true, false);
+      });
+
+      const bInp = document.createElement('input');
+      bInp.type = 'number';
+      bInp.className = 'ed-input ed-num-sm';
+      bInp.title = 'Balkenwert';
+      bInp.value = String(cc.bars.values?.[idx] ?? 0);
+      bInp.addEventListener('input', () => {
+        cc.bars.values[idx] = Number(bInp.value) || 0;
+        notifyCfg(false, false);
+      });
+      bInp.addEventListener('change', () => {
+        cc.bars.values[idx] = Number(bInp.value) || 0;
+        notifyCfg(true, false);
+      });
+
+      const lnInp = document.createElement('input');
+      lnInp.type = 'number';
+      lnInp.className = 'ed-input ed-num-sm';
+      lnInp.title = 'Linienwert';
+      lnInp.value = String(cc.line.values?.[idx] ?? 0);
+      lnInp.addEventListener('input', () => {
+        cc.line.values[idx] = Number(lnInp.value) || 0;
+        notifyCfg(false, false);
+      });
+      lnInp.addEventListener('change', () => {
+        cc.line.values[idx] = Number(lnInp.value) || 0;
+        notifyCfg(true, false);
+      });
+
+      const del = iconBtn('×', 'Punkt löschen', () => {
+        cc.labels.splice(idx, 1);
+        cc.bars.values?.splice(idx, 1);
+        cc.line.values?.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      row.append(lInp, bInp, lnInp, del);
+      listWrap.appendChild(row);
+    });
+    parentEl.appendChild(listWrap);
+
+    const addComboPt = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Periode');
+    addComboPt.type = 'button';
+    addComboPt.addEventListener('click', () => {
+      cc.labels.push(`Q${cc.labels.length + 1}`);
+      cc.bars.values.push(100);
+      cc.line.values.push(15);
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addComboPt);
+  } else if (curKind === 'hbars') {
+    if (!Array.isArray(cc.rows)) cc.rows = [];
+    const mu = mk('div', 'ed-two-col');
+    mu.appendChild(
+      fieldInput('Maximalwert (max)', cc.max ?? 100, 'number', (v, c) => {
+        cc.max = Number(v) || 100;
+        notifyCfg(c, false);
+      })
+    );
+    mu.appendChild(
+      fieldInput('Einheit (unit)', cc.unit ?? '', 'text', (v, c) => {
+        cc.unit = v;
+        notifyCfg(c, false);
+      })
+    );
+    parentEl.appendChild(mu);
+
+    cc.rows.forEach((r, idx) => {
+      const box = mk('div', 'ed-subcard');
+      const row = mk('div', 'ed-rep-row');
+      const cp = document.createElement('input');
+      cp.type = 'color';
+      cp.className = 'ed-color-picker ed-cp-sm';
+      cp.value = toHexColor(r.color, '#38bdf8');
+      cp.addEventListener('input', () => {
+        r.color = cp.value;
+        notifyCfg(false, false);
+      });
+      cp.addEventListener('change', () => {
+        r.color = cp.value;
+        notifyCfg(true, false);
+      });
+
+      const lInp = document.createElement('input');
+      lInp.type = 'text';
+      lInp.className = 'ed-input';
+      lInp.placeholder = 'Label';
+      lInp.value = String(r.label ?? '');
+      lInp.addEventListener('input', () => {
+        r.label = lInp.value;
+        notifyCfg(false, false);
+      });
+      lInp.addEventListener('change', () => {
+        r.label = lInp.value;
+        notifyCfg(true, false);
+      });
+
+      const vInp = document.createElement('input');
+      vInp.type = 'number';
+      vInp.className = 'ed-input ed-num-sm';
+      vInp.value = String(r.v ?? 0);
+      vInp.addEventListener('input', () => {
+        r.v = Number(vInp.value) || 0;
+        notifyCfg(false, false);
+      });
+      vInp.addEventListener('change', () => {
+        r.v = Number(vInp.value) || 0;
+        notifyCfg(true, false);
+      });
+
+      const del = iconBtn('×', 'Balken löschen', () => {
+        cc.rows.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      row.append(cp, lInp, vInp, del);
+      box.appendChild(row);
+
+      box.appendChild(
+        fieldInput('Untertitel (sub)', r.sub ?? '', 'text', (v, c) => {
+          r.sub = v;
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(box);
+    });
+
+    const addRow = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Balken');
+    addRow.type = 'button';
+    addRow.addEventListener('click', () => {
+      cc.rows.push({ label: 'Neuer Balken', sub: '', v: 50, color: '#38bdf8' });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addRow);
+  } else if (curKind === 'gauge') {
+    parentEl.appendChild(
+      fieldInput('Bezeichnung (label)', cc.label ?? '', 'text', (v, c) => {
+        cc.label = v;
+        notifyCfg(c, false);
+      })
+    );
+    const r1 = mk('div', 'ed-two-col');
+    r1.appendChild(
+      fieldInput('Wert (value)', cc.value ?? 0, 'number', (v, c) => {
+        cc.value = Number(v) || 0;
+        notifyCfg(c, false);
+      })
+    );
+    r1.appendChild(
+      fieldInput('Maximum (max)', cc.max ?? 100, 'number', (v, c) => {
+        cc.max = Number(v) || 100;
+        notifyCfg(c, false);
+      })
+    );
+    parentEl.appendChild(r1);
+
+    const r2 = mk('div', 'ed-two-col');
+    r2.appendChild(
+      fieldInput('Einheit (unit)', cc.unit ?? '%', 'text', (v, c) => {
+        cc.unit = v;
+        notifyCfg(c, false);
+      })
+    );
+    r2.appendChild(
+      fieldInput('Dezimalstellen', cc.dec ?? 0, 'number', (v, c) => {
+        cc.dec = Number(v) || 0;
+        notifyCfg(c, false);
+      })
+    );
+    parentEl.appendChild(r2);
+    parentEl.appendChild(
+      fieldColor('Farbe', cc.color || '#38bdf8', (v, c) => {
+        cc.color = v;
+        notifyCfg(c, false);
+      })
+    );
+  } else if (curKind === 'waterfall') {
+    if (!Array.isArray(cc.steps)) cc.steps = [];
+    cc.steps.forEach((st, idx) => {
+      const box = mk('div', 'ed-subcard');
+      const row = mk('div', 'ed-rep-row');
+      const lInp = document.createElement('input');
+      lInp.type = 'text';
+      lInp.className = 'ed-input';
+      lInp.value = String(st.label ?? '');
+      lInp.addEventListener('input', () => {
+        st.label = lInp.value;
+        notifyCfg(false, false);
+      });
+      lInp.addEventListener('change', () => {
+        st.label = lInp.value;
+        notifyCfg(true, false);
+      });
+
+      const vInp = document.createElement('input');
+      vInp.type = 'number';
+      vInp.className = 'ed-input ed-num-sm';
+      vInp.value = String(st.v ?? 0);
+      vInp.addEventListener('input', () => {
+        st.v = Number(vInp.value) || 0;
+        notifyCfg(false, false);
+      });
+      vInp.addEventListener('change', () => {
+        st.v = Number(vInp.value) || 0;
+        notifyCfg(true, false);
+      });
+
+      const sel = document.createElement('select');
+      sel.className = 'ed-input ed-sel-sm';
+      ['base', 'up', 'down', 'total'].forEach((t) => {
+        const opt = document.createElement('option');
+        opt.value = t;
+        opt.textContent = t;
+        if ((st.type || 'up') === t) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('change', () => {
+        st.type = sel.value;
+        notifyCfg(true, false);
+      });
+
+      const del = iconBtn('×', 'Schritt löschen', () => {
+        cc.steps.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      row.append(lInp, vInp, sel, del);
+      box.appendChild(row);
+      parentEl.appendChild(box);
+    });
+
+    const addStep = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Wasserfall-Schritt');
+    addStep.type = 'button';
+    addStep.addEventListener('click', () => {
+      cc.steps.push({ label: 'Schritt', v: 20, type: 'up' });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addStep);
+  }
+
+  if (!Array.isArray(cfg.legend)) cfg.legend = [];
+  parentEl.appendChild(mk('div', 'ed-subsection-title', `Legende (${cfg.legend.length})`));
+  const legWrap = mk('div', 'ed-rep-list');
+  cfg.legend.forEach((entry, idx) => {
+    const colorVal = Array.isArray(entry) ? entry[0] : (entry?.color || '#38bdf8');
+    const textVal = Array.isArray(entry) ? entry[1] : (entry?.label || '');
+    const row = mk('div', 'ed-rep-row');
+
+    const cp = document.createElement('input');
+    cp.type = 'color';
+    cp.className = 'ed-color-picker ed-cp-sm';
+    cp.value = toHexColor(colorVal, '#38bdf8');
+    cp.addEventListener('input', () => {
+      cfg.legend[idx] = [cp.value, tInp.value];
+      notifyCfg(false, false);
+    });
+    cp.addEventListener('change', () => {
+      cfg.legend[idx] = [cp.value, tInp.value];
+      notifyCfg(true, false);
+    });
+
+    const tInp = document.createElement('input');
+    tInp.type = 'text';
+    tInp.className = 'ed-input';
+    tInp.value = String(textVal ?? '');
+    tInp.placeholder = 'Legendeneintrag';
+    tInp.addEventListener('input', () => {
+      cfg.legend[idx] = [cp.value, tInp.value];
+      notifyCfg(false, false);
+    });
+    tInp.addEventListener('change', () => {
+      cfg.legend[idx] = [cp.value, tInp.value];
+      notifyCfg(true, false);
+    });
+
+    const del = iconBtn('×', 'Legendeneintrag entfernen', () => {
+      cfg.legend.splice(idx, 1);
+      notifyCfg(true, true);
+    });
+    del.classList.add('danger');
+    row.append(cp, tInp, del);
+    legWrap.appendChild(row);
+  });
+  parentEl.appendChild(legWrap);
+  const addLegBtn = mk('button', 'ed-btn ed-btn-xs', '+ Legendeneintrag');
+  addLegBtn.type = 'button';
+  addLegBtn.addEventListener('click', () => {
+    cfg.legend.push(['#38bdf8', `Reihe ${cfg.legend.length + 1}`]);
+    notifyCfg(true, true);
+  });
+  parentEl.appendChild(addLegBtn);
+
+  const advDetails = document.createElement('details');
+  advDetails.className = 'ed-details';
+  const sum = document.createElement('summary');
+  sum.textContent = 'Erweitert: Chart-JSON bearbeiten';
+  advDetails.appendChild(sum);
+  const rawErr = mk('div', 'ed-json-err');
+  const rawTa = document.createElement('textarea');
+  rawTa.className = 'ed-textarea ed-code-ta';
+  rawTa.rows = 6;
+  rawTa.value = JSON.stringify(cfg.cfg, null, 2);
+  rawTa.addEventListener('change', () => {
+    try {
+      const parsed = JSON.parse(rawTa.value);
+      cfg.cfg = parsed;
+      rawErr.textContent = '';
+      notifyCfg(true, true);
+    } catch (err) {
+      rawErr.textContent = 'Ungültiges JSON: ' + err.message;
+    }
+  });
+  advDetails.append(rawTa, rawErr);
+  parentEl.appendChild(advDetails);
+}
+
+/* ============================================================================
+ * 6. NESTED MODULE EDITOR (panel.modules / grid2.columns[].modules)
+ * ============================================================================ */
+
+function buildNestedModulesEditor(parentEl, modulesArr, notifyCfg) {
+  const listWrap = mk('div', 'ed-nested-list');
+
+  modulesArr.forEach((child, idx) => {
+    if (!child || typeof child !== 'object') return;
+    if (!child.type && child.kind) {
+      const migrated = { type: child.kind, ...deepClone(child.cfg || getDefaultConfig(child.kind)) };
+      modulesArr[idx] = migrated;
+      child = migrated;
+    }
+    const childKind = child.type || 'paragraph';
+
+    const det = document.createElement('details');
+    det.className = 'ed-nested-item';
+
+    const sum = document.createElement('summary');
+    sum.className = 'ed-nested-sum';
+    sum.innerHTML =
+      `<span class="ed-nested-lbl">${esc(MODULE_ICONS[childKind] || '?')} ${esc(MODULE_NAMES[childKind] || childKind)}</span>`;
+
+    const tools = mk('span', 'ed-outline-tools');
+    const up = iconBtn('↑', 'Nach oben', () => {
+      if (idx <= 0) return;
+      const [item] = modulesArr.splice(idx, 1);
+      modulesArr.splice(idx - 1, 0, item);
+      notifyCfg(true, true);
+    }, idx === 0);
+    const dn = iconBtn('↓', 'Nach unten', () => {
+      if (idx >= modulesArr.length - 1) return;
+      const [item] = modulesArr.splice(idx, 1);
+      modulesArr.splice(idx + 1, 0, item);
+      notifyCfg(true, true);
+    }, idx >= modulesArr.length - 1);
+    const rm = iconBtn('×', 'Kindmodul löschen', () => {
+      modulesArr.splice(idx, 1);
+      notifyCfg(true, true);
+    });
+    rm.classList.add('danger');
+    tools.append(up, dn, rm);
+    sum.appendChild(tools);
+    det.appendChild(sum);
+
+    const body = mk('div', 'ed-nested-body');
+    const notifyChild = (commit = false, rebuild = false) => notifyCfg(commit, rebuild);
+    buildModuleCfgEditor(body, childKind, child, notifyChild);
+    det.appendChild(body);
+    listWrap.appendChild(det);
+  });
+
+  parentEl.appendChild(listWrap);
+
+  const addBar = mk('div', 'ed-nested-add');
+  const sel = document.createElement('select');
+  sel.className = 'ed-input';
+  NESTABLE_MODULE_KINDS.forEach((k) => {
+    const opt = document.createElement('option');
+    opt.value = k;
+    opt.textContent = MODULE_NAMES[k] || k;
+    sel.appendChild(opt);
+  });
+  const addBtn = mk('button', 'ed-btn ed-btn-sm', '+ Hinzufügen');
+  addBtn.type = 'button';
+  addBtn.addEventListener('click', () => {
+    const k = sel.value || 'paragraph';
+    modulesArr.push({ type: k, ...getDefaultConfig(k) });
+    notifyCfg(true, true);
+  });
+  addBar.append(sel, addBtn);
+  parentEl.appendChild(addBar);
+}
+
+/* ============================================================================
+ * 7. SHARED FORM FIELD HELPERS
+ * ============================================================================ */
+
+function section(titleText) {
+  const sec = mk('div', 'ed-insp-sec');
+  sec.appendChild(mk('div', 'ed-insp-sec-title', titleText));
+  return sec;
+}
+
+function fieldInput(labelText, value, type, onChange) {
+  const wrap = mk('div', 'ed-field');
+  wrap.appendChild(mk('label', 'ed-field-label', labelText));
+  const inp = document.createElement('input');
+  inp.type = type || 'text';
+  inp.className = 'ed-input';
+  inp.value = String(value ?? '');
+  inp.addEventListener('input', () => onChange(inp.value, false));
+  inp.addEventListener('change', () => onChange(inp.value, true));
+  wrap.appendChild(inp);
+  return wrap;
+}
+
+function fieldTextarea(labelText, value, rows, onChange) {
+  const wrap = mk('div', 'ed-field');
+  wrap.appendChild(mk('label', 'ed-field-label', labelText));
+  const ta = document.createElement('textarea');
+  ta.className = 'ed-textarea';
+  ta.rows = rows || 3;
+  ta.value = String(value ?? '');
+  ta.addEventListener('input', () => onChange(ta.value, false));
+  ta.addEventListener('change', () => onChange(ta.value, true));
+  wrap.appendChild(ta);
+  return wrap;
+}
+
+function fieldSelect(labelText, value, options, onChange) {
+  const wrap = mk('div', 'ed-field');
+  wrap.appendChild(mk('label', 'ed-field-label', labelText));
+  const sel = document.createElement('select');
+  sel.className = 'ed-input';
+  options.forEach((o) => {
+    const opt = document.createElement('option');
+    opt.value = o.value;
+    opt.textContent = o.label;
+    if (String(value) === String(o.value)) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  sel.addEventListener('change', () => onChange(sel.value));
+  wrap.appendChild(sel);
+  return wrap;
+}
+
+function fieldCheckbox(labelText, checked, onChange) {
+  const wrap = mk('label', 'ed-checkbox-row');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = !!checked;
+  cb.addEventListener('change', () => onChange(cb.checked));
+  wrap.append(cb, mk('span', '', labelText));
+  return wrap;
+}
+
+function fieldColor(labelText, value, onChange) {
+  const row = mk('div', 'ed-color-row');
+  row.appendChild(mk('label', 'ed-field-label', labelText));
+  const controls = mk('div', 'ed-color-controls');
+  const picker = document.createElement('input');
+  picker.type = 'color';
+  picker.className = 'ed-color-picker';
+  picker.value = toHexColor(value, '#38bdf8');
+  const hex = document.createElement('input');
+  hex.type = 'text';
+  hex.className = 'ed-input ed-color-hex';
+  hex.value = String(value || '#38bdf8');
+
+  picker.addEventListener('input', () => {
+    hex.value = picker.value;
+    onChange(picker.value, false);
+  });
+  picker.addEventListener('change', () => {
+    hex.value = picker.value;
+    onChange(picker.value, true);
+  });
+  hex.addEventListener('input', () => {
+    const val = hex.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(val)) picker.value = val;
+    onChange(val, false);
+  });
+  hex.addEventListener('change', () => onChange(hex.value.trim(), true));
+
+  controls.append(picker, hex);
+  row.appendChild(controls);
+  return row;
+}

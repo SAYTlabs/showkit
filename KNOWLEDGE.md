@@ -1,54 +1,35 @@
----
-name: showkit-framework
-description: "Tobias' Projekt showkit — Zero-Dependency-Präsentationsframework (Backbone wie PowerPoint) für animierte Web-Dashboards mit Plug-and-Play-Charts; aus dem SETTLER-Deck extrahiert; Architektur, API-Entscheidungen, Roadmap und Stand"
-display_name: "showkit-Framework"
----
+# ShowKit - Projektwissen
 
-# showkit — Präsentationsframework
+## Ursprung & Kontext
+- Entstanden aus der Analyse des SETTLER-Decks (Nov 2026) mit dem Ziel, die Präsentations-Engine vom Inhalt zu trennen und als wiederverwendbares Framework auszubauen.
+- Arbeitsverzeichnis: `/Users/tobiaspfitzner/Documents/projects/showkit` (aktueller Entwicklungsstand v1.0.0 auf `rework-wysiwyg`).
 
-## Was ist showkit
+## Architektur (v1.0.0)
+- `bin/showkit-dev.js` - Zero-Dependency HTTP-Dev-Server (`/` Präsentation, `/?edit=1` klassischer DOM-Editor, `/?edit=2` modularer WYSIWYG-Editor, `PUT /__save`, `GET /__export?format=html|pdf|pptx`, `GET /__sse` Live-Reload).
+- `bin/showkit-export.js` - Export-CLI (`--out` HTML, `--pdf` PDF, `--pptx` PPTX, `--spec`, `--title`).
+- `src/engine.js` - Präsentations-Engine (`createShow`: `mount()`, `go()`, `topic()`, `refitAll()`, `dispose()` mit vollständigem Listener-/Timer-/Observer-/CSS-Cleanup) inklusive **Auto-Fit v5**.
+- `src/style.js` - CSS-Basis-Styles, `THEME_DEFAULTS` (13 Variablen), `THEME_ALIASES`, `applyTheme()` sowie Runtime-Styles für Flow- und 16:9-Canvas-Stage (`.wysiwyg-stage-runtime`).
+- `src/charts.js` - 11 SVG-Diagrammtypen (`comboBarLine`, `lineMulti`, `groupedBars`, `hbars`, `gauge`, `waterfall`, `bar`, `donut`, `pie`, `line`, `stackedBar`) mit CSS-Theme-Variablen plus `registerChart()`.
+- `src/components.js` - UI-Komponenten (`panel`, `cardsRow`, `table`, `foot`, `legend`, `stackRow`, `staircase`, `stackCol`, `stackLegend`, `countUp`).
+- `src/dom.js` - DOM-/SVG-Hilfsfunktionen (`el`, `S`, `nf`, `pct`, `chip`).
+- `src/modules.js` - 13 deklarative Spec-Module (`heading`, `paragraph` mit `html`, `list`, `kpiCards` mit `items`, `chart`, `table`, `stackRow`, `staircase`, `stackCol`, `stackLegend`, `panel`, `grid2`, `foot`) mit Validierung + `registerModule()`.
+- `src/spec.js` & `src/spec-deck.js` - Spec-Validierung (`validateSpec`) und Hybrid-Renderer (`renderSlideBody`: automatisches Flow-Layout ohne `_editor` bzw. präzise 16:9-Stage-Positionierung bei `_editor`).
+- `src/export.js` - ES-Modul-Bundler (`bundleDeck`, inkl. Alias-Imports `as`), optimiertes `exportSpecHtml()` (kopiert nur `src/`), sowie Playwright-basierter PDF- und zero-dep OOXML-PPTX-Exporter (`buildPptxBuffer`).
+- `src/editor-wysiwyg.js` & `src/wysiwyg/{defaults,history,canvas,inspector,preview}.js` - Modularer Fabric.js-WYSIWYG-Editor mit lokalem [`vendor/fabric.min.js`](vendor/fabric.min.js), echter ShowKit-Live-Vorschau, Nested-Module-Editor (`panel`/`grid2`), verlustfreier History (max. 50) & Clipboard.
+- `src/editor.js` - Klassischer DOM-Inline-Editor (`?edit=1`).
 
-Zero-Dependency-Framework für animierte, auto-fitting Web-Präsentationen/Dashboards. Entstanden als Extraktion aus dem SETTLER-Kennzahlen-Deck (TOPSIM-Planspiel, Canvas „settler-kennzahlen-show"). Tobias nannte es: „das Backbone wie PowerPoint, als Framework". Repo liegt lokal unter `/home/user/showkit` (kann umbenannt/verschoben werden).
+## Auto-Fit v5 (das Kronjuwel)
+- Problem bei generierten Folien: Inhalt läuft bei kleineren/größeren Viewports oder vielen Datenpunkten aus dem `1280x720`-Rahmen.
+- Lösung in `fitSlide(sl)`: Binäre Suche (8 Schritte) über den `--fit`-Faktor (`0.58` .. `1.00`), prüft `scrollHeight` gegen verfügbare Höhe (`ch - pt - pb - fH - 2`) und skaliert Typografie, Abstände, `.kpi .v`, `.tchart`, `.hbars` und `.g2` proportional.
+- Bleibt im Flow-Modus Standard; visuell auf `960x540` positionierte Canvas-Folien nutzen `.wysiwyg-stage-runtime` (`aspect-ratio: 16 / 9`).
 
-## Kernentscheidungen (getroffen Nov 2026)
+## Konventionen
+- **Zero Runtime Dependencies:** `package.json` hat keine Laufzeitabhängigkeiten. `vendor/fabric.min.js` (`5.3.1`) ist für den Offline-WYSIWYG direkt eingebettet; `playwright` steht nur in `devDependencies` für E2E-Tests und PDF/PPTX-Export.
+- **ES-Module überall:** `"type": "module"`, Node.js `>= 20`, kein Transpiler/Webpack nötig.
+- **Dark-Theme-Palette (`THEME_DEFAULTS`):** `#070d1a` (`bg`), `#0f172a` (`panel`), `#38bdf8` (`blue`), `#a855f7` (`purple`) sowie `THEME_ALIASES` (`ink`, `muted`, `accent`, `accent2`).
+- **Keine Geviertstriche (Em-Dashes)** in UI-Texten und Beispiel-Copy.
+- **Tests:** `npm test` (`engine.test.js`, `spec.test.js`, `wysiwyg.test.js`, `editor-wysiwyg.test.mjs`) sowie `npm run test:e2e` (`test/e2e/wysiwyg.spec.mjs`).
 
-- **Zero Dependencies, kein Build-Zwang**: Vanilla-ESM-Module mit JSDoc-Typen statt npm-Paket mit Build. Grund: sandboxbedingte Verfügbarkeit, aber auch Tobias' Wunsch „möglichst simpel, sehr modular". Node ≥ 20 läuft direkt; npm/vite/TS können lokal später obendrauf.
-- **Authoring**: Config im Code + Live-Preview; visueller Editor später (Roadmap).
-- **Ziel-Format**: beides: Dev-Server mit Live-Reload **und** Export als self-contained Single-File-HTML.
-- **Auto-Fit**: die „v5"-Logik aus dem SETTLER-Deck ist 1:1 portiert: Live-Messung am dargestellten Zustand, aktuelle Skalierung wird herausgerechnet (`nat = deepest/cur`), `sl.animUntil`-Fenster (1,6s) sperrt Messungen während Einblend-Animationen, Nachmessung nach 1,8s korrigiert selbst. ResizeObserver je Folie, visibilitychange/load-Refits.
-
-## Architektur
-
-```
-src/engine.js      createShow(): 2D-Nav (Themen x Detail), Lazy-Build-Pump, Chrome (Progress/Topbar/Menu/Nav), fitSlide exportiert für Tests
-src/style.js      BASE_CSS (aus dem Deck portiert) + Theme via CSS Custom Properties (THEME_DEFAULTS, applyTheme)
-src/components.js panel, cardsRow, table, foot, legend, stackRow, staircase, stackCol, stackLegend, countUp (data-v/data-d)
-src/charts.js     Registry: registerChart(kind, factory) + chart(kind, cfg); built-ins: comboBarLine, lineMulti, groupedBars, hbars, gauge, waterfall
-src/export.js     ESM-Bundler (Import/Export-Strip, topologische Reihenfolge) + Single-File-HTML-Export
-bin/showkit-dev.js    Dev-Server (zero-dep, http+SSE-Live-Reload, bindet 127.0.0.1, recursive fs.watch)
-bin/showkit-export.js Export-CLI (--title)
-examples/settler-mini  Demo-Deck mit echten SETTLER-P5-Zahlen (3 Themen, 6 Folien)
-test/engine.test.js    24 Tests (DOM-Mock, Navigation, Auto-Fit-Unit-Fixtures, Registry, Lazy-Build)
-```
-
-API: `const show = createShow({brand, menuTitle, theme, fitDelay}); const t = show.topic(name); t.slide(title, (body)=>{...}, {centered, menuTitle, onShow}); show.mount(root)`.
-
-## Konventionen & Stolpersteine
-
-- Module dürfen nach Bundling keine Namenskollisionen haben (alle Top-Level-Namen eindeutig halten).
-- Der Export-Bundler versteht nur einzeilige `import {...} from './x.js';` und `export const/function` (kein default, kein `export {}`).
-- Test-Mock: `window.ResizeObserver` muss am Mock-Window-Objekt explizit exposet werden (Browser: window===globalThis, Node-Mock nicht).
-- endAnim trägt Handler-Referenz in `el._ea` (kein Listener-Leak bei abgebrochenen Animationen).
-- Keine Em-Dashes in nutzerlesbaren Texten (Deck-/Framework-Konvention).
-
-## Stand & Roadmap
-
-v0.1.2-Versuch (Nov 2026): Tobias hat das Übergabe-Prompt einem externen Agenten gegeben, der 11 Robustheits-Fixes meldete (Division-durch-Null-Guards in allen Charts + components + dom.js isFinite-Guards, endAnim-Verfeinerung, Bundler: mehrzeilige Imports + export-default-Strip, 46 Tests grün). Fixes sind NICHT in der Sandbox-Kopie (Reset), sondern in Tobias' lokalem Repo, das seit v0.1.2-Versuch **kanonisch** ist (er commit/pusht dort); ZIP-Artefakte hier sind veraltet und nur Referenz. Meine Review-Flags an den Fix-Stand: (1) waterfall-Guard `Math.max(maxV,1)` verfälscht die Achsskalierung bei kleinen legitimen Werten, besser nur `maxV||1`; (2) `export default` still strippen ist gefährlich: `export default function(){}` wird nach Strip zu ungültigem `function(){}`-Statement; besser laut werfen mit klarer Meldung (Bundler-Philosophie: absichtliche Einschränkungen schlagen fehl, sobald sie nicht unterstützt werden). Noch offen: visueller Editor, TS-Deklarationen, mehr Diagrammtypen, PDF/PPTX-Export, mehrere Shows pro Seite, Chart-Farben auf Theme-Variablen umstellen, dispose-API.
-
-Wichtig für künftige Sessions: Die Sandbox kann zwischen Turns zurückgesetzt werden (dann ist /home/user/showkit weg). Wiederherstellung: `unzip /home/user/artifacts/showkit-v0.1.1.zip -d /home/user/showkit` (Artefakte bleiben erhalten). Tobias' Workflow: Preview soll immer laufen ohne eigenen Terminal-Prozess (kanonisch: VSCode-Background-Task, alternativ systemd).
-
-Verbindung zum Planspiel: das Original-Deck bleibt als Canvas „settler-kennzahlen-show" (v5) bestehen; showkit ist die generalisierte Weiterentwicklung. Das SETTLER-Deck kann später als showkit-Deck nachgebaut werden.
-
-## Neubau-Spezifikation (Nov 2026)
-
-Tobias entschied, showkit **von null in einem neuen lokalen Repo mit einem KI-Agenten neu bauen** zu lassen (kanonisch bleibt sein lokales Repo). Dafür erstellt: Canvas „showkit-neubau-spec" (type text/markdown) mit vollständiger Agenten-Spezifikation: Produktvision, Grundsätze (zero-dep, ESM, JSDoc, laut scheitern), Repo-Struktur + package.json, API, Engine-Details inkl. komplettem v5-Auto-Fit-Code + Fehlergeschichte v1-v5 (scrollHeight, Origin-Bug, avail=0-Bail, noanim-Restart-Doppelrefresh), Chart-Registry + 6 Typen + Robustheitsregeln (korrekt: waterfall `maxV||1`, Bundler wirft bei default export statt still zu strippen; beide Review-Flags eingearbeitet), Komponenten, Theme, generisches Demo-Deck (Beispiel „Demo AG · Quartals-Reporting", alle Zahlen fiktiv; Tobias' Wunsch: showkit soll ein reines Framework ohne SETTLER-Bezug werden, Decks wie das SETTLER-Deck baut er später selbst damit), vollständige Testliste mit Mock-Fallstricken (window.ResizeObserver exposeren, steuerbare performance.now), Export-Regeln, Dev-Server + VSCode-Task + systemd, bewusste Einschränkungen, Roadmap, 6 harte Abnahmekriterien. Zweck: das Dokument dem ausführenden Agenten als Startdatei/Source of Truth geben.
+## Stand & Meilensteine
+- **v0.1.x:** Core-Engine mit Auto-Fit v5, erste Charts/Komponenten, JS-Demo, Dev-Server & HTML-Bundler, DOM-Editor (`?edit=1`) und erstes JSON-Spec-Grundgerüst.
+- **v1.0.0 (`rework-wysiwyg`):** Vollständige Produktreife mit `dispose()`-Lifecycle, allen 11 SVG-Charts mit CSS-Variablen, allen 13 Spec-Modulen, Hybrid-Layout (Flow + 16:9 Canvas Stage `_editor`), modularem WYSIWYG-Editor (`src/wysiwyg/*`, echte ShowKit-Live-Vorschau, Nested-Editor, `PUT /__save`, Theme-Inspector), vendortem `vendor/fabric.min.js`, PDF- und PPTX-Export sowie E2E-Testsuite (inklusive Bereinigung früherer Editor-Altlasten).

@@ -1,0 +1,200 @@
+/**
+ * @file history.js: Pure, DOM-free helpers for lossless Undo/Redo snapshots,
+ * clipboard copy/paste/duplicate, and scaled Fabric dimension calculation.
+ */
+
+/**
+ * Deep-clones JSON-compatible data structures without mutating inputs.
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+export function deepClone(value) {
+  if (value == null) return value;
+  return JSON.parse(JSON.stringify(value));
+}
+
+/**
+ * Computes actual pixel dimensions from a Fabric object's base size and scale.
+ * @param {{ width?: number, height?: number, scaleX?: number, scaleY?: number } | null | undefined} fabricObj
+ * @returns {{ w: number, h: number }}
+ */
+export function calcScaledDimensions(fabricObj) {
+  if (!fabricObj) return { w: 0, h: 0 };
+  const w = Math.round((fabricObj.width || 0) * (fabricObj.scaleX || 1));
+  const h = Math.round((fabricObj.height || 0) * (fabricObj.scaleY || 1));
+  return { w, h };
+}
+
+/**
+ * Extracts a pure serializable module snapshot ({ id, kind, cfg, _editor }).
+ * @param {Object} mod
+ * @returns {{ id?: string, kind: string, cfg: Object, _editor: { x: number, y: number, w: number, h: number } }}
+ */
+export function snapshotModule(mod) {
+  const kind = mod.kind || mod.type;
+  let cfg;
+  if (mod.cfg && typeof mod.cfg === 'object') {
+    cfg = deepClone(mod.cfg);
+  } else {
+    cfg = {};
+    for (const k of Object.keys(mod)) {
+      if (k === 'id' || k === 'kind' || k === 'type' || k === '_editor' || k === 'fabricObj') continue;
+      cfg[k] = deepClone(mod[k]);
+    }
+  }
+
+  let _editor;
+  if (mod.fabricObj) {
+    const dims = calcScaledDimensions(mod.fabricObj);
+    _editor = {
+      x: Math.round(mod.fabricObj.left ?? mod._editor?.x ?? 0),
+      y: Math.round(mod.fabricObj.top ?? mod._editor?.y ?? 0),
+      w: dims.w,
+      h: dims.h
+    };
+  } else if (mod._editor) {
+    _editor = {
+      x: Math.round(mod._editor.x ?? 0),
+      y: Math.round(mod._editor.y ?? 0),
+      w: Math.round(mod._editor.w ?? 240),
+      h: Math.round(mod._editor.h ?? 120)
+    };
+  } else {
+    _editor = {
+      x: Math.round(mod.x ?? 100),
+      y: Math.round(mod.y ?? 100),
+      w: Math.round(mod.w ?? 240),
+      h: Math.round(mod.h ?? 120)
+    };
+  }
+
+  const out = { kind, cfg, _editor };
+  if (mod.id !== undefined) out.id = mod.id;
+  return out;
+}
+
+/**
+ * Creates a new immutable history state container.
+ * @param {number} [maxEntries=50]
+ * @returns {{ entries: Array, index: number, maxEntries: number }}
+ */
+export function createHistoryState(maxEntries = 50) {
+  return { entries: [], index: -1, maxEntries: Math.max(1, maxEntries | 0) };
+}
+
+/**
+ * Returns whether an undo step is currently available.
+ * @param {{ entries: Array, index: number }} state
+ * @returns {boolean}
+ */
+export function canUndo(state) {
+  return !!(state && state.index > 0 && state.entries.length > 1);
+}
+
+/**
+ * Returns whether a redo step is currently available.
+ * @param {{ entries: Array, index: number }} state
+ * @returns {boolean}
+ */
+export function canRedo(state) {
+  return !!(state && state.index >= 0 && state.index < state.entries.length - 1);
+}
+
+/**
+ * Pushes a deep-cloned snapshot onto the history stack, discarding any forward
+ * redo branch after the current index and enforcing maxEntries.
+ * @param {{ entries: Array, index: number, maxEntries: number }} state
+ * @param {any} snapshot
+ * @returns {{ entries: Array, index: number, maxEntries: number }}
+ */
+export function pushHistorySnapshot(state, snapshot) {
+  const base = state || createHistoryState();
+  const maxEntries = base.maxEntries || 50;
+  const cloned = Array.isArray(snapshot)
+    ? snapshot.map((item) => (item && (item.kind || item.type) ? snapshotModule(item) : deepClone(item)))
+    : deepClone(snapshot);
+
+  const nextEntries = base.entries.slice(0, base.index + 1);
+  nextEntries.push(cloned);
+  while (nextEntries.length > maxEntries) nextEntries.shift();
+
+  return {
+    entries: nextEntries,
+    index: nextEntries.length - 1,
+    maxEntries
+  };
+}
+
+/**
+ * Moves one step backward in history without clearing the forward redo entries.
+ * @param {{ entries: Array, index: number, maxEntries: number }} state
+ * @returns {{ state: { entries: Array, index: number, maxEntries: number }, snapshot: any }}
+ */
+export function undoSnapshot(state) {
+  if (!canUndo(state)) return { state, snapshot: null };
+  const nextIndex = state.index - 1;
+  const nextState = {
+    entries: state.entries,
+    index: nextIndex,
+    maxEntries: state.maxEntries
+  };
+  return {
+    state: nextState,
+    snapshot: deepClone(state.entries[nextIndex])
+  };
+}
+
+/**
+ * Moves one step forward in history.
+ * @param {{ entries: Array, index: number, maxEntries: number }} state
+ * @returns {{ state: { entries: Array, index: number, maxEntries: number }, snapshot: any }}
+ */
+export function redoSnapshot(state) {
+  if (!canRedo(state)) return { state, snapshot: null };
+  const nextIndex = state.index + 1;
+  const nextState = {
+    entries: state.entries,
+    index: nextIndex,
+    maxEntries: state.maxEntries
+  };
+  return {
+    state: nextState,
+    snapshot: deepClone(state.entries[nextIndex])
+  };
+}
+
+/**
+ * Creates a deep-cloned clipboard payload preserving kind, cfg, and _editor bounds.
+ * @param {Object | null | undefined} mod
+ * @returns {{ kind: string, cfg: Object, _editor: { x: number, y: number, w: number, h: number } } | null}
+ */
+export function cloneModuleForClipboard(mod) {
+  if (!mod || !(mod.kind || mod.type)) return null;
+  const snap = snapshotModule(mod);
+  delete snap.id;
+  return snap;
+}
+
+/**
+ * Creates a new module payload from a clipboard entry with a positional offset
+ * while preserving full cfg and _editor.w / _editor.h.
+ * @param {Object | null | undefined} clipboardMod
+ * @param {number | { x?: number, y?: number }} [offset=20]
+ * @param {string} [newId]
+ * @returns {{ id?: string, kind: string, cfg: Object, _editor: { x: number, y: number, w: number, h: number } } | null}
+ */
+export function createPastedModule(clipboardMod, offset = 20, newId) {
+  if (!clipboardMod || !(clipboardMod.kind || clipboardMod.type)) return null;
+  const base = cloneModuleForClipboard(clipboardMod);
+  const dx = typeof offset === 'number' ? offset : (offset?.x ?? 20);
+  const dy = typeof offset === 'number' ? offset : (offset?.y ?? 20);
+  base._editor = {
+    x: Math.round(base._editor.x + dx),
+    y: Math.round(base._editor.y + dy),
+    w: base._editor.w,
+    h: base._editor.h
+  };
+  if (newId !== undefined && newId !== null) base.id = newId;
+  return base;
+}

@@ -1,627 +1,156 @@
-# 🏗 WYSIWYG Editor Architecture
+# ShowKit Architektur (v1.0.0)
 
-## 📁 Directory Structure
+**Stand:** November 2026 (`rework-wysiwyg`)
+**Ziel:** Zero-Dependency HTML5/SVG Präsentations- und Dashboard-Framework mit Hybrid-Layout, modularem Browser-WYSIWYG-Editor (`?edit=2`), Dev-Server und Single-File HTML-, PDF- sowie PPTX-Export.
 
-```
+---
+
+## 1. Systemüberblick & Dateibaum
+
+```text
 showkit/
+├── package.json                  # Scripts (dev, dev:spec, export, export:spec, test*); 0 Runtime-Deps; playwright in devDependencies
+├── bin/
+│   ├── showkit-dev.js            # HTTP-Dev-Server: /, /?edit=1, /?edit=2, PUT /__save, GET /__export, GET /__sse
+│   └── showkit-export.js         # CLI: --out (.html), --pdf (.pdf), --pptx (.pptx), --spec, --title
 ├── src/
-│   ├── editor-wysiwyg.js       # Legacy file (kept for reference)
-│   └── editor/
-│       ├── index.js            # Main editor entry point
-│       ├── core/
-│       │   ├── canvas.js       # Canvas management
-│       │   ├── modules.js      # Module creation and management
-│       │   ├── state.js        # Editor state and history
-│       │   └── spec.js         # SPEC import/export
-│       ├── ui/
-│       │   ├── palette.js      # Module palette
-│       │   ├── properties.js   # Properties panel
-│       │   ├── toolbar.js      # Editor toolbar
-│       │   └── dialogs.js      # Modal dialogs
-│       └── utils/
-│           ├── snapping.js     # Snapping logic
-│           ├── zoom.js         # Zoom and pan
-│           ├── dragdrop.js     # Drag and drop
-│           └── helpers.js      # Utility functions
-├── test/
-│   ├── unit/
-│   │   └── *.test.js           # Unit tests
-│   └── e2e/
-│       └── *.spec.js           # E2E tests
-├── docs/
-│   ├── PLAN.md                 # Development plan
-│   ├── ARCHITECTURE.md         # This file
-│   ├── TODO.md                 # Task list
-│   └── CHANGELOG.md            # Change history
-└── examples/
-    └── test/
-        └── deck-spec.json     # Test SPEC file
+│   ├── engine.js                 # Core-Engine (createShow, mount, go, refitAll, dispose, Auto-Fit v5)
+│   ├── style.js                  # THEME_DEFAULTS (13 Vars), THEME_ALIASES, applyTheme(), Stage-/Flow-/Canvas-CSS
+│   ├── dom.js                    # DOM-/SVG-Helper: el(), S(), nf(), pct(), chip()
+│   ├── components.js             # UI-Bausteine: panel, cardsRow, table, foot, legend, stackRow, staircase, stackCol, stackLegend, countUp
+│   ├── charts.js                 # 11 SVG-Diagramm-Renderer + registerChart() + getChartRenderer()
+│   ├── modules.js                # 13 Spec-Module (render + validate) + registerModule() + renderModule()
+│   ├── spec.js                   # validateSpec(), renderSlideBody() (Hybrid Flow / Stage), renderSpec()
+│   ├── spec-deck.js              # Boot-Einstiegspunkt für JSON-Spec-Decks (bootSpec)
+│   ├── export.js                 # ES-Modul-Bundler + HTML/PDF/PPTX Exporter (exportSpecHtml, buildPptxBuffer)
+│   ├── editor.js                 # Klassischer DOM-Inline-Editor (?edit=1)
+│   ├── editor-wysiwyg.js         # Modularer WYSIWYG-Editor Orchestrator (?edit=2)
+│   └── wysiwyg/
+│       ├── defaults.js           # STAGE_WIDTH/HEIGHT (960x540), Defaults für 13 Module & 11 Charts
+│       ├── history.js            # Pure State-/Geometrie-Funktionen: deepClone, History (max 50), Clipboard
+│       ├── canvas.js             # Fabric.js-Controller, Raster (20px), Smart-Guides, Zoom, Auto-Layout
+│       ├── inspector.js          # Outline-Baum + 3-Tab-Inspector (Modul, Folie, Deck) inkl. Nested-Editor
+│       └── preview.js            # Echte ShowKit-Live-Vorschau (Split & Modal) + specToMarkdown()
+├── vendor/
+│   └── fabric.min.js             # Lokal vendoriertes Fabric.js 5.3.1 (311 KB, offline-fähig)
+├── examples/
+│   ├── demo/                     # JS-API Demo (deck.js, data.js)
+│   └── spec-demo/                # JSON-Spec Demo (deck-spec.json)
+└── test/
+    ├── engine.test.js            # Core-Engine, dispose(), Auto-Fit, Charts, Bundler
+    ├── spec.test.js              # Spec-Validierung, alle 13 Module, alle 11 Charts, Hybrid-Layout
+    ├── wysiwyg.test.js           # Pure WYSIWYG Defaults, History, Clipboard, Auto-Layout
+    ├── editor-wysiwyg.test.mjs   # Workbench-Integrationstests (?edit=2)
+    ├── mock.js                   # DOM-Mock für Node-Tests
+    └── e2e/wysiwyg.spec.mjs      # Playwright Browser-E2E-Suite
 ```
+
+Alle Dateien unter `src/` und `bin/` nutzen natives **ES-Modul-JavaScript** (`"type": "module"` in `package.json`, Node `>= 20`). Es existiert kein Transpiler und kein externer Bundler-Laufzeitzwang.
 
 ---
 
-## 🔧 Core Components
+## 2. Core-Engine & Rendering-Pipeline (`src/engine.js`, `src/style.js`)
 
-### 1. Canvas Manager (`core/canvas.js`)
-**Responsibilities:**
-- Initialize and manage Fabric.js canvas
-- Handle canvas resizing
-- Manage viewport transformations (zoom/pan)
-- Render all modules
+### Lebenszyklus von `createShow(options)`
 
-**Key Functions:**
-```javascript
-function initCanvas(container, options)
-function resizeCanvas(width, height)
-function setZoom(level, centerPoint)
-function panCanvas(dx, dy)
-function renderAll()
-```
+`createShow(options)` erzeugt eine gekapselte Präsentationsinstanz mit folgender API:
 
-### 2. Module Manager (`core/modules.js`)
-**Responsibilities:**
-- Create fabric objects for all module types
-- Manage module lifecycle (add, remove, update)
-- Handle module selection
-- Manage module properties
+- `mount(selectorOrEl?)`: Baut Topbar, Fortschrittsleiste, `stage` (`stageWidth x stageHeight`, Standard `1280x720`), Folien-Container, Presenter-Notizen-Overlay und Navigations-Drawer in das DOM auf, wendet das Theme über `applyTheme()` an, startet `ResizeObserver` sowie Event-Listener und ruft initial `go(0)` + `refitAll()` auf.
+- `go(idx)`: Aktiviert die gewünschte Folie innerhalb des aktiven Topics, startet Zahl-Animationen (`countUp`) und passt `--fit` über `fitSlide()` an.
+- `topic(name)`: Wechselt das aktive Topic und setzt auf Folie `0` des Topics.
+- `refitAll()`: Führt Auto-Fit v5 auf allen Folien nach Viewport-Änderungen neu aus.
+- **`dispose()`**: Sauberer Teardown für Tests, SPAs und Re-Mounts:
+  1. Entfernt alle registrierten `window`-/`document`-Listener (`keydown`, `resize`, `fullscreenchange`, Navigation-Buttons)
+  2. Stoppt alle laufenden Timer, `requestAnimationFrame`- und `requestIdleCallback`-Handles sowie den `ResizeObserver`
+  3. Führt Slide-eigene Cleanup-Callbacks aus und leert `rootEl`
+  4. Dekrementiert den globalen Mount-Zähler `engineActiveMounts` und entfernt `#showkit-base-css` / `#showkit-deck-css`, sobald keine aktive Instanz mehr gemountet ist
+  5. Setzt internen Zustand zurück, sodass ein erneutes `mount()` problemlos möglich ist
 
-**Key Functions:**
-```javascript
-function createModule(kind, options)
-function addModule(module, x, y)
-function removeModule(module)
-function updateModule(module, properties)
-function selectModule(module)
-function getSelectedModules()
-```
+### Auto-Fit v5 (`fitSlide(sl)`)
 
-### 3. State Manager (`core/state.js`)
-**Responsibilities:**
-- Maintain editor state
-- Implement undo/redo functionality
-- Track changes for dirty state
-- Save/load editor state
+Jede Folie skaliert ihren Content-Container `.fit` über die CSS-Variable `--fit` (`0.58 .. 1.00`):
+1. Ausgangsmessung bei `--fit: 1`. Passt `scrollHeight` in die verfügbare Folienhöhe (`ch - pt - pb - fH - 2`), bleibt `--fit = 1`.
+2. Bei Überlauf führt `fitSlide` eine binäre Suche (8 Iterationen) über den Bereich `[0.58, 1.0]` durch, bis der Inhalt ohne vertikales Abschneiden passt.
+3. Über CSS-Regeln skalieren Typografie, Abstände, KPI-Karten (`.kpi .v`), Diagramm-Container (`.tchart`, `.hbars`) und 2-Spalten-Gitter (`.g2`) proportional mit `--fit`.
 
-**Key Functions:**
-```javascript
-function saveState()
-function undo()
-function redo()
-function canUndo()
-function canRedo()
-function markDirty()
-function markClean()
-function isDirty()
-```
+### Theme-System (`src/style.js`)
 
-### 4. SPEC Manager (`core/spec.js`)
-**Responsibilities:**
-- Import SPEC files
-- Export current state as SPEC
-- Validate SPEC format
-- Convert between SPEC and internal format
-
-**Key Functions:**
-```javascript
-function importSPEC(spec)
-function exportSPEC()
-function validateSPEC(spec)
-function specToEditor(spec)
-function editorToSPEC()
-```
+- `THEME_DEFAULTS`: 13 kanonische Farbvariablen (`bg`, `panel`, `panel2`, `line`, `txt`, `mut`, `blue`, `green`, `lime`, `amber`, `red`, `purple`, `slate`).
+- `THEME_ALIASES`: Kompatibilitäts-Mapping (`ink` -> `txt`, `muted` -> `mut`, `accent` -> `blue`, `accent2`/`accent-2` -> `purple`).
+- `applyTheme(root, theme)` setzt die aufgelösten Werte als CSS Custom Properties (`--bg`, `--blue`, ...).
 
 ---
 
-## 🎨 UI Components
+## 3. Chart-Subsystem (`src/charts.js`)
 
-### 1. Palette (`ui/palette.js`)
-**Responsibilities:**
-- Display available module types
-- Organize modules into categories
-- Handle drag start for modules
-- Provide search functionality
+Die Registry in [`src/charts.js`](../src/charts.js) stellt **11 eingebaute SVG-Chart-Typen** bereit und erlaubt Erweiterungen per `registerChart(kind, fn)`:
 
-**Categories:**
-- **Text:** heading, paragraph, list, foot
-- **Data:** kpiCards, chart, table
-- **Layout:** panel, grid2
+- **Multi-Dimensionale & Vergleichs-Charts:** `comboBarLine`, `lineMulti`, `groupedBars`, `hbars`, `stackedBar`
+- **Einfache Datenreihen & KPI-Visuals:** `bar`, `line` (Adapter auf `lineMulti`), `donut`, `pie` (`donut` mit `innerRadius: 0`), `gauge`, `waterfall`
 
-**Key Functions:**
-```javascript
-function initPalette(container)
-function addModuleType(kind, category, icon, label)
-function getModuleTypes()
-function searchModules(query)
-```
-
-### 2. Properties Panel (`ui/properties.js`)
-**Responsibilities:**
-- Display properties of selected module(s)
-- Allow editing of module properties
-- Show appropriate editors for each property type
-- Handle property changes
-
-**Property Types:**
-- Text
-- Number
-- Boolean
-- Color
-- Select
-- Array
-- Object
-
-**Key Functions:**
-```javascript
-function initPropertiesPanel(container)
-function showProperties(module)
-function hideProperties()
-function updateProperty(module, key, value)
-function renderPropertyEditor(module, key, value)
-```
-
-### 3. Toolbar (`ui/toolbar.js`)
-**Responsibilities:**
-- Provide quick access to common actions
-- Show editor status (zoom level, etc.)
-- Handle toolbar button clicks
-
-**Default Buttons:**
-- Undo
-- Redo
-- Save
-- Export
-- Zoom In
-- Zoom Out
-- Reset Zoom
-- Snapping Toggle
-
-**Key Functions:**
-```javascript
-function initToolbar(container)
-function addButton(id, icon, label, callback)
-function updateToolbarState()
-```
-
-### 4. Dialogs (`ui/dialogs.js`)
-**Responsibilities:**
-- Show modal dialogs for various purposes
-- Handle dialog interactions
-- Manage dialog lifecycle
-
-**Dialog Types:**
-- Save Confirmation
-- Export Options
-- Import File Select
-- Error Messages
-- Help/About
-
-**Key Functions:**
-```javascript
-function showDialog(type, options)
-function hideDialog()
-function confirmSave()
-function showExportDialog()
-function showImportDialog()
-```
+Alle Renderer erzeugen reines, responsives SVG und referenzieren konsistent die Theme-Variablen `--line`, `--mut`, `--txt`, `--blue`, `--purple`, `--green`, `--amber`, `--red`, `--lime`, `--slate`.
 
 ---
 
-## 🔌 Utility Modules
+## 4. Deklaratives Spec-System & Hybrid-Layout (`src/modules.js`, `src/spec.js`)
 
-### 1. Snapping (`utils/snapping.js`)
-**Responsibilities:**
-- Calculate snap positions for modules
-- Handle grid snapping
-- Handle edge snapping (module to module)
-- Provide visual snap indicators
+### Modul-Registry (`src/modules.js`)
 
-**Configuration:**
-```javascript
-const SNAP_GRID = 20;      // Grid size in pixels
-const SNAP_DISTANCE = 10;  // Max distance to snap
-const SNAP_ENABLED = true; // Enable/disable snapping
+Jedes der **13 eingebauten Module** registriert ein Paar `{ category, validate(m), render(m, slide, helpers) }`:
+- **Text (`src/modules.js`):** `heading`, `paragraph` (`html`), `list` (`items`, `ordered?`)
+- **Data:** `kpiCards` (`items`), `chart` (`kind`, `cfg`, `legend?`, `fmt?`), `table` (`headers`, `rows`), `stackRow` (`name`, `parts`), `staircase` (`steps`, `title?`, `color?`, `total?`), `stackCol` (`segs`, `total?`, `height?`), `stackLegend` (`segs`)
+- **Layout:** `panel` (`title?`, `modules`), `grid2` (`columns`), `foot` (`html`)
+
+### Hybrid-Layout (`renderSlideBody(slide, body)` in `src/spec.js`)
+
+```text
+Slide aus deck-spec.json
+        │
+        ▼
+  (slide.layout !== 'flow') UND (slide.layout === 'canvas' ODER mind. ein Modul hat numerisches _editor.x/y)
+        ├── NEIN (Flow-Layout, Standard) ──▶ Module direkt in body einhängen (Flex/Grid + Auto-Fit v5)
+        └── JA   (16:9 Canvas Stage)      ──▶ .wysiwyg-stage-runtime (aspect-ratio: 16 / 9)
+                                               └─ .wysiwyg-module-runtime je Modul:
+                                                  left = _editor.x / 960 * 100%
+                                                  top  = _editor.y / 540 * 100%
+                                                  width/height analog prozentual
 ```
 
-**Key Functions:**
-```javascript
-function calculateSnapPosition(module, x, y)
-function snapToGrid(x, y)
-function snapToEdges(module, x, y)
-function enableSnapping()
-function disableSnapping()
-function toggleSnapping()
-```
-
-### 2. Zoom (`utils/zoom.js`)
-**Responsibilities:**
-- Handle zoom in/out
-- Manage zoom level and limits
-- Handle panning
-- Calculate viewport transformations
-
-**Configuration:**
-```javascript
-const MIN_ZOOM = 0.1;      // Minimum zoom level
-const MAX_ZOOM = 3.0;      // Maximum zoom level
-const ZOOM_STEP = 0.1;     // Zoom increment
-const DEFAULT_ZOOM = 1.0; // Default zoom level
-```
-
-**Key Functions:**
-```javascript
-function zoomIn(centerPoint)
-function zoomOut(centerPoint)
-function setZoom(level, centerPoint)
-function getZoom()
-function pan(dx, dy)
-function resetZoom()
-```
-
-### 3. Drag & Drop (`utils/dragdrop.js`)
-**Responsibilities:**
-- Handle drag start from palette
-- Handle drag over canvas
-- Handle drop on canvas
-- Provide visual feedback during drag
-
-**Key Functions:**
-```javascript
-function setupDragStart(element, moduleType)
-function setupDropZone(container, callback)
-function handleDragOver(event)
-function handleDrop(event, x, y)
-```
-
-### 4. Helpers (`utils/helpers.js`)
-**Responsibilities:**
-- Common utility functions
-- Color manipulation
-- Geometry calculations
-- Event handling helpers
-
-**Key Functions:**
-```javascript
-function clamp(value, min, max)
-function throttle(func, delay)
-function debounce(func, delay)
-function parseColor(color)
-function colorToHex(color)
-function hexToRgb(hex)
-function rgbToHex(r, g, b)
-function generateId()
-function deepClone(obj)
-function deepMerge(target, source)
-```
+Dadurch arbeiten handgeschriebene oder KI-generierte Flow-Decks und visuell frei positionierte Canvas-Folien in derselben Präsentation problemlos nebeneinander.
 
 ---
 
-## 📊 Data Flow
+## 5. Modularer WYSIWYG-Editor (`?edit=2`)
 
-### Module Creation Flow
-```
-User drags module from palette
-    ↓
-Palette: handleDragStart(moduleType)
-    ↓
-DragDrop: setupDragStart()
-    ↓
-User drops on canvas
-    ↓
-DragDrop: handleDrop(x, y)
-    ↓
-Canvas: calculateSnapPosition(x, y)
-    ↓
-ModuleManager: createModule(kind)
-    ↓
-ModuleManager: addModule(module, snappedX, snappedY)
-    ↓
-StateManager: saveState()
-    ↓
-Canvas: renderAll()
-```
+[`src/editor-wysiwyg.js`](../src/editor-wysiwyg.js) koordiniert 5 spezialisierte Submodule unter `src/wysiwyg/`:
 
-### Property Editing Flow
-```
-User selects module
-    ↓
-ModuleManager: selectModule(module)
-    ↓
-PropertiesPanel: showProperties(module)
-    ↓
-User changes property
-    ↓
-PropertiesPanel: updateProperty(module, key, value)
-    ↓
-ModuleManager: updateModule(module, {key: value})
-    ↓
-StateManager: saveState()
-    ↓
-Canvas: renderAll()
-```
+1. **[`src/wysiwyg/defaults.js`](../src/wysiwyg/defaults.js):** Definiert `STAGE_WIDTH = 960`, `STAGE_HEIGHT = 540`, `MODULE_KINDS` (13), `CHART_KINDS` (11), Standardgrößen (`MODULE_SIZES`), Farben, Icons und Factory-Funktionen (`getDefaultConfig()`, `getDefaultChartConfig()`).
+2. **[`src/wysiwyg/history.js`](../src/wysiwyg/history.js):** Reine, DOM-unabhängige Logik für Deep-Clone, Skalierungsberechnung (`calcScaledDimensions`), Slide-History (Stack bis 50 Snapshots mit Undo/Redo) und Zwischenablage (`cloneModuleForClipboard`, `createPastedModule` mit `+20px` Offset).
+3. **[`src/wysiwyg/canvas.js`](../src/wysiwyg/canvas.js):** Kapselt Fabric.js (`vendor/fabric.min.js` lokal, CDN als Fallback). Zeichnet präzise Modul-Previews (inklusive verschachtelter `panel`/`grid2`-Inhalte), übernimmt Auto-Layout für Flow-Folien, `20px`-Grid, Smart-Guides (`10px` Fangradius), Zoom (`0.25x..4.0x`, `fitToView`), Drag & Drop aus der Palette, Touch-Gesten und `2x`-PNG-Export.
+4. **[`src/wysiwyg/inspector.js`](../src/wysiwyg/inspector.js):**
+   - `renderOutline()`: Topic-/Folien-Navigation mit Inline-Rename, Duplizieren, Verschieben, Löschen und Modulliste.
+   - `renderInspector()`: 3 Tabs (`module`, `slide`, `deck`) mit Geometrie-/Z-Order-Steuerung, Spezialeditoren für alle 13 Modultypen, visuellem Chart-Editor (alle 11 Typen + `adaptChartConfig`), visuellem Tabellen-Editor, rekursivem `buildNestedModulesEditor` (`panel` & `grid2`), `"Flow-Layout wiederherstellen"` sowie Deck-Meta- und 7-Farben-Theme-Editor.
+5. **[`src/wysiwyg/preview.js`](../src/wysiwyg/preview.js):** Rendert über `renderModule()` + `applyTheme()` eine echte `1280x720`-ShowKit-Folie (dynamisch skaliert in Split-Panel oder Vollbild-Modal), unterstützt Live-/Markdown-Umschaltung (`specToMarkdown`) und den direkten Start in den Präsentationsmodus (`/?s=<index>`).
 
-### Undo/Redo Flow
-```
-User presses Ctrl+Z
-    ↓
-Keyboard: handleKeyDown(event)
-    ↓
-StateManager: undo()
-    ↓
-StateManager: restorePreviousState()
-    ↓
-ModuleManager: restoreModules(state.modules)
-    ↓
-Canvas: restoreViewport(state.viewport)
-    ↓
-Canvas: renderAll()
-```
+### Klassischer DOM-Editor (`?edit=1`)
+
+[`src/editor.js`](../src/editor.js) bleibt für schnelle Text- und Notiz-Edits ohne Fabric-Canvas als schlanke Alternative über `/?edit=1` erhalten.
 
 ---
 
-## 🎯 Module Types
+## 6. Dev-Server & Export-Pipeline (`bin/`, `src/export.js`)
 
-### Text Modules
-| Kind | Description | Properties |
-|------|-------------|------------|
-| heading | Section heading | text, level (1-6), color, fontSize, fontFamily |
-| paragraph | Text paragraph | text, color, fontSize, fontFamily, lineHeight |
-| list | Bullet list | items (array), color, fontSize, fontFamily |
-| foot | Footer text | text, color, fontSize, fontFamily |
+### Dev-Server (`bin/showkit-dev.js`)
 
-### Data Modules
-| Kind | Description | Properties |
-|------|-------------|------------|
-| kpiCards | KPI cards display | cards (array of {title, value, color, icon}) |
-| chart | Data chart | chartType (gauge/serie/pie), data, colors, options |
-| table | Data table | columns, rows, header, cellPadding, cellColor |
+- Erkennt anhand des übergebenen Deck-Verzeichnisses automatisch `deck-spec.json` (Spec-Modus) vs. `deck.js` (Code-Modus).
+- Liefert statische Assets aus dem Projekt-Root (u. a. `/src/*` und `/vendor/fabric.min.js`).
+- `PUT /__save`: Persistiert das gespeicherte JSON direkt in `deck-spec.json` (bzw. Override-Block in `deck.js`).
+- `GET /__export?format=html|pdf|pptx`: Startet den passenden Exporter aus [`src/export.js`](../src/export.js) und liefert die Datei als Download.
+- `GET /__sse`: Server-Sent Events bei Änderungen im Deck-Ordner oder `src/` für Live-Reload.
 
-### Layout Modules
-| Kind | Description | Properties |
-|------|-------------|------------|
-| panel | Container panel | backgroundColor, borderColor, borderWidth, padding |
-| grid2 | 2-column grid | gap, columnWidths, backgroundColor |
+### Single-File HTML-, PDF- & PPTX-Exporter (`src/export.js`, `bin/showkit-export.js`)
 
----
-
-## 🔄 State Management
-
-### Editor State Structure
-```javascript
-{
-  // Canvas state
-  viewport: {
-    zoom: 1.0,
-    pan: { x: 0, y: 0 },
-    width: 1920,
-    height: 1080
-  },
-  
-  // Module state
-  modules: [
-    {
-      id: 'module-1',
-      kind: 'heading',
-      x: 100,
-      y: 200,
-      width: 300,
-      height: 50,
-      properties: {
-        text: 'Welcome',
-        level: 1,
-        color: '#000000',
-        fontSize: 24,
-        fontFamily: 'Arial'
-      }
-    }
-  ],
-  
-  // Selection state
-  selected: ['module-1'],
-  
-  // History state
-  history: {
-    index: 2,
-    states: [
-      { /* state 0 */ },
-      { /* state 1 */ },
-      { /* state 2 */ }
-    ]
-  },
-  
-  // UI state
-  ui: {
-    paletteOpen: true,
-    propertiesOpen: true,
-    snappingEnabled: true,
-    currentTool: 'select'
-  },
-  
-  // Dirty state
-  isDirty: true
-}
-```
-
-### History Stack
-- Maximum of 100 states stored
-- States are compressed (only store diffs)
-- Undo: move back in history
-- Redo: move forward in history
-- New action: truncate future states, add new state
-
----
-
-## 🎨 Styling Conventions
-
-### CSS Classes
-```css
-/* Container */
-.editor-container {}
-.editor-canvas-container {}
-.editor-palette {}
-.editor-properties {}
-.editor-toolbar {}
-
-/* Canvas */
-.fabric-canvas {}
-.fabric-module {}
-.fabric-module-selected {}
-.fabric-module-hover {}
-
-/* Palette */
-.palette-category {}
-.palette-module {}
-.palette-module-icon {}
-.palette-module-label {}
-
-/* Properties */
-.properties-section {}
-.properties-group {}
-.properties-item {}
-.properties-label {}
-.properties-input {}
-
-/* Toolbar */
-.toolbar-button {}
-.toolbar-button-active {}
-.toolbar-button-disabled {}
-```
-
-### Color Scheme
-```css
---primary-color: #4285f4;
---secondary-color: #34a853;
---accent-color: #ea4335;
---background-color: #f5f5f5;
---surface-color: #ffffff;
---text-primary: #202124;
---text-secondary: #5f6368;
---border-color: #dadce0;
---error-color: #d32f2f;
---success-color: #388e3c;
---warning-color: #f57c00;
-```
-
----
-
-## 🚀 Performance Considerations
-
-### Optimization Strategies
-1. **Lazy Loading:** Load Fabric.js only when needed
-2. **Debouncing:** Debounce rapid events (resize, mousemove)
-3. **Throttling:** Throttle expensive operations (rendering)
-4. **Caching:** Cache module templates and configurations
-5. **Virtualization:** Virtualize large lists (palette, properties)
-6. **Batch Updates:** Batch multiple changes before rendering
-
-### Performance Budgets
-- **Initial Load:** < 2s
-- **Module Add:** < 50ms
-- **Module Move:** < 16ms (60fps)
-- **Zoom/Pan:** < 16ms (60fps)
-- **Property Update:** < 50ms
-- **Memory Usage:** < 100MB
-
----
-
-## ♿ Accessibility
-
-### Keyboard Navigation
-| Key | Action |
-|-----|--------|
-| Tab | Navigate between UI elements |
-| Shift+Tab | Navigate backwards |
-| Enter | Activate selected element |
-| Space | Toggle selected element |
-| Arrow Keys | Move selected module (1px) |
-| Shift+Arrow | Move selected module (10px) |
-| Ctrl+C | Copy selected modules |
-| Ctrl+V | Paste copied modules |
-| Ctrl+D | Duplicate selected modules |
-| Ctrl+Z | Undo |
-| Ctrl+Y | Redo |
-| Ctrl+S | Save |
-| Ctrl+E | Export |
-| Delete | Delete selected modules |
-
-### Screen Reader Support
-- All interactive elements have ARIA labels
-- Live regions for dynamic updates
-- Proper heading hierarchy
-- Focus management for dialogs
-
-### High Contrast Mode
-- All colors have sufficient contrast
-- Text remains readable in high contrast mode
-- UI elements are clearly distinguishable
-
----
-
-## 🌐 Browser Support
-
-### Supported Browsers
-| Browser | Version | Status |
-|---------|---------|--------|
-| Chrome | Latest 2 | ✅ Full |
-| Firefox | Latest 2 | ✅ Full |
-| Safari | Latest 2 | ✅ Full |
-| Edge | Latest 2 | ✅ Full |
-| Chrome Android | Latest | ✅ Full |
-| Safari iOS | Latest | ✅ Full |
-
-### Polyfills
-- None required (Fabric.js handles compatibility)
-- ES6+ features used (transpiled if needed)
-
----
-
-## 📱 Mobile Support
-
-### Touch Gestures
-| Gesture | Action |
-|---------|--------|
-| Tap | Select module |
-| Long Press | Show context menu |
-| Drag | Move selected module |
-| Pinch | Zoom in/out |
-| Two-finger drag | Pan canvas |
-
-### Touch-Specific Features
-- Larger touch targets (minimum 48x48px)
-- No hover states (replaced with tap interactions)
-- Touch-friendly controls
-- Virtual keyboard support
-
----
-
-## 🔒 Security Considerations
-
-### Data Validation
-- Validate all SPEC imports
-- Sanitize user input
-- Prevent XSS attacks
-- Validate file types on import
-
-### Privacy
-- No data sent to external servers
-- All processing happens client-side
-- No tracking or analytics
-
----
-
-## 📝 Notes
-
-### Zero-Dependency Principle
-- No npm packages added
-- Fabric.js loaded via CDN with local fallback
-- All code runs in browser without build step
-- No external API calls
-
-### Error Handling
-- Graceful degradation when Fabric.js fails to load
-- User-friendly error messages
-- Recovery options for all errors
-
-### Debugging
-- Comprehensive console logging (configurable)
-- Visual debug indicators (optional)
-- Error boundaries for all major operations
+- **`bundleDeck(entryFile)`:** Löst den ES-Modul-Graphen von [`src/spec-deck.js`](../src/spec-deck.js) oder `deck.js` rekursiv auf, entfernt `import`/`export`-Syntax sauber (inklusive `import { a as b }` Alias-Bindungen) und verpackt alles zero-dep in ein einziges HTML-Dokument mit `<script type="module">` bzw. IIFE.
+- **`exportSpecHtml(specDir, outFile, opts)`:** Kopiert ausschließlich das schlanke `src/`-Verzeichnis in einen temporären Build-Ordner (statt das gesamte Repo inkl. `node_modules/` oder `test/`), bettet `deck-spec.json` als `window.SHOWKIT_SPEC` ein und erzeugt eine eigenständige Offline-HTML-Datei.
+- **`exportDeckPdf` / `exportSpecPdf`:** Startet Playwright-Chromium headless, öffnet das gebündelte HTML und druckt exakt `1280x720`-Querformatseiten nach PDF.
+- **`exportDeckPptx` / `exportSpecPptx`:** Navigiert automatisiert durch alle Folien in Playwright-Chromium, erstellt hochauflösende PNG-Screenshots und baut mit `buildPptxBuffer()` ohne externe Pakete ein vollständiges 16:9-OOXML-`.pptx`-Archiv.

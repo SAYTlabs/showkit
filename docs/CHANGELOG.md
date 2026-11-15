@@ -1,179 +1,53 @@
-# 📜 WYSIWYG Editor - Change Log
+# Changelog
 
-**Project:** showkit WYSIWYG Editor Rethink
-**Branch:** rework-wysiwyg
-**Started:** 2026-11-15 00:17:00
+Alle wesentlichen Änderungen an ShowKit werden in dieser Datei im Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/) dokumentiert.
 
 ---
 
-## 📅 Format
+## [1.0.0] - 2026-11-15
 
-```
-## [Version] - YYYY-MM-DD HH:MM
+Vollständige Konsolidierung und Überarbeitung auf Basis des Branches `rework-wysiwyg`: modulare WYSIWYG-Architektur, Hybrid-Layout, vollständige 13 Spec-Module & 11 Chart-Typen, `dispose()`-Lifecycle sowie HTML-, PDF- und PPTX-Export.
+
 ### Added
-- Feature 1
-- Feature 2
+- **Core-Engine Lifecycle (`src/engine.js`):** Neue `dispose()`-Methode auf dem Rückgabeobjekt von `createShow()` zum sauberen Aufräumen von Event-Listenern, Timern, `requestAnimationFrame`/Idle-Handles, `ResizeObserver`, Slide-Cleanups sowie `<style>`-Tags (`engineActiveMounts`), inklusive Re-Mount-Unterstützung.
+- **5 neue SVG-Chart-Typen (`src/charts.js`):** `bar`, `donut` (mit `innerRadius`, `centerLabel`, `centerSub`), `pie`, `line` (Adapter auf `lineMulti`) und `stackedBar` - zusätzlich zu `comboBarLine`, `lineMulti`, `groupedBars`, `hbars`, `gauge` und `waterfall` (insgesamt 11 Built-in-Charts).
+- **4 neue Spec-Module (`src/modules.js`):** `stackRow`, `staircase`, `stackCol` und `stackLegend` zusätzlich zu `heading`, `paragraph`, `list`, `kpiCards`, `chart`, `table`, `panel`, `grid2` und `foot` (insgesamt 13 Built-in-Module).
+- **Hybrid-Layout (`src/spec.js`, `src/style.js`):** Automatischer Wechsel zwischen Flow-Layout (Standard ohne `_editor`-Koordinaten) und 16:9 Canvas Stage (`.wysiwyg-stage-runtime` / `.wysiwyg-module-runtime` bei gesetzten `_editor: { x, y, w, h }`-Koordinaten) sowie expliziter Override per `slide.layout = "flow"`.
+- **Theme-Alias-System (`src/style.js`):** `THEME_DEFAULTS` (13 Variablen) und `THEME_ALIASES` (`ink` -> `txt`, `muted` -> `mut`, `accent` -> `blue`, `accent2`/`accent-2` -> `purple`).
+- **Modularer WYSIWYG-Editor (`src/editor-wysiwyg.js` + `src/wysiwyg/*`):**
+  - Aufgeteilt in `defaults.js`, `history.js`, `canvas.js`, `inspector.js` und `preview.js`.
+  - Lokal vendoriertes [`vendor/fabric.min.js`](../vendor/fabric.min.js) (`5.3.1`, offline-fähig, CDN nur als Fallback).
+  - Echte ShowKit-Live-Vorschau (`renderModule()` + `applyTheme()`) in Split-Panel (`P`) und Vollbild-Modal inklusive Markdown-Vorschau (`specToMarkdown`) und Direktstart `Präsentieren` (`/?s=<index>`).
+  - Verlustfreie pro-Folie Undo-/Redo-History (bis 50 Einträge) und Zwischenablage (`Ctrl+C/V/D` mit `+20px` Paste-Offset).
+  - Visueller Chart-Editor mit Live-Typkonvertierung (`adaptChartConfig`) für alle 11 Diagrammtypen, visueller Tabellen-Editor und rekursiver `buildNestedModulesEditor` für verschachtelte Kindmodule in `panel` und `grid2`.
+  - Deck-Meta-Editor, Live-7-Farben-Theme-Inspector und `"Flow-Layout wiederherstellen"`-Aktion.
+  - Export-Menü im Editor für PNG (`2x`), JSON, HTML, PDF und PPTX.
+- **PDF- & PPTX-Export (`src/export.js`, `bin/showkit-export.js`, `bin/showkit-dev.js`):**
+  - CLI-Flags `--pdf <datei.pdf>` und `--pptx <datei.pptx>` via Playwright-Chromium (`exportDeckPdf`, `exportSpecPdf`, `exportDeckPptx`, `exportSpecPptx`) und zero-dep OOXML/ZIP-Packer (`buildPptxBuffer`).
+  - Dev-Server-Endpunkt `GET /__export?format=html|pdf|pptx` für direkte Browser-Downloads aus `?edit=2`.
+- **Tests:** Erweiterte Node-Tests (`test/engine.test.js`, `test/spec.test.js`, `test/wysiwyg.test.js`, `test/editor-wysiwyg.test.mjs`) sowie Playwright-Browser-E2E-Tests (`test/e2e/wysiwyg.spec.mjs`).
 
 ### Changed
-- Change 1
-- Change 2
-
-### Fixed
-- Bug 1
-- Bug 2
+- **CSS-Theme-Integration in Charts (`src/charts.js`):** Alle 11 SVG-Charts referenzieren CSS-Theme-Variablen (`--line`, `--mut`, `--txt`, `--blue`, `--purple`, etc.) dynamisch.
+- **Spec-Schema-Standardisierung (`src/modules.js`):** Einheitliche Feldnamen (`paragraph.html`, `kpiCards.items`, Normalisierung von Aliases wie `stackRow.label`/`items` und `stackCol`/`stackLegend` `items` -> `segs`).
+- **Export-Optimierung & Bundler (`src/export.js`):** `exportSpecHtml()` kopiert beim Bundlen ausschließlich das `src/`-Verzeichnis statt des gesamten Repositories; `bundleDeck()` unterstützt nun auch `import { a as b }` Alias-Bindungen.
+- **Dev-Scripts (`package.json`):** Einheitliche Skriptnamen `dev`, `dev:spec`, `export`, `export:spec`, `test`, `test:engine`, `test:spec`, `test:wysiwyg`, `test:e2e`; `playwright` (`^1.65.1`) sauber als `devDependency` geführt bei null Laufzeitabhängigkeiten.
+- **Dokumentation:** Alle 8 Markdown-Dateien (`README.md`, `QUICKSTART.md`, `KNOWLEDGE.md`, `WYSIWYG-EDITOR-DOKUMENTATION.md`, `docs/ARCHITECTURE.md`, `docs/PLAN.md`, `docs/TODO.md`, `docs/CHANGELOG.md`) auf ShowKit v1.0.0 abgestimmt.
 
 ### Removed
-- Deprecated feature 1
-
-### Notes
-- Additional notes
-```
+- Veraltetes, unbenutztes CommonJS-Editor-Gerüst unter `src/editor/` vollständig entfernt.
+- Monolithische Vorgänger-Datei `src/editor-wysiwyg-old.js` entfernt.
+- Veraltete Testdatei `test/ui-components.test.mjs` sowie temporäre Arbeitsdatei `prompt.md` entfernt.
 
 ---
 
-## 🚀 [Unreleased] - In Progress
+## [0.1.0] - 2026-11-14
+
+Initiales Release der ShowKit Core-Engine und des CLI-Toolings.
 
 ### Added
-- **Project Structure:** Created new branch `rework-wysiwyg` for editor overhaul
-- **Documentation:** Added PLAN.md with comprehensive development roadmap
-- **Documentation:** Added ARCHITECTURE.md with detailed technical architecture
-- **Documentation:** Added TODO.md with complete task list and tracking
-- **Documentation:** Added CHANGELOG.md for tracking all changes
-
-### Changed
-- **Directory Structure:** Created new directory structure for modular codebase:
-  - `src/editor/core/` - Core functionality
-  - `src/editor/ui/` - UI components
-  - `src/editor/utils/` - Utility functions
-  - `test/unit/` - Unit tests
-  - `test/e2e/` - E2E tests
-
-### Notes
-- **Initial Setup:** Project infrastructure established
-- **Next Steps:** Beginning Phase 1 (Core Stability) implementation
-
----
-
-## 📅 Release History
-
-### [v1.0.0] - 2026-11-15 (Target)
-*Initial production-ready release*
-
----
-
-## 🎯 Upcoming Milestones
-
-| Milestone | Target Date | Status | Notes |
-|-----------|-------------|--------|-------|
-| Phase 0 Complete | 2026-11-15 00:30 | 🟡 In Progress | Project setup |
-| Phase 1 Complete | 2026-11-15 02:00 | ⏳ Pending | Core stability |
-| Phase 2 Complete | 2026-11-15 04:00 | ⏳ Pending | UI overhaul |
-| Phase 3 Complete | 2026-11-15 06:00 | ⏳ Pending | UX improvements |
-| Phase 4 Complete | 2026-11-15 08:00 | ⏳ Pending | Feature completion |
-| Phase 5 Complete | 2026-11-15 10:00 | ⏳ Pending | Testing |
-| Phase 6 Complete | 2026-11-15 12:00 | ⏳ Pending | Polish |
-| Phase 7 Complete | 2026-11-15 14:00 | ⏳ Pending | Documentation |
-| Phase 8 Complete | 2026-11-15 16:00 | ⏳ Pending | Final review |
-
----
-
-## 📊 Statistics
-
-### Commits
-- **Total Commits:** 0 (so far)
-- **Phase 0 Commits:** 0
-- **Phase 1 Commits:** 0
-- **Phase 2 Commits:** 0
-- **Phase 3 Commits:** 0
-- **Phase 4 Commits:** 0
-- **Phase 5 Commits:** 0
-- **Phase 6 Commits:** 0
-- **Phase 7 Commits:** 0
-- **Phase 8 Commits:** 0
-
-### Files Changed
-- **Total Files:** 0 (so far)
-- **Added:** 0
-- **Modified:** 0
-- **Deleted:** 0
-
-### Lines of Code
-- **Total:** 0 (so far)
-- **Added:** 0
-- **Removed:** 0
-
----
-
-## 🔄 Workflow
-
-### Commit Message Format
-```
-type(scope): description
-
-body (optional)
-
-footer (optional)
-```
-
-**Types:**
-- `feat` - New feature
-- `fix` - Bug fix
-- `refactor` - Code refactoring
-- `docs` - Documentation
-- `test` - Tests
-- `chore` - Maintenance
-- `style` - Code style changes
-- `perf` - Performance improvements
-
-**Scopes:**
-- `core` - Core functionality
-- `ui` - User interface
-- `ux` - User experience
-- `feature` - Specific features
-- `test` - Testing
-- `docs` - Documentation
-
-**Examples:**
-- `feat(core): add Fabric.js fallback loading`
-- `fix(ui): fix palette overflow issue`
-- `refactor(ux): improve snapping algorithm`
-- `docs: update README with new features`
-- `test(e2e): add drag and drop test`
-
----
-
-## 📝 Notes
-
-### Versioning
-- **Semantic Versioning:** MAJOR.MINOR.PATCH
-- **MAJOR:** Breaking changes
-- **MINOR:** New features (backwards compatible)
-- **PATCH:** Bug fixes (backwards compatible)
-
-### Branch Strategy
-- **Main Branch:** `main` (protected, production-ready)
-- **Development Branch:** `rework-wysiwyg` (active development)
-- **Feature Branches:** `feature/*` (for individual features)
-- **Hotfix Branches:** `hotfix/*` (for critical bug fixes)
-
-### Release Process
-1. Complete all tasks for the release
-2. Run all tests (unit + E2E)
-3. Update documentation
-4. Update CHANGELOG.md
-5. Create git tag (e.g., `v1.0.0`)
-6. Merge to main branch
-7. Deploy to production
-
----
-
-## 🎯 Current Focus
-
-**Phase:** Phase 0 - Project Setup
-**Status:** In Progress
-**Next Milestone:** Phase 1 - Core Stability
-**ETA:** 2026-11-15 02:00
-
----
-
-*Last Updated: 2026-11-15 00:18:00*
+- `createShow()` Core-Engine (`src/engine.js`) mit **Auto-Fit v5**, Topic-/Slide-Navigation, Fullscreen, Presenter-Notizen und Slide-Drawer.
+- Erste 6 SVG-Charts (`comboBarLine`, `lineMulti`, `groupedBars`, `hbars`, `gauge`, `waterfall`) und UI-Komponenten (`src/components.js`).
+- Zero-Dependency HTTP-Dev-Server (`bin/showkit-dev.js`) mit SSE-Live-Reload und klassischem DOM-Editor (`?edit=1`, `src/editor.js`).
+- Single-File HTML-Bundler (`bin/showkit-export.js`, `src/export.js`).
+- Erstes deklaratives JSON-Spec-Format (`deck-spec.json`) und Beispiel-Decks (`examples/demo`, `examples/spec-demo`).

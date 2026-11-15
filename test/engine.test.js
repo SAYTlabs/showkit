@@ -6,7 +6,7 @@
 import './mock.js';                     // MUSS zuerst importiert werden
 import { mkEl } from './mock.js';
 import { createShow, fitSlide } from '../src/engine.js';
-import { chart, registerChart } from '../src/charts.js';
+import { chart, registerChart, chartKinds } from '../src/charts.js';
 import { nf, pct } from '../src/dom.js';
 import { countUp, cardsRow } from '../src/components.js';
 import { bundleDeck } from '../src/export.js';
@@ -189,6 +189,146 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
   let threw = '';
   try { chart('existiertNicht', {}); } catch (e) { threw = e.message; }
   A('7  unbekannter Typ wirft laut', threw.indexOf('Unbekannter Chart-Typ') === 0);
+
+  const kinds = chartKinds();
+  const expectedKinds = ['comboBarLine', 'lineMulti', 'groupedBars', 'hbars', 'gauge', 'waterfall', 'bar', 'donut', 'pie', 'line', 'stackedBar'];
+  A('7b alle 11 Chart-Typen registriert', expectedKinds.every((k) => kinds.includes(k)));
+}
+
+// 7c) Neue Chart-Typen (bar, donut, pie, line, stackedBar) inkl. Varianten & Theme-Variablen
+{
+  function withSvgAttrs(fn) {
+    const origCreateNS = document.createElementNS;
+    const origCreate = document.createElement;
+    const wrap = (orig) => function (...args) {
+      const el = orig.apply(this, args);
+      el.attrs = {};
+      el.setAttribute = (k, v) => { el.attrs[k] = String(v); };
+      return el;
+    };
+    document.createElementNS = wrap(origCreateNS);
+    document.createElement = wrap(origCreate);
+    try { return fn(); }
+    finally {
+      document.createElementNS = origCreateNS;
+      document.createElement = origCreate;
+    }
+  }
+
+  function findAll(node, pred, out = []) {
+    if (!node) return out;
+    if (pred(node)) out.push(node);
+    if (Array.isArray(node.children)) node.children.forEach((c) => findAll(c, pred, out));
+    return out;
+  }
+
+  // bar: data[], categories+values, categories+series
+  const barSvg1 = withSvgAttrs(() => chart('bar', {
+    title: 'Umsatz',
+    unit: 'EUR',
+    data: [{ label: 'Q1', value: 42 }, { label: 'Q2', value: 68, color: '#c084fc' }]
+  }));
+  const barRects1 = findAll(barSvg1, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'bar');
+  const barTexts1 = findAll(barSvg1, (n) => n.tag === 'text').map((t) => t.textContent);
+  const barLines1 = findAll(barSvg1, (n) => n.tag === 'line');
+  A('7c bar (data[]) erzeugt SVG mit rect.bar, Grid/Baseline und Labels',
+    barSvg1.tag === 'svg' && barRects1.length === 2 && barLines1.length >= 5
+    && barTexts1.includes('Umsatz') && barTexts1.includes('Q1') && barTexts1.includes('42 EUR'));
+
+  const barSvg2 = withSvgAttrs(() => chart('bar', {
+    categories: ['Jan', 'Feb'],
+    values: [10, 20]
+  }));
+  A('7c bar (categories+values) erzeugt 2 rect.bar',
+    findAll(barSvg2, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'bar').length === 2);
+
+  const barSvg3 = withSvgAttrs(() => chart('bar', {
+    categories: ['Jan', 'Feb'],
+    series: [{ name: 'A', values: [10, 20] }, { name: 'B', values: [15, 25] }]
+  }));
+  A('7c bar (categories+series) erzeugt 4 rect.bar',
+    findAll(barSvg3, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'bar').length === 4);
+
+  // donut: data[], segments[], categories+values, centerLabel/centerSub
+  const donutSvg1 = withSvgAttrs(() => chart('donut', {
+    centerLabel: '100 %',
+    centerSub: 'Gesamt',
+    unit: '%',
+    data: [{ label: 'Cloud', value: 60 }, { label: 'OnPrem', value: 40 }]
+  }));
+  const donutPaths1 = findAll(donutSvg1, (n) => n.tag === 'path' && n.attrs && n.attrs.class === 'donut-seg');
+  const donutTexts1 = findAll(donutSvg1, (n) => n.tag === 'text').map((t) => t.textContent);
+  A('7c donut (data[]) erzeugt path.donut-seg, Center-Labels und Legende',
+    donutSvg1.tag === 'svg' && donutPaths1.length === 2
+    && donutPaths1[0].attrs.d.includes(' L ') // Ring schliesst inneren Bogen per L ein
+    && donutTexts1.includes('100 %') && donutTexts1.includes('Gesamt')
+    && donutTexts1.includes('Cloud') && donutTexts1.includes('60%'));
+
+  const donutSvg2 = withSvgAttrs(() => chart('donut', {
+    segments: [{ label: 'A', value: 30 }, { label: 'B', value: 70 }]
+  }));
+  A('7c donut (segments[]) erzeugt 2 path.donut-seg',
+    findAll(donutSvg2, (n) => n.tag === 'path' && n.attrs && n.attrs.class === 'donut-seg').length === 2);
+
+  const donutSvg3 = withSvgAttrs(() => chart('donut', {
+    categories: ['X', 'Y'], values: [25, 75]
+  }));
+  A('7c donut (categories+values) erzeugt 2 path.donut-seg',
+    findAll(donutSvg3, (n) => n.tag === 'path' && n.attrs && n.attrs.class === 'donut-seg').length === 2);
+
+  // pie: innerRadius 0 (beginnt im Zentrum cx=360, cy=240)
+  const pieSvg = withSvgAttrs(() => chart('pie', {
+    centerLabel: 'Ignoriert',
+    data: [{ label: 'A', value: 50 }, { label: 'B', value: 50 }]
+  }));
+  const piePaths = findAll(pieSvg, (n) => n.tag === 'path' && n.attrs && n.attrs.class === 'donut-seg');
+  const pieTexts = findAll(pieSvg, (n) => n.tag === 'text').map((t) => t.textContent);
+  A('7c pie erzeugt Vollkreis-Segmente ohne Center-Label',
+    piePaths.length === 2 && piePaths[0].attrs.d.startsWith('M 360 240 L ') && !pieTexts.includes('Ignoriert'));
+
+  // line: { data: [{ label, value }] } sowie { categories, values }
+  const lineSvg1 = withSvgAttrs(() => chart('line', {
+    unit: 'ms',
+    data: [{ label: 'T1', value: 12 }, { label: 'T2', value: 24 }, { label: 'T3', value: 18 }]
+  }));
+  const linePoly1 = findAll(lineSvg1, (n) => n.tag === 'polyline');
+  const lineCircles1 = findAll(lineSvg1, (n) => n.tag === 'circle');
+  A('7c line (data[]) erzeugt polyline und 3 Punkte',
+    lineSvg1.tag === 'svg' && linePoly1.length === 1 && lineCircles1.length === 3);
+
+  const lineSvg2 = withSvgAttrs(() => chart('line', {
+    categories: ['A', 'B'],
+    values: [5, 15]
+  }));
+  A('7c line (categories+values) erzeugt polyline',
+    findAll(lineSvg2, (n) => n.tag === 'polyline').length === 1);
+
+  // stackedBar: { categories, series } und { data }
+  const sbSvg1 = withSvgAttrs(() => chart('stackedBar', {
+    categories: ['Q1', 'Q2'],
+    series: [
+      { name: 'Fix', values: [30, 40], color: '#38bdf8' },
+      { name: 'Var', values: [20, 30], color: '#c084fc' }
+    ]
+  }));
+  const sbRects1 = findAll(sbSvg1, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'cbar');
+  const sbTexts1 = findAll(sbSvg1, (n) => n.tag === 'text').map((t) => t.textContent);
+  A('7c stackedBar (categories+series) stapelt 4 Segmente mit Summenlabels',
+    sbSvg1.tag === 'svg' && sbRects1.length === 4 && sbTexts1.includes('50') && sbTexts1.includes('70'));
+
+  const sbSvg2 = withSvgAttrs(() => chart('stackedBar', {
+    data: [
+      { label: 'P1', values: [10, 20] },
+      { label: 'P2', values: [15, 25] }
+    ]
+  }));
+  A('7c stackedBar (data[]) stapelt 4 Segmente',
+    findAll(sbSvg2, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'cbar').length === 4);
+
+  // Theme-Variablen mit Fallback in neuen Charts vorhanden
+  const barGridStroke = barLines1[0] && barLines1[0].attrs && barLines1[0].attrs.stroke;
+  A('7c neue Charts nutzen Theme-CSS-Variablen mit Fallback',
+    typeof barGridStroke === 'string' && barGridStroke.includes('var(--line'));
 }
 
 /* ------------------------------------------------- Edge-Case-Tests */
@@ -211,6 +351,17 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
     chart('waterfall', { steps: [{ label: 'a', v: 0.2, type: 'up' }, { label: 'b', v: 0.1, type: 'down' }] });
     // Waterfall mit allen Werten < 1: Achse darf nicht auf 1 gestreckt werden
     chart('waterfall', { steps: [{ label: 'b', v: 0.5, type: 'base' }] });
+    chart('bar', {});
+    chart('bar', { data: [] });
+    chart('bar', { categories: ['a'], values: [undefined] });
+    chart('donut', {});
+    chart('donut', { data: [{ label: 'x', value: 0 }] });
+    chart('pie', {});
+    chart('pie', { segments: [] });
+    chart('line', {});
+    chart('line', { data: [] });
+    chart('stackedBar', {});
+    chart('stackedBar', { categories: [], series: [] });
   } catch (e) { err = e; }
   A('9  degenerierte Chart-Configs ohne Exception', err === null);
 }
@@ -247,6 +398,192 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
 setTimeout(() => {
   const built = show.topics.reduce((a, t) => a + t.slides.filter((s) => s.built).length, 0);
   A('8  nach 700 ms sind alle 21 Folien gebaut (Lazy-Build)', built === 21);
+
+  // 12) show.dispose(): Listener, ResizeObserver, Styles, DOM, Cleanups & Re-Mount
+  {
+    const origDocAdd = document.addEventListener;
+    const origDocRemove = document.removeEventListener;
+    const origDocCreate = document.createElement;
+    const origDocById = document.getElementById;
+    const origHeadAppend = document.head.appendChild;
+    const origHeadRemove = document.head.removeChild;
+    const origWinAdd = window.addEventListener;
+    const origWinRemove = window.removeEventListener;
+    const origRO = window.ResizeObserver;
+    const origGlobalRO = globalThis.ResizeObserver;
+
+    const docListeners = new Map();
+    const winListeners = new Map();
+    const stageListeners = new Map();
+    const byId = new Map();
+    const roCreated = [];
+    let cleanupCalls = 0;
+
+    function addRec(map, type, fn) {
+      if (!map.has(type)) map.set(type, new Set());
+      map.get(type).add(fn);
+    }
+    function delRec(map, type, fn) {
+      if (map.has(type)) map.get(type).delete(fn);
+    }
+
+    function enhanceEl(el) {
+      if (!el || el._enhanced) return el;
+      el._enhanced = true;
+      el.parentNode = null;
+      const origAppendChild = el.appendChild.bind(el);
+      const origAppend = el.append.bind(el);
+      el.appendChild = (c) => {
+        if (c) {
+          c.parentNode = el;
+          if (c.id) byId.set(c.id, c);
+        }
+        return origAppendChild(c);
+      };
+      el.append = (...cs) => {
+        cs.forEach((c) => {
+          if (c) {
+            c.parentNode = el;
+            if (c.id) byId.set(c.id, c);
+          }
+        });
+        return origAppend(...cs);
+      };
+      el.removeChild = (c) => {
+        if (!c) return c;
+        const idx = el.children.indexOf(c);
+        if (idx !== -1) el.children.splice(idx, 1);
+        c.parentNode = null;
+        if (c.id && byId.get(c.id) === c) byId.delete(c.id);
+        return c;
+      };
+      el.remove = () => {
+        if (el.parentNode && typeof el.parentNode.removeChild === 'function') {
+          el.parentNode.removeChild(el);
+        } else if (el.id) {
+          byId.delete(el.id);
+        }
+      };
+      return el;
+    }
+
+    try {
+      document.addEventListener = (t, fn) => addRec(docListeners, t, fn);
+      document.removeEventListener = (t, fn) => delRec(docListeners, t, fn);
+      window.addEventListener = (t, fn) => addRec(winListeners, t, fn);
+      window.removeEventListener = (t, fn) => delRec(winListeners, t, fn);
+      document.getElementById = (id) => byId.get(id) || null;
+      document.createElement = (tag) => {
+        const node = enhanceEl(origDocCreate(tag));
+        node.tagName = String(tag).toUpperCase();
+        const rawAdd = node.addEventListener.bind(node);
+        const rawRem = node.removeEventListener.bind(node);
+        node.addEventListener = (t, fn, opt) => {
+          if (node.id === 'deck') addRec(stageListeners, t, fn);
+          return rawAdd(t, fn, opt);
+        };
+        node.removeEventListener = (t, fn, opt) => {
+          if (node.id === 'deck') delRec(stageListeners, t, fn);
+          return rawRem(t, fn, opt);
+        };
+        return node;
+      };
+      enhanceEl(document.head);
+
+      class TrackedRO {
+        constructor(cb) {
+          this.cb = cb;
+          this.observed = [];
+          this.disconnected = false;
+          roCreated.push(this);
+        }
+        observe(target) { this.observed.push(target); }
+        disconnect() { this.disconnected = true; }
+      }
+      window.ResizeObserver = TrackedRO;
+      globalThis.ResizeObserver = TrackedRO;
+
+      // Simuliertes Deck-CSS um zu pruefen, dass dispose() es beim letzten Mount entfernt
+      const deckCssEl = enhanceEl(origDocCreate('style'));
+      deckCssEl.tagName = 'STYLE';
+      deckCssEl.id = 'showkit-deck-css';
+      document.head.appendChild(deckCssEl);
+
+      const show2 = createShow({ brand: 'Dispose Test', fitDelay: 1800 });
+      const t2 = show2.topic('T');
+      t2.slide('F1', () => {}, {
+        onShow: () => () => { cleanupCalls++; }
+      });
+
+      const root2 = enhanceEl(origDocCreate('div'));
+      show2.mount(root2);
+      show2.go(0, 0, 'R');
+
+      const hadListenersOnMount = (docListeners.get('keydown')?.size || 0) === 1
+        && (docListeners.get('visibilitychange')?.size || 0) === 1
+        && (winListeners.get('resize')?.size || 0) === 1
+        && (winListeners.get('load')?.size || 0) === 1
+        && (stageListeners.get('touchstart')?.size || 0) === 1
+        && (stageListeners.get('touchend')?.size || 0) === 1;
+      A('12 mount() registriert Document/Window/Stage-Listener', hadListenersOnMount);
+      A('12 mount() injiziert #showkit-base-css', !!byId.get('showkit-base-css') && byId.get('showkit-base-css').parentNode === document.head);
+
+      // Zweites mount() waehrend gemountet wirft weiterhin
+      let doubleMountErr = '';
+      try { show2.mount(root2); } catch (e) { doubleMountErr = e.message; }
+      A('12 doppeltes mount() vor dispose() wirft', doubleMountErr.includes('mount()'));
+
+      // show2.dispose(): waehrend `show` (Tests 1-8) noch aktiv ist, bleiben CSS-Tags fuer `show` erhalten
+      show2.dispose();
+      A('12 dispose() leert rootEl komplett', root2.innerHTML === '' && root2.children.length === 0);
+      A('12 dispose() ruft ResizeObserver.disconnect()', roCreated.length === 1 && roCreated[0].disconnected === true);
+      A('12 dispose() fuehrt Slide-Cleanup aus', cleanupCalls === 1);
+      const allListenersRemoved = (docListeners.get('keydown')?.size || 0) === 0
+        && (docListeners.get('visibilitychange')?.size || 0) === 0
+        && (winListeners.get('resize')?.size || 0) === 0
+        && (winListeners.get('load')?.size || 0) === 0
+        && (stageListeners.get('touchstart')?.size || 0) === 0
+        && (stageListeners.get('touchend')?.size || 0) === 0;
+      A('12 dispose() entfernt alle registrierten Listener', allListenersRemoved);
+      A('12 CSS bleibt erhalten solange andere Instanz gemountet ist', !!byId.get('showkit-base-css'));
+
+      // Jetzt auch letzte aktive Instanz (`show`) disposen -> CSS muss entfernt werden
+      show.dispose();
+      A('12 letzte dispose() entfernt #showkit-base-css und #showkit-deck-css',
+        !byId.get('showkit-base-css') && !byId.get('showkit-deck-css'));
+
+      // Doppeltes dispose() ist ein sicherer No-Op
+      let doubleDisposeErr = null;
+      try { show2.dispose(); } catch (e) { doubleDisposeErr = e; }
+      A('12 doppeltes dispose() ist sicher (No-Op)', doubleDisposeErr === null);
+
+      // Re-Mount nach dispose() funktioniert sauber
+      const root2b = enhanceEl(origDocCreate('div'));
+      let remountErr = null;
+      try {
+        show2.mount(root2b);
+        show2.go(0, 0, 'R');
+      } catch (e) { remountErr = e; }
+      A('12 Re-Mount nach dispose() funktioniert sauber',
+        remountErr === null && root2b.children.length > 0 && has(show2.topics[0].slides[0].sec, 'active')
+        && !!byId.get('showkit-base-css'));
+
+      show2.dispose();
+      A('12 zweites dispose() nach Re-Mount entfernt CSS wieder', !byId.get('showkit-base-css'));
+    } finally {
+      document.addEventListener = origDocAdd;
+      document.removeEventListener = origDocRemove;
+      document.createElement = origDocCreate;
+      document.getElementById = origDocById;
+      document.head.appendChild = origHeadAppend;
+      document.head.removeChild = origHeadRemove;
+      window.addEventListener = origWinAdd;
+      window.removeEventListener = origWinRemove;
+      window.ResizeObserver = origRO;
+      globalThis.ResizeObserver = origGlobalRO;
+    }
+  }
+
   console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');
   process.exit(failCount ? 1 : 0);
 }, 700);

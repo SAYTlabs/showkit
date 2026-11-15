@@ -15,26 +15,22 @@
             },
             {
               "type": "paragraph",
-              "text": "Dies ist ein Test-Deck mit verschiedenen Modul-Typen zum Ausprobieren des WYSIWYG-Editors."
+              "html": "Dies ist ein Test-Deck mit verschiedenen Modul-Typen zum Ausprobieren des WYSIWYG-Editors."
             },
             {
               "type": "heading",
-              "text": "Überschrift",
+              "text": "Überblick",
               "level": 3
             },
             {
               "type": "paragraph",
-              "html": "Text ..."
-            },
-            {
-              "type": "heading",
-              "text": "Überschrift",
-              "level": 3
+              "html": "Alle Module folgen dem kanonischen Showkit-Schema und lassen sich im Flow- oder Canvas-Layout darstellen."
             }
           ]
         },
         {
           "title": "Datenvisualisierung",
+          "countUp": true,
           "modules": [
             {
               "type": "heading",
@@ -43,16 +39,21 @@
             },
             {
               "type": "kpiCards",
-              "cards": [
+              "items": [
                 {
-                  "title": "Umsatz",
-                  "value": "123.456 €",
-                  "trend": "up"
+                  "label": "Umsatz",
+                  "value": 123456,
+                  "dec": 0,
+                  "unit": "€",
+                  "sub": "+12 % zum Vorjahr",
+                  "tone": "up"
                 },
                 {
-                  "title": "Kunden",
-                  "value": "1.234",
-                  "trend": "down"
+                  "label": "Kunden",
+                  "value": 1234,
+                  "dec": 0,
+                  "sub": "-2 % zum Vormonat",
+                  "tone": "down"
                 }
               ]
             },
@@ -61,9 +62,9 @@
               "kind": "gauge",
               "cfg": {
                 "value": 75,
-                "min": 0,
                 "max": 100,
-                "label": "Auslastung"
+                "label": "Auslastung",
+                "unit": "%"
               }
             }
           ]
@@ -112,6 +113,128 @@
                 "Erstes Element",
                 "Zweites Element",
                 "Drittes Element"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Balken- und Ringdiagramm",
+          "modules": [
+            {
+              "type": "grid2",
+              "columns": [
+                {
+                  "title": "Quartalsumsatz",
+                  "modules": [
+                    {
+                      "type": "chart",
+                      "kind": "bar",
+                      "cfg": {
+                        "unit": "TEUR",
+                        "data": [
+                          { "label": "Q1", "value": 42 },
+                          { "label": "Q2", "value": 68 },
+                          { "label": "Q3", "value": 55 },
+                          { "label": "Q4", "value": 84 }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "title": "Umsatzanteile",
+                  "modules": [
+                    {
+                      "type": "chart",
+                      "kind": "donut",
+                      "cfg": {
+                        "centerLabel": "100 %",
+                        "centerSub": "Gesamt",
+                        "unit": "%",
+                        "data": [
+                          { "label": "Cloud", "value": 48, "color": "#38bdf8" },
+                          { "label": "Lizenzen", "value": 32, "color": "#c084fc" },
+                          { "label": "Services", "value": 20, "color": "#34d399" }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "foot",
+              "html": "Beispielhafte Darstellung der Chart-Typen bar und donut."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Komponenten",
+      "slides": [
+        {
+          "title": "Anteile und Stufen",
+          "modules": [
+            {
+              "type": "panel",
+              "title": "Horizontale Anteile",
+              "modules": [
+                {
+                  "type": "stackRow",
+                  "name": "Budget",
+                  "total": 100,
+                  "parts": [
+                    { "nm": "Produkt", "v": 45, "color": "#38bdf8" },
+                    { "nm": "Vertrieb", "v": 35, "color": "#c084fc" },
+                    { "nm": "Betrieb", "v": 20, "color": "#34d399" }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "grid2",
+              "columns": [
+                {
+                  "title": "Trichter",
+                  "modules": [
+                    {
+                      "type": "staircase",
+                      "title": "Vertriebstrichter",
+                      "color": "#38bdf8",
+                      "total": 1000,
+                      "steps": [
+                        ["Anfragen", 1000],
+                        ["Qualifiziert", 620],
+                        ["Angebote", 310],
+                        ["Abschlüsse", 145]
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "title": "Vertikale Säule",
+                  "modules": [
+                    {
+                      "type": "stackCol",
+                      "height": 180,
+                      "total": 100,
+                      "segs": [
+                        { "n": "Basis", "v": 50, "c": "#38bdf8" },
+                        { "n": "Wachstum", "v": 30, "c": "#34d399" },
+                        { "n": "Reserve", "v": 20, "c": "#fbbf24" }
+                      ]
+                    },
+                    {
+                      "type": "stackLegend",
+                      "segs": [
+                        { "n": "Basis", "c": "#38bdf8" },
+                        { "n": "Wachstum", "c": "#34d399" },
+                        { "n": "Reserve", "c": "#fbbf24" }
+                      ]
+                    }
+                  ]
+                }
               ]
             }
           ]

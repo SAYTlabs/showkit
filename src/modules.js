@@ -1,16 +1,16 @@
 /**
- * @file modules.js: Modul-Registry + die 9 Basistypen in 3 Kategorien
+ * @file modules.js: Modul-Registry + alle eingebauten Basistypen in 3 Kategorien
  * (Text, Data, Layout). Erweiterung ausschliesslich per registerModule:
  *
- *   registerModule('donut', { category: 'Data', schema: {...},
+ *   registerModule('custom', { category: 'Data', schema: {...},
  *     render(spec) { ... HTMLElement ... } });
  *
- * Jedes gerenderte Modulelementtraegt _edSpec (Referenz auf das Spec-Objekt),
+ * Jedes gerenderte Modulelement traegt _edSpec (Referenz auf das Spec-Objekt),
  * damit der visuelle Editor Klick/Select/Drag & Drop abbilden kann.
  */
 
-import { panel as cmpPanel, cardsRow, table as cmpTable, foot as cmpFoot, legend as cmpLegend } from './components.js';
-import { chart } from './charts.js';
+import { panel as cmpPanel, cardsRow, table as cmpTable, foot as cmpFoot, legend as cmpLegend, stackRow, staircase, stackCol, stackLegend } from './components.js';
+import { chart, chartKinds } from './charts.js';
 import { el, nf, chip } from './dom.js';
 
 /** @type {Map<string, {category: string, schema: Object, render: Function, inspector?: Function}>} */
@@ -83,6 +83,14 @@ registerModule('heading', {
     const h = el('h' + lvl);
     h.textContent = spec.text || '';
     return h;
+  },
+  validate(spec, path = 'heading') {
+    const errs = [];
+    if (typeof spec.text !== 'string') errs.push(path + ': heading erfordert Feld "text" (String)');
+    if (spec.level != null && (!isFinite(Number(spec.level)) || Number(spec.level) < 1 || Number(spec.level) > 6)) {
+      errs.push(path + ': heading.level muss zwischen 1 und 6 liegen');
+    }
+    return errs;
   }
 });
 
@@ -91,6 +99,9 @@ registerModule('paragraph', {
   schema: { html: 'textarea' },
   render(spec) {
     return el('div', null, spec.html || '');
+  },
+  validate(spec, path = 'paragraph') {
+    return typeof spec.html === 'string' ? [] : [path + ': paragraph erfordert Feld "html" (String)'];
   }
 });
 
@@ -106,6 +117,9 @@ registerModule('list', {
       l.appendChild(li);
     });
     return l;
+  },
+  validate(spec, path = 'list') {
+    return Array.isArray(spec.items) ? [] : [path + ': list erfordert Array "items"'];
   }
 });
 
@@ -119,16 +133,48 @@ registerModule('kpiCards', {
       it = it || {};
       const v = it.value || 0;
       const dec = it.dec | 0 || 0;
-      const val = it.valueText != null
-        ? String(it.valueText)
-        : '<span data-v="' + v + '" data-d="' + dec + '">' + nf(v, dec) + '</span>' +
+      let val;
+      if (it.valueText != null) {
+        val = String(it.valueText);
+      } else if (typeof it.value === 'string' && (!it.value.trim() || !isFinite(Number(it.value)))) {
+        val = it.value;
+      } else {
+        val = '<span data-v="' + v + '" data-d="' + dec + '">' + nf(v, dec) + '</span>' +
           (it.unit ? ' ' + it.unit : '');
-      const extra = (it.delta != null && isFinite(it.delta))
-        ? chip(Number(it.value), Number(it.delta), !!it.invert)
-        : (it.extra || '');
+      }
+      let extra;
+      if (it.delta != null && isFinite(Number(it.delta)) && isFinite(Number(it.value))) {
+        extra = chip(Number(it.value), Number(it.delta), !!it.invert);
+      } else if (it.extra != null) {
+        extra = String(it.extra);
+      } else if (it.sub != null) {
+        const tone = it.tone === 'up' || it.tone === 'down' || it.tone === 'mut' ? it.tone : '';
+        extra = tone ? '<span class="chip ' + tone + '">' + String(it.sub) + '</span>' : String(it.sub);
+      } else {
+        extra = '';
+      }
       return [it.label || '', val, extra];
     });
     return cardsRow(rows);
+  },
+  validate(spec, path = 'kpiCards') {
+    if (!Array.isArray(spec.items)) {
+      return [path + ': kpiCards erfordert Array "items"'];
+    }
+    const errs = [];
+    spec.items.forEach((it, i) => {
+      if (!it || typeof it !== 'object') {
+        errs.push(path + '.items[' + i + ']: Eintrag muss ein Objekt sein');
+        return;
+      }
+      if (typeof it.label !== 'string') {
+        errs.push(path + '.items[' + i + ']: Feld "label" (String) fehlt');
+      }
+      if (it.value == null && it.valueText == null) {
+        errs.push(path + '.items[' + i + ']: "value" oder "valueText" erforderlich');
+      }
+    });
+    return errs;
   }
 });
 
@@ -146,6 +192,76 @@ registerModule('chart', {
     wrap.appendChild(chart(spec.kind, cfg));
     if (spec.legend && spec.legend.length) wrap.appendChild(cmpLegend(spec.legend));
     return wrap;
+  },
+  validate(spec, path = 'chart') {
+    const errs = [];
+    if (typeof spec.kind !== 'string' || !spec.kind) {
+      errs.push(path + ': chart erfordert Feld "kind"');
+      return errs;
+    }
+    const known = new Set(chartKinds());
+    if (!known.has(spec.kind)) {
+      errs.push(path + ': Unbekannter Chart-Typ "' + spec.kind + '"');
+      return errs;
+    }
+    const cfg = spec.cfg;
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
+      errs.push(path + ': chart erfordert Objekt "cfg"');
+      return errs;
+    }
+    const hasCats = Array.isArray(cfg.categories) || Array.isArray(cfg.labels);
+    switch (spec.kind) {
+      case 'bar':
+        if (!Array.isArray(cfg.data) && !(hasCats && (Array.isArray(cfg.values) || Array.isArray(cfg.series)))) {
+          errs.push(path + '.cfg: bar erfordert "data" oder "categories" mit "values"/"series"');
+        }
+        break;
+      case 'donut':
+      case 'pie':
+        if (!Array.isArray(cfg.data) && !Array.isArray(cfg.segments) && !(hasCats && Array.isArray(cfg.values))) {
+          errs.push(path + '.cfg: ' + spec.kind + ' erfordert "data", "segments" oder "categories" mit "values"');
+        }
+        break;
+      case 'line':
+        if (!Array.isArray(cfg.data) && !Array.isArray(cfg.series) && !(hasCats && Array.isArray(cfg.values))) {
+          errs.push(path + '.cfg: line erfordert "data", "series" oder "categories" mit "values"');
+        }
+        break;
+      case 'stackedBar':
+        if (!Array.isArray(cfg.data) && !(hasCats && Array.isArray(cfg.series)) && !Array.isArray(cfg.series)) {
+          errs.push(path + '.cfg: stackedBar erfordert "data" oder "categories" mit "series"');
+        }
+        break;
+      case 'comboBarLine':
+        if (!Array.isArray(cfg.labels) || (!cfg.bars && !cfg.line)) {
+          errs.push(path + '.cfg: comboBarLine erfordert "labels" sowie "bars"/"line"');
+        }
+        break;
+      case 'lineMulti':
+      case 'groupedBars':
+        if (!Array.isArray(cfg.labels) || !Array.isArray(cfg.series)) {
+          errs.push(path + '.cfg: ' + spec.kind + ' erfordert "labels" und "series"');
+        }
+        break;
+      case 'hbars':
+        if (!Array.isArray(cfg.rows)) {
+          errs.push(path + '.cfg: hbars erfordert Array "rows"');
+        }
+        break;
+      case 'gauge':
+        if (cfg.value == null || !isFinite(Number(cfg.value))) {
+          errs.push(path + '.cfg: gauge erfordert numerisches Feld "value"');
+        }
+        break;
+      case 'waterfall':
+        if (!Array.isArray(cfg.steps)) {
+          errs.push(path + '.cfg: waterfall erfordert Array "steps"');
+        }
+        break;
+      default:
+        break;
+    }
+    return errs;
   }
 });
 
@@ -154,6 +270,163 @@ registerModule('table', {
   schema: { headers: 'stringlist', rows: 'tableRows' },
   render(spec) {
     return cmpTable(spec.headers || [], spec.rows || []);
+  },
+  validate(spec, path = 'table') {
+    const errs = [];
+    if (!Array.isArray(spec.headers)) errs.push(path + ': table erfordert Array "headers"');
+    if (!Array.isArray(spec.rows)) errs.push(path + ': table erfordert Array "rows"');
+    return errs;
+  }
+});
+
+registerModule('stackRow', {
+  category: 'Data',
+  schema: { name: 'string', parts: 'stackParts', total: 'number' },
+  render(spec) {
+    const name = spec.name != null ? spec.name : (spec.label || '');
+    const rawParts = Array.isArray(spec.parts) ? spec.parts
+      : (Array.isArray(spec.items) ? spec.items : []);
+    const parts = rawParts.map((p) => {
+      p = p || {};
+      return {
+        nm: p.nm != null ? p.nm : (p.title != null ? p.title : (p.label || '')),
+        v: Number(p.v != null ? p.v : p.value) || 0,
+        color: p.color || p.accent || 'var(--blue, #38bdf8)'
+      };
+    });
+    const sum = parts.reduce((acc, p) => acc + Math.max(0, p.v), 0);
+    const total = (typeof spec.total === 'number' && spec.total > 0) ? spec.total : (sum || 1);
+    const fmtV = spec.fmt === 'k'
+      ? (v) => (v == null || !isFinite(v)) ? '\u2013' : Math.round(v / 1000).toLocaleString('de-DE') + 'k'
+      : undefined;
+    return stackRow(name, parts, total, fmtV);
+  },
+  validate(spec, path = 'stackRow') {
+    const parts = Array.isArray(spec.parts) ? spec.parts : (Array.isArray(spec.items) ? spec.items : null);
+    if (!parts || !parts.length) {
+      return [path + ': stackRow erfordert nicht-leeres Array "parts"'];
+    }
+    const errs = [];
+    if (spec.name != null && typeof spec.name !== 'string') {
+      errs.push(path + '.name: muss ein String sein');
+    }
+    parts.forEach((p, i) => {
+      const val = p && (p.v != null ? p.v : p.value);
+      if (!p || typeof p !== 'object' || val == null || !isFinite(Number(val))) {
+        errs.push(path + '.parts[' + i + ']: erfordert numerisches Feld "v"');
+      }
+    });
+    return errs;
+  }
+});
+
+registerModule('staircase', {
+  category: 'Data',
+  schema: { title: 'string', steps: 'staircaseSteps', color: 'color', total: 'number' },
+  render(spec) {
+    const rawSteps = Array.isArray(spec.steps) ? spec.steps : [];
+    const steps = rawSteps.map((s) => {
+      if (Array.isArray(s)) return [String(s[0] != null ? s[0] : ''), Number(s[1]) || 0];
+      if (s && typeof s === 'object') {
+        return [
+          String(s.label != null ? s.label : (s.title != null ? s.title : '')),
+          Number(s.value != null ? s.value : (s.v != null ? s.v : 0)) || 0
+        ];
+      }
+      return ['', 0];
+    });
+    const maxVal = steps.reduce((mx, s) => Math.max(mx, s[1] || 0), 0);
+    const total = (typeof spec.total === 'number' && spec.total > 0) ? spec.total : (maxVal || 1);
+    return staircase(spec.title || '', steps, spec.color || 'var(--blue, #38bdf8)', total);
+  },
+  validate(spec, path = 'staircase') {
+    if (!Array.isArray(spec.steps) || !spec.steps.length) {
+      return [path + ': staircase erfordert nicht-leeres Array "steps"'];
+    }
+    const errs = [];
+    spec.steps.forEach((s, i) => {
+      if (Array.isArray(s)) {
+        if (typeof s[0] !== 'string' || s[1] == null || !isFinite(Number(s[1]))) {
+          errs.push(path + '.steps[' + i + ']: erwartet [label, wert]');
+        }
+      } else if (s && typeof s === 'object') {
+        const lbl = s.label != null ? s.label : s.title;
+        const val = s.value != null ? s.value : s.v;
+        if (typeof lbl !== 'string' || val == null || !isFinite(Number(val))) {
+          errs.push(path + '.steps[' + i + ']: erwartet { label, value }');
+        }
+      } else {
+        errs.push(path + '.steps[' + i + ']: ungueltiger Stufen-Eintrag');
+      }
+    });
+    return errs;
+  }
+});
+
+registerModule('stackCol', {
+  category: 'Data',
+  schema: { segs: 'stackSegs', total: 'number', height: 'number' },
+  render(spec) {
+    const rawSegs = Array.isArray(spec.segs) ? spec.segs
+      : (Array.isArray(spec.items) ? spec.items : []);
+    const segs = rawSegs.map((sg) => {
+      sg = sg || {};
+      return {
+        n: sg.n != null ? sg.n : (sg.label != null ? sg.label : (sg.title || '')),
+        v: Number(sg.v != null ? sg.v : sg.value) || 0,
+        c: sg.c || sg.color || sg.accent || 'var(--blue, #38bdf8)'
+      };
+    });
+    const sum = segs.reduce((acc, sg) => acc + Math.max(0, sg.v), 0);
+    const total = (typeof spec.total === 'number' && spec.total > 0) ? spec.total : (sum || 1);
+    const height = (typeof spec.height === 'number' && spec.height > 0) ? spec.height : 260;
+    return stackCol(segs, total, height);
+  },
+  validate(spec, path = 'stackCol') {
+    const segs = Array.isArray(spec.segs) ? spec.segs : (Array.isArray(spec.items) ? spec.items : null);
+    if (!segs || !segs.length) {
+      return [path + ': stackCol erfordert nicht-leeres Array "segs"'];
+    }
+    const errs = [];
+    segs.forEach((sg, i) => {
+      const val = sg && (sg.v != null ? sg.v : sg.value);
+      if (!sg || typeof sg !== 'object' || val == null || !isFinite(Number(val))) {
+        errs.push(path + '.segs[' + i + ']: erfordert numerisches Feld "v"');
+      }
+    });
+    return errs;
+  }
+});
+
+registerModule('stackLegend', {
+  category: 'Data',
+  schema: { segs: 'stackSegs' },
+  render(spec) {
+    const rawSegs = Array.isArray(spec.segs) ? spec.segs
+      : (Array.isArray(spec.items) ? spec.items : []);
+    const segs = rawSegs.map((sg) => {
+      sg = sg || {};
+      return {
+        n: sg.n != null ? sg.n : (sg.label != null ? sg.label : (sg.title || '')),
+        v: sg.v != null ? sg.v : sg.value,
+        c: sg.c || sg.color || sg.accent || 'var(--blue, #38bdf8)'
+      };
+    });
+    return stackLegend(segs);
+  },
+  validate(spec, path = 'stackLegend') {
+    const segs = Array.isArray(spec.segs) ? spec.segs : (Array.isArray(spec.items) ? spec.items : null);
+    if (!segs || !segs.length) {
+      return [path + ': stackLegend erfordert nicht-leeres Array "segs"'];
+    }
+    const errs = [];
+    segs.forEach((sg, i) => {
+      const name = sg && (sg.n != null ? sg.n : (sg.label != null ? sg.label : sg.title));
+      if (!sg || typeof sg !== 'object' || typeof name !== 'string') {
+        errs.push(path + '.segs[' + i + ']: erfordert Feld "n" (String)');
+      }
+    });
+    return errs;
   }
 });
 
@@ -168,6 +441,11 @@ registerModule('panel', {
     renderModules(spec.modules, inner);
     if (spec.grow) inner.style.flex = String(spec.grow);
     return cmpPanel(spec.title || '', inner);
+  },
+  validate(spec, path = 'panel') {
+    return (spec.modules == null || Array.isArray(spec.modules))
+      ? []
+      : [path + ': panel.modules muss ein Array sein'];
   }
 });
 
@@ -191,6 +469,11 @@ registerModule('grid2', {
       g.appendChild(p);
     });
     return g;
+  },
+  validate(spec, path = 'grid2') {
+    return (spec.columns == null || Array.isArray(spec.columns))
+      ? []
+      : [path + ': grid2.columns muss ein Array sein'];
   }
 });
 
@@ -199,5 +482,8 @@ registerModule('foot', {
   schema: { html: 'textarea' },
   render(spec) {
     return cmpFoot(spec.html || '');
+  },
+  validate(spec, path = 'foot') {
+    return typeof spec.html === 'string' ? [] : [path + ': foot erfordert Feld "html" (String)'];
   }
 });

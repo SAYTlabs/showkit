@@ -1,246 +1,65 @@
-# 🎯 WYSIWYG Editor Rethink - Master Plan
+# ShowKit v1.0.0 - Umsetzungsplan (`rework-wysiwyg`)
 
-## 📋 Overview
-**Goal:** Transform the current WYSIWYG editor from a buggy prototype into a **production-ready, sellable product**.
-
-**Timeline:** Overnight development (12+ hours)
-**Target:** Fully functional, intuitive, stable editor by morning
+**Status:** Abgeschlossen (November 2026)
+**Branch:** `rework-wysiwyg`
+**Ziel:** Konsolidierung der ShowKit-Engine, Vervollständigung des JSON-Spec- & Chart-Ökosystems, vollständige Modularisierung des WYSIWYG-Editors (`?edit=2`), Offline-Bereitstellung von Fabric.js, Multi-Format-Export (HTML/PDF/PPTX) sowie Absicherung durch Unit-, Integrations- und E2E-Tests.
 
 ---
 
-## 🚀 Phases & Milestones
+## Architektur-Entscheidungen
 
-### Phase 0: Project Setup (00:15-00:30)
-- [x] Create `rework-wysiwyg` branch
-- [x] Set up directory structure
-- [ ] Initialize documentation (PLAN.md, TODO.md, ARCHITECTURE.md)
-- [ ] Create CHANGELOG.md for tracking
-
-**Success Criteria:** Clean project structure, all docs initialized
-
----
-
-### Phase 1: Core Stability (00:30-02:00) ⚠️ CRITICAL
-**Goal:** Fix fundamental issues that prevent basic usage
-
-| Task | Description | Status | Agent |
-|------|-------------|--------|-------|
-| 1.1 | Fabric.js Fallback + Loading Indicator | ⏳ | core |
-| 1.2 | Dynamic Canvas Scaling | ⏳ | core |
-| 1.3 | Undo/Redo History Stack | ⏳ | core |
-| 1.4 | SPEC Export/Import | ⏳ | core |
-
-**Success Criteria:**
-- [ ] Fabric.js loads reliably (CDN + local fallback)
-- [ ] Canvas fills available space, scrollable when needed
-- [ ] Undo/Redo works with Ctrl+Z/Y
-- [ ] Can export current state as SPEC JSON
-- [ ] Can import SPEC files
+| Bereich | Ziel in v1.0.0 | Umsetzung im Repository |
+|---|---|---|
+| **Runtime-Abhängigkeiten** | Zero Runtime Dependencies, Offline-Editor | `package.json` ohne `dependencies`; `fabric.min.js` (`5.3.1`) in [`vendor/fabric.min.js`](../vendor/fabric.min.js); `playwright` nur als `devDependency` |
+| **Module-Format** | Einheitliche ES-Module (Node >= 20, Browser) | Sämtlicher Code in `src/` und `bin/` als ES-Module (`"type": "module"`) statt CommonJS-Mischung |
+| **WYSIWYG-Editor** | Modulare 5-Datei-Subarchitektur + Orchestrator | [`src/editor-wysiwyg.js`](../src/editor-wysiwyg.js) + `src/wysiwyg/{defaults,history,canvas,inspector,preview}.js` |
+| **Layout-Modell** | Hybrid: Flow-Default + optionale 16:9 Canvas Stage | `src/spec.js` & `src/style.js`: Flow ohne `_editor`, `.wysiwyg-stage-runtime` bei `_editor` |
+| **Test-Runner** | Schnelle Zero-Dep Node-Tests + Playwright E2E | `node test/*.test.{js,mjs}` via `npm test` + `node test/e2e/wysiwyg.spec.mjs` via `npm run test:e2e` |
 
 ---
 
-### Phase 2: UI Overhaul (02:00-04:00) 🟡 HIGH PRIORITY
-**Goal:** Make the editor visually organized and intuitive
+## Phasenübersicht (Abgeschlossen)
 
-| Task | Description | Status | Agent |
-|------|-------------|--------|-------|
-| 2.1 | Modular Palette (Categories + Icons) | ⏳ | ui |
-| 2.2 | Properties Sidebar (Collapsible) | ⏳ | ui |
-| 2.3 | Toolbar (Zoom, Undo, Save, etc.) | ⏳ | ui |
-| 2.4 | Responsive Layout | ⏳ | ui |
+### Phase 0: Inventur, Cleanup & Vendoring ✅
+- [x] `vendor/fabric.min.js` (`5.3.1`, 311 KB) lokal im Repository eingebettet (`loadFabric()` primär lokal, CDN als Fallback)
+- [x] Obsoleten/toten Code bereinigt: früheres CommonJS-Editor-Gerüst, monolithischen WYSIWYG-Vorgänger sowie veraltete Arbeitsdateien entfernt
+- [x] `package.json` bereinigt: Scripts (`dev`, `dev:spec`, `export`, `export:spec`, `test`, `test:engine`, `test:spec`, `test:wysiwyg`, `test:e2e`) und `playwright` in `devDependencies` festgelegt
 
-**Success Criteria:**
-- [ ] Palette organized in categories (Text, Data, Layout)
-- [ ] Each module has an icon
-- [ ] Properties panel is a collapsible sidebar
-- [ ] Toolbar with essential actions
-- [ ] Works on all screen sizes
+### Phase 1: Core-Engine & Theme-Härtung ✅
+- [x] `createShow()` in [`src/engine.js`](../src/engine.js) um vollständige `dispose()`-Lifecycle-Methode erweitert (Listener, Timer, `rAF`/`requestIdleCallback`, `ResizeObserver`, `#showkit-base-css`/`#showkit-deck-css` Cleanup bei 0 aktiven Mounts, Re-Mount-Fähigkeit)
+- [x] `THEME_DEFAULTS` (13 kanonische Variablen) und `THEME_ALIASES` (`ink`, `muted`, `accent`, `accent2`) in [`src/style.js`](../src/style.js) standardisiert
 
----
+### Phase 2: Chart-Erweiterung & Spec-Module ✅
+- [x] [`src/charts.js`](../src/charts.js) auf alle **11 Chart-Typen** erweitert (`comboBarLine`, `lineMulti`, `groupedBars`, `hbars`, `gauge`, `waterfall`, `bar`, `donut`, `pie`, `line`, `stackedBar`) mit durchgängiger CSS-Variablen-Unterstützung
+- [x] [`src/modules.js`](../src/modules.js) auf alle **13 Spec-Module** mit konsistenten Schemas & Aliases erweitert (`heading`, `paragraph` mit `html`, `list`, `kpiCards` mit `items`, `chart`, `table`, `stackRow`, `staircase`, `stackCol`, `stackLegend`, `panel`, `grid2`, `foot`)
 
-### Phase 3: UX Improvements (04:00-06:00) 🟡 HIGH PRIORITY
-**Goal:** Make interactions smooth and predictable
+### Phase 3: Hybrid-Layout (Flow + 16:9 Canvas Stage) ✅
+- [x] `renderSlideBody()` in [`src/spec.js`](../src/spec.js) implementiert automatische Erkennung: Flow-Layout als Default (100 % kompatibel zu manuellen/KI-Specs) und `.wysiwyg-stage-runtime` (`aspect-ratio: 16 / 9`) bei `_editor: { x, y, w, h }`
+- [x] Explizites `"layout": "flow"` sowie Editor-Button `"Flow-Layout wiederherstellen"` integriert
 
-| Task | Description | Status | Agent |
-|------|-------------|--------|-------|
-| 3.1 | Snapping (Grid + Edge, Configurable) | ⏳ | ux |
-| 3.2 | Zoom/Pan (Mouse + Touch) | ⏳ | ux |
-| 3.3 | Drag & Drop (Visual Feedback) | ⏳ | ux |
-| 3.4 | Copy/Paste (Viewport-aware) | ⏳ | ux |
-| 3.5 | Touch Support (Mobile) | ⏳ | ux |
+### Phase 4: Modularer WYSIWYG-Editor (`?edit=2`) ✅
+- [x] Monolithische Editor-Struktur in [`src/editor-wysiwyg.js`](../src/editor-wysiwyg.js) + 5 klar getrennte Submodule unter `src/wysiwyg/` zerlegt (`defaults.js`, `history.js`, `canvas.js`, `inspector.js`, `preview.js`)
+- [x] Alle 13 Modul-Editoren, visueller Chart-Editor (alle 11 Typen mit `adaptChartConfig`), visueller Tabellen-Editor und `buildNestedModulesEditor` (`panel` & `grid2`) implementiert
+- [x] Echte ShowKit-Live-Vorschau (`renderSlideIntoContainer` mit `renderModule()` + `applyTheme()`) im Split-Panel (`P`) und Vollbild-Modal inklusive Markdown-Ansicht und `"Präsentieren"`-Link integriert
+- [x] Verlustfreie pro-Folie Undo-/Redo-History (max. 50) & Clipboard (`Ctrl+C/V/D`) in `history.js` implementiert
+- [x] `PUT /__save` Server-Persistenz (mit JSON-Download-Fallback) und Theme-/Deck-Inspector aufgebaut
 
-**Success Criteria:**
-- [ ] Snapping to grid (5/10/20px) and object edges
-- [ ] Smooth zoom with mouse wheel, pan with drag
-- [ ] Visual feedback during drag operations
-- [ ] Copy/paste respects viewport position
-- [ ] Full touch support for tablets
+### Phase 5: Export-CLI & Dev-Server-Endpunkte ✅
+- [x] [`src/export.js`](../src/export.js): `exportSpecHtml()` optimiert (kopiert nur `src/` statt Gesamt-Repo) und ES-Bundler um `import { a as b }` Alias-Bindungen erweitert
+- [x] PDF-Export (`exportDeckPdf` / `exportSpecPdf`) via Playwright-Chromium implementiert
+- [x] PPTX-Export (`exportDeckPptx` / `exportSpecPptx`) inklusive zero-dep OOXML/ZIP-Packer (`buildPptxBuffer`) implementiert
+- [x] [`bin/showkit-export.js`](../bin/showkit-export.js) um `--pdf` und `--pptx` sowie [`bin/showkit-dev.js`](../bin/showkit-dev.js) um `GET /__export?format=html|pdf|pptx` erweitert
 
----
-
-### Phase 4: Feature Completion (06:00-08:00) 🟢 MEDIUM PRIORITY
-**Goal:** Implement all planned features properly
-
-| Task | Description | Status | Agent |
-|------|-------------|--------|-------|
-| 4.1 | Module Properties Editor | ⏳ | feature |
-| 4.2 | Chart Data Overlay | ⏳ | feature |
-| 4.3 | Color Picker (hex/rgb/rgba) | ⏳ | feature |
-| 4.4 | Table Editor | ⏳ | feature |
-| 4.5 | Theme Editor | ⏳ | feature |
-
-**Success Criteria:**
-- [ ] Dynamic properties editor for all module types
-- [ ] Inline editing for chart data
-- [ ] Full-featured color picker
-- [ ] Table cell editing, add/remove rows/columns
-- [ ] Theme management (rename, reorder, duplicate, delete)
+### Phase 6: Test-Suite & Dokumentation ✅
+- [x] Unit- und Integrationstests aktualisiert und ausgebaut (`test/engine.test.js`, `test/spec.test.js`, `test/wysiwyg.test.js`, `test/editor-wysiwyg.test.mjs`)
+- [x] Playwright E2E-Testsuite unter `test/e2e/wysiwyg.spec.mjs` eingerichtet (`npm run test:e2e`)
+- [x] Alle 8 Markdown-Dokumente auf v1.0.0 vereinheitlicht
 
 ---
 
-### Phase 5: Testing (08:00-10:00) 🔵 MEDIUM PRIORITY
-**Goal:** Ensure everything works correctly
+## Ausblick für v2+ (Backlog)
 
-| Task | Description | Status | Agent |
-|------|-------------|--------|-------|
-| 5.1 | Unit Tests (Jest) | ⏳ | test |
-| 5.2 | E2E Tests (Playwright) | ⏳ | test |
-| 5.3 | Manual Testing Guide | ⏳ | test |
-
-**Success Criteria:**
-- [ ] >90% code coverage with unit tests
-- [ ] All major workflows covered by E2E tests
-- [ ] Manual testing checklist created
-
----
-
-### Phase 6: Polish (10:00-12:00) 🔵 MEDIUM PRIORITY
-**Goal:** Optimize performance and accessibility
-
-| Task | Description | Status | Agent |
-|------|-------------|--------|-------|
-| 6.1 | Performance Optimization | ⏳ | core |
-| 6.2 | Accessibility (a11y) | ⏳ | ux |
-| 6.3 | Cross-Browser Testing | ⏳ | test |
-| 6.4 | Mobile Testing | ⏳ | test |
-
-**Success Criteria:**
-- [ ] All interactions <100ms
-- [ ] Keyboard navigation works
-- [ ] Screen reader compatible
-- [ ] Works in Chrome, Firefox, Safari, Edge
-- [ ] Works on iOS and Android
-
----
-
-### Phase 7: Documentation (12:00-14:00) 🔵 LOW PRIORITY
-**Goal:** Complete documentation for users and developers
-
-| Task | Description | Status | Agent |
-|------|-------------|--------|-------|
-| 7.1 | User README | ⏳ | docs |
-| 7.2 | API Documentation | ⏳ | docs |
-| 7.3 | Tutorials | ⏳ | docs |
-| 7.4 | Changelog | ⏳ | docs |
-
-**Success Criteria:**
-- [ ] Complete user guide
-- [ ] Full API documentation
-- [ ] Step-by-step tutorials
-- [ ] Complete changelog
-
----
-
-### Phase 8: Final Review (14:00-16:00) 🔴 CRITICAL
-**Goal:** Ensure production readiness
-
-| Task | Description | Status | Agent |
-|------|-------------|--------|-------|
-| 8.1 | Full Regression Testing | ⏳ | all |
-| 8.2 | Bug Fixes | ⏳ | all |
-| 8.3 | Final Polish | ⏳ | all |
-| 8.4 | Production Checklist | ⏳ | all |
-
-**Success Criteria:**
-- [ ] All tests pass
-- [ ] No critical bugs
-- [ ] All features working
-- [ ] Documentation complete
-- [ ] Ready to sell!
-
----
-
-## 📊 Success Metrics
-
-### Functional Requirements
-- [ ] All existing features work correctly
-- [ ] No crashes or errors in normal usage
-- [ ] All new features implemented
-- [ ] Export/Import works flawlessly
-
-### Quality Requirements
-- [ ] >90% test coverage
-- [ ] <100ms response time for all interactions
-- [ ] WCAG 2.1 AA compliant
-- [ ] Works on all major browsers
-- [ ] Works on mobile devices
-
-### User Experience
-- [ ] Intuitive interface
-- [ ] Clear visual feedback
-- [ ] No confusion about how to use features
-- [ ] Professional appearance
-
----
-
-## 🛠 Technical Decisions
-
-### Architecture
-- **Modular Codebase:** Split into core/ui/utils directories
-- **State Management:** Custom history stack for undo/redo
-- **No New Dependencies:** Keep zero-dependency principle
-- **Fabric.js:** CDN with local fallback
-
-### UI/UX
-- **Palette:** Categorized with icons, searchable
-- **Canvas:** Dynamic sizing, scrollable
-- **Properties:** Sidebar, collapsible, scrollable
-- **Toolbar:** Essential actions always visible
-
-### Features
-- **Undo/Redo:** Full history stack
-- **Export:** SPEC JSON format
-- **Import:** Load SPEC files
-- **Snapping:** Configurable grid and edge snapping
-- **Zoom:** Mouse wheel and touch gestures
-
----
-
-## 📝 Notes
-
-### Zero-Dependency Principle
-- No npm packages added
-- Fabric.js loaded via CDN with local fallback
-- All code runs in browser without build step
-
-### Performance Goals
-- Initial load < 2s
-- All interactions < 100ms
-- Memory usage < 100MB
-
-### Accessibility Goals
-- Keyboard navigable
-- Screen reader compatible
-- High contrast mode support
-
----
-
-## 🎯 Final Deliverable
-A **production-ready WYSIWYG editor** that:
-- Works reliably in all supported browsers
-- Provides an intuitive user experience
-- Includes all planned features
-- Is fully documented
-- Can be sold as a standalone product
-
-**Target:** Ready by morning, November 15, 2026
+- Multi-Selektion und Ausrichtungs-Toolbar (links/mittig/rechts, gleichmäßig verteilen) auf der Canvas
+- Folienübergreifende Undo-/Redo-History inklusive Outline-Reordering
+- Upload-/Asset-Verwaltung für lokale Bilder im Dev-Server
+- Echtzeit-Kollaboration über WebSockets

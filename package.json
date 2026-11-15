@@ -1,6 +1,6 @@
 {
   "name": "showkit",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Zero-dependency framework for animated, auto-fitting 2D web presentations and dashboards with plug-and-play charts.",
   "type": "module",
   "main": "src/engine.js",
@@ -10,18 +10,19 @@
   },
   "scripts": {
     "dev": "node bin/showkit-dev.js examples/demo",
-    "spec-demo": "node bin/showkit-dev.js examples/spec-demo",
-    "export": "node bin/showkit-export.js examples/demo/deck.js dist/demo.html",
-    "export-spec": "node bin/showkit-export.js --spec examples/spec-demo/deck-spec.json dist/spec-demo.html",
-    "test": "node test/engine.test.js && node test/spec.test.js"
+    "dev:spec": "node bin/showkit-dev.js examples/spec-demo",
+    "export": "node bin/showkit-export.js examples/demo --out dist/demo.html",
+    "export:spec": "node bin/showkit-export.js examples/spec-demo --out dist/spec-demo.html",
+    "test": "node test/engine.test.js && node test/spec.test.js && node test/wysiwyg.test.js && node test/editor-wysiwyg.test.mjs",
+    "test:engine": "node test/engine.test.js",
+    "test:spec": "node test/spec.test.js",
+    "test:wysiwyg": "node test/wysiwyg.test.js && node test/editor-wysiwyg.test.mjs",
+    "test:e2e": "node test/e2e/wysiwyg.spec.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "license": "MIT",
-  "dependencies": {
-    "fabric": "^7.4.0"
-  },
   "devDependencies": {
     "playwright": "^1.65.1"
   }

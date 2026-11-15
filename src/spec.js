@@ -13,7 +13,8 @@
 
 import { createShow } from './engine.js';
 import { countUp } from './components.js';
-import { renderModule, moduleKinds } from './modules.js';
+import { renderModule, moduleKinds, getModule } from './modules.js';
+import { el } from './dom.js';
 
 /**
  * Prueft eine Deck-Spec und sammelt alle Fehler (mit Pfadangabe).
@@ -29,12 +30,33 @@ export function validateSpec(spec) {
     if (!Array.isArray(list)) { add(path, 'modules muss ein Array sein'); return false; }
     let ok = true;
     list.forEach((m, i) => {
+      const mp = path + '[' + i + ']';
       if (!m || typeof m.type !== 'string') {
-        add(path + '[' + i + ']', 'Modul ohne type-Feld');
+        add(mp, 'Modul ohne type-Feld');
         ok = false;
-      } else if (!kinds.has(m.type)) {
-        add(path + '[' + i + ']', 'Unbekannter Modul-Typ "' + m.type + '"');
+        return;
+      }
+      if (!kinds.has(m.type)) {
+        add(mp, 'Unbekannter Modul-Typ "' + m.type + '"');
         ok = false;
+        return;
+      }
+      const def = getModule(m.type);
+      if (def && typeof def.validate === 'function') {
+        const modErrs = def.validate(m, mp);
+        if (Array.isArray(modErrs) && modErrs.length) {
+          modErrs.forEach((e) => errors.push(e));
+          ok = false;
+        }
+      }
+      if (m.type === 'panel' && Array.isArray(m.modules)) {
+        if (!checkModules(m.modules, mp + '.modules')) ok = false;
+      } else if (m.type === 'grid2' && Array.isArray(m.columns)) {
+        m.columns.forEach((col, ci) => {
+          if (col && col.modules !== undefined) {
+            if (!checkModules(col.modules, mp + '.columns[' + ci + '].modules')) ok = false;
+          }
+        });
       }
     });
     return ok;
@@ -46,19 +68,64 @@ export function validateSpec(spec) {
   }
   if (!Array.isArray(spec.topics) || !spec.topics.length) {
     add('topics', 'mindestens ein Thema erforderlich');
-    spec.topics = spec.topics || [];
   }
-  spec.topics.forEach((t, ti) => {
+  const topics = Array.isArray(spec.topics) ? spec.topics : [];
+  topics.forEach((t, ti) => {
     const tp = 'topics[' + ti + ']';
     if (!t || typeof t.name !== 'string' || !t.name) { add(tp + '.name', 'Themenname fehlt'); }
-    if (!Array.isArray(t.slides)) { add(tp + '.slides', 'muss ein Array sein'); return; }
+    if (!Array.isArray(t && t.slides)) { add(tp + '.slides', 'muss ein Array sein'); return; }
     t.slides.forEach((s, ri) => {
       const sp = tp + '.slides[' + ri + ']';
       if (!s || typeof s.title !== 'string' || !s.title) { add(sp + '.title', 'Folientitel fehlt'); }
+      if (s && s.layout != null && s.layout !== 'flow' && s.layout !== 'canvas') {
+        add(sp + '.layout', 'layout muss "flow" oder "canvas" sein');
+      }
       checkModules(s && s.modules, sp + '.modules');
     });
   });
   return errors;
+}
+
+/**
+ * Rendert die Module einer Folie in den Slide-Body (Flow oder 16:9 Canvas Stage).
+ * @param {Object} s Folien-Spec
+ * @param {HTMLElement} body .slide-body Element
+ * @returns {HTMLElement}
+ */
+export function renderSlideBody(s, body) {
+  const mods = Array.isArray(s && s.modules) ? s.modules : [];
+  const isCanvas = !!(s && (s.layout === 'canvas' || (
+    s.layout !== 'flow' &&
+    mods.some((m) => m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number')
+  )));
+
+  if (!isCanvas) {
+    mods.forEach((m) => body.appendChild(renderModule(m)));
+    return body;
+  }
+
+  const stage = el('div', 'wysiwyg-stage-runtime');
+  const flowFallback = [];
+  mods.forEach((m) => {
+    const modEl = renderModule(m);
+    if (m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
+      const ed = m._editor;
+      const w = typeof ed.w === 'number' && ed.w > 0 ? ed.w : 400;
+      const h = typeof ed.h === 'number' && ed.h > 0 ? ed.h : 100;
+      const wrap = el('div', 'wysiwyg-module-runtime');
+      wrap.style.left = ((ed.x / 960) * 100).toFixed(4) + '%';
+      wrap.style.top = ((ed.y / 540) * 100).toFixed(4) + '%';
+      wrap.style.width = ((w / 960) * 100).toFixed(4) + '%';
+      wrap.style.minHeight = ((h / 540) * 100).toFixed(4) + '%';
+      wrap.appendChild(modEl);
+      stage.appendChild(wrap);
+    } else {
+      flowFallback.push(modEl);
+    }
+  });
+  body.appendChild(stage);
+  flowFallback.forEach((modEl) => body.appendChild(modEl));
+  return body;
 }
 
 /**
@@ -83,7 +150,7 @@ export function renderSpec(spec) {
     const t = show.topic(td.name);
     td.slides.forEach((sd) => {
       t.slide(sd.title, (body) => {
-        (sd.modules || []).forEach((m) => body.appendChild(renderModule(m)));
+        renderSlideBody(sd, body);
       }, {
         centered: !!sd.centered,
         menuTitle: sd.menuTitle || sd.title,

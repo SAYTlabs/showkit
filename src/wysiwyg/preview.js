@@ -1,0 +1,448 @@
+/**
+ * @file preview.js: Real ShowKit Live Preview (Split-Screen & Fullscreen Modal)
+ * using `renderModule()` from `../modules.js`, theme application from `../style.js`,
+ * hybrid `_editor`/flow positioning, and toggleable Markdown view.
+ */
+
+import { renderModule } from '../modules.js';
+import { applyTheme } from '../style.js';
+import { STAGE_WIDTH, STAGE_HEIGHT } from './defaults.js';
+
+const PREVIEW_W = 1280;
+const PREVIEW_H = 720;
+
+function esc(str) {
+  return String(str ?? '').replace(/[<>&"]/g, (ch) => ({
+    '<': '&lt;',
+    '>': '&gt;',
+    '&': '&amp;',
+    '"': '&quot;'
+  }[ch]));
+}
+
+function stripHtml(html) {
+  return String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Flattens all slides in `spec.topics` into a linear list with topic metadata.
+ * @param {Object} spec
+ * @returns {Array<{ ti: number, si: number, topic: Object, slide: Object }>}
+ */
+export function flattenSlides(spec) {
+  const out = [];
+  const topics = Array.isArray(spec?.topics) ? spec.topics : [];
+  topics.forEach((topic, ti) => {
+    (Array.isArray(topic?.slides) ? topic.slides : []).forEach((slide, si) => {
+      out.push({ ti, si, topic, slide });
+    });
+  });
+  return out;
+}
+
+/**
+ * Computes the 0-based global slide index for (topicIdx, slideIdx).
+ * @param {Object} spec
+ * @param {number} topicIdx
+ * @param {number} slideIdx
+ * @returns {number}
+ */
+export function getGlobalSlideIndex(spec, topicIdx, slideIdx) {
+  const topics = Array.isArray(spec?.topics) ? spec.topics : [];
+  let idx = 0;
+  for (let i = 0; i < topicIdx && i < topics.length; i++) {
+    idx += (topics[i]?.slides?.length || 0);
+  }
+  return idx + Math.max(0, slideIdx | 0);
+}
+
+/**
+ * Converts an entire Deck-Spec into clean Markdown.
+ * @param {Object} spec
+ * @returns {string}
+ */
+export function specToMarkdown(spec) {
+  const lines = [`# ${stripHtml(spec?.brand) || 'Präsentation'}`, ''];
+  const moduleToMd = (m, indent = '') => {
+    if (!m || !m.type) return;
+    if (m.type === 'heading') {
+      lines.push(`${indent}${'#'.repeat(Math.min(4, Math.max(1, m.level || 2)))} ${m.text || ''}`, '');
+    } else if (m.type === 'paragraph' || m.type === 'foot') {
+      lines.push(`${indent}${m.type === 'foot' ? '*Hinweis:* ' : ''}${stripHtml(m.html)}`, '');
+    } else if (m.type === 'list') {
+      (m.items || []).forEach((it, idx) => {
+        lines.push(`${indent}${m.ordered ? (idx + 1) + '.' : '-'} ${stripHtml(it)}`);
+      });
+      lines.push('');
+    } else if (m.type === 'kpiCards') {
+      (m.items || []).forEach((it) => {
+        const val = it.valueText ?? `${it.value ?? 0}${it.unit ? ' ' + it.unit : ''}`;
+        lines.push(`${indent}- **${it.label || 'KPI'}**: ${val}`);
+      });
+      lines.push('');
+    } else if (m.type === 'chart') {
+      lines.push(`${indent}> Diagramm (${m.kind || 'bar'}): ${m.cfg?.title || m.cfg?.label || ''}`.trim(), '');
+    } else if (m.type === 'table') {
+      const hdrs = m.headers || [];
+      if (hdrs.length) {
+        lines.push(`${indent}| ${hdrs.join(' | ')} |`);
+        lines.push(`${indent}| ${hdrs.map(() => '---').join(' | ')} |`);
+        (m.rows || []).forEach((r) => lines.push(`${indent}| ${(r || []).join(' | ')} |`));
+        lines.push('');
+      }
+    } else if (m.type === 'panel') {
+      lines.push(`${indent}**${m.title || 'Panel'}**`, '');
+      (m.modules || []).forEach((c) => moduleToMd(c, indent + '  '));
+    } else if (m.type === 'grid2') {
+      (m.columns || []).forEach((col, ci) => {
+        lines.push(`${indent}**${col.title || `Spalte ${ci + 1}`}**`, '');
+        (col.modules || []).forEach((c) => moduleToMd(c, indent + '  '));
+      });
+    } else if (m.type === 'stackRow') {
+      const parts = (m.parts || m.items || []).map((p) => `${p.nm || ''}: ${p.v ?? 0}`).join(', ');
+      lines.push(`${indent}- **${m.name || m.label || 'Stapelzeile'}**: ${parts}`, '');
+    } else if (m.type === 'staircase') {
+      lines.push(`${indent}**${m.title || 'Treppe'}**`);
+      (m.steps || []).forEach((s) => {
+        const lbl = Array.isArray(s) ? s[0] : (s?.title || s?.label || '');
+        const val = Array.isArray(s) ? s[1] : (s?.value ?? 0);
+        lines.push(`${indent}- ${lbl}: ${val}`);
+      });
+      lines.push('');
+    } else if (m.type === 'stackCol' || m.type === 'stackLegend') {
+      const segs = (m.segs || m.items || []).map((s) => `${s.n || s.label || ''}${s.v != null ? ' (' + s.v + ')' : ''}`).join(', ');
+      lines.push(`${indent}- ${m.type}: ${segs}`, '');
+    }
+  };
+
+  (spec?.topics || []).forEach((topic, ti) => {
+    lines.push(`## ${topic.name || `Thema ${ti + 1}`}`, '');
+    (topic.slides || []).forEach((slide, si) => {
+      lines.push(`### Folie ${si + 1}: ${slide.title || 'Ohne Titel'}`, '');
+      (slide.modules || []).forEach((m) => moduleToMd(m));
+    });
+  });
+  return lines.join('\n');
+}
+
+function safeRenderModule(mod) {
+  try {
+    return renderModule(mod);
+  } catch (err) {
+    const fallback = document.createElement('div');
+    fallback.className = 'panel';
+    fallback.style.borderColor = '#f87171';
+    fallback.style.color = '#f87171';
+    fallback.style.padding = '10px';
+    fallback.style.fontSize = '13px';
+    fallback.textContent = `Modul-Vorschau (${mod?.type || '?'}): ${err.message}`;
+    return fallback;
+  }
+}
+
+/**
+ * Renders a real ShowKit DOM+SVG slide scaled cleanly into `hostEl`.
+ * @param {HTMLElement} hostEl
+ * @param {Object} spec
+ * @param {number} topicIdx
+ * @param {number} slideIdx
+ */
+export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
+  hostEl.innerHTML = '';
+  const topics = Array.isArray(spec?.topics) ? spec.topics : [];
+  const topic = topics[topicIdx] || topics[0];
+  const slide = topic?.slides?.[slideIdx] || topic?.slides?.[0];
+  if (!slide) {
+    const empty = document.createElement('div');
+    empty.style.padding = '24px';
+    empty.style.color = 'var(--mut, #93a4bf)';
+    empty.textContent = 'Keine Folie vorhanden.';
+    hostEl.appendChild(empty);
+    return;
+  }
+
+  const scaler = document.createElement('div');
+  scaler.className = 'wysiwyg-preview-scaler';
+
+  const stageWrap = document.createElement('div');
+  stageWrap.className = 'wysiwyg-preview-host';
+  stageWrap.style.width = PREVIEW_W + 'px';
+  stageWrap.style.height = PREVIEW_H + 'px';
+  if (spec?.theme) applyTheme(stageWrap, spec.theme);
+
+  const sec = document.createElement('section');
+  sec.className = 'slide active' + (slide.centered ? ' title-slide' : '');
+
+  const fit = document.createElement('div');
+  fit.className = 'slide-fit';
+
+  const tag = document.createElement('div');
+  tag.className = 'topic-tag';
+  tag.innerHTML = `Thema <b>${topicIdx + 1} / ${Math.max(1, topics.length)}</b> · ${esc(topic?.name || 'Thema')}`;
+
+  const h1 = document.createElement('h1');
+  h1.textContent = slide.title || 'Ohne Titel';
+
+  const body = document.createElement('div');
+  body.className = 'slide-body';
+
+  const modules = Array.isArray(slide.modules) ? slide.modules : [];
+  const isCanvas = slide.layout === 'canvas' || (
+    slide.layout !== 'flow' &&
+    modules.some((m) => m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number')
+  );
+
+  if (isCanvas) {
+    const stage = document.createElement('div');
+    stage.className = 'wysiwyg-stage-runtime';
+    modules.forEach((m) => {
+      const node = safeRenderModule(m);
+      if (m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
+        const wrap = document.createElement('div');
+        wrap.className = 'wysiwyg-module-runtime';
+        wrap.style.left = ((m._editor.x / STAGE_WIDTH) * 100).toFixed(4) + '%';
+        wrap.style.top = ((m._editor.y / STAGE_HEIGHT) * 100).toFixed(4) + '%';
+        wrap.style.width = (((m._editor.w || 400) / STAGE_WIDTH) * 100).toFixed(4) + '%';
+        wrap.style.minHeight = (((m._editor.h || 100) / STAGE_HEIGHT) * 100).toFixed(4) + '%';
+        wrap.appendChild(node);
+        stage.appendChild(wrap);
+      } else {
+        stage.appendChild(node);
+      }
+    });
+    body.appendChild(stage);
+  } else {
+    modules.forEach((m) => {
+      body.appendChild(safeRenderModule(m));
+    });
+  }
+
+  fit.appendChild(tag);
+  fit.appendChild(h1);
+  fit.appendChild(body);
+  sec.appendChild(fit);
+  stageWrap.appendChild(sec);
+  scaler.appendChild(stageWrap);
+  hostEl.appendChild(scaler);
+
+  const applyScale = () => {
+    const availW = Math.max(240, hostEl.clientWidth - 24);
+    const availH = Math.max(160, hostEl.clientHeight - 24);
+    const s = Math.min(availW / PREVIEW_W, availH / PREVIEW_H, 1.2);
+    scaler.style.width = Math.round(PREVIEW_W * s) + 'px';
+    scaler.style.height = Math.round(PREVIEW_H * s) + 'px';
+    stageWrap.style.transform = `scale(${s.toFixed(4)})`;
+    stageWrap.style.transformOrigin = '0 0';
+  };
+
+  requestAnimationFrame(applyScale);
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(applyScale);
+    ro.observe(hostEl);
+    scaler._ro = ro;
+  }
+}
+
+/**
+ * Creates the preview controller managing `#split-preview-panel` and `#preview-modal`.
+ */
+export function createPreviewController(opts = {}) {
+  const getSpec = opts.getSpec;
+  const getCurrentIndices = opts.getCurrentIndices;
+  const onPresent = opts.onPresent || ((globalIdx) => { window.location.href = `/?s=${globalIdx}`; });
+  const onToast = opts.onToast || (() => {});
+
+  let splitPanelEl = null;
+  let splitOpen = false;
+  let splitTab = 'live'; // 'live' | 'markdown'
+
+  let modalEl = null;
+  let modalOpen = false;
+  let modalTab = 'live'; // 'live' | 'markdown'
+  let modalGlobalIdx = 0;
+
+  function renderSplitBody() {
+    if (!splitPanelEl) return;
+    const body = splitPanelEl.querySelector('.ed-split-body');
+    if (!body) return;
+    const prevScaler = body.querySelector('.wysiwyg-preview-scaler');
+    if (prevScaler && prevScaler._ro) prevScaler._ro.disconnect();
+
+    splitPanelEl.querySelectorAll('.ed-split-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mode === splitTab);
+    });
+
+    const spec = getSpec();
+    if (splitTab === 'markdown') {
+      body.innerHTML = '';
+      const bar = document.createElement('div');
+      bar.className = 'ed-md-actions';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'ed-btn';
+      copyBtn.textContent = 'Markdown kopieren';
+      copyBtn.addEventListener('click', () => {
+        const md = specToMarkdown(spec);
+        navigator.clipboard?.writeText(md).then(() => onToast('Markdown kopiert ✓'));
+      });
+      bar.appendChild(copyBtn);
+      const pre = document.createElement('pre');
+      pre.className = 'ed-md-pre';
+      pre.textContent = specToMarkdown(spec);
+      body.appendChild(bar);
+      body.appendChild(pre);
+    } else {
+      const { ti, si } = getCurrentIndices();
+      renderSlideIntoContainer(body, spec, ti, si);
+    }
+  }
+
+  function renderModalBody() {
+    if (!modalEl) return;
+    const spec = getSpec();
+    const flat = flattenSlides(spec);
+    const total = flat.length;
+    if (modalGlobalIdx >= total) modalGlobalIdx = Math.max(0, total - 1);
+    if (modalGlobalIdx < 0) modalGlobalIdx = 0;
+
+    const counter = modalEl.querySelector('#preview-counter');
+    if (counter) counter.textContent = total ? `${modalGlobalIdx + 1} / ${total}` : '0 / 0';
+
+    modalEl.querySelectorAll('.ed-modal-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mode === modalTab);
+    });
+
+    const stageArea = modalEl.querySelector('.ed-modal-stage');
+    if (!stageArea) return;
+    const prevScaler = stageArea.querySelector('.wysiwyg-preview-scaler');
+    if (prevScaler && prevScaler._ro) prevScaler._ro.disconnect();
+
+    if (modalTab === 'markdown') {
+      stageArea.innerHTML = '';
+      const wrap = document.createElement('div');
+      wrap.className = 'ed-md-modal-wrap';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'ed-btn';
+      copyBtn.textContent = 'Markdown kopieren';
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(specToMarkdown(spec)).then(() => onToast('Markdown kopiert ✓'));
+      });
+      const pre = document.createElement('pre');
+      pre.className = 'ed-md-pre';
+      pre.textContent = specToMarkdown(spec);
+      wrap.appendChild(copyBtn);
+      wrap.appendChild(pre);
+      stageArea.appendChild(wrap);
+    } else if (flat[modalGlobalIdx]) {
+      const item = flat[modalGlobalIdx];
+      renderSlideIntoContainer(stageArea, spec, item.ti, item.si);
+    } else {
+      stageArea.innerHTML = '<div style="padding:24px;color:#93a4bf">Keine Folien im Deck.</div>';
+    }
+  }
+
+  function mount(splitContainerEl, modalHostEl) {
+    splitPanelEl = splitContainerEl;
+    splitPanelEl.id = 'split-preview-panel';
+    splitPanelEl.style.display = 'none';
+    splitPanelEl.innerHTML = `
+      <div class="ed-split-header">
+        <span class="ed-split-title">Live-Vorschau</span>
+        <div class="ed-split-tabs">
+          <button type="button" class="ed-btn ed-split-tab active" data-mode="live">Live-Folie</button>
+          <button type="button" class="ed-btn ed-split-tab" data-mode="markdown">Markdown</button>
+        </div>
+        <button type="button" class="ed-btn ed-split-close" title="Split-Vorschau schließen (P)">✕</button>
+      </div>
+      <div class="ed-split-body"></div>
+    `;
+    splitPanelEl.querySelectorAll('.ed-split-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        splitTab = btn.dataset.mode;
+        renderSplitBody();
+      });
+    });
+    splitPanelEl.querySelector('.ed-split-close').addEventListener('click', () => setSplitOpen(false));
+
+    modalEl = modalHostEl;
+    modalEl.id = 'preview-modal';
+    modalEl.style.display = 'none';
+    modalEl.innerHTML = `
+      <div class="ed-modal-topbar">
+        <div class="ed-modal-nav">
+          <button type="button" id="preview-prev" class="ed-btn">← Zurück</button>
+          <span id="preview-counter">1 / 1</span>
+          <button type="button" id="preview-next" class="ed-btn">Weiter →</button>
+        </div>
+        <div class="ed-modal-modes">
+          <button type="button" class="ed-btn ed-modal-tab active" data-mode="live">Live-Folie</button>
+          <button type="button" class="ed-btn ed-modal-tab" data-mode="markdown">Markdown</button>
+          <button type="button" id="btn-modal-present" class="ed-btn ed-primary">Präsentieren</button>
+        </div>
+        <button type="button" id="preview-close" class="ed-btn">✕ Schließen</button>
+      </div>
+      <div class="ed-modal-stage"></div>
+    `;
+    modalEl.querySelector('#preview-close').addEventListener('click', closeModal);
+    modalEl.querySelector('#preview-prev').addEventListener('click', () => stepModal(-1));
+    modalEl.querySelector('#preview-next').addEventListener('click', () => stepModal(1));
+    modalEl.querySelector('#btn-modal-present').addEventListener('click', () => onPresent(modalGlobalIdx));
+    modalEl.querySelectorAll('.ed-modal-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        modalTab = btn.dataset.mode;
+        renderModalBody();
+      });
+    });
+  }
+
+  function setSplitOpen(open) {
+    splitOpen = !!open;
+    if (splitPanelEl) splitPanelEl.style.display = splitOpen ? 'flex' : 'none';
+    if (splitOpen) renderSplitBody();
+  }
+
+  function toggleSplit() {
+    setSplitOpen(!splitOpen);
+    return splitOpen;
+  }
+
+  function openModal(initialMode = 'live') {
+    const spec = getSpec();
+    const { ti, si } = getCurrentIndices();
+    modalGlobalIdx = getGlobalSlideIndex(spec, ti, si);
+    modalTab = initialMode;
+    modalOpen = true;
+    if (modalEl) modalEl.style.display = 'flex';
+    renderModalBody();
+  }
+
+  function closeModal() {
+    modalOpen = false;
+    if (modalEl) modalEl.style.display = 'none';
+  }
+
+  function stepModal(delta) {
+    const total = flattenSlides(getSpec()).length;
+    if (!total) return;
+    modalGlobalIdx = Math.max(0, Math.min(total - 1, modalGlobalIdx + delta));
+    renderModalBody();
+  }
+
+  function refresh() {
+    if (splitOpen) renderSplitBody();
+    if (modalOpen) renderModalBody();
+  }
+
+  return {
+    mount,
+    setSplitOpen,
+    toggleSplit,
+    isSplitOpen: () => splitOpen,
+    openModal,
+    closeModal,
+    stepModal,
+    isModalOpen: () => modalOpen,
+    refresh
+  };
+}

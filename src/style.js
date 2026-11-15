@@ -214,8 +214,11 @@ html, body {
 .hbar { width: 0; transition: width .8s cubic-bezier(.2,.8,.25,1) }
 .slide.active .hbar { width: var(--w, 0%) }
 
-.bar { transform: scaleY(0); transform-origin: 50% 100%; transition: transform .7s cubic-bezier(.2,.8,.25,1); transition-delay: calc(var(--i,0) * 60ms) }
+.bar { transform: scaleY(0); transform-box: fill-box; transform-origin: 50% 100%; transition: transform .7s cubic-bezier(.2,.8,.25,1); transition-delay: calc(var(--i,0) * 60ms) }
 .slide.active .bar { transform: scaleY(1) }
+
+.slide path.donut-seg { opacity: 0; transition: opacity .45s ease; transition-delay: calc(var(--i,0) * 70ms) }
+.slide.active path.donut-seg { opacity: 1 }
 
 .pbar { transform: scaleX(0); transform-origin: 0 50%; transition: transform .8s cubic-bezier(.2,.8,.25,1) }
 .slide.active .pbar { transform: scaleX(1) }
@@ -353,6 +356,30 @@ svg.chart { flex: 1 1 auto; min-height: 160px; width: 100% }
 svg text { font-family: inherit }
 svg .axis { color: var(--mut) }
 
+/* ===== Hybrid Canvas Stage (WYSIWYG-Positionierung) ===== */
+
+.wysiwyg-stage-runtime {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+.wysiwyg-module-runtime {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.wysiwyg-module-runtime > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.wysiwyg-module-runtime svg.chart {
+  min-height: 0;
+  height: 100%;
+}
+
 /* ===== Media Query < 900px ===== */
 
 @media (max-width: 899px) {
@@ -369,6 +396,14 @@ svg .axis { color: var(--mut) }
 }
 `;
 
+const THEME_ALIASES = {
+  ink: 'txt',
+  muted: 'mut',
+  accent: 'blue',
+  accent2: 'purple',
+  'accent-2': 'purple'
+};
+
 /**
  * Wendet Theme-Overrides als CSS-Custom-Properties auf ein Element an.
  * @param {HTMLElement} root Ziel-Element (.Show-Root)
@@ -379,6 +414,8 @@ export function applyTheme(root, theme) {
   for (const k in theme) {
     if (Object.prototype.hasOwnProperty.call(THEME_DEFAULTS, k)) {
       root.style.setProperty('--' + k, theme[k]);
+    } else if (Object.prototype.hasOwnProperty.call(THEME_ALIASES, k)) {
+      root.style.setProperty('--' + THEME_ALIASES[k], theme[k]);
     }
   }
 }

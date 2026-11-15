@@ -18,6 +18,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import {
+  exportDeckHtml,
+  exportDeckPdf,
+  exportDeckPptx,
+  exportSpecHtml,
+  exportSpecPdf,
+  exportSpecPptx
+} from '../src/export.js';
 
 function die(msg) {
   console.error('showkit dev: Fehler: ' + msg);
@@ -200,6 +208,82 @@ function handleSave(req, res) {
   });
 }
 
+/* --------------------------------------------------------------- Export */
+
+/**
+ * GET /__export?format=html|pdf|pptx: exportiert das aktive Deck on-demand.
+ */
+async function handleExport(req, res, urlObj) {
+  if (req.method !== 'GET') {
+    res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: '405 nur GET erlaubt' }));
+    return;
+  }
+  const format = (urlObj.searchParams.get('format') || 'html').toLowerCase();
+  const isSpec = fs.existsSync(specFile);
+  const entryFile = isSpec ? specFile : path.join(deckDir, 'deck.js');
+  if (!fs.existsSync(entryFile)) {
+    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'Deck-Einstiegsdatei nicht gefunden' }));
+    return;
+  }
+
+  const baseName = path.basename(deckDir).replace(/[^a-zA-Z0-9._-]+/g, '-') || 'showkit-deck';
+  const title = path.basename(deckDir) + ' (showkit)';
+
+  try {
+    if (format === 'html') {
+      const out = isSpec
+        ? exportSpecHtml(entryFile, { title })
+        : exportDeckHtml(entryFile, { title });
+      const buf = Buffer.from(out.html, 'utf8');
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="' + baseName + '.html"',
+        'Content-Length': String(buf.length),
+        'Cache-Control': 'no-store'
+      });
+      res.end(buf);
+      return;
+    }
+    if (format === 'pdf') {
+      const out = isSpec
+        ? await exportSpecPdf(entryFile, { title })
+        : await exportDeckPdf(entryFile, { title });
+      res.writeHead(200, {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': 'attachment; filename="' + baseName + '.pdf"',
+        'Content-Length': String(out.buffer.length),
+        'Cache-Control': 'no-store'
+      });
+      res.end(out.buffer);
+      return;
+    }
+    if (format === 'pptx') {
+      const out = isSpec
+        ? await exportSpecPptx(entryFile, { title })
+        : await exportDeckPptx(entryFile, { title });
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'Content-Disposition': 'attachment; filename="' + baseName + '.pptx"',
+        'Content-Length': String(out.buffer.length),
+        'Cache-Control': 'no-store'
+      });
+      res.end(out.buffer);
+      return;
+    }
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'Unbekanntes Export-Format "' + format + '" (erlaubt: html, pdf, pptx)' }));
+  } catch (err) {
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err && err.message ? err.message : String(err) }));
+    } else {
+      res.end();
+    }
+  }
+}
+
 /* ------------------------------------------------------------ Live-Reload */
 
 /** @type {Set<import('node:http').ServerResponse>} */
@@ -241,6 +325,18 @@ const server = http.createServer((req, res) => {
       return;
     }
     handleSave(req, res);
+    return;
+  }
+
+  if (p === '/__export') {
+    handleExport(req, res, u).catch((err) => {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err && err.message ? err.message : String(err) }));
+      } else {
+        res.end();
+      }
+    });
     return;
   }
 

@@ -1,44 +1,161 @@
 #!/usr/bin/env node
 /**
- * showkit-export: bündelt eine Deck-Datei plus alle relativen Importe in eine
- * einzelne, überall teilbare HTML-Datei (kein Server nötig).
+ * showkit-export: buendelt ein JS- oder Spec-Deck in HTML, 16:9-PDF oder 16:9-PPTX.
  *
- * Usage: node bin/showkit-export.js <deck.js> <out.html> [--title "Text"]
+ * Usage:
+ *   node bin/showkit-export.js <deck-ordner|deck.js|deck-spec.json> --out <out.html|out.pdf|out.pptx> [--title "Text"]
+ *   node bin/showkit-export.js <deck-ordner|deck.js|deck-spec.json> --pdf <out.pdf> [--pptx <out.pptx>] [--title "Text"]
+ *   node bin/showkit-export.js [--spec] <deck.js|deck-spec.json> <out.html> [--title "Text"]
  */
 
-import { exportHtml, exportSpecHtml } from '../src/export.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  exportDeckHtml,
+  exportDeckPdf,
+  exportDeckPptx,
+  exportSpecHtml,
+  exportSpecPdf,
+  exportSpecPptx
+} from '../src/export.js';
 
 function die(msg) {
   console.error('showkit-export: ' + msg);
   process.exit(1);
 }
 
-const args = process.argv.slice(2);
-let deck = null, out = null, title = null, specMode = false;
-for (let i = 0; i < args.length; i++) {
-  const a = args[i];
-  if (a === '--title') { title = args[++i]; }
-  else if (a === '--spec') { specMode = true; }
-  else if (a === '--help' || a === '-h') {
-    console.log('Usage: node bin/showkit-export.js <deck.js> <out.html> [--title "Text"]');
-    console.log('       node bin/showkit-export.js --spec <deck-spec.json> <out.html> [--title "Text"]');
-    process.exit(0);
-  } else if (!deck) deck = a;
-  else if (!out) out = a;
-  else die('zu viele Argumente (erwartet: <deck.js|deck-spec.json> <out.html> [--title "Text"])');
+export function printHelp() {
+  console.log('Usage: node bin/showkit-export.js <deck-ordner|deck.js|deck-spec.json> [Optionen]');
+  console.log('       node bin/showkit-export.js <deck.js> <out.html> [--title "Text"]');
+  console.log('       node bin/showkit-export.js --spec <deck-spec.json> <out.html> [--title "Text"]');
+  console.log('');
+  console.log('Optionen:');
+  console.log('  --out <datei>    Ausgabepfad (.html, .pdf oder .pptx wird automatisch erkannt)');
+  console.log('  --pdf <datei>    Exportiert als 16:9 Multi-Page-PDF (via Playwright Chromium)');
+  console.log('  --pptx <datei>   Exportiert als 16:9 OpenXML-PPTX (via Playwright Chromium)');
+  console.log('  --spec           Erzwingt Spec-Modus (deck-spec.json)');
+  console.log('  --title "Text"   Dokumenttitel im HTML-<title>');
+  console.log('  -h, --help       Diese Hilfe anzeigen');
 }
-if (!deck || !out) die('erwartet: <deck.js|deck-spec.json> <out.html> [--title "Text"]');
 
-try {
-  const ok = specMode
-    ? exportSpecHtml(deck, title)
-    : exportHtml(deck, title);
-  const outAbs = path.resolve(out);
-  fs.mkdirSync(path.dirname(outAbs), { recursive: true });
-  fs.writeFileSync(outAbs, ok.html);
-  console.log('showkit-export: ' + ok.modules.length + ' Module, ' + (Buffer.byteLength(ok.html) / 1024).toFixed(1) + ' KB -> ' + outAbs);
-} catch (e) {
-  die(e.message);
+export function parseExportArgs(argv) {
+  let deck = null;
+  let out = null;
+  let pdf = null;
+  let pptx = null;
+  let title = null;
+  let specMode = false;
+  let help = false;
+
+  const takeValue = (flag, inlineVal, i) => {
+    if (inlineVal !== undefined) return { val: inlineVal, nextIdx: i };
+    if (i + 1 >= argv.length) throw new Error('Wert erwartet nach ' + flag);
+    return { val: argv[i + 1], nextIdx: i + 1 };
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--help' || a === '-h') {
+      help = true;
+      continue;
+    }
+    if (a === '--spec') {
+      specMode = true;
+      continue;
+    }
+    const eq = a.indexOf('=');
+    const flag = eq !== -1 ? a.slice(0, eq) : a;
+    const inlineVal = eq !== -1 ? a.slice(eq + 1) : undefined;
+
+    if (flag === '--title') {
+      const r = takeValue(flag, inlineVal, i);
+      title = r.val;
+      i = r.nextIdx;
+    } else if (flag === '--out' || flag === '-o') {
+      const r = takeValue(flag, inlineVal, i);
+      out = r.val;
+      i = r.nextIdx;
+    } else if (flag === '--pdf') {
+      const r = takeValue(flag, inlineVal, i);
+      pdf = r.val;
+      i = r.nextIdx;
+    } else if (flag === '--pptx') {
+      const r = takeValue(flag, inlineVal, i);
+      pptx = r.val;
+      i = r.nextIdx;
+    } else if (a.startsWith('-')) {
+      throw new Error('unbekannte Option: ' + a);
+    } else if (!deck) {
+      deck = a;
+    } else if (!out) {
+      out = a;
+    } else {
+      throw new Error('zu viele Argumente (erwartet: <deck-ordner|deck.js|deck-spec.json> --out <datei>)');
+    }
+  }
+
+  return { deck, out, pdf, pptx, title, specMode, help };
+}
+
+function classifyOutTarget(outPath) {
+  const ext = path.extname(outPath).toLowerCase();
+  if (ext === '.pdf') return 'pdf';
+  if (ext === '.pptx') return 'pptx';
+  return 'html';
+}
+
+async function runCli(argv) {
+  const opts = parseExportArgs(argv);
+  if (opts.help) {
+    printHelp();
+    process.exit(0);
+  }
+  if (!opts.deck) {
+    die('Eingabepfad fehlt (<deck-ordner|deck.js|deck-spec.json>). Siehe --help');
+  }
+
+  const targets = [];
+  if (opts.out) targets.push({ format: classifyOutTarget(opts.out), outFile: opts.out });
+  if (opts.pdf) targets.push({ format: 'pdf', outFile: opts.pdf });
+  if (opts.pptx) targets.push({ format: 'pptx', outFile: opts.pptx });
+
+  if (!targets.length) {
+    die('Ausgabepfad fehlt (--out, --pdf oder --pptx). Siehe --help');
+  }
+
+  const deckResolved = path.resolve(opts.deck);
+  const useSpecFn = opts.specMode && (!fs.existsSync(deckResolved) || !fs.statSync(deckResolved).isDirectory());
+
+  for (const t of targets) {
+    const expOpts = { title: opts.title || undefined, outFile: t.outFile, spec: opts.specMode };
+    if (t.format === 'html') {
+      const ok = useSpecFn
+        ? exportSpecHtml(opts.deck, expOpts)
+        : exportDeckHtml(opts.deck, expOpts);
+      console.log('showkit-export: HTML ' + ok.modules.length + ' Module, ' + (ok.bytes / 1024).toFixed(1) + ' KB -> ' + ok.outFile);
+    } else if (t.format === 'pdf') {
+      const ok = useSpecFn
+        ? await exportSpecPdf(opts.deck, expOpts)
+        : await exportDeckPdf(opts.deck, expOpts);
+      console.log('showkit-export: PDF ' + ok.pages + ' Folien, ' + (ok.bytes / 1024).toFixed(1) + ' KB -> ' + ok.outFile);
+    } else if (t.format === 'pptx') {
+      const ok = useSpecFn
+        ? await exportSpecPptx(opts.deck, expOpts)
+        : await exportDeckPptx(opts.deck, expOpts);
+      console.log('showkit-export: PPTX ' + ok.slides + ' Folien, ' + (ok.bytes / 1024).toFixed(1) + ' KB -> ' + ok.outFile);
+    }
+  }
+}
+
+const isMain = (() => {
+  try {
+    return process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
+  } catch (_) {
+    return false;
+  }
+})();
+
+if (isMain) {
+  runCli(process.argv.slice(2)).catch((e) => die(e && e.message ? e.message : String(e)));
 }

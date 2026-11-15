@@ -1,229 +1,291 @@
 /**
- * @file editor-wysiwyg.test.mjs: Tests for the clean-rewrite editor-wysiwyg.js
+ * @file editor-wysiwyg.test.mjs: Pure-Node unit & contract tests for the modular
+ * WYSIWYG editor (`src/editor-wysiwyg.js`, `src/wysiwyg/defaults.js`, `src/wysiwyg/history.js`).
  *
- * Runs without installation: node test/editor-wysiwyg.test.mjs
- *
- * Strategy: The editor is browser-only (uses document, fabric). We test the
- * pure-logic pieces by extracting them via regex from the source, and we
- * test structural properties (CONFIG, MODULE_TYPES, function presence).
+ * Runs without DOM mock or external dependencies:
+ *   /usr/local/bin/node test/editor-wysiwyg.test.mjs
  */
 
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-let pass = 0, fail = 0;
+import {
+  MODULE_KINDS as DEF_KINDS,
+  MODULE_SIZES as DEF_SIZES,
+  MODULE_ICONS as DEF_ICONS,
+  MODULE_NAMES as DEF_NAMES,
+  CHART_KINDS as DEF_CHART_KINDS,
+  getDefaultChartConfig as defGetDefaultChartConfig,
+  getDefaultConfig as defGetDefaultConfig
+} from '../src/wysiwyg/defaults.js';
+
+import {
+  createHistoryState as histCreate,
+  pushHistorySnapshot as histPush,
+  undoSnapshot as histUndo,
+  redoSnapshot as histRedo,
+  canUndo as histCanUndo,
+  canRedo as histCanRedo,
+  cloneModuleForClipboard as histCloneClip,
+  createPastedModule as histCreatePasted,
+  calcScaledDimensions as histCalcDims,
+  snapshotModule as histSnapshot
+} from '../src/wysiwyg/history.js';
+
+import {
+  mountWysiwygEditor,
+  MODULE_KINDS,
+  MODULE_SIZES,
+  MODULE_ICONS,
+  MODULE_NAMES,
+  CHART_KINDS,
+  getDefaultChartConfig,
+  getDefaultConfig,
+  createHistoryState,
+  pushHistorySnapshot,
+  undoSnapshot,
+  redoSnapshot,
+  canUndo,
+  canRedo,
+  cloneModuleForClipboard,
+  createPastedModule,
+  calcScaledDimensions,
+  snapshotModule
+} from '../src/editor-wysiwyg.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+let pass = 0;
+let fail = 0;
 function A(name, cond) {
-  if (cond) { pass++; console.log('PASS  ' + name); }
-  else { fail++; console.log('FAIL  ' + name); process.exitCode = 1; }
+  if (cond) {
+    pass++;
+    console.log('PASS  ' + name);
+  } else {
+    fail++;
+    console.log('FAIL  ' + name);
+    process.exitCode = 1;
+  }
 }
 
-const src = readFileSync(join(import.meta.dirname, '../src/editor-wysiwyg.js'), 'utf8');
+// ============================================================================
+// 1. Real Modular Exports Parity (no mock.js required)
+// ============================================================================
+console.log('\n=== Modular Exports ===\n');
+
+A('Pure Node import of editor-wysiwyg.js, defaults.js, history.js succeeded',
+  typeof mountWysiwygEditor === 'function');
+A('Re-exported defaults match src/wysiwyg/defaults.js',
+  MODULE_KINDS === DEF_KINDS && MODULE_SIZES === DEF_SIZES
+  && MODULE_ICONS === DEF_ICONS && MODULE_NAMES === DEF_NAMES
+  && CHART_KINDS === DEF_CHART_KINDS
+  && getDefaultChartConfig === defGetDefaultChartConfig
+  && getDefaultConfig === defGetDefaultConfig);
+A('Re-exported history helpers match src/wysiwyg/history.js',
+  createHistoryState === histCreate && pushHistorySnapshot === histPush
+  && undoSnapshot === histUndo && redoSnapshot === histRedo
+  && canUndo === histCanUndo && canRedo === histCanRedo
+  && cloneModuleForClipboard === histCloneClip && createPastedModule === histCreatePasted
+  && calcScaledDimensions === histCalcDims && snapshotModule === histSnapshot);
 
 // ============================================================================
-// CONFIG validation
+// 2. MODULE_SIZES & getDefaultConfig (all 13 modules + all 11 charts)
 // ============================================================================
-console.log('\n=== CONFIG ===\n');
+console.log('\n=== Defaults & Chart Configs ===\n');
 
-A('CONFIG exists', src.includes('const CONFIG'));
-A('CANVAS_SIZES defined', src.includes('CANVAS_SIZES'));
-A('Has 1080p size', src.includes("'1080p'") || src.includes('"1080p"'));
-A('Has 720p size', src.includes("'720p'") || src.includes('"720p"'));
-A('Has 4K size', src.includes("'4K'") || src.includes('"4K"'));
-A('GRID_SIZE=20', src.includes('GRID_SIZE: 20'));
-A('SNAP_DISTANCE=10', src.includes('SNAP_DISTANCE: 10'));
-A('MIN_ZOOM=0.1', src.includes('MIN_ZOOM: 0.1'));
-A('MAX_ZOOM=3', src.includes('MAX_ZOOM: 3'));
-A('ZOOM_STEP=0.1', src.includes('ZOOM_STEP: 0.1'));
-A('Has light theme colors', src.includes('light:'));
-A('Has dark theme colors', src.includes('dark:'));
-A('Default module width', src.includes('DEFAULT_MODULE_WIDTH'));
-A('Default module height', src.includes('DEFAULT_MODULE_HEIGHT'));
+const ALL_13 = [
+  'heading', 'paragraph', 'list', 'foot', 'kpiCards', 'chart', 'table',
+  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend'
+];
 
-// ============================================================================
-// MODULE_TYPES validation
-// ============================================================================
-console.log('\n=== MODULE_TYPES ===\n');
+A('All 13 modules present in MODULE_KINDS & MODULE_SIZES',
+  MODULE_KINDS.length === 13 && ALL_13.every((k) => {
+    const s = MODULE_SIZES[k];
+    return MODULE_KINDS.includes(k) && s && s.w > 0 && s.h > 0 && !!MODULE_ICONS[k] && !!MODULE_NAMES[k];
+  }));
 
-A('MODULE_TYPES exists', src.includes('const MODULE_TYPES'));
-const expectedTypes = ['heading', 'paragraph', 'list', 'foot', 'kpiCards', 'chart', 'table', 'panel', 'grid2'];
-expectedTypes.forEach(t => {
-  A(`Module type: ${t}`, src.includes(`${t}:`) || src.includes(`${t} :`));
-});
-A('Each type has name', src.includes('name:') && src.includes('icon:'));
-A('Each type has color', src.includes('color:'));
-A('Each type has defaults', src.includes('defaults:'));
+{
+  let bad = 0;
+  for (const kind of ALL_13) {
+    const cfg = getDefaultConfig(kind);
+    if (!cfg || typeof cfg !== 'object' || 'type' in cfg || '_editor' in cfg) bad++;
+  }
+  A('getDefaultConfig(kind) returns clean object without type/_editor for all 13 modules', bad === 0);
 
-// ============================================================================
-// State management
-// ============================================================================
-console.log('\n=== State ===\n');
+  let threw = '';
+  try { getDefaultConfig('doesNotExist'); } catch (e) { threw = e.message; }
+  A('getDefaultConfig throws on unknown module kind', threw.includes('Unbekannter Modul-Typ'));
+}
 
-A('state object exists', src.includes('const state'));
-const stateFields = ['canvas', 'spec', 'theme', 'zoom', 'pan', 'gridEnabled', 'snapEnabled', 'clipboard', 'history', 'objects', 'selectedId'];
-stateFields.forEach(f => A(`state.${f}`, src.includes(f)));
+{
+  const defaultChart = getDefaultConfig('chart');
+  A('Default chart module uses kind="bar" with valid data array',
+    defaultChart.kind === 'bar' && Array.isArray(defaultChart.cfg?.data) && defaultChart.cfg.data.length === 4);
 
-A('genId function', src.includes('genId'));
-A('nextId counter', src.includes('nextId'));
-
-// ============================================================================
-// UI Functions
-// ============================================================================
-console.log('\n=== UI Functions ===\n');
-
-const uiFns = ['buildLayout', 'buildToolbar', 'buildPalette', 'buildProperties', 'buildStatus', 'buildCanvas', 'updateStatus'];
-uiFns.forEach(fn => A(`Function: ${fn}`, src.includes(`function ${fn}`)));
-
-A('Layout has toolbar', src.includes('state.toolbarEl'));
-A('Layout has palette', src.includes('state.paletteEl'));
-A('Layout has canvas area', src.includes('state.canvasAreaEl'));
-A('Layout has properties', src.includes('state.propertiesEl'));
-A('Layout has status', src.includes('state.statusEl'));
+  const expectedChartKinds = [
+    'bar', 'donut', 'pie', 'line', 'stackedBar',
+    'comboBarLine', 'lineMulti', 'groupedBars', 'hbars', 'gauge', 'waterfall'
+  ];
+  const chartChecks = expectedChartKinds.every((ck) => {
+    const c = getDefaultChartConfig(ck);
+    if (!c || typeof c !== 'object') return false;
+    if (ck === 'bar' || ck === 'donut' || ck === 'pie' || ck === 'line') return Array.isArray(c.data) && c.data.length > 0;
+    if (ck === 'stackedBar') return Array.isArray(c.categories) && Array.isArray(c.series);
+    if (ck === 'comboBarLine') return Array.isArray(c.labels) && !!c.bars && !!c.line;
+    if (ck === 'lineMulti' || ck === 'groupedBars') return Array.isArray(c.labels) && Array.isArray(c.series);
+    if (ck === 'hbars') return Array.isArray(c.rows) && c.rows.length > 0;
+    if (ck === 'gauge') return typeof c.value === 'number' && typeof c.max === 'number';
+    if (ck === 'waterfall') return Array.isArray(c.steps) && c.steps.length > 0;
+    return false;
+  });
+  A('All 11 chart kinds have valid default configs via getDefaultChartConfig', chartChecks);
+}
 
 // ============================================================================
-// Drag & Drop
+// 3. Lossless Undo/Redo
 // ============================================================================
-console.log('\n=== Drag & Drop ===\n');
+console.log('\n=== Lossless Undo/Redo ===\n');
 
-A('Palette buttons draggable', src.includes("draggable: 'true'") || src.includes('draggable: true'));
-A('Drag start sets dataTransfer', src.includes('dataTransfer.setData'));
-A('Drop zone has dragover handler', src.includes("addEventListener('dragover'"));
-A('Drop zone has drop handler', src.includes("addEventListener('drop'"));
-A('addModule accepts position', src.includes('addModule(kind, x, y)'));
-A('Drop uses getPointer', src.includes('canvas.getPointer'));
+{
+  let h = createHistoryState(3);
+  const s0 = [{ id: 'a', kind: 'paragraph', cfg: { html: 'v0' }, _editor: { x: 20, y: 20, w: 300, h: 100 } }];
+  const s1 = [{ id: 'a', kind: 'paragraph', cfg: { html: 'v1-edited' }, _editor: { x: 60, y: 40, w: 515, h: 195 } }];
+  const s2 = [{ id: 'a', kind: 'paragraph', cfg: { html: 'v2-edited' }, _editor: { x: 80, y: 60, w: 620, h: 240 } }];
 
-// ============================================================================
-// Zoom/Pan
-// ============================================================================
-console.log('\n=== Zoom/Pan ===\n');
+  h = pushHistorySnapshot(h, s0);
+  A('Single entry: cannot undo or redo yet', !canUndo(h) && !canRedo(h));
+  const noopUndo = undoSnapshot(h);
+  A('undoSnapshot at index 0 returns snapshot=null without mutating state', noopUndo.snapshot === null && noopUndo.state === h);
 
-A('setZoom function', src.includes('function setZoom'));
-A('Zoom clamps to MIN_ZOOM', src.includes('Math.max(CONFIG.MIN_ZOOM'));
-A('Zoom clamps to MAX_ZOOM', src.includes('Math.min(CONFIG.MAX_ZOOM'));
-A('zoomIn function', src.includes('function zoomIn'));
-A('zoomOut function', src.includes('function zoomOut'));
-A('resetZoom function', src.includes('function resetZoom'));
-A('Wheel zoom with ctrl', src.includes('ctrlKey') && src.includes('wheel'));
-A('applyPan function', src.includes('function applyPan'));
-A('centerCanvas function', src.includes('function centerCanvas'));
+  h = pushHistorySnapshot(h, s1);
+  h = pushHistorySnapshot(h, s2);
+  A('After 3 snapshots: index=2, canUndo=true, canRedo=false', h.index === 2 && canUndo(h) && !canRedo(h));
 
-// ============================================================================
-// Grid & Snapping
-// ============================================================================
-console.log('\n=== Grid & Snapping ===\n');
+  // Mutate input object after push to verify deep cloning
+  s2[0].cfg.html = 'MUTATED';
+  s2[0]._editor.w = 1;
 
-A('enableGrid function', src.includes('function enableGrid'));
-A('disableGrid function', src.includes('function disableGrid'));
-A('toggleGrid function', src.includes('function toggleGrid'));
-A('toggleSnap function', src.includes('function toggleSnap'));
-A('onObjectMoving function', src.includes('function onObjectMoving'));
-A('Snapping uses GRID_SIZE', src.includes('CONFIG.GRID_SIZE'));
-A('Snap lines function', src.includes('showSnapLines'));
-A('Hide snap lines function', src.includes('hideSnapLines'));
-A('Object edge snapping', src.includes('SNAP_DISTANCE'));
+  const u1 = undoSnapshot(h);
+  h = u1.state;
+  A('Undo 1 restores v1-edited and w=515, h=195',
+    u1.snapshot[0].cfg.html === 'v1-edited' && u1.snapshot[0]._editor.w === 515 && u1.snapshot[0]._editor.h === 195);
+  A('Undo 1 preserves redo stack (entries.length=3, canRedo=true)',
+    h.entries.length === 3 && h.index === 1 && canRedo(h));
 
-// ============================================================================
-// Module operations
-// ============================================================================
-console.log('\n=== Module Operations ===\n');
+  // Mutate returned snapshot to ensure internal stack isn't corrupted
+  u1.snapshot[0].cfg.html = 'CALLER_MUTATION';
 
-A('addModule function', src.includes('function addModule'));
-A('deleteSelected function', src.includes('function deleteSelected'));
-A('copySelected function', src.includes('function copySelected'));
-A('pasteModule function', src.includes('function pasteModule'));
-A('updateModuleContent function', src.includes('function updateModuleContent'));
-A('addModule creates fabric.Group', src.includes('fabric.Group'));
-A('addModule creates fabric.Rect', src.includes('fabric.Rect'));
-A('addModule creates fabric.Text', src.includes('fabric.Text'));
+  const r1 = redoSnapshot(h);
+  h = r1.state;
+  A('Redo 1 restores v2-edited & w=620 without caller/input mutations leaking',
+    r1.snapshot[0].cfg.html === 'v2-edited' && r1.snapshot[0]._editor.w === 620 && !canRedo(h));
+
+  // Undo twice then push new branch -> truncates old redo branch, keeps history intact
+  h = undoSnapshot(h).state;
+  h = undoSnapshot(h).state;
+  A('Undo 2 reaches v0 while redo still possible', h.index === 0 && canRedo(h));
+  const branch = [{ id: 'a', kind: 'paragraph', cfg: { html: 'branch' }, _editor: { x: 10, y: 10, w: 410, h: 150 } }];
+  h = pushHistorySnapshot(h, branch);
+  A('Pushing after undo discards forward redo branch cleanly',
+    h.entries.length === 2 && h.index === 1 && !canRedo(h) && h.entries[1][0].cfg.html === 'branch');
+
+  // maxEntries=3 eviction check
+  h = pushHistorySnapshot(h, s1);
+  h = pushHistorySnapshot(h, s2);
+  A('maxEntries=3 caps history length at 3', h.entries.length === 3 && h.index === 2);
+}
 
 // ============================================================================
-// History (Undo/Redo)
+// 4. Copy / Paste / Duplicate & Scaled Dimensions
 // ============================================================================
-console.log('\n=== History ===\n');
+console.log('\n=== Clipboard & Scaled Dimensions ===\n');
 
-A('saveHistory function', src.includes('function saveHistory'));
-A('undo function', src.includes('function undo'));
-A('redo function', src.includes('function redo'));
-A('restoreHistory function', src.includes('function restoreHistory'));
-A('History max 50 states', src.includes('50'));
-A('History uses historyIndex', src.includes('historyIndex'));
+{
+  A('Null safety: cloneModuleForClipboard(null) & createPastedModule(null) return null',
+    cloneModuleForClipboard(null) === null && createPastedModule(null) === null);
 
-// ============================================================================
-// File operations
-// ============================================================================
-console.log('\n=== File Operations ===\n');
+  const mod = {
+    id: 'orig-1',
+    kind: 'table',
+    cfg: { headers: ['A', 'B'], rows: [['1', '2'], ['3', '4']] },
+    _editor: { x: 100, y: 140, w: 540, h: 260 }
+  };
 
-A('newDeck function', src.includes('function newDeck'));
-A('openDeck function', src.includes('function openDeck'));
-A('saveDeck function', src.includes('function saveDeck'));
-A('exportDeck function', src.includes('function exportDeck'));
-A('canvasToSpec function', src.includes('function canvasToSpec'));
-A('loadSpec function', src.includes('function loadSpec'));
-A('Save uses Blob', src.includes('Blob'));
-A('Export uses toDataURL', src.includes('toDataURL'));
+  const clip = cloneModuleForClipboard(mod);
+  const pasted1 = createPastedModule(clip, 20, 'copy-1');
+  const pasted2 = createPastedModule(pasted1, { x: 20, y: 20 }, 'copy-2');
 
-// ============================================================================
-// Theme
-// ============================================================================
-console.log('\n=== Theme ===\n');
+  A('Paste +20px offset & cfg/w/h preservation',
+    pasted1.id === 'copy-1'
+    && pasted1._editor.x === 120 && pasted1._editor.y === 160
+    && pasted1._editor.w === 540 && pasted1._editor.h === 260
+    && pasted1.cfg.rows.length === 2 && pasted1.cfg.rows[1][1] === '4');
 
-A('toggleTheme function', src.includes('function toggleTheme'));
-A('Theme switches light/dark', src.includes("'light' ? 'dark' : 'light'") || src.includes("'dark' ? 'light' : 'dark'"));
-A('colors helper', src.includes('function colors'));
+  A('Second paste/duplicate stacks +20px again while preserving dimensions',
+    pasted2.id === 'copy-2'
+    && pasted2._editor.x === 140 && pasted2._editor.y === 180
+    && pasted2._editor.w === 540 && pasted2._editor.h === 260);
 
-// ============================================================================
-// Keyboard shortcuts
-// ============================================================================
-console.log('\n=== Keyboard ===\n');
+  A('calcScaledDimensions computes width * scaleX and height * scaleY',
+    (() => {
+      const a = calcScaledDimensions({ width: 400, height: 250, scaleX: 1.5, scaleY: 2 });
+      const b = calcScaledDimensions({ width: 300, height: 150, scaleX: 0.75, scaleY: 0.5 });
+      const c = calcScaledDimensions({ width: 120, height: 80 });
+      return a.w === 600 && a.h === 500 && b.w === 225 && b.h === 75 && c.w === 120 && c.h === 80;
+    })());
 
-A('setupKeyboard function', src.includes('function setupKeyboard'));
-A('Ctrl+Z undo', src.includes("'z'") || src.includes('"z"'));
-A('Ctrl+Y redo', src.includes("'y'") || src.includes('"y"'));
-A('Ctrl+C copy', src.includes("'c'") || src.includes('"c"'));
-A('Ctrl+V paste', src.includes("'v'") || src.includes('"v"'));
-A('Ctrl+S save', src.includes("'s'") || src.includes('"s"'));
-A('Delete key', src.includes("'Delete'") || src.includes('"Delete"'));
-A('Ignores inputs', src.includes('INPUT') && src.includes('TEXTAREA'));
-
-// ============================================================================
-// Properties Panel
-// ============================================================================
-console.log('\n=== Properties Panel ===\n');
-
-A('Properties shows position', src.includes('Position'));
-A('Properties shows size', src.includes('Größe'));
-A('Properties has text editor', src.includes('textarea'));
-A('Properties has list editor', src.includes('Listenelemente'));
-A('Properties has KPI editor', src.includes('KPI-Karten'));
-A('Properties has chart editor', src.includes('Diagramm-Typ'));
-A('Properties has table editor', src.includes('Tabellen-Editor'));
-A('Properties has delete button', src.includes('Löschen'));
-A('Properties shows module header', src.includes('Module header'));
+  const snap = snapshotModule({
+    id: 's1',
+    kind: 'kpiCards',
+    cfg: { items: [{ label: 'Rev', value: 500 }] },
+    fabricObj: { left: 60, top: 80, width: 400, height: 100, scaleX: 1.8, scaleY: 1.2 }
+  });
+  A('snapshotModule uses calcScaledDimensions for Fabric objects',
+    snap._editor.x === 60 && snap._editor.y === 80 && snap._editor.w === 720 && snap._editor.h === 120);
+}
 
 // ============================================================================
-// Init
+// 5. Dead Code Removal & Modular Source Hygiene
 // ============================================================================
-console.log('\n=== Init ===\n');
+console.log('\n=== Dead Code & Modular Hygiene ===\n');
 
-A('init function', src.includes('async function init'));
-A('Loads Fabric.js', src.includes('loadFabric'));
-A('Checks edit=2 param', src.includes("params.get('edit')"));
-A('Error handling', src.includes('catch'));
-A('Error message user-friendly', src.includes('Editor konnte nicht geladen'));
+A('Dead CommonJS dir src/editor/ removed', !fs.existsSync(path.join(ROOT, 'src', 'editor')));
+A('Dead src/editor-wysiwyg-old.js removed', !fs.existsSync(path.join(ROOT, 'src', 'editor-wysiwyg-old.js')));
+A('Dead prompt.md removed', !fs.existsSync(path.join(ROOT, 'prompt.md')));
+A('Obsolete test/ui-components.test.mjs removed', !fs.existsSync(path.join(ROOT, 'test', 'ui-components.test.mjs')));
 
-// ============================================================================
-// Code quality
-// ============================================================================
-console.log('\n=== Code Quality ===\n');
+const modularFiles = [
+  'src/editor-wysiwyg.js',
+  'src/wysiwyg/defaults.js',
+  'src/wysiwyg/history.js',
+  'src/wysiwyg/canvas.js',
+  'src/wysiwyg/inspector.js',
+  'src/wysiwyg/preview.js'
+];
+A('All 6 modular WYSIWYG files exist',
+  modularFiles.every((rel) => fs.existsSync(path.join(ROOT, rel))));
 
-const lineCount = src.split('\n').length;
-A('File under 1500 lines', lineCount < 1500);
-A('File over 400 lines', lineCount > 400);
-A('No CommonJS require', !src.includes('require('));
-A('No eval', !src.includes('eval('));
-A('No alert in core logic (only in user-facing)', src.split('alert(').length <= 5);
-A('IIFE or module scope', src.includes('function init'));
+{
+  const combined = modularFiles.map((rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')).join('\n');
+  A('Zero CommonJS require() or eval() in modular WYSIWYG sources',
+    !/\brequire\s*\(/.test(combined) && !/\beval\s*\(/.test(combined));
+  A('Zero em-dashes (U+2014) in modular WYSIWYG sources', !combined.includes('\u2014'));
 
-// ============================================================================
+  const requiredContracts = [
+    '#wysiwyg-editor', '.ed-toolbar', '.ed-left-panel', '.ed-canvas-area',
+    '.ed-inspector', '.ed-outline', '.ed-palette', '.ed-palette-item',
+    'fabric-canvas', 'btn-grid', 'btn-snap', 'btn-undo', 'btn-redo',
+    'btn-zoom-in', 'btn-zoom-out', 'btn-zoom-reset', 'zoom-val',
+    'btn-add-slide', 'btn-dup-slide', 'btn-del-slide',
+    'btn-preview', 'btn-split-preview', 'btn-export-png', 'btn-save',
+    'split-preview-panel', 'preview-modal', 'preview-close',
+    'preview-prev', 'preview-next', 'preview-counter',
+    '.ed-slide-item', '.ed-topic-header', '/__save', '/__export', '__SHOWKIT_EDIT'
+  ];
+  A('All 35 required E2E selectors & server endpoints present',
+    requiredContracts.every((tok) => combined.includes(tok)));
+}
+
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);
-if (fail === 0) console.log('✅ Alle Tests bestanden!');
-else console.log(`❌ ${fail} Tests fehlgeschlagen!`);
+if (fail > 0) process.exit(1);
