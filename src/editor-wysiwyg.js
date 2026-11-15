@@ -280,20 +280,126 @@ function buildProperties() {
   wIn.addEventListener('change', () => { const v = +wIn.value; obj.fabricObj.set('scaleX', v / obj.fabricObj.width); state.canvas.renderAll(); });
   hIn.addEventListener('change', () => { const v = +hIn.value; obj.fabricObj.set('scaleY', v / obj.fabricObj.height); state.canvas.renderAll(); });
 
-  // Text content (for text modules)
+  // ---- Type-specific editors ----
   if (obj.kind === 'heading' || obj.kind === 'paragraph' || obj.kind === 'foot') {
-    const textGroup = el('div', { parent: p, style: { marginBottom: '12px' } });
-    el('div', { parent: textGroup, text: 'Text', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
-    const ta = el('textarea', { parent: textGroup, style: { width: '100%', height: '60px', padding: '4px', background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: '3px', resize: 'vertical', boxSizing: 'border-box' } });
+    const g = el('div', { parent: p, style: { marginBottom: '12px' } });
+    el('div', { parent: g, text: 'Text', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+    const ta = el('textarea', { parent: g, style: inputStyle(c) });
+    ta.style.height = '60px';
+    ta.style.resize = 'vertical';
     ta.value = obj.cfg.text || '';
-    ta.addEventListener('input', () => {
-      obj.cfg.text = ta.value;
-      updateModuleContent(obj);
-    });
+    ta.addEventListener('input', () => { obj.cfg.text = ta.value; updateModuleContent(obj); });
+
+    // Font size
+    el('div', { parent: g, text: 'Schriftgröße', style: { fontSize: '11px', color: c.border, margin: '8px 0 4px' } });
+    const fs = el('input', { parent: g, attrs: { type: 'number', value: obj.cfg.fontSize || 16 }, style: inputStyle(c) });
+    fs.style.width = '70px';
+    fs.addEventListener('change', () => { obj.cfg.fontSize = +fs.value; updateModuleContent(obj); });
+  }
+
+  if (obj.kind === 'list') {
+    const g = el('div', { parent: p, style: { marginBottom: '12px' } });
+    el('div', { parent: g, text: 'Listenelemente', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+    const list = el('div', { parent: g });
+    const renderItems = () => {
+      list.innerHTML = '';
+      (obj.cfg.items || []).forEach((item, i) => {
+        const row = el('div', { parent: list, style: { display: 'flex', gap: '4px', marginBottom: '4px' } });
+        const inp = el('input', { parent: row, attrs: { value: item }, style: inputStyle(c) });
+        inp.style.flex = '1';
+        inp.addEventListener('change', () => { obj.cfg.items[i] = inp.value; updateModuleContent(obj); });
+        const del = iconBtn('✕', () => { obj.cfg.items.splice(i, 1); renderItems(); updateModuleContent(obj); }, 'Entfernen');
+        row.appendChild(del);
+      });
+    };
+    renderItems();
+    btn('+ Hinzufügen', () => { obj.cfg.items = obj.cfg.items || []; obj.cfg.items.push('Neu'); renderItems(); updateModuleContent(obj); }, { parent: g, size: '12px' });
+  }
+
+  if (obj.kind === 'kpiCards') {
+    const g = el('div', { parent: p, style: { marginBottom: '12px' } });
+    el('div', { parent: g, text: 'KPI-Karten', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+    const list = el('div', { parent: g });
+    const renderItems = () => {
+      list.innerHTML = '';
+      (obj.cfg.items || []).forEach((item, i) => {
+        const card = el('div', { parent: list, style: { border: `1px solid ${c.border}`, borderRadius: '4px', padding: '6px', margin: '4px 0' } });
+        const labelIn = el('input', { parent: card, attrs: { value: item.label || '', placeholder: 'Label' }, style: inputStyle(c) });
+        labelIn.style.width = '100%';
+        labelIn.style.marginBottom = '4px';
+        labelIn.addEventListener('change', () => { obj.cfg.items[i].label = labelIn.value; });
+        const valIn = el('input', { parent: card, attrs: { value: item.value || '', placeholder: 'Wert' }, style: inputStyle(c) });
+        valIn.style.width = '100%';
+        valIn.addEventListener('change', () => { obj.cfg.items[i].value = +valIn.value || valIn.value; });
+        const del = btn('✕ Entfernen', () => { obj.cfg.items.splice(i, 1); renderItems(); }, { parent: card, bg: '#e04848', color: '#fff', size: '11px' });
+      });
+    };
+    renderItems();
+    btn('+ Karte hinzufügen', () => { obj.cfg.items = obj.cfg.items || []; obj.cfg.items.push({ label: 'Neu', value: 0 }); renderItems(); }, { parent: g, size: '12px' });
+  }
+
+  if (obj.kind === 'chart') {
+    const g = el('div', { parent: p, style: { marginBottom: '12px' } });
+    el('div', { parent: g, text: 'Diagramm-Typ', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+    const sel = el('select', { parent: g, style: inputStyle(c) });
+    sel.style.width = '100%';
+    ['bar', 'line', 'pie', 'gauge', 'serie'].forEach(t => el('option', { parent: sel, text: t, attrs: { value: t } }));
+    sel.value = obj.cfg.kind || 'bar';
+    sel.addEventListener('change', () => { obj.cfg.kind = sel.value; updateModuleContent(obj); });
+    el('div', { parent: g, text: 'Konfiguration (JSON)', style: { fontSize: '11px', color: c.border, margin: '8px 0 4px' } });
+    const ta = el('textarea', { parent: g, style: inputStyle(c) });
+    ta.style.height = '80px';
+    ta.value = JSON.stringify(obj.cfg.cfg || {}, null, 2);
+    ta.addEventListener('change', () => { try { obj.cfg.cfg = JSON.parse(ta.value || '{}'); } catch (e) { alert('Ungültiges JSON'); } });
+  }
+
+  if (obj.kind === 'table') {
+    const g = el('div', { parent: p, style: { marginBottom: '12px' } });
+    el('div', { parent: g, text: 'Tabellen-Editor', style: { fontSize: '11px', color: c.border, marginBottom: '4px' } });
+    const table = el('table', { parent: g, style: { borderCollapse: 'collapse', width: '100%', fontSize: '12px' } });
+    const renderTable = () => {
+      table.innerHTML = '';
+      // Header row
+      const thead = el('tr', { parent: table });
+      (obj.cfg.headers || []).forEach((h, i) => {
+        const th = el('th', { parent: thead, style: { border: `1px solid ${c.border}`, padding: '4px' } });
+        const inp = el('input', { parent: th, attrs: { value: h }, style: inputStyle(c) });
+        inp.style.width = '50px';
+        inp.addEventListener('change', () => { obj.cfg.headers[i] = inp.value; });
+      });
+      // Data rows
+      (obj.cfg.rows || []).forEach((row, ri) => {
+        const tr = el('tr', { parent: table });
+        row.forEach((cell, ci) => {
+          const td = el('td', { parent: tr, style: { border: `1px solid ${c.border}`, padding: '4px' } });
+          const inp = el('input', { parent: td, attrs: { value: cell }, style: inputStyle(c) });
+          inp.style.width = '50px';
+          inp.addEventListener('change', () => { obj.cfg.rows[ri][ci] = inp.value; });
+        });
+      });
+    };
+    renderTable();
+    const btnRow = el('div', { parent: g, style: { display: 'flex', gap: '4px', marginTop: '6px' } });
+    btn('+ Zeile', () => { obj.cfg.rows = obj.cfg.rows || []; obj.cfg.rows.push(new Array(obj.cfg.headers.length).fill('')); renderTable(); }, { parent: btnRow, size: '11px' });
+    btn('+ Spalte', () => { obj.cfg.headers = obj.cfg.headers || []; obj.cfg.headers.push('Neu'); obj.cfg.rows = obj.cfg.rows || []; obj.cfg.rows.forEach(r => r.push('')); renderTable(); }, { parent: btnRow, size: '11px' });
+  }
+
+  if (obj.kind === 'panel' || obj.kind === 'grid2') {
+    el('div', { parent: p, text: `${obj.kind === 'panel' ? 'Panel' : '2-Spalten-Layout'} enthält ${obj.cfg.modules?.length || 0} Module.`, style: { fontSize: '12px', color: c.border, marginBottom: '8px' } });
+    btn('Modul hinzufügen', () => {
+      obj.cfg.modules = obj.cfg.modules || [];
+      obj.cfg.modules.push({ type: 'paragraph', text: 'Neues Modul' });
+      buildProperties();
+    }, { parent: p, size: '12px' });
   }
 
   // Delete button
   btn('🗑 Löschen', () => deleteSelected(), { parent: p, bg: '#e04848', color: '#fff', size: '12px' });
+}
+
+// Shared input style string
+function inputStyle(c) {
+  return { padding: '4px', background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: '3px', fontSize: '12px', boxSizing: 'border-box' };
 }
 
 // ============================================================================
