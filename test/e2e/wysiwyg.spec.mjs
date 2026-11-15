@@ -607,6 +607,109 @@ async function main() {
     && afterRestoreInfo.modalClosed,
     JSON.stringify({ commitStatus: gitCommitRes.status(), restoreStatus: gitRestoreRes.status(), gitModalInfo, afterRestoreInfo }));
 
+  // 12b. Textformatierung & Ausrichtung (Inspector, Floating-Toolbar & Inline Rich-Text)
+  {
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="paragraph"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="paragraph"]');
+    await page.waitForSelector('.ed-inspector [data-text-align="justify"]', { timeout: 5000 });
+
+    // Inspector: Blocksatz, Groesse, Fett
+    await page.click('.ed-inspector [data-text-align="justify"]');
+    await page.waitForTimeout(100);
+    await page.click('.ed-inspector [data-style-toggle="italic"]');
+    await page.waitForTimeout(100);
+    await page.locator('.ed-inspector .ed-font-size-inp').fill('22');
+    await page.waitForTimeout(120);
+
+    const afterInspFormat = await page.evaluate(() => {
+      const wraps = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')];
+      const last = wraps[wraps.length - 1];
+      const p = last?.firstElementChild;
+      return {
+        align: p?.style.textAlign || '',
+        computedAlign: p ? getComputedStyle(p).textAlign : '',
+        italic: p?.style.fontStyle || '',
+        fontSize: p?.style.fontSize || ''
+      };
+    });
+
+    // Floating-Toolbar: Rechts, Zentriert, Bold, A+
+    await page.click('.ed-float-toolbar [data-action="text-align:right"]');
+    await page.waitForTimeout(100);
+    await page.click('.ed-float-toolbar [data-action="text-style:bold"]');
+    await page.waitForTimeout(100);
+    await page.click('.ed-float-toolbar [data-action="text-size:up"]');
+    await page.waitForTimeout(120);
+
+    const afterFloatFormat = await page.evaluate(() => {
+      const wraps = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')];
+      const last = wraps[wraps.length - 1];
+      const p = last?.firstElementChild;
+      return {
+        align: p?.style.textAlign || '',
+        fontWeight: p?.style.fontWeight || '',
+        fontSize: p?.style.fontSize || '',
+        inspRightActive: Boolean(document.querySelector('.ed-inspector [data-text-align="right"]')?.classList.contains('active')),
+        inspBoldActive: Boolean(document.querySelector('.ed-inspector [data-style-toggle="bold"]')?.classList.contains('active'))
+      };
+    });
+
+    // Doppelklick auf Paragraph oeffnet Inline-Rich-Text-Editor mit .ed-inline-rt-bar
+    const pCenter = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const upper = document.querySelector('.upper-canvas');
+      const obj = c?.getActiveObject();
+      if (!c || !upper || !obj || typeof window.fabric === 'undefined') return null;
+      const rect = upper.getBoundingClientRect();
+      const center = {
+        x: (obj.left || 0) + ((obj.width || 0) * (obj.scaleX || 1)) / 2,
+        y: (obj.top || 0) + ((obj.height || 0) * (obj.scaleY || 1)) / 2
+      };
+      const pt = window.fabric.util.transformPoint(center, c.viewportTransform);
+      return { x: rect.left + pt.x, y: rect.top + pt.y };
+    });
+
+    let inlineRichInfo = { opened: false };
+    if (pCenter) {
+      await page.mouse.dblclick(pCenter.x, pCenter.y);
+      await page.waitForSelector('.ed-inline-edit-overlay .ed-inline-rt-bar', { timeout: 5000 });
+      await page.click('.ed-inline-edit-overlay .ed-inline-rt-bar [data-rt-action="text-align:center"]');
+      await page.click('.ed-inline-edit-overlay .ed-inline-rich');
+      await page.evaluate(() => {
+        const ed = document.querySelector('.ed-inline-edit-overlay .ed-inline-rich');
+        if (ed) ed.innerHTML = '<b>Fett</b> Inline-Text';
+      });
+      await page.click('.ed-inline-edit-overlay .ed-inline-actions button >> nth=0');
+      await page.waitForTimeout(150);
+      inlineRichInfo = await page.evaluate(() => {
+        const wraps = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')];
+        const last = wraps[wraps.length - 1];
+        const p = last?.firstElementChild;
+        return {
+          opened: true,
+          align: p?.style.textAlign || '',
+          html: p?.innerHTML || '',
+          text: p?.textContent || ''
+        };
+      });
+    }
+
+    ok('Texteditor-Formatierung (Blocksatz, Rechts, Zentriert, Fett/Kursiv, Groesse & Inline-Rich-Text)',
+      afterInspFormat.align === 'justify'
+      && afterInspFormat.italic === 'italic'
+      && afterInspFormat.fontSize === '22px'
+      && afterFloatFormat.align === 'right'
+      && afterFloatFormat.fontWeight === 'bold'
+      && afterFloatFormat.fontSize === '24px'
+      && afterFloatFormat.inspRightActive
+      && afterFloatFormat.inspBoldActive
+      && inlineRichInfo.opened
+      && inlineRichInfo.align === 'center'
+      && inlineRichInfo.html.includes('<b>Fett</b>'),
+      JSON.stringify({ afterInspFormat, afterFloatFormat, inlineRichInfo }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

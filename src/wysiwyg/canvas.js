@@ -425,52 +425,70 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
 
   if (kind === 'heading') {
     const lvl = Math.min(4, Math.max(1, Number(mCfg.level) || 2));
-    const fs = Math.min(lvl === 1 ? 24 : lvl === 2 ? 20 : lvl === 3 ? 16 : 14, Math.max(12, innerH * 0.72));
-    parts.push(new fabricLib.Text(trunc(mCfg.text || 'Überschrift', approxChars(innerW, fs)), {
+    const fs = mCfg.fontSize
+      ? Math.min(40, Math.max(10, Number(mCfg.fontSize)))
+      : Math.min(lvl === 1 ? 24 : lvl === 2 ? 20 : lvl === 3 ? 16 : 14, Math.max(12, innerH * 0.72));
+    const hTxt = stripHtml(mCfg.html || mCfg.text || 'Überschrift') || 'Überschrift';
+    const rawText = mCfg.textTransform === 'uppercase' ? hTxt.toUpperCase() : hTxt;
+    parts.push(new fabricLib.Textbox(trunc(rawText, approxChars(innerW, fs) * 2), {
       left: PAD,
       top: contentTop + Math.max(0, Math.floor((innerH - fs * 1.2) / 2)),
+      width: innerW,
       fontSize: fs,
-      fontWeight: 'bold',
-      fill: c.txt,
+      fontWeight: mCfg.fontWeight || 'bold',
+      fontStyle: mCfg.fontStyle === 'italic' ? 'italic' : 'normal',
+      underline: String(mCfg.textDecoration || '').includes('underline'),
+      linethrough: String(mCfg.textDecoration || '').includes('line-through'),
+      textAlign: mCfg.textAlign || 'left',
+      fill: mCfg.color || c.txt,
       fontFamily: 'system-ui, sans-serif'
     }));
   } else if (kind === 'paragraph' || kind === 'foot') {
-    const plain = stripHtml(mCfg.html) || (kind === 'foot' ? 'Fußzeile' : 'Textabsatz');
-    const fs = kind === 'foot' ? 11 : 13;
+    const rawPlain = stripHtml(mCfg.html || mCfg.text) || (kind === 'foot' ? 'Fußzeile' : 'Textabsatz');
+    const plain = mCfg.textTransform === 'uppercase' ? rawPlain.toUpperCase() : rawPlain;
+    const fs = mCfg.fontSize ? Math.min(40, Math.max(9, Number(mCfg.fontSize))) : (kind === 'foot' ? 11 : 13);
     const maxLines = Math.max(1, Math.floor(innerH / (fs * 1.35)));
     const charsPerLine = approxChars(innerW, fs);
     const clipped = trunc(plain, maxLines * charsPerLine);
-    const tb = new fabricLib.Textbox(clipped, {
+    const textOpts = {
       left: PAD,
       top: contentTop,
       width: innerW,
       fontSize: fs,
-      lineHeight: 1.25,
-      fill: kind === 'foot' ? c.mut : c.txt,
+      lineHeight: Number(mCfg.lineHeight) || 1.25,
+      fontWeight: mCfg.fontWeight || 'normal',
+      fontStyle: mCfg.fontStyle === 'italic' ? 'italic' : 'normal',
+      underline: String(mCfg.textDecoration || '').includes('underline'),
+      linethrough: String(mCfg.textDecoration || '').includes('line-through'),
+      textAlign: mCfg.textAlign || 'left',
+      fill: mCfg.color || (kind === 'foot' ? c.mut : c.txt),
       fontFamily: 'system-ui, sans-serif'
-    });
+    };
+    const tb = new fabricLib.Textbox(clipped, textOpts);
     if (tb.height <= innerH + 4) {
       parts.push(tb);
     } else {
-      parts.push(new fabricLib.Text(trunc(plain, charsPerLine), {
-        left: PAD,
-        top: contentTop,
-        fontSize: fs,
-        fill: kind === 'foot' ? c.mut : c.txt,
-        fontFamily: 'system-ui, sans-serif'
-      }));
+      parts.push(new fabricLib.Textbox(trunc(plain, charsPerLine), textOpts));
     }
   } else if (kind === 'list') {
     const items = Array.isArray(mCfg.items) ? mCfg.items : [];
-    const stepY = 20;
+    const fs = mCfg.fontSize ? Math.min(36, Math.max(10, Number(mCfg.fontSize))) : 13;
+    const stepY = Math.max(18, Math.round(fs * 1.55));
     const maxRows = Math.max(1, Math.floor(innerH / stepY));
     items.slice(0, maxRows).forEach((item, i) => {
       const bullet = mCfg.ordered ? `${i + 1}. ` : '• ';
-      parts.push(new fabricLib.Text(trunc(bullet + stripHtml(item), approxChars(innerW, 13)), {
+      const itemTxt = bullet + stripHtml(item);
+      parts.push(new fabricLib.Textbox(trunc(mCfg.textTransform === 'uppercase' ? itemTxt.toUpperCase() : itemTxt, approxChars(innerW, fs)), {
         left: PAD,
         top: contentTop + i * stepY,
-        fontSize: 13,
-        fill: c.txt,
+        width: innerW,
+        fontSize: fs,
+        fontWeight: mCfg.fontWeight || 'normal',
+        fontStyle: mCfg.fontStyle === 'italic' ? 'italic' : 'normal',
+        underline: String(mCfg.textDecoration || '').includes('underline'),
+        linethrough: String(mCfg.textDecoration || '').includes('line-through'),
+        textAlign: mCfg.textAlign || 'left',
+        fill: mCfg.color || c.txt,
         fontFamily: 'system-ui, sans-serif'
       }));
     });
@@ -732,12 +750,17 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
       });
     });
   } else if (kind === 'panel') {
-    parts.push(new fabricLib.Text(trunc(mCfg.title || 'Panel', approxChars(innerW, 14)), {
+    const pFs = mCfg.fontSize ? Math.min(32, Math.max(11, Number(mCfg.fontSize))) : 14;
+    parts.push(new fabricLib.Textbox(trunc(mCfg.title || 'Panel', approxChars(innerW, pFs)), {
       left: PAD,
       top: contentTop,
-      fontSize: 14,
-      fontWeight: 'bold',
-      fill: c.txt,
+      width: innerW,
+      fontSize: pFs,
+      fontWeight: mCfg.fontWeight || 'bold',
+      fontStyle: mCfg.fontStyle === 'italic' ? 'italic' : 'normal',
+      underline: String(mCfg.textDecoration || '').includes('underline'),
+      textAlign: mCfg.textAlign || 'left',
+      fill: mCfg.color || c.txt,
       fontFamily: 'system-ui, sans-serif'
     }));
     drawMiniModuleRows(fabricLib, parts, mCfg.modules, PAD, contentTop + 24, innerW, Math.max(20, innerH - 24), c);
@@ -963,6 +986,94 @@ const INLINE_EDITABLE_KINDS = new Set([
   'table'
 ]);
 
+const TEXT_TOOLBAR_KINDS = new Set([
+  'heading',
+  'paragraph',
+  'list',
+  'foot',
+  'panel',
+  'table'
+]);
+
+const INLINE_RT_SWATCHES = [
+  { val: '', title: 'Standardfarbe (Auto)' },
+  { val: '#f8fafc', title: 'Hellweiß' },
+  { val: '#38bdf8', title: 'Himmelblau' },
+  { val: '#34d399', title: 'Smaragd' },
+  { val: '#fbbf24', title: 'Amber' },
+  { val: '#c084fc', title: 'Violett' },
+  { val: '#f87171', title: 'Koralle' }
+];
+
+function defaultFontSizeForModule(kind, cfg = {}) {
+  if (kind === 'heading') {
+    const lvl = Math.min(4, Math.max(1, Number(cfg.level) || 2));
+    return [34, 26, 20, 16][lvl - 1] || 26;
+  }
+  if (kind === 'foot') return 11;
+  if (kind === 'panel') return 15;
+  if (kind === 'table') return 13;
+  return 16;
+}
+
+function isCfgBold(kind, cfg = {}) {
+  if (cfg.fontWeight === 'normal' || cfg.fontWeight === '400') return false;
+  if (cfg.fontWeight === 'bold' || Number(cfg.fontWeight) >= 600) return true;
+  return kind === 'heading' || kind === 'panel';
+}
+
+function hasDecorationToken(cfg, tok) {
+  return String(cfg?.textDecoration || '').split(/\s+/).includes(tok);
+}
+
+function toggleDecorationToken(cfg, tok) {
+  const parts = String(cfg.textDecoration || '').split(/\s+/).filter(Boolean);
+  const idx = parts.indexOf(tok);
+  if (idx >= 0) parts.splice(idx, 1);
+  else parts.push(tok);
+  if (parts.length) cfg.textDecoration = parts.join(' ');
+  else delete cfg.textDecoration;
+}
+
+function sanitizeRichInlineHtml(raw) {
+  if (typeof raw !== 'string') return '';
+  let out = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<\/?(div|p)(?:\s[^>]*)?>/gi, (m, tag) => (m.startsWith('</') ? '<br>' : ''))
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  out = out.replace(/(<br>\s*)+$/i, '');
+  return out.trim();
+}
+
+function applyTextFormatAction(kind, cfg, action) {
+  if (!cfg || !action) return false;
+  if (action.startsWith('text-align:')) {
+    const alignVal = action.slice(11);
+    if (alignVal === 'left' || alignVal === 'center' || alignVal === 'right' || alignVal === 'justify') {
+      cfg.textAlign = alignVal;
+      return true;
+    }
+  } else if (action === 'text-style:bold') {
+    if (isCfgBold(kind, cfg)) cfg.fontWeight = (kind === 'heading' || kind === 'panel') ? 'normal' : '';
+    else cfg.fontWeight = 'bold';
+    if (!cfg.fontWeight) delete cfg.fontWeight;
+    return true;
+  } else if (action === 'text-style:italic') {
+    if (cfg.fontStyle === 'italic') delete cfg.fontStyle;
+    else cfg.fontStyle = 'italic';
+    return true;
+  } else if (action === 'text-style:underline') {
+    toggleDecorationToken(cfg, 'underline');
+    return true;
+  } else if (action === 'text-size:down' || action === 'text-size:up') {
+    const cur = Number(cfg.fontSize) || defaultFontSizeForModule(kind, cfg);
+    const next = Math.max(9, Math.min(72, cur + (action === 'text-size:up' ? 2 : -2)));
+    cfg.fontSize = next;
+    return true;
+  }
+  return false;
+}
+
 const LIVE_STAGE_CSS = `
   .ed-stage-shell {
     position: relative; flex-shrink: 0; margin: auto;
@@ -1030,6 +1141,7 @@ const LIVE_STAGE_CSS = `
     position: absolute; inset: 0; width: 960px; height: 540px;
   }
   .ed-live-stage .ed-live-modules .wysiwyg-module-runtime { overflow: hidden; }
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime > * { width: 100%; box-sizing: border-box; }
   .ed-live-stage .ed-live-modules .wysiwyg-module-runtime .foot { padding-right: 12px; }
   .ed-live-stage .ed-live-modules .wysiwyg-module-runtime h1,
   .ed-live-stage .ed-live-modules .wysiwyg-module-runtime h2,
@@ -1318,6 +1430,24 @@ export function createCanvasController(opts = {}) {
       return;
     }
 
+    const textGroup = floatToolbarEl.querySelector('.ed-float-text-group');
+    if (textGroup) {
+      const isTextMod = TEXT_TOOLBAR_KINDS.has(item.kind);
+      textGroup.style.display = isTextMod ? 'inline-flex' : 'none';
+      if (isTextMod) {
+        const align = item.cfg?.textAlign || 'left';
+        textGroup.querySelectorAll('[data-action^="text-align:"]').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.action === 'text-align:' + align);
+        });
+        const bBtn = textGroup.querySelector('[data-action="text-style:bold"]');
+        if (bBtn) bBtn.classList.toggle('active', isCfgBold(item.kind, item.cfg));
+        const iBtn = textGroup.querySelector('[data-action="text-style:italic"]');
+        if (iBtn) iBtn.classList.toggle('active', item.cfg?.fontStyle === 'italic');
+        const uBtn = textGroup.querySelector('[data-action="text-style:underline"]');
+        if (uBtn) uBtn.classList.toggle('active', hasDecorationToken(item.cfg, 'underline'));
+      }
+    }
+
     const dims = calcScaledDimensions(item.fabricObj);
     const modLeft = (item.fabricObj.left ?? 0) * zoom;
     const modTop = (item.fabricObj.top ?? 0) * zoom;
@@ -1448,16 +1578,156 @@ export function createCanvasController(opts = {}) {
     overlay.dataset.kind = item.kind;
     overlay.style.left = ovLeft + 'px';
     overlay.style.top = ovTop + 'px';
-    overlay.style.width = ovW + 'px';
+    overlay.style.width = Math.max(ovW, 330) + 'px';
     overlay.style.zIndex = '30';
 
     ['mousedown', 'click', 'dblclick'].forEach((ev) => {
       overlay.addEventListener(ev, (e) => e.stopPropagation());
     });
 
+    const draftStyle = {
+      textAlign: item.cfg.textAlign || '',
+      fontSize: item.cfg.fontSize || null,
+      fontWeight: item.cfg.fontWeight || '',
+      fontStyle: item.cfg.fontStyle || '',
+      textDecoration: item.cfg.textDecoration || '',
+      color: item.cfg.color || ''
+    };
+
     let readPatch = () => ({});
     let primaryInput = null;
+    let richInput = null;
     let multiline = false;
+
+    const rtBar = document.createElement('div');
+    rtBar.className = 'ed-inline-rt-bar';
+
+    const syncInlineVisuals = () => {
+      const curAlign = draftStyle.textAlign || 'left';
+      rtBar.querySelectorAll('[data-rt-action^="text-align:"]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.rtAction === 'text-align:' + curAlign);
+      });
+      const bBtn = rtBar.querySelector('[data-rt-action="text-style:bold"]');
+      if (bBtn) bBtn.classList.toggle('active', isCfgBold(item.kind, draftStyle));
+      const iBtn = rtBar.querySelector('[data-rt-action="text-style:italic"]');
+      if (iBtn) iBtn.classList.toggle('active', draftStyle.fontStyle === 'italic');
+      const uBtn = rtBar.querySelector('[data-rt-action="text-style:underline"]');
+      if (uBtn) uBtn.classList.toggle('active', hasDecorationToken(draftStyle, 'underline'));
+      rtBar.querySelectorAll('[data-rt-color]').forEach((d) => {
+        d.classList.toggle('active', (draftStyle.color || '') === d.dataset.rtColor);
+      });
+
+      const targetEl = richInput || primaryInput;
+      if (targetEl && (targetEl === richInput || targetEl.tagName === 'INPUT' || targetEl.tagName === 'TEXTAREA')) {
+        targetEl.style.textAlign = curAlign;
+        targetEl.style.fontWeight = draftStyle.fontWeight || (isCfgBold(item.kind, {}) ? '700' : '');
+        targetEl.style.fontStyle = draftStyle.fontStyle || '';
+        targetEl.style.textDecoration = draftStyle.textDecoration || '';
+        targetEl.style.color = draftStyle.color || '';
+        if (draftStyle.fontSize) {
+          targetEl.style.fontSize = Math.min(28, Math.max(11, Number(draftStyle.fontSize))) + 'px';
+        } else {
+          targetEl.style.fontSize = '';
+        }
+      }
+    };
+
+    const applyRichSelectionWrap = (tagName) => {
+      if (!richInput) return false;
+      const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null;
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
+      const range = sel.getRangeAt(0);
+      if (!richInput.contains(range.commonAncestorContainer)) return false;
+      const cmdMap = { b: 'bold', i: 'italic', u: 'underline' };
+      if (cmdMap[tagName] && typeof document.execCommand === 'function') {
+        try {
+          document.execCommand(cmdMap[tagName], false, null);
+          return true;
+        } catch (_) {}
+      }
+      const wrapper = document.createElement(tagName);
+      try {
+        range.surroundContents(wrapper);
+      } catch (_) {
+        wrapper.appendChild(range.extractContents());
+        range.insertNode(wrapper);
+      }
+      return true;
+    };
+
+    const rtButtons = [
+      { act: 'text-align:left', lbl: '⇤', title: 'Linksbündig' },
+      { act: 'text-align:center', lbl: '⇔', title: 'Zentriert' },
+      { act: 'text-align:right', lbl: '⇥', title: 'Rechtsbündig' },
+      { act: 'text-align:justify', lbl: '☰', title: 'Blocksatz' },
+      { sep: true },
+      { act: 'text-style:bold', lbl: 'B', title: 'Fett' },
+      { act: 'text-style:italic', lbl: 'I', title: 'Kursiv' },
+      { act: 'text-style:underline', lbl: 'U', title: 'Unterstrichen' },
+      { act: 'text-size:down', lbl: 'A−', title: 'Schrift kleiner' },
+      { act: 'text-size:up', lbl: 'A+', title: 'Schrift größer' }
+    ];
+    if (item.kind === 'paragraph' || item.kind === 'foot') {
+      rtButtons.push({ act: 'rich:mark', lbl: 'HL', title: 'Auswahl hervorheben' });
+    }
+
+    rtButtons.forEach((def) => {
+      if (def.sep) {
+        const s = document.createElement('span');
+        s.className = 'ed-float-sep';
+        rtBar.appendChild(s);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ed-float-btn';
+      btn.dataset.rtAction = def.act;
+      btn.textContent = def.lbl;
+      btn.title = def.title;
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (def.act === 'rich:mark') {
+          applyRichSelectionWrap('mark');
+          return;
+        }
+        if (richInput && (def.act === 'text-style:bold' || def.act === 'text-style:italic' || def.act === 'text-style:underline')) {
+          const tagMap = { 'text-style:bold': 'b', 'text-style:italic': 'i', 'text-style:underline': 'u' };
+          if (applyRichSelectionWrap(tagMap[def.act])) return;
+        }
+        applyTextFormatAction(item.kind, draftStyle, def.act);
+        syncInlineVisuals();
+      });
+      rtBar.appendChild(btn);
+    });
+
+    const colorSep = document.createElement('span');
+    colorSep.className = 'ed-float-sep';
+    rtBar.appendChild(colorSep);
+    INLINE_RT_SWATCHES.forEach((sw) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'ed-inline-color-dot';
+      dot.dataset.rtColor = sw.val;
+      dot.title = sw.title;
+      dot.style.background = sw.val || 'linear-gradient(135deg, #0f172a 45%, #38bdf8 55%)';
+      dot.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      dot.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        draftStyle.color = sw.val;
+        syncInlineVisuals();
+      });
+      rtBar.appendChild(dot);
+    });
+    overlay.appendChild(rtBar);
 
     if (item.kind === 'heading') {
       const inp = document.createElement('input');
@@ -1476,23 +1746,20 @@ export function createCanvasController(opts = {}) {
       overlay.appendChild(inp);
       primaryInput = inp;
       readPatch = () => ({ title: inp.value });
-    } else if (item.kind === 'foot') {
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.className = 'ed-inline-input';
-      inp.value = item.cfg.html ?? item.cfg.text ?? '';
-      overlay.appendChild(inp);
-      primaryInput = inp;
-      readPatch = () => ({ html: inp.value });
-    } else if (item.kind === 'paragraph') {
-      multiline = true;
-      const ta = document.createElement('textarea');
-      ta.rows = 4;
-      ta.className = 'ed-inline-textarea';
-      ta.value = item.cfg.html ?? item.cfg.text ?? '';
-      overlay.appendChild(ta);
-      primaryInput = ta;
-      readPatch = () => ({ html: ta.value });
+    } else if (item.kind === 'foot' || item.kind === 'paragraph') {
+      multiline = item.kind === 'paragraph';
+      const rich = document.createElement('div');
+      rich.className = 'ed-inline-rich';
+      rich.contentEditable = 'true';
+      if (!multiline) {
+        rich.style.minHeight = '34px';
+        rich.style.maxHeight = '72px';
+      }
+      rich.innerHTML = sanitizeRichInlineHtml(item.cfg.html ?? item.cfg.text ?? '');
+      overlay.appendChild(rich);
+      richInput = rich;
+      primaryInput = rich;
+      readPatch = () => ({ html: sanitizeRichInlineHtml(rich.innerHTML) });
     } else if (item.kind === 'list') {
       multiline = true;
       const ta = document.createElement('textarea');
@@ -1638,6 +1905,13 @@ export function createCanvasController(opts = {}) {
       settled = true;
       const patch = readPatch();
       closeInlineOverlay();
+      for (const sk of ['textAlign', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration', 'color']) {
+        if (draftStyle[sk] !== undefined && draftStyle[sk] !== '' && draftStyle[sk] !== null) {
+          item.cfg[sk] = draftStyle[sk];
+        } else {
+          delete item.cfg[sk];
+        }
+      }
       Object.assign(item.cfg, deepClone(patch));
       if ('html' in patch) delete item.cfg.text;
       renderLiveStage();
@@ -1664,12 +1938,13 @@ export function createCanvasController(opts = {}) {
       }, 15);
     });
 
+    syncInlineVisuals();
     inlineOverlayEl = overlay;
     updateFloatToolbar();
     stageShellEl.appendChild(overlay);
     if (primaryInput) {
       primaryInput.focus();
-      if (!multiline && typeof primaryInput.select === 'function') primaryInput.select();
+      if (!multiline && !richInput && typeof primaryInput.select === 'function') primaryInput.select();
     }
     return true;
   }
@@ -1910,6 +2185,50 @@ export function createCanvasController(opts = {}) {
   function buildFloatToolbar() {
     const bar = document.createElement('div');
     bar.className = 'ed-float-toolbar';
+
+    const textGroup = document.createElement('span');
+    textGroup.className = 'ed-float-text-group';
+    textGroup.style.display = 'none';
+    textGroup.style.alignItems = 'center';
+    textGroup.style.gap = '2px';
+
+    const textButtons = [
+      { action: 'text-align:left', label: '⇤', title: 'Text linksbündig' },
+      { action: 'text-align:center', label: '⇔', title: 'Text zentriert' },
+      { action: 'text-align:right', label: '⇥', title: 'Text rechtsbündig' },
+      { action: 'text-align:justify', label: '☰', title: 'Blocksatz' },
+      { action: 'text-style:bold', label: 'B', title: 'Fett' },
+      { action: 'text-style:italic', label: 'I', title: 'Kursiv' },
+      { action: 'text-style:underline', label: 'U', title: 'Unterstrichen' },
+      { action: 'text-size:down', label: 'A−', title: 'Schrift kleiner' },
+      { action: 'text-size:up', label: 'A+', title: 'Schrift größer' }
+    ];
+    textButtons.forEach((b) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ed-float-btn';
+      btn.dataset.action = b.action;
+      btn.textContent = b.label;
+      btn.title = b.title;
+      btn.addEventListener('mousedown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!selectedId) return;
+        const item = objects.find((o) => o.id === selectedId);
+        if (!item) return;
+        if (!applyTextFormatAction(item.kind, item.cfg, b.action)) return;
+        renderLiveStage();
+        updateFloatToolbar();
+        if (hasCallback.onInlineEdit) callbacks.onInlineEdit(item.id, deepClone(item.cfg));
+        else callbacks.onChange({ reason: 'text-format', item });
+      });
+      textGroup.appendChild(btn);
+    });
+    const textSep = document.createElement('span');
+    textSep.className = 'ed-float-sep';
+    textGroup.appendChild(textSep);
+    bar.appendChild(textGroup);
+
     const buttons = [
       { action: 'align:left', label: 'Links', title: 'Links ausrichten' },
       { action: 'align:center', label: 'Mitte', title: 'Horizontal zentrieren' },

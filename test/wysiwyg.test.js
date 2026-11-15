@@ -57,7 +57,7 @@ import {
 } from '../src/wysiwyg/preview.js';
 import * as EditorEntry from '../src/editor-wysiwyg.js';
 import { validateSpec } from '../src/spec.js';
-import { moduleKinds, renderModule } from '../src/modules.js';
+import { moduleKinds, renderModule, applyTextStyle } from '../src/modules.js';
 import { chartKinds } from '../src/charts.js';
 
 let passCount = 0;
@@ -445,6 +445,47 @@ A('def  MODULE_CATEGORIES enthaelt alle 13 Module ohne Luecke',
   ];
   A('ent  src/editor-wysiwyg.js exportiert alle erwarteten Editor- & Test-Helfer',
     expectedReExports.every((k) => EditorEntry[k] !== undefined));
+  // Typografie & Textausrichtung (applyTextStyle + renderModule + heading inline)
+  const sampleNode = mkEl('p');
+  applyTextStyle(sampleNode, {
+    textAlign: 'justify',
+    fontSize: 22,
+    fontWeight: '700',
+    fontStyle: 'italic',
+    textDecoration: 'underline',
+    lineHeight: 1.7,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    color: '#38bdf8'
+  });
+  A('typ  applyTextStyle setzt Blocksatz (justify + hyphens), Groesse, Schnitt & Farbe',
+    sampleNode.style.textAlign === 'justify'
+    && sampleNode.style.hyphens === 'auto'
+    && sampleNode.style.fontSize === '22px'
+    && sampleNode.style.fontWeight === '700'
+    && sampleNode.style.fontStyle === 'italic'
+    && sampleNode.style.textDecoration === 'underline'
+    && sampleNode.style.lineHeight === '1.7'
+    && sampleNode.style.letterSpacing === '1.5px'
+    && sampleNode.style.textTransform === 'uppercase'
+    && sampleNode.style.color === '#38bdf8');
+
+  const pRight = renderModule({ type: 'paragraph', html: '<b>Rechts</b> buendig', textAlign: 'right', fontSize: 18 });
+  const hCenter = renderModule({ type: 'heading', text: '<u>Zentriert</u>', level: 2, textAlign: 'center', color: '#fbbf24' });
+  const lJustify = renderModule({ type: 'list', items: ['Eins', 'Zwei'], textAlign: 'justify' });
+  const fRight = renderModule({ type: 'foot', html: 'Quelle', textAlign: 'right' });
+  const pnlCenter = renderModule({ type: 'panel', title: 'Panel', modules: [], textAlign: 'center' });
+  const tblLeft = renderModule({ type: 'table', headers: ['A'], rows: [['1']], textAlign: 'right' });
+  const kpiCenter = renderModule({ type: 'kpiCards', items: [{ label: 'X', value: 1 }], textAlign: 'center' });
+  A('typ  renderModule wendet textAlign & Inline-Formatierung ueber alle Textmodule an',
+    pRight.style.textAlign === 'right' && pRight.style.fontSize === '18px'
+    && hCenter.style.textAlign === 'center' && hCenter.style.color === '#fbbf24'
+    && String(hCenter.innerHTML).includes('<u>Zentriert</u>')
+    && lJustify.style.textAlign === 'justify' && lJustify.style.hyphens === 'auto'
+    && fRight.style.textAlign === 'right'
+    && pnlCenter.style.textAlign === 'center'
+    && tblLeft.style.textAlign === 'right'
+    && kpiCenter.style.textAlign === 'center');
 }
 
 // ============================================================================

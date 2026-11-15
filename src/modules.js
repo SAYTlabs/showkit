@@ -69,6 +69,38 @@ export function renderModules(list, target) {
   (list || []).forEach((m) => target.appendChild(renderModule(m)));
 }
 
+/**
+ * Wendet optionale Typografie- und Textformatierungsfelder eines Modul-Specs
+ * auf das erzeugte DOM-Element an.
+ * @param {HTMLElement} node
+ * @param {Object} spec
+ * @returns {HTMLElement}
+ */
+export function applyTextStyle(node, spec) {
+  if (!node || !node.style || !spec || typeof spec !== 'object') return node;
+  if (spec.textAlign) {
+    node.style.textAlign = String(spec.textAlign);
+    if (spec.textAlign === 'justify') node.style.hyphens = 'auto';
+  }
+  if (spec.fontSize != null && spec.fontSize !== '') {
+    const raw = String(spec.fontSize).trim();
+    node.style.fontSize = (typeof spec.fontSize === 'number' || /^\d+(\.\d+)?$/.test(raw)) ? raw + 'px' : raw;
+  }
+  if (spec.fontWeight) node.style.fontWeight = String(spec.fontWeight);
+  if (spec.fontStyle) node.style.fontStyle = String(spec.fontStyle);
+  if (spec.textDecoration) node.style.textDecoration = String(spec.textDecoration);
+  if (spec.lineHeight != null && spec.lineHeight !== '') node.style.lineHeight = String(spec.lineHeight);
+  if (spec.letterSpacing != null && spec.letterSpacing !== '') {
+    const raw = String(spec.letterSpacing).trim();
+    node.style.letterSpacing = (typeof spec.letterSpacing === 'number' || /^-?\d+(\.\d+)?$/.test(raw)) ? raw + 'px' : raw;
+  }
+  if (spec.textTransform) node.style.textTransform = String(spec.textTransform);
+  if (spec.color) node.style.color = String(spec.color);
+  return node;
+}
+
+const HEADING_INLINE_RE = /<\/?(b|strong|i|em|u|s|mark|span|br)(\s|>|\/)/i;
+
 /* ============================================================
  * Eingebaute Typen
  * ============================================================ */
@@ -81,12 +113,20 @@ registerModule('heading', {
   render(spec) {
     const lvl = Math.min(4, Math.max(1, spec.level | 0 || 2));
     const h = el('h' + lvl);
-    h.textContent = spec.text || '';
-    return h;
+    if (typeof spec.html === 'string' && spec.html !== '') {
+      h.innerHTML = spec.html;
+    } else if (typeof spec.text === 'string' && HEADING_INLINE_RE.test(spec.text)) {
+      h.innerHTML = spec.text;
+    } else {
+      h.textContent = spec.text || '';
+    }
+    return applyTextStyle(h, spec);
   },
   validate(spec, path = 'heading') {
     const errs = [];
-    if (typeof spec.text !== 'string') errs.push(path + ': heading erfordert Feld "text" (String)');
+    if (typeof spec.text !== 'string' && typeof spec.html !== 'string') {
+      errs.push(path + ': heading erfordert Feld "text" (String)');
+    }
     if (spec.level != null && (!isFinite(Number(spec.level)) || Number(spec.level) < 1 || Number(spec.level) > 6)) {
       errs.push(path + ': heading.level muss zwischen 1 und 6 liegen');
     }
@@ -98,7 +138,7 @@ registerModule('paragraph', {
   category: 'Text',
   schema: { html: 'textarea' },
   render(spec) {
-    return el('div', null, spec.html || '');
+    return applyTextStyle(el('div', null, spec.html || ''), spec);
   },
   validate(spec, path = 'paragraph') {
     return typeof spec.html === 'string' ? [] : [path + ': paragraph erfordert Feld "html" (String)'];
@@ -116,7 +156,7 @@ registerModule('list', {
       li.innerHTML = it || '';
       l.appendChild(li);
     });
-    return l;
+    return applyTextStyle(l, spec);
   },
   validate(spec, path = 'list') {
     return Array.isArray(spec.items) ? [] : [path + ': list erfordert Array "items"'];
@@ -155,7 +195,7 @@ registerModule('kpiCards', {
       }
       return [it.label || '', val, extra];
     });
-    return cardsRow(rows);
+    return applyTextStyle(cardsRow(rows), spec);
   },
   validate(spec, path = 'kpiCards') {
     if (!Array.isArray(spec.items)) {
@@ -269,7 +309,7 @@ registerModule('table', {
   category: 'Data',
   schema: { headers: 'stringlist', rows: 'tableRows' },
   render(spec) {
-    return cmpTable(spec.headers || [], spec.rows || []);
+    return applyTextStyle(cmpTable(spec.headers || [], spec.rows || []), spec);
   },
   validate(spec, path = 'table') {
     const errs = [];
@@ -440,7 +480,7 @@ registerModule('panel', {
     const inner = el('div', 'mod-col');
     renderModules(spec.modules, inner);
     if (spec.grow) inner.style.flex = String(spec.grow);
-    return cmpPanel(spec.title || '', inner);
+    return applyTextStyle(cmpPanel(spec.title || '', inner), spec);
   },
   validate(spec, path = 'panel') {
     return (spec.modules == null || Array.isArray(spec.modules))
@@ -481,7 +521,7 @@ registerModule('foot', {
   category: 'Layout',
   schema: { html: 'textarea' },
   render(spec) {
-    return cmpFoot(spec.html || '');
+    return applyTextStyle(cmpFoot(spec.html || ''), spec);
   },
   validate(spec, path = 'foot') {
     return typeof spec.html === 'string' ? [] : [path + ': foot erfordert Feld "html" (String)'];
