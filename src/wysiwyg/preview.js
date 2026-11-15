@@ -117,6 +117,9 @@ export function specToMarkdown(spec) {
       const alt = m.alt || 'Bild';
       const cap = m.caption ? ` *(${m.caption})*` : '';
       lines.push(`${indent}![${alt}](${m.src || ''})${cap}`, '');
+    } else if (m.type === 'paramControls') {
+      const pTxt = (m.params || []).map((p) => `${p.name}=${p.value}`).join(', ');
+      lines.push(`${indent}- **${m.title || 'Parameter'}:** ${pTxt}`, '');
     }
   };
 
@@ -133,9 +136,9 @@ export function specToMarkdown(spec) {
   return lines.join('\n');
 }
 
-function safeRenderModule(mod) {
+function safeRenderModule(mod, ctx = null) {
   try {
-    return renderModule(mod);
+    return renderModule(mod, ctx);
   } catch (err) {
     const fallback = document.createElement('div');
     fallback.className = 'panel';
@@ -200,8 +203,9 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
 
     const stage = document.createElement('div');
     stage.className = 'wysiwyg-stage-runtime';
+    const previewCtx = { slideSpec: slide, modules, bodyEl: stage };
     modules.forEach((m) => {
-      const node = safeRenderModule(m);
+      const node = safeRenderModule(m, previewCtx);
       if (m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
         const effY = Math.min(STAGE_HEIGHT - 28, Math.round(m._editor.y + shiftY));
         const wrap = document.createElement('div');
@@ -218,8 +222,9 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
     });
     body.appendChild(stage);
   } else {
+    const previewCtx = { slideSpec: slide, modules, bodyEl: body };
     modules.forEach((m) => {
-      body.appendChild(safeRenderModule(m));
+      body.appendChild(safeRenderModule(m, previewCtx));
     });
   }
 

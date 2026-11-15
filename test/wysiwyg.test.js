@@ -65,9 +65,25 @@ import {
   renderSlideMiniPreview
 } from '../src/wysiwyg/preview.js';
 import * as EditorEntry from '../src/editor-wysiwyg.js';
-import { validateSpec } from '../src/spec.js';
+import { validateSpec, renderSlideBody } from '../src/spec.js';
 import { moduleKinds, renderModule, applyTextStyle } from '../src/modules.js';
 import { chartKinds } from '../src/charts.js';
+import {
+  compileMathExpr,
+  validateMathExpr,
+  sampleMathFunction,
+  computeLinearRegression,
+  computeNiceTicks,
+  formatAxisTick
+} from '../src/math-expr.js';
+import {
+  parseChartNumber,
+  parseDelimitedChartData,
+  stripTableCellText,
+  applyTabularDataToChartCfg,
+  chartCfgToTabularGrid,
+  resolveChartEffectiveConfig
+} from '../src/chart-data.js';
 
 let passCount = 0;
 let failCount = 0;
@@ -89,12 +105,12 @@ function A(name, cond) {
 
 const EXPECTED_13 = [
   'heading', 'paragraph', 'list', 'foot', 'kpiCards', 'chart', 'table',
-  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image'
+  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'paramControls'
 ];
 
 A('def  STAGE_WIDTH=960, STAGE_HEIGHT=540', STAGE_WIDTH === 960 && STAGE_HEIGHT === 540);
-A('def  MODULE_KINDS deckt alle 14 Module ab',
-  MODULE_KINDS.length === 14 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
+A('def  MODULE_KINDS deckt alle 15 Module ab',
+  MODULE_KINDS.length === 15 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
 A('def  MODULE_KINDS entspricht src/modules.js moduleKinds()',
   moduleKinds().every((k) => MODULE_KINDS.includes(k)));
 
@@ -142,17 +158,17 @@ A('def  getDefaultConfig gibt tiefe Klone zurueck',
     return !b.items.includes('Mutiert');
   })());
 
-A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
+A('def  MODULE_CATEGORIES enthaelt alle 15 Module ohne Luecke',
   (() => {
     const flat = Object.values(MODULE_CATEGORIES).flat();
-    return flat.length === 14 && EXPECTED_13.every((k) => flat.includes(k));
+    return flat.length === 15 && EXPECTED_13.every((k) => flat.includes(k));
   })());
 
-// Alle 11 Chart-Typen
+// Alle 12 Chart-Typen
 {
   const engineCharts = chartKinds();
-  A('def  CHART_KINDS deckt alle 11 Chart-Typen aus src/charts.js ab',
-    CHART_KINDS.length === 11 && engineCharts.every((k) => CHART_KINDS.includes(k) && !!CHART_KIND_NAMES[k]));
+  A('def  CHART_KINDS deckt alle 12 Chart-Typen aus src/charts.js ab',
+    CHART_KINDS.length === 12 && engineCharts.every((k) => CHART_KINDS.includes(k) && !!CHART_KIND_NAMES[k]));
 
   let chartsValid = true;
   let chartsRender = true;
@@ -703,6 +719,199 @@ A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
     wrap.style.color === '#ffffff'
     && coloredChild.style.color === '#38bdf8'
     && plainChild.style.color === '#ffffff');
+}
+
+// ============================================================================
+// 12. Sicherer Mathe-Parser, Regression, Ticks & xyPlot
+// ============================================================================
+
+{
+  const fn1 = compileMathExpr('f(x) = -x^2 + 2a*x + 1');
+  const val1 = fn1.eval({ x: 3, a: 2 }); // -9 + 12 + 1 = 4
+  const bad = validateMathExpr('unknownFunc(x)');
+  const good = validateMathExpr('a * sin(b * x) + c');
+  A('math compileMathExpr wertet Vorzeichen, Potenzen & implizite Multiplikation exakt aus',
+    Math.abs(val1 - 4) < 1e-9
+    && bad.ok === false
+    && good.ok === true && good.params.join(',') === 'a,b,c');
+
+  const sampledPole = sampleMathFunction('1 / x', { xMin: -2, xMax: 2, steps: 40 });
+  A('math sampleMathFunction trennt Polstellen (1/x) in separate Segmente',
+    sampledPole.segments.length >= 2);
+
+  const reg = computeLinearRegression([
+    { x: 1, y: 3 },
+    { x: 2, y: 5 },
+    { x: 3, y: 7 },
+    { x: 4, y: 9 }
+  ]);
+  A('math computeLinearRegression berechnet perfekte Gerade (m=2, b=1, R2=1)',
+    reg && Math.abs(reg.slope - 2) < 1e-9 && Math.abs(reg.intercept - 1) < 1e-9 && Math.abs(reg.r2 - 1) < 1e-9);
+
+  const ticksFrac = computeNiceTicks(-0.8, 0.9, 5);
+  const ticksLog = computeNiceTicks(0.5, 500, 5, { log: true });
+  A('math computeNiceTicks liefert dezimale & logarithmische Ticks sauber',
+    ticksFrac.decimals >= 1 && ticksFrac.ticks.includes(0)
+    && formatAxisTick(0.5, ticksFrac.decimals).includes(',')
+    && ticksLog.ticks.includes(1) && ticksLog.ticks.includes(100));
+
+  const xyNode = renderModule({
+    type: 'chart',
+    kind: 'xyPlot',
+    cfg: getDefaultChartConfig('xyPlot')
+  });
+  A('xy   xyPlot rendert SVG mit Koordinaten-Meta & Serien',
+    xyNode && xyNode.children && xyNode.children[0].tag === 'svg'
+    && xyNode.children[0].__xyMeta && xyNode.children[0].__xyMeta.xMin === 0);
+}
+
+// ============================================================================
+// 13. CSV/Excel-Parser, Tabellen-Verknuepfung & Chart-Studio-Datenfluss
+// ============================================================================
+
+{
+  A('csv  parseChartNumber erkennt deutsche & internationale Zahlenformate',
+    parseChartNumber('1.234,56') === 1234.56
+    && parseChartNumber('12,5 %') === 12.5
+    && parseChartNumber('-3.5') === -3.5
+    && Number.isNaN(parseChartNumber('abc')));
+
+  const parsedSemi = parseDelimitedChartData('Monat;Umsatz;Marge\nJan;1.200,50;15,2%\nFeb;1.450,00;18,0%');
+  const parsedTsv = parseDelimitedChartData('0\t2,5\n1\t5\n2\t7,5');
+  A('csv  parseDelimitedChartData trennt Semikolon-CSV (mit Header) & Excel-TSV',
+    parsedSemi.hasHeader === true
+    && parsedSemi.headers.join(',') === 'Monat,Umsatz,Marge'
+    && parsedSemi.rows.length === 2
+    && parsedTsv.hasHeader === false
+    && parsedTsv.rows.length === 3 && parsedTsv.rows[0][1] === '2,5');
+
+  const xyCfg = getDefaultChartConfig('xyPlot');
+  const hadFormula = xyCfg.series.some((s) => s.mode === 'formula');
+  const nextXy = applyTabularDataToChartCfg('xyPlot', xyCfg, ['x', 'Messung', 'Kontrolle'], [
+    ['0', '1,2', '2,0'],
+    ['2', '3,4', '4,1']
+  ], { preserveFormulas: true, setAxisLabels: true });
+  const stillHasFormula = nextXy.series.some((s) => s.mode === 'formula');
+  const dataSeries = nextXy.series.filter((s) => s.mode !== 'formula');
+  A('csv  applyTabularDataToChartCfg fuer xyPlot behaelt Formeln und erzeugt Datensets',
+    hadFormula && stillHasFormula
+    && dataSeries.length === 2
+    && dataSeries[0].points.length === 2 && dataSeries[0].points[1].x === 2 && dataSeries[0].points[1].y === 3.4);
+
+  const barCfg = getDefaultChartConfig('bar');
+  const nextBar = applyTabularDataToChartCfg('bar', barCfg, ['Quartal', 'Umsatz'], [
+    ['Q1', '120'],
+    ['Q2', '155']
+  ]);
+  const gridBack = chartCfgToTabularGrid('bar', nextBar);
+  A('csv  bar Roundtrip applyTabularDataToChartCfg -> chartCfgToTabularGrid',
+    nextBar.data.length === 2 && nextBar.data[1].value === 155
+    && gridBack.rows.length === 2 && gridBack.rows[0][0] === 'Q1');
+
+  const multiCfg = getDefaultChartConfig('lineMulti');
+  const nextMulti = applyTabularDataToChartCfg('lineMulti', multiCfg, ['Tag', 'Ist', 'Plan'], [
+    ['Mo', '10', '12'],
+    ['Di', '14', '13']
+  ]);
+  A('csv  lineMulti uebernimmt Mehrspalten-Serien exakt',
+    nextMulti.labels.join(',') === 'Mo,Di'
+    && nextMulti.series.length === 2
+    && nextMulti.series[1].values[0] === 12);
+
+  const slideMods = [
+    {
+      type: 'table',
+      refId: 'tbl-sales',
+      headers: ['x', 'Messwert'],
+      rows: [['1', '10'], ['2', '<b>25</b>']]
+    },
+    {
+      type: 'chart',
+      kind: 'xyPlot',
+      cfg: {
+        source: { type: 'table', tableId: 'tbl-sales', xCol: 0, yCols: [1] },
+        series: [{ name: 'Alt', mode: 'scatter', points: [{ x: 9, y: 9 }] }]
+      }
+    }
+  ];
+  const resolved = resolveChartEffectiveConfig('xyPlot', slideMods[1].cfg, { modules: slideMods });
+  const liveNode = renderModule(slideMods[1], { modules: slideMods });
+  A('tbl  Live-Verknuepfung Tabelle -> Chart loest HTML-Zellen auf & rendert SVG',
+    stripTableCellText('<b>25</b>') === '25'
+    && resolved.series[0].points.length === 2
+    && resolved.series[0].points[1].y === 25
+    && liveNode && liveNode.children && liveNode.children[0].tag === 'svg');
+}
+
+// ============================================================================
+// 14. Stage 3: Parameter-Bus, paramControls, Direkt-Slider & Business-Skalierung
+// ============================================================================
+
+{
+  const bodyEl = mkEl('div');
+  const slideSpec = {
+    title: 'Parameter-Test',
+    modules: [
+      {
+        type: 'chart',
+        kind: 'xyPlot',
+        cfg: {
+          xAxis: { min: 0, max: 4 },
+          series: [{ name: 'Parabel', mode: 'formula', expr: 'a * x', color: '#38bdf8' }]
+        }
+      },
+      {
+        type: 'paramControls',
+        title: 'Regler',
+        params: [{ name: 'a', label: 'Steigung a', min: 0, max: 5, step: 0.5, value: 2 }]
+      }
+    ]
+  };
+  renderSlideBody(slideSpec, bodyEl);
+  const chartWrap = bodyEl.children[0];
+  const initialSvg = chartWrap.children[0];
+  const initialMaxY = Math.max(...(initialSvg.__xySampledSeries?.[0]?.pts || []).map((p) => p.y));
+
+  // Simuliere Parameter-Update ueber Folien-Bus (_showkitParamListeners)
+  bodyEl._showkitParams.a = 4;
+  (bodyEl._showkitParamListeners || []).forEach((fn) => fn(bodyEl._showkitParams));
+  const updatedSvg = chartWrap.children[0];
+  const updatedMaxY = Math.max(...(updatedSvg.__xySampledSeries?.[0]?.pts || []).map((p) => p.y));
+
+  A('prm  renderSlideBody verknuepft paramControls mit xyPlot und aktualisiert SVG live',
+    Math.abs(initialMaxY - 8) < 0.25
+    && updatedSvg !== initialSvg
+    && Math.abs(updatedMaxY - 16) < 0.25);
+
+  const barScaleCfg = resolveChartEffectiveConfig('bar', {
+    paramScale: 'faktor',
+    valueExpr: 'v * faktor + 5',
+    data: [{ label: 'Q1', value: 10 }, { label: 'Q2', value: 20 }]
+  }, { params: { faktor: 2 } });
+  A('prm  Business-Chart wendet valueExpr / paramScale auf Balkenwerte exakt an',
+    barScaleCfg.data[0].value === 25 && barScaleCfg.data[1].value === 45);
+
+  const hiddenCfg = resolveChartEffectiveConfig('lineMulti', {
+    labels: ['A', 'B'],
+    series: [{ name: 'S1', values: [1, 2] }, { name: 'S2', values: [3, 4] }]
+  }, { seriesHiddenOverrides: { 1: true } });
+  A('prm  seriesHiddenOverrides blendet einzelne Serien fuer Legenden-Toggle aus',
+    Boolean(hiddenCfg.series[0].hidden) === false && hiddenCfg.series[1].hidden === true);
+
+  const directWrap = renderModule({
+    type: 'chart',
+    kind: 'bar',
+    cfg: {
+      paramScale: 's',
+      controls: [{ name: 's', label: 'Faktor', min: 1, max: 3, step: 0.5, value: 2 }],
+      data: [{ label: 'A', value: 10 }, { label: 'B', value: 15 }]
+    }
+  });
+  const md = specToMarkdown({ brand: 'Test', topics: [{ name: 'T', slides: [slideSpec] }] });
+  A('prm  Direkt-Slider unter Chart + specToMarkdown fuer paramControls',
+    directWrap.children[0].tag === 'svg'
+    && directWrap.children.some((c) => c.classList?.contains('chart-direct-controls') || String(c.className || '').includes('chart-direct-controls'))
+    && md.includes('Regler') && md.includes('a=2'));
 }
 
 // ============================================================================

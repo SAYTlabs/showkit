@@ -1273,10 +1273,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       if (!item) return;
       inspectorTab = 'module';
       refreshInspectorPanel();
-      const firstInput = inspectorEl.querySelector('.ed-insp-body input[type="text"], .ed-insp-body textarea');
-      firstInput?.focus();
+      if (item.kind !== 'chart') {
+        const firstInput = inspectorEl.querySelector('.ed-insp-body input[type="text"], .ed-insp-body textarea');
+        firstInput?.focus();
+      }
     },
     onInlineEdit: () => {
+      refreshLinkedCharts();
       commitSlideHistory(slideHasEditor);
       refreshInspectorPanel();
       refreshOutlinePanel();
@@ -1531,6 +1534,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (scrollParent) scrollParent.scrollTop = prevScroll;
   }
 
+  function refreshLinkedCharts() {
+    const objs = canvasCtrl.getObjects?.() || [];
+    objs.forEach((o) => {
+      if (o.kind === 'chart') {
+        canvasCtrl.updateModuleVisual(o.id, null);
+      }
+    });
+  }
+
   function refreshInspectorPanel() {
     const sel = canvasCtrl.getSelectedModule();
     let selectedModule = null;
@@ -1549,6 +1561,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       };
     }
 
+    const slideModules = (canvasCtrl.getObjects?.() || []).map((o) => ({
+      id: o.id,
+      kind: o.kind,
+      cfg: o.cfg
+    }));
+
     renderInspector(
       inspectorEl,
       {
@@ -1557,7 +1575,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         curSlide,
         selectedModule,
         inspectorTab,
-        slideCanvasModified: slideHasEditor
+        slideCanvasModified: slideHasEditor,
+        slideModules
       },
       {
         onSwitchInspectorTab: (tab) => {
@@ -1686,6 +1705,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           }
           obj.cfg = nextCfg;
           canvasCtrl.updateModuleVisual(id, nextBounds);
+          if (obj.kind === 'table' || obj.kind === 'paramControls') refreshLinkedCharts();
           if (nextBounds) slideHasEditor = true;
           if (commit) {
             commitSlideHistory(slideHasEditor);
@@ -1695,6 +1715,49 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             refreshPreviewAndStatus();
           }
           if (rebuildInspector) refreshInspectorPanel();
+        },
+        onOpenChartEditor: (id) => {
+          canvasCtrl.openChartEditor?.(id);
+        },
+        onAddParamControlsModule: (paramDefs, anchorChartId) => {
+          const objs = canvasCtrl.getObjects?.() || [];
+          const anchorObj = objs.find((o) => o.id === anchorChartId);
+          const nextCfg = {
+            title: 'Parameter',
+            params: Array.isArray(paramDefs) && paramDefs.length
+              ? deepClone(paramDefs)
+              : getDefaultConfig('paramControls').params
+          };
+          const defSize = getRecommendedModuleSize('paramControls', nextCfg);
+          let bx = 60;
+          let by = STAGE_HEIGHT - defSize.h - 20;
+          if (anchorObj && anchorObj.fabricObj) {
+            const dims = calcScaledDimensions(anchorObj.fabricObj);
+            bx = Math.max(20, Math.min(STAGE_WIDTH - defSize.w - 20, Math.round(anchorObj.fabricObj.left)));
+            const belowY = Math.round(anchorObj.fabricObj.top + dims.h + 12);
+            by = belowY + defSize.h <= STAGE_HEIGHT - 10
+              ? belowY
+              : Math.max(46, Math.round(anchorObj.fabricObj.top - defSize.h - 12));
+          }
+          canvasCtrl.addModuleObject('paramControls', nextCfg, { x: bx, y: by, w: defSize.w, h: defSize.h });
+          refreshLinkedCharts();
+          commitSlideHistory(true);
+          inspectorTab = 'module';
+          refreshOutlinePanel();
+          refreshInspectorPanel();
+          showToast('Parameter-Regler auf Folie hinzugefügt');
+        },
+        onEnsureTableRefId: (tableCanvasId, tblIdx = 0) => {
+          const objs = canvasCtrl.getObjects?.() || [];
+          const tblObj = (tableCanvasId && objs.find((o) => o.id === tableCanvasId))
+            || objs.filter((o) => o.kind === 'table')[tblIdx];
+          if (!tblObj) return `tbl-${tblIdx + 1}`;
+          if (!tblObj.cfg) tblObj.cfg = {};
+          if (!tblObj.cfg.refId) {
+            tblObj.cfg.refId = `tbl-${tblIdx + 1}-${Date.now().toString(36).slice(-4)}`;
+            syncCanvasToSlide(slideHasEditor);
+          }
+          return tblObj.cfg.refId;
         }
       }
     );

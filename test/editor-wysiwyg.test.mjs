@@ -129,11 +129,11 @@ console.log('\n=== Defaults & Chart Configs ===\n');
 
 const ALL_13 = [
   'heading', 'paragraph', 'list', 'foot', 'kpiCards', 'chart', 'table',
-  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image'
+  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'paramControls'
 ];
 
-A('All 14 modules present in MODULE_KINDS & MODULE_SIZES',
-  MODULE_KINDS.length === 14 && ALL_13.every((k) => {
+A('All 15 modules present in MODULE_KINDS & MODULE_SIZES',
+  MODULE_KINDS.length === 15 && ALL_13.every((k) => {
     const s = MODULE_SIZES[k];
     return MODULE_KINDS.includes(k) && s && s.w > 0 && s.h > 0 && !!MODULE_ICONS[k] && !!MODULE_NAMES[k];
   }));
@@ -158,7 +158,7 @@ A('All 14 modules present in MODULE_KINDS & MODULE_SIZES',
 
   const expectedChartKinds = [
     'bar', 'donut', 'pie', 'line', 'stackedBar',
-    'comboBarLine', 'lineMulti', 'groupedBars', 'hbars', 'gauge', 'waterfall'
+    'comboBarLine', 'lineMulti', 'groupedBars', 'hbars', 'gauge', 'waterfall', 'xyPlot'
   ];
   const chartChecks = expectedChartKinds.every((ck) => {
     const c = getDefaultChartConfig(ck);
@@ -166,13 +166,13 @@ A('All 14 modules present in MODULE_KINDS & MODULE_SIZES',
     if (ck === 'bar' || ck === 'donut' || ck === 'pie' || ck === 'line') return Array.isArray(c.data) && c.data.length > 0;
     if (ck === 'stackedBar') return Array.isArray(c.categories) && Array.isArray(c.series);
     if (ck === 'comboBarLine') return Array.isArray(c.labels) && !!c.bars && !!c.line;
-    if (ck === 'lineMulti' || ck === 'groupedBars') return Array.isArray(c.labels) && Array.isArray(c.series);
+    if (ck === 'lineMulti' || ck === 'groupedBars' || ck === 'xyPlot') return Array.isArray(c.series) && c.series.length > 0;
     if (ck === 'hbars') return Array.isArray(c.rows) && c.rows.length > 0;
     if (ck === 'gauge') return typeof c.value === 'number' && typeof c.max === 'number';
     if (ck === 'waterfall') return Array.isArray(c.steps) && c.steps.length > 0;
     return false;
   });
-  A('All 11 chart kinds have valid default configs via getDefaultChartConfig', chartChecks);
+  A('All 12 chart kinds have valid default configs via getDefaultChartConfig', chartChecks);
 }
 
 // ============================================================================

@@ -7,6 +7,8 @@
 
 import { THEME_DEFAULTS } from '../style.js';
 import { renderNotesMarkdown } from '../dom.js';
+import { validateMathExpr } from '../math-expr.js';
+import { parseDelimitedChartData, applyTabularDataToChartCfg } from '../chart-data.js';
 import { deepClone, alignModuleBounds, reorderModuleZ } from './history.js';
 import {
   MODULE_KINDS,
@@ -348,8 +350,12 @@ export function renderInspector(containerEl, state, callbacks) {
   const body = mk('div', 'ed-insp-body');
   containerEl.appendChild(body);
 
+  const slideModules = Array.isArray(state.slideModules)
+    ? state.slideModules
+    : (spec?.topics?.[curTopic]?.slides?.[curSlide]?.modules || []);
+
   if (activeTab === 'module' && selectedModule) {
-    renderModuleInspector(body, selectedModule, callbacks);
+    renderModuleInspector(body, selectedModule, callbacks, { slideModules });
   } else if (activeTab === 'deck') {
     renderDeckThemeInspector(body, spec, callbacks);
   } else {
@@ -610,7 +616,7 @@ function renderDeckThemeInspector(container, spec, callbacks) {
  * 3. MODULE INSPECTOR (ALL 13 MODULES)
  * ============================================================================ */
 
-function renderModuleInspector(container, selected, callbacks) {
+function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
   const { id, kind, cfg, bounds } = selected;
   const modCfg = deepClone(cfg || getDefaultConfig(kind));
 
@@ -746,7 +752,12 @@ function renderModuleInspector(container, selected, callbacks) {
   const notifyCfg = (commit = false, rebuildInspector = false) => {
     callbacks.onUpdateModuleCfg(id, deepClone(modCfg), commit, rebuildInspector);
   };
-  buildModuleCfgEditor(contentSec, kind, modCfg, notifyCfg);
+  const chartCtx = {
+    moduleId: id,
+    slideModules: extraCtx.slideModules || [],
+    callbacks
+  };
+  buildModuleCfgEditor(contentSec, kind, modCfg, notifyCfg, chartCtx);
   container.appendChild(contentSec);
 }
 
@@ -1248,7 +1259,7 @@ function buildTextFormattingControls(parentEl, kind, cfg, notifyCfg, richCtx = n
  * Shared recursive module config editor used both for top-level modules
  * and nested child modules inside `panel` / `grid2`.
  */
-function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
+function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
   if (kind === 'heading') {
     parentEl.appendChild(
       fieldInput('Text', cfg.text ?? '', 'text', (v, commit) => {
@@ -1529,7 +1540,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
   }
 
   if (kind === 'chart') {
-    buildVisualChartEditor(parentEl, cfg, notifyCfg);
+    buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx);
     return;
   }
 
@@ -1823,6 +1834,18 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
     return;
   }
 
+  if (kind === 'paramControls') {
+    if (!Array.isArray(cfg.params)) cfg.params = [];
+    parentEl.appendChild(
+      fieldInput('Überschrift', cfg.title ?? 'Parameter', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    renderParamListEditor(parentEl, cfg.params, notifyCfg);
+    return;
+  }
+
   parentEl.appendChild(
     fieldTextarea('Konfiguration (JSON)', JSON.stringify(cfg, null, 2), 6, (v, commit) => {
       if (!commit) return;
@@ -2030,6 +2053,51 @@ function adaptChartConfig(oldKind, oldCfg, newKind) {
     return next;
   }
 
+  if (newKind === 'xyPlot' && oldKind !== 'xyPlot') {
+    if (Array.isArray(oldCfg?.data) && oldCfg.data.length) {
+      next.series = [{
+        name: oldCfg.title || 'Daten',
+        mode: oldKind === 'line' ? 'line' : 'scatter',
+        color: '#38bdf8',
+        regression: oldKind !== 'line',
+        points: oldCfg.data.map((d, i) => ({
+          x: i + 1,
+          y: Number(d?.value ?? d?.v) || 0,
+          ...(d?.label != null ? { label: String(d.label) } : {})
+        }))
+      }];
+      delete next.xAxis.min;
+      delete next.xAxis.max;
+      return next;
+    }
+    if (Array.isArray(oldCfg?.series) && oldCfg.series.length) {
+      next.series = oldCfg.series.map((s, si) => ({
+        name: s?.name || `Serie ${si + 1}`,
+        mode: 'line',
+        color: s?.color || '#38bdf8',
+        points: (Array.isArray(s?.values) ? s.values : []).map((v, i) => ({
+          x: i + 1,
+          y: Number(v) || 0,
+          label: String((oldCfg.labels || oldCfg.categories || [])[i] ?? '')
+        }))
+      }));
+      delete next.xAxis.min;
+      delete next.xAxis.max;
+      return next;
+    }
+  }
+
+  if (oldKind === 'xyPlot' && singlePointKinds.has(newKind) && Array.isArray(oldCfg?.series)) {
+    const ptSeries = oldCfg.series.find((s) => Array.isArray(s?.points) && s.points.length);
+    if (ptSeries) {
+      next.data = ptSeries.points.map((p, i) => ({
+        label: p.label || String(p.x ?? i + 1),
+        value: Number(p.y) || 0
+      }));
+      return next;
+    }
+  }
+
   const multiSeriesKinds = new Set(['stackedBar', 'lineMulti', 'groupedBars']);
   if (multiSeriesKinds.has(oldKind) && multiSeriesKinds.has(newKind)) {
     const oldCats = oldCfg?.categories || oldCfg?.labels;
@@ -2044,9 +2112,134 @@ function adaptChartConfig(oldKind, oldCfg, newKind) {
   return next;
 }
 
-function buildVisualChartEditor(parentEl, cfg, notifyCfg) {
+function collectChartParamNames(curKind, cc) {
+  const names = new Set(Object.keys(cc?.params || {}));
+  if (curKind === 'xyPlot' && Array.isArray(cc?.series)) {
+    cc.series.forEach((s) => {
+      if (s && (s.mode === 'formula' || typeof s.expr === 'string' || typeof s.formula === 'string')) {
+        const chk = validateMathExpr(s.expr ?? s.formula ?? '');
+        if (chk.ok) chk.params.forEach((p) => names.add(p));
+      }
+    });
+  }
+  if (typeof cc?.paramScale === 'string' && cc.paramScale.trim()) {
+    names.add(cc.paramScale.trim());
+  }
+  if (typeof cc?.valueExpr === 'string' && cc.valueExpr.trim()) {
+    const chk = validateMathExpr(cc.valueExpr);
+    if (chk.ok) chk.params.filter((p) => p !== 'v' && p !== 'i').forEach((p) => names.add(p));
+  }
+  return Array.from(names);
+}
+
+function buildSuggestedParamDefs(curKind, cc) {
+  const names = collectChartParamNames(curKind, cc);
+  if (!names.length) {
+    return [{ name: curKind === 'xyPlot' ? 'a' : 'faktor', label: curKind === 'xyPlot' ? 'Parameter a' : 'Skalierung', min: 0.2, max: 3, step: 0.1, value: 1 }];
+  }
+  return names.map((n) => {
+    const curVal = Number(cc?.params?.[n]);
+    const val = isFinite(curVal) ? curVal : 1;
+    return {
+      name: n,
+      label: n,
+      min: val < 0 ? Math.floor(val * 2) - 2 : 0,
+      max: Math.max(5, Math.ceil(Math.abs(val) * 3)),
+      step: 0.1,
+      value: val
+    };
+  });
+}
+
+function renderParamListEditor(parentEl, listRef, notifyCfg) {
+  parentEl.appendChild(mk('div', 'ed-subsection-title', `Parameter (${listRef.length})`));
+  listRef.forEach((p, idx) => {
+    const box = mk('div', 'ed-subcard');
+    const hdr = mk('div', 'ed-subcard-head');
+    hdr.appendChild(mk('span', 'ed-subcard-title', `${p.label || p.name || 'Param'} (${p.name || 'a'})`));
+    const rmBtn = iconBtn('×', 'Parameter löschen', () => {
+      listRef.splice(idx, 1);
+      notifyCfg(true, true);
+    });
+    rmBtn.classList.add('danger');
+    hdr.appendChild(rmBtn);
+    box.appendChild(hdr);
+
+    const row1 = mk('div', 'ed-two-col');
+    row1.appendChild(
+      fieldInput('Variable', p.name ?? 'a', 'text', (v, c) => {
+        p.name = v.trim() || 'a';
+        notifyCfg(c, false);
+      })
+    );
+    row1.appendChild(
+      fieldInput('Label', p.label ?? p.name ?? 'Parameter', 'text', (v, c) => {
+        p.label = v;
+        notifyCfg(c, false);
+      })
+    );
+    box.appendChild(row1);
+
+    const row2 = mk('div', 'ed-two-col');
+    row2.appendChild(
+      fieldInput('Startwert', p.value ?? 1, 'number', (v, c) => {
+        p.value = Number(v) || 0;
+        notifyCfg(c, false);
+      })
+    );
+    row2.appendChild(
+      fieldInput('Schritt (step)', p.step ?? 0.1, 'number', (v, c) => {
+        const st = Number(v);
+        p.step = isFinite(st) && st > 0 ? st : 0.1;
+        notifyCfg(c, false);
+      })
+    );
+    box.appendChild(row2);
+
+    const row3 = mk('div', 'ed-two-col');
+    row3.appendChild(
+      fieldInput('Min', p.min ?? 0, 'number', (v, c) => {
+        p.min = Number(v) || 0;
+        notifyCfg(c, false);
+      })
+    );
+    row3.appendChild(
+      fieldInput('Max', p.max ?? 10, 'number', (v, c) => {
+        p.max = Number(v) || 10;
+        notifyCfg(c, false);
+      })
+    );
+    box.appendChild(row3);
+    parentEl.appendChild(box);
+  });
+
+  const addBtn = mk('button', 'ed-btn ed-btn-xs', '+ Parameter hinzufügen');
+  addBtn.type = 'button';
+  addBtn.addEventListener('click', () => {
+    const used = new Set(listRef.map((x) => x.name));
+    const letters = ['a', 'b', 'c', 'd', 'k', 'm', 'n', 'p', 'q'];
+    const nextName = letters.find((l) => !used.has(l)) || `p${listRef.length + 1}`;
+    listRef.push({ name: nextName, label: `Parameter ${nextName}`, min: 0, max: 5, step: 0.1, value: 1 });
+    notifyCfg(true, true);
+  });
+  parentEl.appendChild(addBtn);
+}
+
+function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
   const curKind = cfg.kind || 'bar';
   if (!cfg.cfg || typeof cfg.cfg !== 'object') cfg.cfg = getDefaultChartConfig(curKind);
+
+  const cc = cfg.cfg;
+
+  if (chartCtx?.moduleId && chartCtx?.callbacks?.onOpenChartEditor) {
+    const studioBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block ed-chart-open-studio-btn', '📈 Daten-, CSV- & Plot-Editor öffnen');
+    studioBtn.type = 'button';
+    studioBtn.style.marginBottom = '8px';
+    studioBtn.addEventListener('click', () => {
+      chartCtx.callbacks.onOpenChartEditor(chartCtx.moduleId);
+    });
+    parentEl.appendChild(studioBtn);
+  }
 
   parentEl.appendChild(
     fieldSelect(
@@ -2061,7 +2254,92 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg) {
     )
   );
 
-  const cc = cfg.cfg;
+  // Datenquelle (Folien-Tabelle live verknuepfen) + CSV-Schnellimport
+  const slideTables = (chartCtx?.slideModules || [])
+    .map((m, idx) => ({ mod: m, idx }))
+    .filter(({ mod }) => mod && (mod.kind || mod.type) === 'table');
+  const linkedRef = cc.source && cc.source.type === 'table' ? (cc.source.tableId || '__first__') : '';
+  if (slideTables.length > 0 || linkedRef) {
+    const tblOpts = [{ value: '', label: 'Manuell / Inline (keine Tabelle)' }];
+    slideTables.forEach(({ mod }, ti) => {
+      const tCfg = mod.cfg || mod;
+      const refVal = tCfg.refId || mod.refId || mod.id || `__idx_${ti}`;
+      const h0 = Array.isArray(tCfg.headers) && tCfg.headers.length ? ` (${tCfg.headers.slice(0, 2).join(', ')})` : '';
+      tblOpts.push({ value: refVal, label: `Tabelle ${ti + 1}${h0}` });
+    });
+    const matchedVal = slideTables.some(({ mod }, ti) => {
+      const tCfg = mod.cfg || mod;
+      const rv = tCfg.refId || mod.refId || mod.id || `__idx_${ti}`;
+      return rv === linkedRef;
+    }) ? linkedRef : '';
+    parentEl.appendChild(
+      fieldSelect('Datenquelle (Tabelle)', matchedVal, tblOpts, (val) => {
+        if (!val) {
+          delete cc.source;
+          notifyCfg(true, true);
+          return;
+        }
+        let tableId = val;
+        if (val.startsWith('__idx_')) {
+          const ti = Number(val.slice(6));
+          const targetTbl = slideTables[ti]?.mod;
+          if (chartCtx?.callbacks?.onEnsureTableRefId && targetTbl) {
+            tableId = chartCtx.callbacks.onEnsureTableRefId(targetTbl.id || null, ti) || val;
+          } else if (targetTbl) {
+            const tCfg = targetTbl.cfg || targetTbl;
+            if (!tCfg.refId) tCfg.refId = `tbl-${ti + 1}-${Date.now().toString(36).slice(-4)}`;
+            tableId = tCfg.refId;
+          }
+        }
+        cc.source = {
+          type: 'table',
+          tableId,
+          xCol: typeof cc.source?.xCol === 'number' ? cc.source.xCol : 0,
+          yCols: Array.isArray(cc.source?.yCols) ? cc.source.yCols : []
+        };
+        notifyCfg(true, true);
+      })
+    );
+  }
+
+  const csvQuickWrap = mk('div', 'ed-chart-csv-quick');
+  const csvToggleBtn = mk('button', 'ed-btn ed-btn-xs ed-btn-block', '📋 CSV / Excel schnell einfügen');
+  csvToggleBtn.type = 'button';
+  csvToggleBtn.style.marginBottom = '6px';
+  const csvBody = mk('div', 'ed-chart-csv-quick-body');
+  csvBody.style.display = 'none';
+  csvBody.style.marginBottom = '8px';
+  const csvTa = document.createElement('textarea');
+  csvTa.className = 'ed-input ed-textarea';
+  csvTa.rows = 4;
+  csvTa.placeholder = 'x;y\n0;1,2\n1;3,4\n(Excel-Zellen per Copy-Paste einfügen)';
+  const csvApplyBtn = mk('button', 'ed-btn ed-btn-xs ed-btn-accent', 'Daten übernehmen');
+  csvApplyBtn.type = 'button';
+  csvApplyBtn.style.marginTop = '4px';
+  const csvMsg = mk('div', 'ed-hint');
+  csvToggleBtn.addEventListener('click', () => {
+    const open = csvBody.style.display !== 'none';
+    csvBody.style.display = open ? 'none' : 'block';
+    if (!open) csvTa.focus();
+  });
+  csvApplyBtn.addEventListener('click', () => {
+    const parsed = parseDelimitedChartData(csvTa.value);
+    if (!parsed.rows.length) {
+      csvMsg.textContent = 'Keine gültigen Datenzeilen erkannt.';
+      return;
+    }
+    const nextCc = applyTabularDataToChartCfg(curKind, cc, parsed.headers, parsed.rows, {
+      preserveFormulas: true,
+      setAxisLabels: true
+    });
+    delete nextCc.source;
+    cfg.cfg = nextCc;
+    csvMsg.textContent = `${parsed.rows.length} Zeilen übernommen.`;
+    notifyCfg(true, true);
+  });
+  csvBody.append(csvTa, csvApplyBtn, csvMsg);
+  csvQuickWrap.append(csvToggleBtn, csvBody);
+  parentEl.appendChild(csvQuickWrap);
 
   const metaRow = mk('div', 'ed-two-col');
   metaRow.appendChild(
@@ -2610,7 +2888,363 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg) {
       notifyCfg(true, true);
     });
     parentEl.appendChild(addStep);
+  } else if (curKind === 'xyPlot') {
+    if (!cc.xAxis || typeof cc.xAxis !== 'object') cc.xAxis = { label: 'x', scale: 'linear' };
+    if (!cc.yAxis || typeof cc.yAxis !== 'object') cc.yAxis = { label: 'y', scale: 'linear' };
+    if (!Array.isArray(cc.series)) cc.series = getDefaultChartConfig('xyPlot').series;
+    if (!cc.params || typeof cc.params !== 'object') cc.params = {};
+
+    const axBox = mk('div', 'ed-subcard');
+    axBox.appendChild(mk('div', 'ed-subsection-title', 'X- & Y-Achsen'));
+    const xRow1 = mk('div', 'ed-two-col');
+    xRow1.appendChild(
+      fieldInput('X-Achse Titel', cc.xAxis.label ?? '', 'text', (v, c) => {
+        cc.xAxis.label = v;
+        notifyCfg(c, false);
+      })
+    );
+    xRow1.appendChild(
+      fieldInput('Y-Achse Titel', cc.yAxis.label ?? '', 'text', (v, c) => {
+        cc.yAxis.label = v;
+        notifyCfg(c, false);
+      })
+    );
+    axBox.appendChild(xRow1);
+
+    const xRow2 = mk('div', 'ed-two-col');
+    xRow2.appendChild(
+      fieldInput('X Min (leer=Auto)', cc.xAxis.min ?? '', 'number', (v, c) => {
+        if (v === '') delete cc.xAxis.min;
+        else cc.xAxis.min = Number(v);
+        notifyCfg(c, false);
+      })
+    );
+    xRow2.appendChild(
+      fieldInput('X Max (leer=Auto)', cc.xAxis.max ?? '', 'number', (v, c) => {
+        if (v === '') delete cc.xAxis.max;
+        else cc.xAxis.max = Number(v);
+        notifyCfg(c, false);
+      })
+    );
+    axBox.appendChild(xRow2);
+
+    const yRow2 = mk('div', 'ed-two-col');
+    yRow2.appendChild(
+      fieldInput('Y Min (leer=Auto)', cc.yAxis.min ?? '', 'number', (v, c) => {
+        if (v === '') delete cc.yAxis.min;
+        else cc.yAxis.min = Number(v);
+        notifyCfg(c, false);
+      })
+    );
+    yRow2.appendChild(
+      fieldInput('Y Max (leer=Auto)', cc.yAxis.max ?? '', 'number', (v, c) => {
+        if (v === '') delete cc.yAxis.max;
+        else cc.yAxis.max = Number(v);
+        notifyCfg(c, false);
+      })
+    );
+    axBox.appendChild(yRow2);
+
+    const scaleRow = mk('div', 'ed-two-col');
+    scaleRow.appendChild(
+      fieldSelect('X-Skala', cc.xAxis.scale || 'linear', [
+        { value: 'linear', label: 'Linear' },
+        { value: 'log', label: 'Logarithmisch (log10)' }
+      ], (v) => {
+        cc.xAxis.scale = v;
+        notifyCfg(true, false);
+      })
+    );
+    scaleRow.appendChild(
+      fieldSelect('Y-Skala', cc.yAxis.scale || 'linear', [
+        { value: 'linear', label: 'Linear' },
+        { value: 'log', label: 'Logarithmisch (log10)' }
+      ], (v) => {
+        cc.yAxis.scale = v;
+        notifyCfg(true, false);
+      })
+    );
+    axBox.appendChild(scaleRow);
+    parentEl.appendChild(axBox);
+
+    const detectedParams = new Set(Object.keys(cc.params));
+    parentEl.appendChild(mk('div', 'ed-subsection-title', `Kurven & Datenreihen (${cc.series.length})`));
+
+    cc.series.forEach((s, si) => {
+      if (!s || typeof s !== 'object') return;
+      const mode = s.mode || (s.expr ? 'formula' : 'scatter');
+      const box = mk('div', 'ed-subcard');
+
+      const head = mk('div', 'ed-rep-row');
+      const cp = document.createElement('input');
+      cp.type = 'color';
+      cp.className = 'ed-color-picker ed-cp-sm';
+      cp.value = toHexColor(s.color, '#38bdf8');
+      cp.addEventListener('input', () => {
+        s.color = cp.value;
+        notifyCfg(false, false);
+      });
+      cp.addEventListener('change', () => {
+        s.color = cp.value;
+        notifyCfg(true, false);
+      });
+
+      const nameInp = document.createElement('input');
+      nameInp.type = 'text';
+      nameInp.className = 'ed-input';
+      nameInp.value = String(s.name ?? '');
+      nameInp.placeholder = 'Serienname';
+      nameInp.addEventListener('input', () => {
+        s.name = nameInp.value;
+        notifyCfg(false, false);
+      });
+      nameInp.addEventListener('change', () => {
+        s.name = nameInp.value;
+        notifyCfg(true, false);
+      });
+
+      const delS = iconBtn('×', 'Serie entfernen', () => {
+        cc.series.splice(si, 1);
+        notifyCfg(true, true);
+      });
+      delS.classList.add('danger');
+      head.append(cp, nameInp, delS);
+      box.appendChild(head);
+
+      box.appendChild(
+        fieldSelect('Darstellung', mode, [
+          { value: 'formula', label: 'Formel f(x)' },
+          { value: 'scatter', label: 'Punktwolke (Scatter)' },
+          { value: 'line', label: 'XY-Linie' },
+          { value: 'area', label: 'XY-Fläche (Area)' }
+        ], (nextMode) => {
+          s.mode = nextMode;
+          if (nextMode === 'formula' && !s.expr) s.expr = 'sin(x)';
+          if (nextMode !== 'formula' && !Array.isArray(s.points)) {
+            s.points = [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 3.5 }];
+          }
+          s.area = nextMode === 'area';
+          notifyCfg(true, true);
+        })
+      );
+
+      if (mode === 'formula') {
+        const exprField = mk('div', 'ed-field');
+        exprField.appendChild(mk('label', 'ed-label', 'Formel f(x) ='));
+        const fInp = document.createElement('input');
+        fInp.type = 'text';
+        fInp.className = 'ed-input ed-code-ta';
+        fInp.value = String(s.expr ?? s.formula ?? '');
+        fInp.placeholder = 'z. B. a * sin(b * x) + c';
+        const fErr = mk('div', 'ed-json-err');
+
+        const syncExprCheck = (val) => {
+          const res = validateMathExpr(val);
+          fErr.textContent = res.ok ? '' : res.error;
+          if (res.ok) {
+            res.params.forEach((pName) => {
+              detectedParams.add(pName);
+              if (cc.params[pName] == null) cc.params[pName] = 1;
+            });
+          }
+        };
+        syncExprCheck(fInp.value);
+
+        fInp.addEventListener('input', () => {
+          s.expr = fInp.value;
+          delete s.formula;
+          syncExprCheck(fInp.value);
+          notifyCfg(false, false);
+        });
+        fInp.addEventListener('change', () => {
+          s.expr = fInp.value;
+          delete s.formula;
+          syncExprCheck(fInp.value);
+          notifyCfg(true, true);
+        });
+        exprField.append(fInp, fErr);
+        box.appendChild(exprField);
+
+        box.appendChild(
+          fieldCheckbox('Fläche unter Kurve füllen', Boolean(s.area), (checked) => {
+            s.area = checked;
+            notifyCfg(true, false);
+          })
+        );
+      } else {
+        if (!Array.isArray(s.points)) s.points = [];
+        const optRow = mk('div', 'ed-two-col');
+        optRow.appendChild(
+          fieldCheckbox('Trendlinie (R²)', Boolean(s.regression), (checked) => {
+            s.regression = checked;
+            notifyCfg(true, false);
+          })
+        );
+        optRow.appendChild(
+          fieldCheckbox('Glätten (Spline)', Boolean(s.smooth), (checked) => {
+            s.smooth = checked;
+            notifyCfg(true, false);
+          })
+        );
+        box.appendChild(optRow);
+
+        const ptList = mk('div', 'ed-rep-list');
+        s.points.forEach((pt, pi) => {
+          const ptRow = mk('div', 'ed-rep-row');
+          const xInp = document.createElement('input');
+          xInp.type = 'number';
+          xInp.step = 'any';
+          xInp.className = 'ed-input ed-num-sm';
+          xInp.title = 'X-Wert';
+          xInp.value = String(pt.x ?? 0);
+          xInp.addEventListener('input', () => {
+            pt.x = Number(xInp.value) || 0;
+            notifyCfg(false, false);
+          });
+          xInp.addEventListener('change', () => {
+            pt.x = Number(xInp.value) || 0;
+            notifyCfg(true, false);
+          });
+
+          const yInp = document.createElement('input');
+          yInp.type = 'number';
+          yInp.step = 'any';
+          yInp.className = 'ed-input ed-num-sm';
+          yInp.title = 'Y-Wert';
+          yInp.value = String(pt.y ?? 0);
+          yInp.addEventListener('input', () => {
+            pt.y = Number(yInp.value) || 0;
+            notifyCfg(false, false);
+          });
+          yInp.addEventListener('change', () => {
+            pt.y = Number(yInp.value) || 0;
+            notifyCfg(true, false);
+          });
+
+          const rmPt = iconBtn('×', 'Punkt löschen', () => {
+            s.points.splice(pi, 1);
+            notifyCfg(true, true);
+          });
+          rmPt.classList.add('danger');
+          ptRow.append(xInp, yInp, rmPt);
+          ptList.appendChild(ptRow);
+        });
+        box.appendChild(ptList);
+
+        const addPtBtn = mk('button', 'ed-btn ed-btn-xs', '+ Punkt (x, y)');
+        addPtBtn.type = 'button';
+        addPtBtn.addEventListener('click', () => {
+          const lastX = s.points.length ? Number(s.points[s.points.length - 1].x) || 0 : 0;
+          s.points.push({ x: lastX + 1, y: Math.round((lastX + 1) * 10) / 10 });
+          notifyCfg(true, true);
+        });
+        box.appendChild(addPtBtn);
+      }
+
+      parentEl.appendChild(box);
+    });
+
+    const addSeriesRow = mk('div', 'ed-two-col');
+    const addFormulaBtn = mk('button', 'ed-btn ed-btn-sm', '+ Formel f(x)');
+    addFormulaBtn.type = 'button';
+    addFormulaBtn.addEventListener('click', () => {
+      cc.series.push({
+        name: `f${cc.series.length + 1}(x)`,
+        mode: 'formula',
+        expr: '0.5 * x',
+        color: '#34d399'
+      });
+      notifyCfg(true, true);
+    });
+    const addPtsSeriesBtn = mk('button', 'ed-btn ed-btn-sm', '+ Messreihe');
+    addPtsSeriesBtn.type = 'button';
+    addPtsSeriesBtn.addEventListener('click', () => {
+      cc.series.push({
+        name: `Reihe ${cc.series.length + 1}`,
+        mode: 'scatter',
+        color: '#c084fc',
+        points: [{ x: 1, y: 1 }, { x: 2, y: 2.5 }, { x: 4, y: 3.1 }]
+      });
+      notifyCfg(true, true);
+    });
+    addSeriesRow.append(addFormulaBtn, addPtsSeriesBtn);
+    parentEl.appendChild(addSeriesRow);
+
+    const paramNames = Array.from(detectedParams);
+    if (paramNames.length) {
+      const pBox = mk('div', 'ed-subcard');
+      pBox.appendChild(mk('div', 'ed-subsection-title', 'Formel-Parameter'));
+      paramNames.forEach((pName) => {
+        pBox.appendChild(
+          fieldInput(pName, cc.params[pName] ?? 1, 'number', (v, c) => {
+            cc.params[pName] = Number(v) || 0;
+            notifyCfg(c, false);
+          })
+        );
+      });
+      parentEl.appendChild(pBox);
+    }
   }
+
+  // Interaktive Slider & Skalierung (Direkt-Slider + Folien-Modul ParamControls)
+  const ctrlSec = mk('div', 'ed-subcard');
+  ctrlSec.appendChild(mk('div', 'ed-subsection-title', 'Interaktive Regler (Slider)'));
+  if (curKind !== 'xyPlot') {
+    const exprRow = mk('div', 'ed-two-col');
+    exprRow.appendChild(
+      fieldInput('Multiplikator-Param', cc.paramScale ?? '', 'text', (v, c) => {
+        const s = v.trim();
+        if (s) cc.paramScale = s;
+        else delete cc.paramScale;
+        notifyCfg(c, false);
+      }, { placeholder: 'z.B. faktor' })
+    );
+    exprRow.appendChild(
+      fieldInput('Wert-Formel f(v)', cc.valueExpr ?? '', 'text', (v, c) => {
+        const s = v.trim();
+        if (s) cc.valueExpr = s;
+        else delete cc.valueExpr;
+        notifyCfg(c, false);
+      }, { placeholder: 'z.B. v * faktor' })
+    );
+    ctrlSec.appendChild(exprRow);
+  }
+
+  const hasDirectSliders = Array.isArray(cc.controls) && cc.controls.length > 0 && cc.showControls !== false;
+  ctrlSec.appendChild(
+    fieldCheckbox('Direkt-Slider unter diesem Chart', hasDirectSliders, (checked) => {
+      if (checked) {
+        if (!Array.isArray(cc.controls) || !cc.controls.length) {
+          cc.controls = buildSuggestedParamDefs(curKind, cc);
+          if (curKind !== 'xyPlot' && !cc.paramScale && !cc.valueExpr) {
+            cc.paramScale = cc.controls[0].name;
+          }
+        }
+        cc.showControls = true;
+      } else {
+        cc.showControls = false;
+      }
+      notifyCfg(true, true);
+    })
+  );
+  if (hasDirectSliders) {
+    renderParamListEditor(ctrlSec, cc.controls, notifyCfg);
+  }
+  if (chartCtx?.callbacks?.onAddParamControlsModule) {
+    const addParamModBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block ed-chart-add-param-btn', '🎚 + Parameter-Regler auf Folie');
+    addParamModBtn.type = 'button';
+    addParamModBtn.style.marginTop = '6px';
+    addParamModBtn.addEventListener('click', () => {
+      const defs = buildSuggestedParamDefs(curKind, cc);
+      if (curKind !== 'xyPlot' && !cc.paramScale && !cc.valueExpr && defs[0]) {
+        cc.paramScale = defs[0].name;
+        notifyCfg(true, false);
+      }
+      chartCtx.callbacks.onAddParamControlsModule(defs, chartCtx.moduleId);
+    });
+    ctrlSec.appendChild(addParamModBtn);
+  }
+  parentEl.appendChild(ctrlSec);
 
   if (!Array.isArray(cfg.legend)) cfg.legend = [];
   parentEl.appendChild(mk('div', 'ed-subsection-title', `Legende (${cfg.legend.length})`));
@@ -2771,13 +3405,14 @@ function section(titleText) {
   return sec;
 }
 
-function fieldInput(labelText, value, type, onChange) {
+function fieldInput(labelText, value, type, onChange, opts = null) {
   const wrap = mk('div', 'ed-field');
   wrap.appendChild(mk('label', 'ed-field-label', labelText));
   const inp = document.createElement('input');
   inp.type = type || 'text';
   inp.className = 'ed-input';
   inp.value = String(value ?? '');
+  if (opts && opts.placeholder) inp.placeholder = opts.placeholder;
   inp.addEventListener('input', () => onChange(inp.value, false));
   inp.addEventListener('change', () => onChange(inp.value, true));
   wrap.appendChild(inp);

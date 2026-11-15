@@ -24,7 +24,8 @@ export const MODULE_KINDS = [
   'staircase',
   'stackCol',
   'stackLegend',
-  'image'
+  'image',
+  'paramControls'
 ];
 
 export const MODULE_SIZES = {
@@ -41,7 +42,8 @@ export const MODULE_SIZES = {
   staircase: { w: 480, h: 200 },
   stackCol: { w: 180, h: 260 },
   stackLegend: { w: 520, h: 60 },
-  image: { w: 420, h: 240 }
+  image: { w: 420, h: 240 },
+  paramControls: { w: 460, h: 115 }
 };
 
 export const MODULE_ICONS = {
@@ -58,7 +60,8 @@ export const MODULE_ICONS = {
   staircase: '▁▃▆',
   stackCol: '▮',
   stackLegend: '◉',
-  image: '🖼'
+  image: '🖼',
+  paramControls: '🎚'
 };
 
 export const MODULE_NAMES = {
@@ -75,7 +78,8 @@ export const MODULE_NAMES = {
   staircase: 'Treppe',
   stackCol: 'Stapelsäule',
   stackLegend: 'Stapellegende',
-  image: 'Bild / Badge'
+  image: 'Bild / Badge',
+  paramControls: 'Parameter-Regler'
 };
 
 export const MODULE_COLORS = {
@@ -92,12 +96,13 @@ export const MODULE_COLORS = {
   staircase: '#22d3ee',
   stackCol: '#818cf8',
   stackLegend: '#a3e635',
-  image: '#f43f5e'
+  image: '#f43f5e',
+  paramControls: '#38bdf8'
 };
 
 export const MODULE_CATEGORIES = {
   Text: ['heading', 'paragraph', 'list', 'foot'],
-  Data: ['kpiCards', 'chart', 'table', 'stackRow', 'staircase', 'stackCol', 'stackLegend'],
+  Data: ['kpiCards', 'chart', 'table', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
   Layout: ['panel', 'grid2', 'image']
 };
 
@@ -112,7 +117,8 @@ export const CHART_KINDS = [
   'groupedBars',
   'hbars',
   'gauge',
-  'waterfall'
+  'waterfall',
+  'xyPlot'
 ];
 
 export const CHART_KIND_NAMES = {
@@ -126,7 +132,8 @@ export const CHART_KIND_NAMES = {
   groupedBars: 'Gruppierte Säulen (groupedBars)',
   hbars: 'Horizontale Balken (hbars)',
   gauge: 'Tacho / Gauge (gauge)',
-  waterfall: 'Wasserfall (waterfall)'
+  waterfall: 'Wasserfall (waterfall)',
+  xyPlot: 'XY- & Funktionsplot (xyPlot)'
 };
 
 const CHART_DEFAULTS = {
@@ -219,6 +226,34 @@ const CHART_DEFAULTS = {
       { label: 'Kosten', v: -25, type: 'down' },
       { label: 'Ergebnis', v: 120, type: 'total' }
     ]
+  },
+  xyPlot: {
+    title: 'Funktion & Messwerte',
+    xAxis: { label: 'x', unit: '', min: 0, max: 10, scale: 'linear' },
+    yAxis: { label: 'y', unit: '', scale: 'linear' },
+    params: { a: 1.8, b: 0.9, c: 0.25 },
+    series: [
+      {
+        name: 'f(x) = a*sin(b*x)+c*x',
+        mode: 'formula',
+        expr: 'a * sin(b * x) + c * x',
+        area: true,
+        color: '#38bdf8'
+      },
+      {
+        name: 'Messwerte',
+        mode: 'scatter',
+        color: '#fbbf24',
+        regression: true,
+        points: [
+          { x: 1, y: 1.5 },
+          { x: 2.5, y: 2.1 },
+          { x: 4.5, y: -0.2 },
+          { x: 6.5, y: 1.1 },
+          { x: 8.5, y: 3.4 }
+        ]
+      }
+    ]
   }
 };
 
@@ -298,6 +333,13 @@ const MODULE_DEFAULTS = {
     badgeColor: '#38bdf8',
     fit: 'contain',
     rounded: true
+  },
+  paramControls: {
+    title: 'Parameter',
+    params: [
+      { name: 'a', label: 'Amplitude a', min: 0.2, max: 4, step: 0.1, value: 1.8 },
+      { name: 'b', label: 'Frequenz b', min: 0.2, max: 3, step: 0.1, value: 0.9 }
+    ]
   }
 };
 

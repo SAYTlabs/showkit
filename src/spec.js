@@ -94,13 +94,25 @@ export function validateSpec(spec) {
  */
 export function renderSlideBody(s, body) {
   const mods = Array.isArray(s && s.modules) ? s.modules : [];
+  const slideParams = {};
+  mods.forEach((m) => {
+    if (m && m.type === 'paramControls' && Array.isArray(m.params)) {
+      m.params.forEach((p) => {
+        if (p && typeof p.name === 'string' && p.name && typeof p.value === 'number' && isFinite(p.value)) {
+          slideParams[p.name] = p.value;
+        }
+      });
+    }
+  });
+  if (body) body._showkitParams = slideParams;
+  const slideCtx = { slideSpec: s, modules: mods, bodyEl: body, params: slideParams };
   const isCanvas = !!(s && (s.layout === 'canvas' || (
     s.layout !== 'flow' &&
     mods.some((m) => m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number')
   )));
 
   if (!isCanvas) {
-    mods.forEach((m) => body.appendChild(renderModule(m)));
+    mods.forEach((m) => body.appendChild(renderModule(m, slideCtx)));
     return body;
   }
 
@@ -116,7 +128,7 @@ export function renderSlideBody(s, body) {
   const stage = el('div', 'wysiwyg-stage-runtime');
   const flowFallback = [];
   mods.forEach((m) => {
-    const modEl = renderModule(m);
+    const modEl = renderModule(m, slideCtx);
     if (m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
       const ed = m._editor;
       const effY = Math.min(540 - 28, Math.round(ed.y + shiftY));

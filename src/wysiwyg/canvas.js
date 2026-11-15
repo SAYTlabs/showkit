@@ -26,6 +26,7 @@ import {
 } from './history.js';
 import { renderModule } from '../modules.js';
 import { THEME_DEFAULTS, applyTheme } from '../style.js';
+import { openChartStudioOverlay } from './chart-overlay.js';
 
 export const GRID_SIZE = 20;
 export const SNAP_THRESHOLD = 10;
@@ -643,7 +644,7 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
         fill: c.txt,
         fontFamily: 'system-ui, sans-serif'
       }));
-    } else if (chartKind === 'line' || chartKind === 'lineMulti') {
+    } else if (chartKind === 'line' || chartKind === 'lineMulti' || chartKind === 'xyPlot') {
       const pts = extractChartSeriesValues(chartCfg);
       const vals = pts.length ? pts.map((d) => d.value) : [25, 50, 42, 78];
       const maxV = Math.max(...vals, 1);
@@ -974,6 +975,44 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
         fontFamily: 'system-ui, sans-serif'
       }));
       curX += itemW;
+    });
+  } else if (kind === 'paramControls') {
+    const defs = Array.isArray(mCfg.params) ? mCfg.params : [];
+    const headerTxt = String(mCfg.title || 'Parameter');
+    parts.push(new fabricLib.Text(headerTxt, {
+      left: PAD,
+      top: 10,
+      fontSize: 13,
+      fontWeight: 'bold',
+      fill: c.txt,
+      fontFamily: 'system-ui, sans-serif'
+    }));
+    defs.slice(0, 3).forEach((p, idx) => {
+      const sy = 36 + idx * 24;
+      if (sy + 14 > safeH) return;
+      parts.push(new fabricLib.Text(`${p?.label || p?.name || 'p'}: ${p?.value ?? 1}`, {
+        left: PAD,
+        top: sy - 2,
+        fontSize: 11,
+        fill: c.mut,
+        fontFamily: 'system-ui, sans-serif'
+      }));
+      const trackW = Math.max(60, safeW - PAD * 2 - 120);
+      parts.push(new fabricLib.Rect({
+        left: PAD + 115,
+        top: sy + 4,
+        width: trackW,
+        height: 4,
+        fill: c.line,
+        rx: 2,
+        ry: 2
+      }));
+      parts.push(new fabricLib.Circle({
+        left: PAD + 115 + trackW * 0.45,
+        top: sy,
+        radius: 6,
+        fill: c.blue
+      }));
     });
   }
 
@@ -1458,6 +1497,19 @@ export function createCanvasController(opts = {}) {
 
     const stage = document.createElement('div');
     stage.className = 'wysiwyg-stage-runtime ed-live-modules';
+    const slideModSpecs = objects.map((o) => ({ type: o.kind, ...deepClone(o.cfg), _canvasId: o.id }));
+    const slideParams = {};
+    slideModSpecs.forEach((m) => {
+      if (m && m.type === 'paramControls' && Array.isArray(m.params)) {
+        m.params.forEach((p) => {
+          if (p && typeof p.name === 'string' && p.name && typeof p.value === 'number' && isFinite(p.value)) {
+            slideParams[p.name] = p.value;
+          }
+        });
+      }
+    });
+    stage._showkitParams = slideParams;
+    const liveCtx = { modules: slideModSpecs, bodyEl: stage, params: slideParams, staticOnly: true };
 
     objects.forEach((item) => {
       const dims = calcScaledDimensions(item.fabricObj);
@@ -1478,7 +1530,7 @@ export function createCanvasController(opts = {}) {
       const modSpec = { type: item.kind, ...deepClone(item.cfg) };
       let node;
       try {
-        node = renderModule(modSpec);
+        node = renderModule(modSpec, liveCtx);
       } catch (err) {
         node = document.createElement('div');
         node.className = 'panel';
@@ -1708,7 +1760,39 @@ export function createCanvasController(opts = {}) {
     inp.select();
   }
 
+  function openChartEditorByItem(item) {
+    if (!item || item.kind !== 'chart') return false;
+    closeInlineOverlay();
+    const slideModSpecs = objects.map((o) => ({ type: o.kind, ...deepClone(o.cfg), _canvasId: o.id }));
+    openChartStudioOverlay({
+      kind: item.cfg?.kind || 'bar',
+      cfg: item.cfg?.cfg || getDefaultConfig('chart').cfg,
+      slideModules: slideModSpecs,
+      onEnsureTableRefId: (tableIdx, tblMod) => {
+        const tblObj = objects.find((o) => o.id === tblMod?._canvasId)
+          || objects.filter((o) => o.kind === 'table')[tableIdx];
+        if (!tblObj) return `tbl-${tableIdx + 1}`;
+        if (!tblObj.cfg.refId) {
+          tblObj.cfg.refId = 'tbl-' + (tableIdx + 1) + '-' + Date.now().toString(36).slice(-4);
+        }
+        return tblObj.cfg.refId;
+      },
+      onCommit: (nextChartCfg) => {
+        if (!item.cfg) item.cfg = { kind: 'bar', cfg: {}, legend: [] };
+        item.cfg.cfg = nextChartCfg;
+        updateModuleVisual(item.id, null);
+        if (hasCallback.onInlineEdit) callbacks.onInlineEdit(item.id, deepClone(item.cfg));
+        else callbacks.onChange({ reason: 'chart-studio', item });
+      },
+      onCancel: () => {}
+    });
+    return true;
+  }
+
   function openInlineModuleEditor(item) {
+    if (item && item.kind === 'chart') {
+      return openChartEditorByItem(item);
+    }
     if (!item || !stageShellEl || !INLINE_EDITABLE_KINDS.has(item.kind)) return false;
     closeInlineOverlay();
 
@@ -3332,6 +3416,10 @@ export function createCanvasController(opts = {}) {
     setSnapEnabled: (v) => { snapEnabled = !!v; },
     isSnapEnabled: () => snapEnabled,
     getObjects: () => objects,
+    openChartEditor: (id) => {
+      const found = objects.find((o) => o.id === id);
+      return openChartEditorByItem(found);
+    },
     getSelectedModule: () => objects.find((o) => o.id === selectedId) || null,
     getSelectedId: () => selectedId,
     getSelectedIds: () => Array.from(selectedIds),

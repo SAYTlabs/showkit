@@ -11,7 +11,9 @@
 
 import { panel as cmpPanel, cardsRow, table as cmpTable, foot as cmpFoot, legend as cmpLegend, stackRow, staircase, stackCol, stackLegend } from './components.js';
 import { chart, chartKinds } from './charts.js';
-import { el, nf, chip } from './dom.js';
+import { el, nf, chip, S } from './dom.js';
+import { validateMathExpr, formatAxisTick } from './math-expr.js';
+import { resolveChartEffectiveConfig } from './chart-data.js';
 
 /** @type {Map<string, {category: string, schema: Object, render: Function, inspector?: Function}>} */
 const MODULES = new Map();
@@ -51,11 +53,11 @@ export function moduleCategory(kind) {
  * @param {{type: string}} mod
  * @returns {HTMLElement}
  */
-export function renderModule(mod) {
+export function renderModule(mod, ctx = null) {
   if (!mod || typeof mod.type !== 'string') {
     throw new Error('Modul ohne type-Feld: ' + JSON.stringify(mod));
   }
-  const elx = getModule(mod.type).render(mod);
+  const elx = getModule(mod.type).render(mod, ctx);
   elx._edSpec = mod;
   return elx;
 }
@@ -64,9 +66,27 @@ export function renderModule(mod) {
  * Rendert eine Liste von Modulen in einen Ziel-Container.
  * @param {Array} list
  * @param {HTMLElement} target
+ * @param {Object|null} [ctx]
  */
-export function renderModules(list, target) {
-  (list || []).forEach((m) => target.appendChild(renderModule(m)));
+export function renderModules(list, target, ctx = null) {
+  const arr = Array.isArray(list) ? list : [];
+  let params = ctx && ctx.params ? ctx.params : (target && target._showkitParams ? target._showkitParams : null);
+  if (!params) {
+    params = {};
+    arr.forEach((m) => {
+      if (m && m.type === 'paramControls' && Array.isArray(m.params)) {
+        m.params.forEach((p) => {
+          if (p && typeof p.name === 'string' && p.name && typeof p.value === 'number' && isFinite(p.value)) {
+            params[p.name] = p.value;
+          }
+        });
+      }
+    });
+  }
+  const bodyEl = (ctx && ctx.bodyEl) || target || null;
+  if (bodyEl && !bodyEl._showkitParams) bodyEl._showkitParams = params;
+  const nextCtx = Object.assign({}, ctx || {}, { modules: arr, bodyEl, params });
+  arr.forEach((m) => target.appendChild(renderModule(m, nextCtx)));
 }
 
 /**
@@ -257,19 +277,388 @@ registerModule('kpiCards', {
   }
 });
 
+function formatModParamVal(val, step) {
+  const num = Number(val);
+  if (!isFinite(num)) return String(val ?? '0');
+  const st = Number(step);
+  let dec = 0;
+  if (isFinite(st) && st > 0 && st < 1) {
+    const m = String(st).match(/\.(\d+)/);
+    dec = m ? Math.min(4, m[1].length) : 2;
+  } else if (Math.abs(num - Math.round(num)) > 1e-6) {
+    dec = 2;
+  }
+  return dec > 0 ? num.toFixed(dec).replace('.', ',') : String(Math.round(num));
+}
+
+function emitSlideParamsUpdate(bodyEl, paramsMap) {
+  if (!bodyEl) return;
+  if (!bodyEl._showkitParams || typeof bodyEl._showkitParams !== 'object') {
+    bodyEl._showkitParams = {};
+  }
+  Object.assign(bodyEl._showkitParams, paramsMap || {});
+  if (Array.isArray(bodyEl._showkitParamListeners)) {
+    bodyEl._showkitParamListeners.slice().forEach((fn) => {
+      try { fn(bodyEl._showkitParams); } catch (_e) { /* keep other listeners alive */ }
+    });
+  }
+  if (typeof CustomEvent === 'function' && typeof bodyEl.dispatchEvent === 'function') {
+    try {
+      bodyEl.dispatchEvent(new CustomEvent('showkit:params-change', {
+        detail: { params: Object.assign({}, bodyEl._showkitParams) }
+      }));
+    } catch (_e) { /* safe fallback in mock DOM */ }
+  }
+}
+
+function buildParamSlidersBox({ title, defs, valuesMap, className, onChange, onReset }) {
+  const box = el('div', className || 'ed-param-controls');
+  const head = el('div', 'ed-param-controls-title');
+  const titleSpan = el('span', '', title || 'Parameter');
+  const resetBtn = el('button', 'ed-param-reset', '\u21ba Reset');
+  resetBtn.type = 'button';
+  head.appendChild(titleSpan);
+  head.appendChild(resetBtn);
+  box.appendChild(head);
+
+  const listEl = el('div', 'ed-param-list');
+  const inputs = [];
+  const defaults = {};
+
+  (defs || []).forEach((raw) => {
+    if (!raw || typeof raw.name !== 'string' || !raw.name) return;
+    const name = raw.name;
+    const min = isFinite(Number(raw.min)) ? Number(raw.min) : 0;
+    const max = isFinite(Number(raw.max)) ? Number(raw.max) : 10;
+    const step = isFinite(Number(raw.step)) && Number(raw.step) > 0 ? Number(raw.step) : 0.1;
+    const defVal = isFinite(Number(raw.value)) ? Number(raw.value) : (min + max) / 2;
+    const curVal = isFinite(Number(valuesMap[name])) ? Number(valuesMap[name]) : defVal;
+    defaults[name] = defVal;
+    valuesMap[name] = curVal;
+
+    const item = el('div', 'ed-param-item');
+    const rowHead = el('div', 'ed-param-row-head');
+    const lbl = el('span', 'ed-param-label', raw.label || name);
+    const valSpan = el('span', 'ed-param-val', formatModParamVal(curVal, step));
+    rowHead.appendChild(lbl);
+    rowHead.appendChild(valSpan);
+
+    const slider = el('input', 'ed-param-slider');
+    slider.type = 'range';
+    slider.min = String(min);
+    slider.max = String(max);
+    slider.step = String(step);
+    slider.value = String(curVal);
+    if (slider.dataset) slider.dataset.paramName = name;
+
+    if (typeof slider.addEventListener === 'function') {
+      slider.addEventListener('input', () => {
+        const nv = Number(slider.value);
+        if (!isFinite(nv)) return;
+        valuesMap[name] = nv;
+        valSpan.textContent = formatModParamVal(nv, step);
+        if (typeof onChange === 'function') onChange(name, nv, valuesMap);
+      });
+    }
+
+    inputs.push({ name, slider, valSpan, defVal, step });
+    item.appendChild(rowHead);
+    item.appendChild(slider);
+    listEl.appendChild(item);
+  });
+
+  if (typeof resetBtn.addEventListener === 'function') {
+    resetBtn.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      inputs.forEach((it) => {
+        valuesMap[it.name] = it.defVal;
+        it.slider.value = String(it.defVal);
+        it.valSpan.textContent = formatModParamVal(it.defVal, it.step);
+      });
+      if (typeof onReset === 'function') onReset(defaults);
+    });
+  }
+
+  if (typeof box.addEventListener === 'function') {
+    ['pointerdown', 'mousedown', 'click'].forEach((evName) => {
+      box.addEventListener(evName, (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      });
+    });
+  }
+
+  box.appendChild(listEl);
+  return box;
+}
+
+function attachChartHoverAndLegend({ wrap, getSvg, getCfg, seriesHiddenOverrides, onToggleSeries }) {
+  if (!wrap || typeof wrap.addEventListener !== 'function') return;
+
+  const tip = el('div', 'ed-chart-tooltip');
+  tip.style.display = 'none';
+  wrap.appendChild(tip);
+
+  const hideTip = () => {
+    tip.style.display = 'none';
+    const svg = getSvg();
+    const ch = svg && typeof svg.querySelector === 'function' ? svg.querySelector('.xy-crosshair') : null;
+    if (ch) ch.style.display = 'none';
+  };
+
+  const placeTip = (clientX, clientY, htmlText) => {
+    if (!htmlText) { hideTip(); return; }
+    tip.textContent = htmlText;
+    tip.style.display = 'block';
+    const wr = typeof wrap.getBoundingClientRect === 'function' ? wrap.getBoundingClientRect() : null;
+    if (!wr) return;
+    const tw = tip.offsetWidth || 120;
+    const th = tip.offsetHeight || 28;
+    const rx = clientX - wr.left;
+    const ry = clientY - wr.top;
+    const left = Math.max(6, Math.min((wr.width || 300) - tw - 6, rx + 12));
+    const top = Math.max(6, Math.min((wr.height || 200) - th - 6, ry - th - 10));
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  };
+
+  wrap.addEventListener('click', (e) => {
+    const legBtn = e.target && typeof e.target.closest === 'function'
+      ? e.target.closest('[data-series-toggle]')
+      : null;
+    if (!legBtn || !wrap.contains(legBtn)) return;
+    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+    const sIdx = Number(legBtn.getAttribute('data-series-toggle'));
+    if (!isFinite(sIdx)) return;
+    const eff = getCfg();
+    const curHidden = Object.prototype.hasOwnProperty.call(seriesHiddenOverrides, sIdx)
+      ? Boolean(seriesHiddenOverrides[sIdx])
+      : Boolean(eff && Array.isArray(eff.series) && eff.series[sIdx] && eff.series[sIdx].hidden);
+    seriesHiddenOverrides[sIdx] = !curHidden;
+    onToggleSeries();
+  });
+
+  wrap.addEventListener('mousemove', (e) => {
+    const svg = getSvg();
+    if (!svg || (e.target !== svg && !(typeof svg.contains === 'function' && svg.contains(e.target)))) {
+      hideTip();
+      return;
+    }
+    const eff = getCfg() || {};
+    const mark = e.target && typeof e.target.closest === 'function'
+      ? e.target.closest('[data-y], .donut-seg, .hrect, .cbar, .bar, .xy-pt')
+      : null;
+
+    if (mark && typeof mark.getAttribute === 'function') {
+      const yStr = mark.getAttribute('data-y');
+      if (yStr != null) {
+        const sIdxAttr = mark.getAttribute('data-series-idx');
+        const sIdx = sIdxAttr != null ? Number(sIdxAttr) : NaN;
+        const sName = isFinite(sIdx) && Array.isArray(eff.series) && eff.series[sIdx]?.name
+          ? eff.series[sIdx].name
+          : '';
+        const lbl = mark.getAttribute('data-label') || '';
+        const xStr = mark.getAttribute('data-x');
+        const pctStr = mark.getAttribute('data-pct');
+        const yNum = Number(yStr);
+        const xNum = xStr != null ? Number(xStr) : NaN;
+        const yFmt = isFinite(yNum) ? formatAxisTick(yNum, isFinite(svg.__xyMeta?.yDec) ? Math.max(svg.__xyMeta.yDec, 1) : (Math.abs(yNum % 1) > 1e-6 ? 2 : 0)) : yStr;
+        let msg = sName ? sName + ': ' : '';
+        if (isFinite(xNum) && xStr !== null) {
+          const xFmt = formatAxisTick(xNum, isFinite(svg.__xyMeta?.xDec) ? Math.max(svg.__xyMeta.xDec, 1) : (Math.abs(xNum % 1) > 1e-6 ? 2 : 0));
+          msg += (lbl ? lbl + ' ' : '') + '(' + xFmt + ' | ' + yFmt + ')';
+        } else {
+          msg += (lbl ? lbl + ': ' : '') + yFmt + (pctStr ? ' (' + pctStr + '%)' : '');
+        }
+        placeTip(e.clientX, e.clientY, msg);
+        return;
+      }
+    }
+
+    const meta = svg.__xyMeta;
+    const sampled = svg.__xySampledSeries;
+    if (meta && Array.isArray(sampled) && sampled.length && typeof svg.getBoundingClientRect === 'function') {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const vbH = 480;
+        const svgX = ((e.clientX - rect.left) / rect.width) * 1240;
+        const svgY = ((e.clientY - rect.top) / rect.height) * vbH;
+        if (svgX >= meta.x0 - 8 && svgX <= meta.x1 + 8 && svgY >= meta.y0 - 8 && svgY <= meta.y1 + 8) {
+          const mapPx = (xVal) => {
+            const xLo = meta.xLog ? Math.log10(Math.max(meta.xMin, 1e-9)) : meta.xMin;
+            const xHi = meta.xLog ? Math.log10(Math.max(meta.xMax, 1e-9)) : meta.xMax;
+            const v = meta.xLog ? Math.log10(Math.max(xVal, 1e-9)) : xVal;
+            return meta.x0 + ((v - xLo) / (xHi - xLo || 1)) * (meta.x1 - meta.x0);
+          };
+          const mapPy = (yVal) => {
+            const yLo = meta.yLog ? Math.log10(Math.max(meta.yMin, 1e-9)) : meta.yMin;
+            const yHi = meta.yLog ? Math.log10(Math.max(meta.yMax, 1e-9)) : meta.yMax;
+            const v = meta.yLog ? Math.log10(Math.max(yVal, 1e-9)) : yVal;
+            return meta.y1 - ((v - yLo) / (yHi - yLo || 1)) * (meta.y1 - meta.y0);
+          };
+
+          let best = null;
+          let bestDist = Infinity;
+          sampled.forEach((s) => {
+            (s.pts || []).forEach((pt) => {
+              if (!pt || !isFinite(pt.x) || !isFinite(pt.y)) return;
+              if (meta.xLog && pt.x <= 0) return;
+              if (meta.yLog && pt.y <= 0) return;
+              const px = mapPx(pt.x);
+              const py = mapPy(pt.y);
+              const d = Math.hypot(px - svgX, py - svgY);
+              if (d < bestDist) {
+                bestDist = d;
+                best = { pt, px, py, s };
+              }
+            });
+          });
+
+          if (best && bestDist <= 55) {
+            let ch = typeof svg.querySelector === 'function' ? svg.querySelector('.xy-crosshair') : null;
+            if (!ch) {
+              ch = S('line', {
+                class: 'xy-crosshair',
+                x1: best.px.toFixed(1), x2: best.px.toFixed(1),
+                y1: meta.y0, y2: meta.y1,
+                stroke: best.s.color || '#38bdf8',
+                'stroke-width': 1.2,
+                'stroke-dasharray': '4 3',
+                opacity: 0.75,
+                'pointer-events': 'none'
+              });
+              svg.appendChild(ch);
+            } else {
+              ch.setAttribute('x1', best.px.toFixed(1));
+              ch.setAttribute('x2', best.px.toFixed(1));
+              ch.setAttribute('stroke', best.s.color || '#38bdf8');
+              ch.style.display = 'block';
+            }
+            const xf = formatAxisTick(best.pt.x, Math.max(meta.xDec || 0, 2));
+            const yf = formatAxisTick(best.pt.y, Math.max(meta.yDec || 0, 2));
+            placeTip(e.clientX, e.clientY, `${best.s.name || 'Serie'}: (${xf} | ${yf})`);
+            return;
+          }
+        }
+      }
+    }
+    hideTip();
+  });
+
+  wrap.addEventListener('mouseleave', hideTip);
+}
+
 registerModule('chart', {
   category: 'Data',
   schema: { kind: 'chartKind', cfg: 'chartCfg', legend: 'legendItems' },
-  render(spec) {
-    // JSON-Spec kann keine Funktionen: fmt als String-Shortcut erlaubt
-    const cfg = Object.assign({}, spec.cfg || {});
-    if (cfg.fmt === 'k') {
-      cfg.fmt = (v) => (v == null || !isFinite(v)) ? '\u2013'
-        : Math.round(v / 1000).toLocaleString('de-DE') + 'k';
+  render(spec, ctx = null) {
+    const wrap = el('div', 'mod-col chart-wrap-interactive');
+    const seriesHiddenOverrides = {};
+    const localParams = {};
+    if (Array.isArray(spec.cfg?.controls)) {
+      spec.cfg.controls.forEach((c) => {
+        if (c && typeof c.name === 'string' && c.name && typeof c.value === 'number' && isFinite(c.value)) {
+          localParams[c.name] = c.value;
+        }
+      });
     }
-    const wrap = el('div', 'mod-col');
-    wrap.appendChild(chart(spec.kind, cfg));
-    if (spec.legend && spec.legend.length) wrap.appendChild(cmpLegend(spec.legend));
+
+    let curSvg = null;
+    let curEffCfg = null;
+    let legEl = null;
+
+    const computeCfg = () => {
+      const slideParams = (ctx && ctx.bodyEl && ctx.bodyEl._showkitParams) || (ctx && ctx.params) || {};
+      const mergedParams = Object.assign({}, slideParams, localParams);
+      const eff = resolveChartEffectiveConfig(
+        spec.kind,
+        spec.cfg || {},
+        Object.assign({}, ctx || {}, { params: mergedParams, seriesHiddenOverrides })
+      );
+      const cfg = Object.assign({}, eff);
+      if (cfg.fmt === 'k') {
+        cfg.fmt = (v) => (v == null || !isFinite(v)) ? '\u2013'
+          : Math.round(v / 1000).toLocaleString('de-DE') + 'k';
+      }
+      return cfg;
+    };
+
+    const syncLegendAttrs = () => {
+      if (!legEl || !curEffCfg || !Array.isArray(curEffCfg.series)) return;
+      const items = typeof legEl.querySelectorAll === 'function' ? legEl.querySelectorAll('.sw') : [];
+      items.forEach((sw, idx) => {
+        if (idx >= curEffCfg.series.length) return;
+        const s = curEffCfg.series[idx];
+        sw.setAttribute('data-series-toggle', String(idx));
+        sw.setAttribute('data-hidden', s && s.hidden ? 'true' : 'false');
+      });
+    };
+
+    const rerenderChart = () => {
+      curEffCfg = computeCfg();
+      const nextSvg = chart(spec.kind, curEffCfg);
+      if (!curSvg) {
+        curSvg = nextSvg;
+        wrap.appendChild(curSvg);
+      } else {
+        if (typeof wrap.replaceChild === 'function') {
+          wrap.replaceChild(nextSvg, curSvg);
+        } else if (Array.isArray(wrap.children)) {
+          const i = wrap.children.indexOf(curSvg);
+          if (i >= 0) wrap.children[i] = nextSvg;
+          nextSvg.parentNode = wrap;
+        }
+        curSvg = nextSvg;
+      }
+      syncLegendAttrs();
+    };
+
+    rerenderChart();
+
+    if (spec.legend && spec.legend.length) {
+      legEl = cmpLegend(spec.legend);
+      wrap.appendChild(legEl);
+      syncLegendAttrs();
+    } else if (!ctx?.staticOnly && (spec.kind === 'lineMulti' || spec.kind === 'groupedBars' || spec.kind === 'stackedBar') && Array.isArray(curEffCfg.series) && curEffCfg.series.length > 1) {
+      const autoLeg = curEffCfg.series.map((s, idx) => ({
+        c: (s && s.color) || '#38bdf8',
+        label: (s && s.name) || `Serie ${idx + 1}`
+      }));
+      legEl = cmpLegend(autoLeg);
+      if (legEl.classList) legEl.classList.add('chart-auto-legend');
+      else legEl.className += ' chart-auto-legend';
+      wrap.appendChild(legEl);
+      syncLegendAttrs();
+    }
+
+    if (Array.isArray(spec.cfg?.controls) && spec.cfg.controls.length > 0 && spec.cfg.showControls !== false) {
+      const ctrlBox = buildParamSlidersBox({
+        title: 'Parameter',
+        defs: spec.cfg.controls,
+        valuesMap: localParams,
+        className: 'ed-param-controls chart-direct-controls',
+        onChange: () => rerenderChart(),
+        onReset: () => rerenderChart()
+      });
+      wrap.appendChild(ctrlBox);
+    }
+
+    if (!ctx?.staticOnly) {
+      attachChartHoverAndLegend({
+        wrap,
+        getSvg: () => curSvg,
+        getCfg: () => curEffCfg,
+        seriesHiddenOverrides,
+        onToggleSeries: () => rerenderChart()
+      });
+      const bodyEl = ctx && ctx.bodyEl;
+      if (bodyEl) {
+        if (!Array.isArray(bodyEl._showkitParamListeners)) {
+          bodyEl._showkitParamListeners = [];
+        }
+        bodyEl._showkitParamListeners.push(() => rerenderChart());
+      }
+    }
+
     return wrap;
   },
   validate(spec, path = 'chart') {
@@ -337,9 +726,75 @@ registerModule('chart', {
           errs.push(path + '.cfg: waterfall erfordert Array "steps"');
         }
         break;
+      case 'xyPlot':
+        if (!Array.isArray(cfg.series) && !Array.isArray(cfg.points) && !Array.isArray(cfg.data) && typeof cfg.formula !== 'string' && typeof cfg.expr !== 'string') {
+          errs.push(path + '.cfg: xyPlot erfordert "series", "points"/"data" oder "formula"');
+        } else if (Array.isArray(cfg.series)) {
+          cfg.series.forEach((s, si) => {
+            if (s && (s.mode === 'formula' || typeof s.expr === 'string' || typeof s.formula === 'string')) {
+              const expr = s.expr ?? s.formula ?? '';
+              const chk = validateMathExpr(expr);
+              if (!chk.ok) errs.push(path + '.cfg.series[' + si + ']: ' + chk.error);
+            }
+          });
+        }
+        break;
       default:
         break;
     }
+    if (typeof cfg.valueExpr === 'string' && cfg.valueExpr.trim()) {
+      const chk = validateMathExpr(cfg.valueExpr);
+      if (!chk.ok) errs.push(path + '.cfg.valueExpr: ' + chk.error);
+    }
+    return errs;
+  }
+});
+
+registerModule('paramControls', {
+  category: 'Data',
+  schema: { title: 'string', params: 'paramList' },
+  render(spec, ctx = null) {
+    const defs = Array.isArray(spec.params) ? spec.params : [];
+    const targetParams = (ctx && ctx.bodyEl && ctx.bodyEl._showkitParams) || (ctx && ctx.params) || {};
+    defs.forEach((p) => {
+      if (p && typeof p.name === 'string' && p.name && typeof p.value === 'number' && isFinite(p.value)) {
+        if (targetParams[p.name] === undefined) targetParams[p.name] = p.value;
+      }
+    });
+    const box = buildParamSlidersBox({
+      title: spec.title || 'Parameter',
+      defs,
+      valuesMap: targetParams,
+      className: 'mod-col ed-param-controls',
+      onChange: (name, nv, allVals) => {
+        if (ctx && ctx.params && ctx.params !== targetParams) ctx.params[name] = nv;
+        emitSlideParamsUpdate(ctx && ctx.bodyEl, allVals);
+      },
+      onReset: (defaults) => {
+        if (ctx && ctx.params && ctx.params !== targetParams) Object.assign(ctx.params, defaults);
+        emitSlideParamsUpdate(ctx && ctx.bodyEl, defaults);
+      }
+    });
+    return box;
+  },
+  validate(spec, path = 'paramControls') {
+    const errs = [];
+    if (!Array.isArray(spec.params) || !spec.params.length) {
+      errs.push(path + ': paramControls erfordert nicht-leeres Array "params"');
+      return errs;
+    }
+    spec.params.forEach((p, i) => {
+      if (!p || typeof p !== 'object') {
+        errs.push(path + '.params[' + i + ']: Eintrag muss ein Objekt sein');
+        return;
+      }
+      if (typeof p.name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(p.name)) {
+        errs.push(path + '.params[' + i + ']: gueltiger Parametername (z.B. "a") erforderlich');
+      }
+      if (p.value != null && !isFinite(Number(p.value))) {
+        errs.push(path + '.params[' + i + ']: value muss numerisch sein');
+      }
+    });
     return errs;
   }
 });

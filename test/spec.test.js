@@ -95,11 +95,11 @@ A('specR alle Folien baubar', built);
 
 const BUILTIN_13 = [
   'heading', 'paragraph', 'list', 'kpiCards', 'chart', 'table',
-  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot', 'image'
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot', 'image', 'paramControls'
 ];
 const currentKinds = moduleKinds();
-A('modM alle 14 eingebauten Modultypen registriert',
-  currentKinds.length === 14 && BUILTIN_13.every((k) => currentKinds.includes(k)));
+A('modM alle 15 eingebauten Modultypen registriert',
+  currentKinds.length === 15 && BUILTIN_13.every((k) => currentKinds.includes(k)));
 
 let threw = '';
 try { renderModule({ type: 'gibtsnicht' }); } catch (e) { threw = e.message; }

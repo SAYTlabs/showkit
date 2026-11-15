@@ -1539,6 +1539,213 @@ async function main() {
       JSON.stringify({ afterPartialCyan, afterAutoReset, afterInspPartial, afterHeadingPartial }));
   }
 
+  // 12b. Dynamisches xyPlot, Doppelklick-Plot-Studio-Overlay (CSV + Drag + Klick-Punkt), Tabellen-Link & Live-Interaktivitaet
+  {
+    // A: Tabellen-Verknuepfung testen
+    await page.click('#btn-add-slide');
+    await page.waitForTimeout(160);
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="table"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="table"]');
+    await page.waitForTimeout(140);
+    await page.click('.ed-palette-item[data-kind="chart"]');
+    await page.waitForTimeout(180);
+
+    await page.evaluate(() => {
+      const fields = [...document.querySelectorAll('.ed-inspector .ed-field')];
+      const f = fields.find((x) => x.querySelector('.ed-field-label')?.textContent?.includes('Datenquelle (Tabelle)'));
+      const sel = f?.querySelector('select');
+      if (sel && sel.options.length > 1) {
+        sel.value = sel.options[1].value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await page.waitForTimeout(220);
+    const tblLinkedInfo = await page.evaluate(() => {
+      const svgs = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime svg.chart')];
+      const lastSvg = svgs[svgs.length - 1];
+      const barTexts = lastSvg ? [...lastSvg.querySelectorAll('text')].map((t) => t.textContent) : [];
+      return { barCount: lastSvg?.querySelectorAll('rect.bar').length || 0, texts: barTexts };
+    });
+
+    // B: Neue Folie mit xyPlot, Doppelklick-Plot-Studio (CSV, Punkte-Drag, Klick-Punkt) & Parameter-Regler
+    await page.click('#btn-add-slide');
+    await page.waitForTimeout(180);
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.click('.ed-palette-item[data-kind="chart"]');
+    await page.waitForTimeout(180);
+
+    await page.evaluate(() => {
+      const fields = [...document.querySelectorAll('.ed-inspector .ed-field')];
+      const f = fields.find((x) => x.querySelector('.ed-field-label')?.textContent?.includes('Diagrammtyp'));
+      const sel = f?.querySelector('select');
+      if (sel) {
+        sel.value = 'xyPlot';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await page.waitForTimeout(220);
+
+    const hasXyMetaInStage = await page.evaluate(() => {
+      const svgs = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime svg.chart[data-xy-meta]')];
+      return svgs.length > 0;
+    });
+
+    // Doppelklick direkt auf aktives Chart-Objekt auf Stage -> öffnet .ed-chart-studio-overlay
+    const chartPt = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const upper = document.querySelector('.upper-canvas');
+      const obj = c?.getActiveObject();
+      if (!c || !upper || !obj) return null;
+      const rect = upper.getBoundingClientRect();
+      const vpt = c.viewportTransform || [1, 0, 0, 1, 0, 0];
+      const cx = obj.left + (obj.getScaledWidth ? obj.getScaledWidth() : obj.width) / 2;
+      const cy = obj.top + (obj.getScaledHeight ? obj.getScaledHeight() : obj.height) / 2;
+      return {
+        x: rect.left + (cx * vpt[0] + vpt[4]) * (rect.width / c.getWidth()),
+        y: rect.top + (cy * vpt[3] + vpt[5]) * (rect.height / c.getHeight())
+      };
+    });
+    await page.mouse.dblclick(chartPt.x, chartPt.y);
+    await page.waitForSelector('.ed-chart-studio-overlay', { timeout: 5000 });
+
+    // CSV/TSV einfuegen & uebernehmen
+    await page.click('.ed-chart-studio-overlay button:has-text("CSV / Excel")');
+    await page.waitForSelector('.ed-chart-csv-paste', { timeout: 3000 });
+    await page.fill('.ed-chart-csv-paste', 'x;Messung\n0;1\n2;3\n4;5');
+    await page.click('.ed-chart-csv-apply');
+    await page.waitForTimeout(160);
+
+    const ptsBeforeInteract = await page.evaluate(() => ({
+      ptCount: document.querySelectorAll('.ed-chart-live-svg .xy-pt').length,
+      gridRows: document.querySelectorAll('.ed-chart-grid-tbl tbody tr').length,
+      y0Before: document.querySelector('.ed-chart-grid-cell[data-row="0"][data-col="1"]')?.value || ''
+    }));
+
+    // Punkt #0 mit der Maus senkrecht ziehen
+    const dragPtBox = await page.evaluate(() => {
+      const pt = document.querySelector('.ed-chart-live-svg .xy-pt[data-pt-idx="0"]');
+      if (!pt) return null;
+      const r = pt.getBoundingClientRect();
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+    });
+    if (dragPtBox) {
+      await page.mouse.move(dragPtBox.cx, dragPtBox.cy);
+      await page.mouse.down();
+      await page.mouse.move(dragPtBox.cx, dragPtBox.cy - 45, { steps: 6 });
+      await page.mouse.up();
+      await page.waitForTimeout(120);
+    }
+
+    const afterDragY0 = await page.evaluate(() =>
+      document.querySelector('.ed-chart-grid-cell[data-row="0"][data-col="1"]')?.value || ''
+    );
+
+    // Klick ins leere Koordinatengitter fuegt neuen Punkt hinzu (clickToAddEnabled ist aktiv)
+    const emptyCoordPt = await page.evaluate(() => {
+      const svg = document.querySelector('.ed-chart-live-svg svg');
+      const m = svg && svg.__plotMeta;
+      const ctm = svg && svg.getScreenCTM?.();
+      if (!svg || !m || !ctm) return null;
+      const pt = svg.createSVGPoint();
+      pt.x = m.x0 + (m.x1 - m.x0) * 0.35;
+      pt.y = m.y0 + (m.y1 - m.y0) * 0.62;
+      const screen = pt.matrixTransform(ctm);
+      return { x: screen.x, y: screen.y };
+    });
+    if (emptyCoordPt) {
+      await page.mouse.click(emptyCoordPt.x, emptyCoordPt.y);
+      await page.waitForTimeout(120);
+    }
+
+    const ptCountAfterClick = await page.evaluate(() =>
+      document.querySelectorAll('.ed-chart-live-svg .xy-pt').length
+    );
+
+    // Formel f(x) = a * x + 1 hinzufuegen, damit Parameter-Slider die Kurve steuert
+    await page.click('.ed-chart-studio-overlay button:has-text("+ Formel")');
+    await page.waitForSelector('.ed-chart-studio-overlay .ed-chart-formula-inp', { timeout: 3000 });
+    await page.fill('.ed-chart-studio-overlay .ed-chart-formula-inp', 'a * x + 1');
+    await page.waitForTimeout(140);
+
+    await page.click('.ed-chart-studio-apply');
+    await page.waitForTimeout(180);
+
+    // Parameter-Regler auf Folie per 1-Klick-Button hinzufuegen
+    await page.waitForSelector('.ed-chart-add-param-btn', { timeout: 5000 });
+    await page.click('.ed-chart-add-param-btn');
+    await page.waitForTimeout(200);
+
+    const hasParamControlsInEditor = await page.evaluate(() =>
+      Boolean(document.querySelector('.ed-live-stage .ed-param-controls'))
+    );
+
+    // Speichern & in echten Praesentationsmodus (#btn-present) wechseln
+    await page.click('#btn-save');
+    await page.waitForTimeout(180);
+    await page.click('#btn-present');
+    await page.waitForSelector('.slide.active svg.chart[data-xy-meta]', { timeout: 5000 });
+
+    // Hover-Tooltip auf xyPlot-Punkt in Praesentation
+    const presPt = await page.evaluate(() => {
+      const pt = document.querySelector('.slide.active svg.chart .xy-pt');
+      if (!pt) return null;
+      const r = pt.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (presPt) {
+      await page.mouse.move(presPt.x, presPt.y);
+      await page.waitForTimeout(120);
+    }
+    const presTooltipVisible = await page.evaluate(() => {
+      const tip = document.querySelector('.slide.active .ed-chart-tooltip');
+      return Boolean(tip && tip.style.display !== 'none' && tip.textContent.trim().length > 0);
+    });
+
+    // Serien-Legende anklicken (Toggle) -> Serie ausblenden und wieder einblenden
+    const legToggleRes = await page.evaluate(() => {
+      const item = document.querySelector('.slide.active svg.chart .chart-leg-item[data-series-toggle]');
+      if (!item) return null;
+      const idx = item.getAttribute('data-series-toggle');
+      const opBefore = Number(item.getAttribute('opacity') || 1);
+      item.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const itemAfterHide = document.querySelector(`.slide.active svg.chart .chart-leg-item[data-series-toggle="${idx}"]`);
+      const opHidden = Number(itemAfterHide?.getAttribute('opacity') || 1);
+      itemAfterHide?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const itemRestored = document.querySelector(`.slide.active svg.chart .chart-leg-item[data-series-toggle="${idx}"]`);
+      const opRestored = Number(itemRestored?.getAttribute('opacity') || 1);
+      return { opBefore, opHidden, opRestored };
+    });
+
+    // Live-Slider in Praesentation ziehen -> Formelkurve im SVG rechnet live neu
+    const sliderRes = await page.evaluate(() => {
+      const slider = document.querySelector('.slide.active .ed-param-slider');
+      const pathBefore = document.querySelector('.slide.active svg.chart path[d]')?.getAttribute('d') || '';
+      if (!slider) return { hasSlider: false };
+      const maxVal = Number(slider.max || 5);
+      const minVal = Number(slider.min || 0);
+      const nextVal = Math.abs(Number(slider.value) - maxVal) > 0.2 ? maxVal : minVal;
+      slider.value = String(nextVal);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      const pathAfter = document.querySelector('.slide.active svg.chart path[d]')?.getAttribute('d') || '';
+      const valTxt = document.querySelector('.slide.active .ed-param-val')?.textContent || '';
+      return { hasSlider: true, valTxt, changedPath: pathBefore !== pathAfter };
+    });
+
+    ok('xyPlot, CSV-Paste, Punkte-Drag/Klick im Plot-Studio, Tabellen-Link, Hover-Tooltip, Legenden-Toggle & Live-Slider funktionieren',
+      tblLinkedInfo.barCount >= 2
+      && hasXyMetaInStage
+      && ptsBeforeInteract.gridRows === 3
+      && ptsBeforeInteract.ptCount >= 3
+      && afterDragY0 !== ptsBeforeInteract.y0Before
+      && ptCountAfterClick > ptsBeforeInteract.ptCount
+      && hasParamControlsInEditor
+      && presTooltipVisible
+      && Boolean(legToggleRes && legToggleRes.opHidden < 0.6 && legToggleRes.opRestored === 1)
+      && Boolean(sliderRes.hasSlider && sliderRes.changedPath),
+      JSON.stringify({ tblLinkedInfo: tblLinkedInfo.barCount, hasXyMetaInStage, ptsBeforeInteract, afterDragY0, ptCountAfterClick, hasParamControlsInEditor, presTooltipVisible, legToggleRes, sliderRes }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

@@ -1,0 +1,924 @@
+/**
+ * @file chart-overlay.js: Interaktives Doppelklick-Overlay fuer Charts & Plots
+ * (Mini-Excel Gitter, CSV/Excel Copy-Paste, Datei-Import, Folien-Tabellen-Link,
+ * Formel-Editor & direktes Punkte-/Balken-Ziehen auf dem Koordinatenfeld).
+ */
+
+import { chart } from '../charts.js';
+import { validateMathExpr } from '../math-expr.js';
+import {
+  parseDelimitedChartData,
+  applyTabularDataToChartCfg,
+  chartCfgToTabularGrid,
+  resolveChartEffectiveConfig,
+  parseChartNumber,
+  stripTableCellText
+} from '../chart-data.js';
+import { CHART_KIND_NAMES, getDefaultChartConfig } from './defaults.js';
+import { deepClone } from './history.js';
+
+let stylesInjected = false;
+
+function ensureChartOverlayStyles() {
+  if (stylesInjected || typeof document === 'undefined') return;
+  if (document.getElementById('ed-chart-studio-styles')) {
+    stylesInjected = true;
+    return;
+  }
+  const style = document.createElement('style');
+  style.id = 'ed-chart-studio-styles';
+  style.textContent = `
+.ed-chart-studio-overlay {
+  position: fixed; inset: 0; z-index: 960;
+  background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(5px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; box-sizing: border-box;
+  font-family: system-ui, -apple-system, sans-serif; color: #e2e8f0;
+}
+.ed-chart-studio-dialog {
+  width: min(1120px, 95vw); height: min(720px, 90vh);
+  background: #0f172a; border: 1px solid #334155; border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.ed-chart-studio-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 12px 16px;
+  background: #0b1220; border-bottom: 1px solid #1e293b;
+}
+.ed-chart-studio-title {
+  font-size: 14px; font-weight: 700; color: #f8fafc;
+  display: flex; align-items: center; gap: 8px;
+}
+.ed-chart-studio-actions { display: flex; gap: 8px; align-items: center; }
+.ed-chart-studio-body {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: minmax(360px, 44%) 1fr;
+}
+.ed-chart-studio-left {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; overflow-y: auto;
+  border-right: 1px solid #1e293b; background: #0d1526;
+}
+.ed-chart-studio-right {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; min-width: 0; min-height: 0; background: #070d1a;
+}
+.ed-chart-section-box {
+  background: #111c33; border: 1px solid #1e293b; border-radius: 8px;
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.ed-chart-section-lbl {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.05em; color: #94a3b8;
+}
+.ed-chart-toolbar-row {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+}
+.ed-chart-btn {
+  background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+  border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.ed-chart-btn:hover { background: #334155; border-color: #38bdf8; color: #fff; }
+.ed-chart-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+.ed-chart-btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
+.ed-chart-btn.primary:hover { background: #0369a1; }
+.ed-chart-btn.danger { color: #f87171; }
+.ed-chart-inp, .ed-chart-sel, .ed-chart-ta {
+  background: #09101f; color: #f1f5f9; border: 1px solid #334155;
+  border-radius: 6px; padding: 5px 8px; font-size: 12px;
+  box-sizing: border-box; font-family: inherit;
+}
+.ed-chart-inp:focus, .ed-chart-sel:focus, .ed-chart-ta:focus {
+  outline: none; border-color: #38bdf8;
+}
+.ed-chart-ta { width: 100%; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; resize: vertical; }
+.ed-chart-grid-wrap {
+  max-height: 270px; overflow: auto;
+  border: 1px solid #1e293b; border-radius: 6px; background: #09101f;
+}
+.ed-chart-grid-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ed-chart-grid-tbl th, .ed-chart-grid-tbl td {
+  border-bottom: 1px solid #1e293b; border-right: 1px solid #1e293b;
+  padding: 2px;
+}
+.ed-chart-grid-tbl th {
+  position: sticky; top: 0; background: #16223a; z-index: 2;
+  color: #cbd5e1; font-weight: 600; text-align: left;
+}
+.ed-chart-grid-cell {
+  width: 100%; min-width: 58px; background: transparent; border: none;
+  color: #f8fafc; padding: 4px 6px; font-size: 12px; box-sizing: border-box;
+}
+.ed-chart-grid-cell:focus { outline: 1px solid #38bdf8; background: #0f172a; }
+.ed-chart-plot-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: nowrap; min-height: 30px;
+}
+.ed-chart-coord-badge {
+  font-family: ui-monospace, monospace; font-size: 11.5px;
+  padding: 3px 8px; border-radius: 999px;
+  background: #111c33; border: 1px solid #334155; color: #38bdf8;
+  min-width: 156px; text-align: center; white-space: nowrap; flex-shrink: 0;
+}
+.ed-chart-live-svg {
+  flex: 1; min-height: 0; border-radius: 10px;
+  border: 1px solid #1e293b; background: #0b1220;
+  padding: 10px; display: flex; align-items: center; justify-content: center;
+  position: relative; user-select: none;
+}
+.ed-chart-live-svg svg { width: 100%; height: 100%; max-height: 100%; }
+.ed-chart-live-svg .xy-pt { cursor: grab; }
+.ed-chart-live-svg .xy-pt:hover { stroke: #ffffff; stroke-width: 2px; }
+.ed-chart-live-svg rect.bar[data-pt-idx] { cursor: ns-resize; }
+.ed-chart-live-svg rect.bar[data-pt-idx]:hover { stroke: #ffffff; stroke-width: 2px; }
+.ed-chart-formula-err { color: #f87171; font-size: 11px; min-height: 14px; }
+`;
+  document.head.appendChild(style);
+  stylesInjected = true;
+}
+
+function roundNiceDataVal(v) {
+  if (!isFinite(v)) return 0;
+  if (Math.abs(v) >= 100) return Math.round(v * 10) / 10;
+  if (Math.abs(v) >= 10) return Math.round(v * 100) / 100;
+  return Math.round(v * 1000) / 1000;
+}
+
+function clientToSvgCoords(svg, clientX, clientY) {
+  if (svg && typeof svg.getScreenCTM === 'function' && typeof svg.createSVGPoint === 'function') {
+    const ctm = svg.getScreenCTM();
+    if (ctm) {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const transformed = pt.matrixTransform(ctm.inverse());
+      return { x: transformed.x, y: transformed.y };
+    }
+  }
+  const rect = svg.getBoundingClientRect();
+  const vb = (svg.getAttribute('viewBox') || '0 0 1240 480').split(/\s+/).map(Number);
+  const vw = vb[2] || 1240;
+  const vh = vb[3] || 480;
+  return {
+    x: ((clientX - rect.left) / Math.max(1, rect.width)) * vw,
+    y: ((clientY - rect.top) / Math.max(1, rect.height)) * vh
+  };
+}
+
+function invertPlotCoords(meta, vx, vy) {
+  const tX = (vx - meta.x0) / Math.max(1, meta.x1 - meta.x0);
+  const tY = (meta.y1 - vy) / Math.max(1, meta.y1 - meta.y0);
+  const xMin = meta.xMin ?? 0;
+  const xMax = meta.xMax ?? 10;
+  const yMin = meta.yMin ?? 0;
+  const yMax = meta.yMax ?? 10;
+
+  let dx;
+  if (meta.xLog) {
+    dx = Math.pow(10, Math.log10(Math.max(1e-6, xMin)) + tX * (Math.log10(Math.max(1e-5, xMax)) - Math.log10(Math.max(1e-6, xMin))));
+  } else {
+    dx = xMin + tX * (xMax - xMin);
+  }
+
+  let dy;
+  if (meta.yLog) {
+    dy = Math.pow(10, Math.log10(Math.max(1e-6, yMin)) + tY * (Math.log10(Math.max(1e-5, yMax)) - Math.log10(Math.max(1e-6, yMin))));
+  } else {
+    dy = yMin + tY * (yMax - yMin);
+  }
+
+  return { x: roundNiceDataVal(dx), y: roundNiceDataVal(dy) };
+}
+
+function isPointDraggableKind(kind) {
+  return ['xyPlot', 'line', 'lineMulti', 'bar', 'stackedBar', 'groupedBars', 'comboBarLine'].includes(kind);
+}
+
+/**
+ * Oeffnet das grosse Doppelklick-Plot-Overlay ueber dem Studio-Editor.
+ */
+export function openChartStudioOverlay({
+  kind,
+  cfg,
+  slideModules = [],
+  onEnsureTableRefId,
+  onCommit,
+  onCancel
+}) {
+  ensureChartOverlayStyles();
+  const existing = document.querySelector('.ed-chart-studio-overlay');
+  if (existing) existing.remove();
+
+  const draftKind = kind || 'bar';
+  let draftCfg = deepClone(cfg || getDefaultChartConfig(draftKind));
+  let gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+  let clickToAddEnabled = draftKind === 'xyPlot';
+  let dragLockAxes = null;
+
+  const tablesOnSlide = (Array.isArray(slideModules) ? slideModules : []).filter((m) => m && m.type === 'table');
+
+  const overlay = document.createElement('div');
+  overlay.className = 'ed-chart-studio-overlay';
+
+  const dialog = document.createElement('div');
+  dialog.className = 'ed-chart-studio-dialog';
+  overlay.appendChild(dialog);
+
+  // Header
+  const head = document.createElement('div');
+  head.className = 'ed-chart-studio-head';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'ed-chart-studio-title';
+  titleEl.textContent = `Plot-, Daten- & Formel-Editor · ${CHART_KIND_NAMES[draftKind] || draftKind}`;
+
+  const actions = document.createElement('div');
+  actions.className = 'ed-chart-studio-actions';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'ed-chart-btn';
+  cancelBtn.textContent = '✕ Abbrechen (Esc)';
+  const applyBtn = document.createElement('button');
+  applyBtn.type = 'button';
+  applyBtn.className = 'ed-chart-btn primary ed-chart-studio-apply';
+  applyBtn.textContent = '✓ Übernehmen';
+  actions.append(cancelBtn, applyBtn);
+  head.append(titleEl, actions);
+  dialog.appendChild(head);
+
+  // Body
+  const body = document.createElement('div');
+  body.className = 'ed-chart-studio-body';
+  const left = document.createElement('div');
+  left.className = 'ed-chart-studio-left';
+  const right = document.createElement('div');
+  right.className = 'ed-chart-studio-right';
+  body.append(left, right);
+  dialog.appendChild(body);
+
+  // --- Linke Spalte: Quelle, Formel, CSV & Mini-Excel ---
+  const sourceBox = document.createElement('div');
+  sourceBox.className = 'ed-chart-section-box';
+  const srcLbl = document.createElement('div');
+  srcLbl.className = 'ed-chart-section-lbl';
+  srcLbl.textContent = 'Datenquelle & Verknüpfung';
+  const srcSel = document.createElement('select');
+  srcSel.className = 'ed-chart-sel';
+  const optManual = document.createElement('option');
+  optManual.value = '';
+  optManual.textContent = 'Eigenes Datengitter / CSV-Import';
+  srcSel.appendChild(optManual);
+
+  tablesOnSlide.forEach((tbl, ti) => {
+    const opt = document.createElement('option');
+    const tid = tbl.refId || tbl.id || `__idx_${ti}`;
+    opt.value = tid;
+    const hdrPreview = (tbl.headers || []).slice(0, 3).map(stripTableCellText).join(', ');
+    opt.textContent = `Folien-Tabelle #${ti + 1}${hdrPreview ? ` (${hdrPreview})` : ''}`;
+    srcSel.appendChild(opt);
+  });
+
+  if (draftCfg.source?.type === 'table') {
+    const curTid = draftCfg.source.tableId || (draftCfg.source.tableIndex != null ? `__idx_${draftCfg.source.tableIndex}` : '');
+    if (curTid) srcSel.value = curTid;
+  }
+
+  const tblMapInfo = document.createElement('div');
+  tblMapInfo.style.cssText = 'font-size:11.5px; color:#94a3b8; display:none;';
+  sourceBox.append(srcLbl, srcSel, tblMapInfo);
+  left.appendChild(sourceBox);
+
+  // Formel- & Analyse-Bereich (fuer xyPlot)
+  const formulaBox = document.createElement('div');
+  formulaBox.className = 'ed-chart-section-box';
+  formulaBox.style.display = draftKind === 'xyPlot' ? 'flex' : 'none';
+  left.appendChild(formulaBox);
+
+  // CSV / Excel Copy-Paste & Datei-Import Bereich
+  const dataBox = document.createElement('div');
+  dataBox.className = 'ed-chart-section-box';
+  const dataLbl = document.createElement('div');
+  dataLbl.className = 'ed-chart-section-lbl';
+  dataLbl.textContent = 'Mini-Excel Datengitter & CSV / Excel-Import';
+
+  const gridToolRow = document.createElement('div');
+  gridToolRow.className = 'ed-chart-toolbar-row';
+  const addRowBtn = document.createElement('button');
+  addRowBtn.type = 'button';
+  addRowBtn.className = 'ed-chart-btn';
+  addRowBtn.textContent = '+ Zeile';
+
+  const addColBtn = document.createElement('button');
+  addColBtn.type = 'button';
+  addColBtn.className = 'ed-chart-btn';
+  addColBtn.textContent = '+ Serie';
+
+  const csvToggleBtn = document.createElement('button');
+  csvToggleBtn.type = 'button';
+  csvToggleBtn.className = 'ed-chart-btn';
+  csvToggleBtn.textContent = '📋 CSV / Excel einfügen';
+
+  const fileBtn = document.createElement('button');
+  fileBtn.type = 'button';
+  fileBtn.className = 'ed-chart-btn';
+  fileBtn.textContent = '📂 .csv/.tsv laden';
+  const fileInp = document.createElement('input');
+  fileInp.type = 'file';
+  fileInp.accept = '.csv,.tsv,.txt,text/csv,text/tab-separated-values';
+  fileInp.style.display = 'none';
+
+  gridToolRow.append(addRowBtn, addColBtn, csvToggleBtn, fileBtn, fileInp);
+
+  const csvBox = document.createElement('div');
+  csvBox.style.cssText = 'display:none; flex-direction:column; gap:6px; padding:8px; border-radius:6px; background:#09101f; border:1px solid #1e293b;';
+  const csvTa = document.createElement('textarea');
+  csvTa.className = 'ed-chart-ta ed-chart-csv-paste';
+  csvTa.rows = 4;
+  csvTa.placeholder = 'Aus Excel / Numbers / CSV kopieren und hier einfuegen:\nz. B.\nMonat;Umsatz;Ziel\nJan;120;100\nFeb;145;110';
+  const csvApplyRow = document.createElement('div');
+  csvApplyRow.className = 'ed-chart-toolbar-row';
+  const csvApplyBtn = document.createElement('button');
+  csvApplyBtn.type = 'button';
+  csvApplyBtn.className = 'ed-chart-btn primary ed-chart-csv-apply';
+  csvApplyBtn.textContent = '✓ CSV/Excel-Daten übernehmen';
+  const csvHint = document.createElement('span');
+  csvHint.style.cssText = 'font-size:11px; color:#94a3b8;';
+  csvHint.textContent = 'Erkennt Tab, ; und , sowie 12,5 automatisch.';
+  csvApplyRow.append(csvApplyBtn, csvHint);
+  csvBox.append(csvTa, csvApplyRow);
+
+  const gridWrap = document.createElement('div');
+  gridWrap.className = 'ed-chart-grid-wrap';
+  dataBox.append(dataLbl, gridToolRow, csvBox, gridWrap);
+  left.appendChild(dataBox);
+
+  // --- Rechte Spalte: Tool-Leiste & Live SVG ---
+  const plotBar = document.createElement('div');
+  plotBar.className = 'ed-chart-plot-bar';
+  const clickModeBtn = document.createElement('button');
+  clickModeBtn.type = 'button';
+  clickModeBtn.className = 'ed-chart-btn' + (clickToAddEnabled ? ' active' : '');
+  clickModeBtn.textContent = '✎ Klick auf Feld = neuer Punkt';
+  clickModeBtn.style.display = draftKind === 'xyPlot' ? 'inline-flex' : 'none';
+  clickModeBtn.style.flexShrink = '0';
+
+  const plotHint = document.createElement('span');
+  plotHint.style.cssText = 'font-size:11.5px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0;';
+  plotHint.textContent = draftKind === 'xyPlot'
+    ? 'Punkte ziehen · Klick setzt Punkt · Rechtsklick löscht Punkt'
+    : (isPointDraggableKind(draftKind) ? 'Punkte/Balken direkt per Maus ziehen' : 'Live-Vorschau');
+
+  const coordBadge = document.createElement('span');
+  coordBadge.className = 'ed-chart-coord-badge';
+  coordBadge.textContent = 'Bereit';
+  plotBar.append(clickModeBtn, plotHint, coordBadge);
+
+  const svgHost = document.createElement('div');
+  svgHost.className = 'ed-chart-live-svg';
+  right.append(plotBar, svgHost);
+
+  // --- Render- & Sync-Logik ---
+  function getResolvedCfgForPreview() {
+    const slideParams = {};
+    (Array.isArray(slideModules) ? slideModules : []).forEach((m) => {
+      if (m && m.type === 'paramControls' && Array.isArray(m.params)) {
+        m.params.forEach((p) => {
+          if (p && typeof p.name === 'string' && p.name && typeof p.value === 'number' && isFinite(p.value)) {
+            slideParams[p.name] = p.value;
+          }
+        });
+      }
+    });
+    let previewCfg = resolveChartEffectiveConfig(draftKind, draftCfg, { modules: slideModules, params: slideParams });
+    if (dragLockAxes && draftKind === 'xyPlot') {
+      previewCfg = deepClone(previewCfg);
+      previewCfg.xAxis = Object.assign({}, previewCfg.xAxis || {}, {
+        min: dragLockAxes.xMin,
+        max: dragLockAxes.xMax
+      });
+      previewCfg.yAxis = Object.assign({}, previewCfg.yAxis || {}, {
+        min: dragLockAxes.yMin,
+        max: dragLockAxes.yMax
+      });
+    }
+    return previewCfg;
+  }
+
+  function renderPreviewSvg() {
+    svgHost.innerHTML = '';
+    try {
+      const svg = chart(draftKind, getResolvedCfgForPreview());
+      svgHost.appendChild(svg);
+    } catch (err) {
+      const errDiv = document.createElement('div');
+      errDiv.style.color = '#f87171';
+      errDiv.textContent = 'Render-Fehler: ' + err.message;
+      svgHost.appendChild(errDiv);
+    }
+  }
+
+  function renderFormulaSection() {
+    if (draftKind !== 'xyPlot') return;
+    formulaBox.innerHTML = '';
+    const fLbl = document.createElement('div');
+    fLbl.className = 'ed-chart-section-lbl';
+    fLbl.textContent = 'Formeln f(x) & Analyse-Optionen';
+    formulaBox.appendChild(fLbl);
+
+    if (!Array.isArray(draftCfg.series)) draftCfg.series = [];
+    const formulaList = draftCfg.series
+      .map((s, idx) => ({ s, idx }))
+      .filter((it) => it.s && (it.s.mode === 'formula' || typeof it.s.expr === 'string' || typeof it.s.formula === 'string'));
+
+    formulaList.forEach(({ s }) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; flex-direction:column; gap:4px; background:#09101f; padding:6px 8px; border-radius:6px; border:1px solid #1e293b;';
+      const topR = document.createElement('div');
+      topR.className = 'ed-chart-toolbar-row';
+
+      const fInp = document.createElement('input');
+      fInp.type = 'text';
+      fInp.className = 'ed-chart-inp ed-chart-formula-inp';
+      fInp.style.flex = '1';
+      fInp.value = String(s.expr ?? s.formula ?? '');
+      fInp.placeholder = 'z. B. a * sin(b * x) + c';
+
+      const areaChkLbl = document.createElement('label');
+      areaChkLbl.style.cssText = 'font-size:11px; display:inline-flex; align-items:center; gap:4px; cursor:pointer;';
+      const areaChk = document.createElement('input');
+      areaChk.type = 'checkbox';
+      areaChk.checked = Boolean(s.area);
+      areaChk.addEventListener('change', () => {
+        s.area = areaChk.checked;
+        renderPreviewSvg();
+      });
+      areaChkLbl.append(areaChk, 'Fläche');
+
+      const rmF = document.createElement('button');
+      rmF.type = 'button';
+      rmF.className = 'ed-chart-btn danger';
+      rmF.textContent = '×';
+      rmF.title = 'Formel entfernen';
+      rmF.addEventListener('click', () => {
+        const realIdx = draftCfg.series.indexOf(s);
+        if (realIdx >= 0) draftCfg.series.splice(realIdx, 1);
+        renderFormulaSection();
+        renderPreviewSvg();
+      });
+
+      const errEl = document.createElement('div');
+      errEl.className = 'ed-chart-formula-err';
+
+      fInp.addEventListener('input', () => {
+        s.expr = fInp.value;
+        delete s.formula;
+        const chk = validateMathExpr(fInp.value);
+        errEl.textContent = chk.ok ? '' : chk.error;
+        if (chk.ok) {
+          if (!draftCfg.params || typeof draftCfg.params !== 'object') draftCfg.params = {};
+          chk.params.forEach((p) => {
+            if (draftCfg.params[p] == null) draftCfg.params[p] = 1;
+          });
+        }
+        renderPreviewSvg();
+      });
+
+      topR.append(fInp, areaChkLbl, rmF);
+      row.append(topR, errEl);
+      formulaBox.appendChild(row);
+    });
+
+    const dataSeriesFirst = draftCfg.series.find((s) => s && s.mode !== 'formula' && typeof s.expr !== 'string');
+    const actRow = document.createElement('div');
+    actRow.className = 'ed-chart-toolbar-row';
+
+    const addFBtn = document.createElement('button');
+    addFBtn.type = 'button';
+    addFBtn.className = 'ed-chart-btn';
+    addFBtn.textContent = '+ Formel f(x)';
+    addFBtn.addEventListener('click', () => {
+      draftCfg.series.push({
+        name: `f${draftCfg.series.length + 1}(x)`,
+        mode: 'formula',
+        expr: '0.5 * x',
+        color: '#34d399'
+      });
+      renderFormulaSection();
+      renderPreviewSvg();
+    });
+    actRow.appendChild(addFBtn);
+
+    if (dataSeriesFirst) {
+      const regLbl = document.createElement('label');
+      regLbl.style.cssText = 'font-size:11.5px; display:inline-flex; align-items:center; gap:4px; cursor:pointer;';
+      const regChk = document.createElement('input');
+      regChk.type = 'checkbox';
+      regChk.checked = Boolean(dataSeriesFirst.regression);
+      regChk.addEventListener('change', () => {
+        dataSeriesFirst.regression = regChk.checked;
+        renderPreviewSvg();
+      });
+      regLbl.append(regChk, 'Trendlinie (R²)');
+
+      const smLbl = document.createElement('label');
+      smLbl.style.cssText = 'font-size:11.5px; display:inline-flex; align-items:center; gap:4px; cursor:pointer;';
+      const smChk = document.createElement('input');
+      smChk.type = 'checkbox';
+      smChk.checked = Boolean(dataSeriesFirst.smooth);
+      smChk.addEventListener('change', () => {
+        dataSeriesFirst.smooth = smChk.checked;
+        if (smChk.checked && dataSeriesFirst.mode === 'scatter') dataSeriesFirst.mode = 'line';
+        renderPreviewSvg();
+      });
+      smLbl.append(smChk, 'Spline glätten');
+      actRow.append(regLbl, smLbl);
+    }
+
+    formulaBox.appendChild(actRow);
+  }
+
+  function applyGridStateToDraft() {
+    draftCfg = applyTabularDataToChartCfg(draftKind, draftCfg, gridState.headers, gridState.rows, {
+      preserveFormulas: true
+    });
+    renderPreviewSvg();
+  }
+
+  function importRawCsvText(text) {
+    const parsed = parseDelimitedChartData(text);
+    if (!parsed.rows.length) return;
+    delete draftCfg.source;
+    srcSel.value = '';
+    gridState = { headers: parsed.headers, rows: parsed.rows };
+    draftCfg = applyTabularDataToChartCfg(draftKind, draftCfg, gridState.headers, gridState.rows, {
+      preserveFormulas: true,
+      setAxisLabels: true
+    });
+    renderGridTable();
+    renderFormulaSection();
+    renderPreviewSvg();
+  }
+
+  function renderGridTable() {
+    const isLinked = draftCfg.source?.type === 'table';
+    dataBox.style.opacity = isLinked ? '0.62' : '1';
+    tblMapInfo.style.display = isLinked ? 'block' : 'none';
+    if (isLinked) {
+      tblMapInfo.textContent = 'Chart bezieht Daten live aus der verknüpften Folien-Tabelle. Zum manuellen Bearbeiten Quelle wieder auf "Eigenes Datengitter" stellen.';
+    }
+
+    gridWrap.innerHTML = '';
+    const tbl = document.createElement('table');
+    tbl.className = 'ed-chart-grid-tbl';
+
+    const thead = document.createElement('thead');
+    const hTr = document.createElement('tr');
+    gridState.headers.forEach((hTxt, ci) => {
+      const th = document.createElement('th');
+      const hInp = document.createElement('input');
+      hInp.type = 'text';
+      hInp.className = 'ed-chart-grid-cell';
+      hInp.value = String(hTxt ?? '');
+      hInp.style.fontWeight = '700';
+      hInp.disabled = isLinked;
+      hInp.addEventListener('input', () => {
+        gridState.headers[ci] = hInp.value;
+        applyGridStateToDraft();
+      });
+      th.appendChild(hInp);
+      hTr.appendChild(th);
+    });
+    const actTh = document.createElement('th');
+    actTh.style.width = '28px';
+    hTr.appendChild(actTh);
+    thead.appendChild(hTr);
+    tbl.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    gridState.rows.forEach((row, ri) => {
+      const tr = document.createElement('tr');
+      gridState.headers.forEach((_, ci) => {
+        const td = document.createElement('td');
+        const cInp = document.createElement('input');
+        cInp.type = 'text';
+        cInp.className = 'ed-chart-grid-cell';
+        cInp.dataset.row = String(ri);
+        cInp.dataset.col = String(ci);
+        cInp.value = String(row[ci] ?? '');
+        cInp.disabled = isLinked;
+        cInp.addEventListener('input', () => {
+          row[ci] = cInp.value;
+          applyGridStateToDraft();
+        });
+        cInp.addEventListener('paste', (ev) => {
+          const clip = ev.clipboardData?.getData('text/plain') || '';
+          if (clip.includes('\n') || clip.includes('\t')) {
+            ev.preventDefault();
+            importRawCsvText(clip);
+          }
+        });
+        td.appendChild(cInp);
+        tr.appendChild(td);
+      });
+
+      const actTd = document.createElement('td');
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'ed-chart-btn danger';
+      rmBtn.style.padding = '2px 6px';
+      rmBtn.textContent = '×';
+      rmBtn.disabled = isLinked || gridState.rows.length <= 1;
+      rmBtn.addEventListener('click', () => {
+        gridState.rows.splice(ri, 1);
+        applyGridStateToDraft();
+        renderGridTable();
+      });
+      actTd.appendChild(rmBtn);
+      tr.appendChild(actTd);
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    gridWrap.appendChild(tbl);
+  }
+
+  // Event-Bindings linke Spalte
+  srcSel.addEventListener('change', () => {
+    const val = srcSel.value;
+    if (!val) {
+      delete draftCfg.source;
+      gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+      renderGridTable();
+      renderPreviewSvg();
+      return;
+    }
+    let tblMod = null;
+    if (val.startsWith('__idx_')) {
+      const ti = Number(val.slice(6));
+      tblMod = tablesOnSlide[ti] || null;
+      if (tblMod && typeof onEnsureTableRefId === 'function') {
+        const assigned = onEnsureTableRefId(ti, tblMod);
+        draftCfg.source = { type: 'table', tableId: assigned };
+      } else {
+        draftCfg.source = { type: 'table', tableIndex: ti };
+      }
+    } else {
+      draftCfg.source = { type: 'table', tableId: val };
+    }
+    renderGridTable();
+    renderPreviewSvg();
+  });
+
+  addRowBtn.addEventListener('click', () => {
+    if (draftCfg.source?.type === 'table') return;
+    const cols = gridState.headers.length;
+    const nextRow = Array.from({ length: cols }, (_, ci) => {
+      if (ci === 0) {
+        if (draftKind === 'xyPlot') {
+          const prevX = parseChartNumber(gridState.rows[gridState.rows.length - 1]?.[0]);
+          return isFinite(prevX) ? String(roundNiceDataVal(prevX + 1)) : String(gridState.rows.length + 1);
+        }
+        return `Punkt ${gridState.rows.length + 1}`;
+      }
+      return '25';
+    });
+    gridState.rows.push(nextRow);
+    applyGridStateToDraft();
+    renderGridTable();
+  });
+
+  addColBtn.addEventListener('click', () => {
+    if (draftCfg.source?.type === 'table') return;
+    if (!['xyPlot', 'bar', 'line', 'lineMulti', 'stackedBar', 'groupedBars'].includes(draftKind)) return;
+    gridState.headers.push(`Serie ${gridState.headers.length}`);
+    gridState.rows.forEach((r) => r.push('20'));
+    applyGridStateToDraft();
+    renderGridTable();
+    renderFormulaSection();
+  });
+
+  csvToggleBtn.addEventListener('click', () => {
+    const open = csvBox.style.display === 'flex';
+    csvBox.style.display = open ? 'none' : 'flex';
+    if (!open) csvTa.focus();
+  });
+
+  csvApplyBtn.addEventListener('click', () => {
+    if (!csvTa.value.trim()) return;
+    importRawCsvText(csvTa.value);
+    csvBox.style.display = 'none';
+  });
+
+  fileBtn.addEventListener('click', () => fileInp.click());
+  fileInp.addEventListener('change', () => {
+    const file = fileInp.files && fileInp.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      importRawCsvText(String(reader.result || ''));
+    };
+    reader.readAsText(file);
+  });
+
+  clickModeBtn.addEventListener('click', () => {
+    clickToAddEnabled = !clickToAddEnabled;
+    clickModeBtn.classList.toggle('active', clickToAddEnabled);
+  });
+
+  // --- Interaktives Punkte- & Balken-Ziehen auf dem SVG ---
+  let dragState = null;
+
+  function applyDraggedPointToDraft(seriesIdx, ptIdx, newX, newY) {
+    if (draftKind === 'xyPlot') {
+      const ser = draftCfg.series && draftCfg.series[seriesIdx];
+      if (!ser || !Array.isArray(ser.points) || !ser.points[ptIdx]) return;
+      ser.points[ptIdx].x = newX;
+      ser.points[ptIdx].y = newY;
+      gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+      const cellX = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="0"]`);
+      const dataSeriesIdx = draftCfg.series.slice(0, seriesIdx + 1).filter((s) => s && s.mode !== 'formula' && typeof s.expr !== 'string').length;
+      const cellY = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="${dataSeriesIdx}"]`);
+      if (cellX) cellX.value = String(newX);
+      if (cellY) cellY.value = String(newY);
+    } else if ((draftKind === 'bar' || draftKind === 'line') && Array.isArray(draftCfg.data) && draftCfg.data[ptIdx]) {
+      const clampedY = draftKind === 'bar' ? Math.max(0, newY) : newY;
+      draftCfg.data[ptIdx].value = clampedY;
+      if (gridState.rows[ptIdx]) gridState.rows[ptIdx][1] = String(clampedY);
+      const cell = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="1"]`);
+      if (cell) cell.value = String(clampedY);
+    } else if (Array.isArray(draftCfg.series) && draftCfg.series[seriesIdx] && Array.isArray(draftCfg.series[seriesIdx].values)) {
+      draftCfg.series[seriesIdx].values[ptIdx] = newY;
+      if (gridState.rows[ptIdx]) gridState.rows[ptIdx][seriesIdx + 1] = String(newY);
+      const cell = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="${seriesIdx + 1}"]`);
+      if (cell) cell.value = String(newY);
+    }
+  }
+
+  svgHost.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || draftCfg.source?.type === 'table') return;
+    const svg = svgHost.querySelector('svg');
+    const meta = svg && svg.__plotMeta;
+    if (!svg || !meta) return;
+
+    let ptTarget = e.target.closest?.('.xy-pt, rect.bar[data-pt-idx]');
+    if (!ptTarget && draftKind === 'xyPlot') {
+      let bestDist = 8;
+      svg.querySelectorAll('.xy-pt').forEach((ptEl) => {
+        const pr = ptEl.getBoundingClientRect?.();
+        if (!pr) return;
+        const d = Math.hypot(e.clientX - (pr.left + pr.width / 2), e.clientY - (pr.top + pr.height / 2));
+        if (d <= bestDist) {
+          bestDist = d;
+          ptTarget = ptEl;
+        }
+      });
+    }
+    if (ptTarget) {
+      const sIdx = Number(ptTarget.dataset.seriesIdx ?? 0);
+      const pIdx = Number(ptTarget.dataset.ptIdx ?? -1);
+      if (pIdx >= 0) {
+        dragLockAxes = { xMin: meta.xMin, xMax: meta.xMax, yMin: meta.yMin, yMax: meta.yMax };
+        dragState = {
+          type: 'drag',
+          seriesIdx: sIdx,
+          ptIdx: pIdx,
+          startX: e.clientX,
+          startY: e.clientY
+        };
+        e.preventDefault();
+        return;
+      }
+    }
+
+    if (draftKind === 'xyPlot' && clickToAddEnabled) {
+      const loc = clientToSvgCoords(svg, e.clientX, e.clientY);
+      if (loc.x >= meta.x0 && loc.x <= meta.x1 && loc.y >= meta.y0 && loc.y <= meta.y1) {
+        dragState = {
+          type: 'maybeAdd',
+          startX: e.clientX,
+          startY: e.clientY,
+          svgX: loc.x,
+          svgY: loc.y
+        };
+      }
+    }
+  });
+
+  const onWindowMouseMove = (e) => {
+    const svg = svgHost.querySelector('svg');
+    const meta = svg && svg.__plotMeta;
+    if (!svg || !meta) return;
+    const loc = clientToSvgCoords(svg, e.clientX, e.clientY);
+    if (loc.x >= meta.x0 && loc.x <= meta.x1 && loc.y >= meta.y0 && loc.y <= meta.y1) {
+      const coords = invertPlotCoords(meta, loc.x, loc.y);
+      if (draftKind === 'xyPlot') {
+        coordBadge.textContent = `x: ${coords.x} | y: ${coords.y}`;
+      } else {
+        coordBadge.textContent = `Wert: ${coords.y}`;
+      }
+    }
+
+    if (!dragState || dragState.type !== 'drag') return;
+    const coords = invertPlotCoords(meta, loc.x, loc.y);
+    applyDraggedPointToDraft(dragState.seriesIdx, dragState.ptIdx, coords.x, coords.y);
+    renderPreviewSvg();
+  };
+
+  const onWindowMouseUp = (e) => {
+    if (!dragState) return;
+    const cur = dragState;
+    dragState = null;
+    dragLockAxes = null;
+
+    if (cur.type === 'drag') {
+      renderGridTable();
+      renderPreviewSvg();
+      return;
+    }
+
+    if (cur.type === 'maybeAdd' && Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY) <= 4) {
+      const svg = svgHost.querySelector('svg');
+      const meta = svg && svg.__plotMeta;
+      if (!svg || !meta) return;
+      const coords = invertPlotCoords(meta, cur.svgX, cur.svgY);
+      if (!Array.isArray(draftCfg.series)) draftCfg.series = [];
+      let ptSeries = draftCfg.series.find((s) => s && s.mode !== 'formula' && typeof s.expr !== 'string');
+      if (!ptSeries) {
+        ptSeries = {
+          name: 'Messreihe',
+          mode: 'scatter',
+          color: '#fbbf24',
+          points: []
+        };
+        draftCfg.series.push(ptSeries);
+      }
+      if (!Array.isArray(ptSeries.points)) ptSeries.points = [];
+      ptSeries.points.push({ x: coords.x, y: coords.y });
+      gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+      renderGridTable();
+      renderFormulaSection();
+      renderPreviewSvg();
+    }
+  };
+
+  window.addEventListener('mousemove', onWindowMouseMove);
+  window.addEventListener('mouseup', onWindowMouseUp);
+
+  svgHost.addEventListener('contextmenu', (e) => {
+    const ptTarget = e.target.closest?.('.xy-pt');
+    if (!ptTarget || draftKind !== 'xyPlot' || draftCfg.source?.type === 'table') return;
+    e.preventDefault();
+    const sIdx = Number(ptTarget.dataset.seriesIdx ?? 0);
+    const pIdx = Number(ptTarget.dataset.ptIdx ?? -1);
+    const ser = draftCfg.series && draftCfg.series[sIdx];
+    if (ser && Array.isArray(ser.points) && pIdx >= 0 && pIdx < ser.points.length) {
+      ser.points.splice(pIdx, 1);
+      gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+      renderGridTable();
+      renderPreviewSvg();
+    }
+  });
+
+  // Cleanup + Commit/Cancel
+  let closed = false;
+  function cleanup() {
+    if (closed) return;
+    closed = true;
+    window.removeEventListener('mousemove', onWindowMouseMove);
+    window.removeEventListener('mouseup', onWindowMouseUp);
+    window.removeEventListener('keydown', onKeyDown, true);
+    overlay.remove();
+  }
+
+  function handleCancel() {
+    cleanup();
+    onCancel?.();
+  }
+
+  function handleCommit() {
+    cleanup();
+    onCommit?.(deepClone(draftCfg));
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      handleCancel();
+    }
+  }
+
+  window.addEventListener('keydown', onKeyDown, true);
+  cancelBtn.addEventListener('click', handleCancel);
+  applyBtn.addEventListener('click', handleCommit);
+  overlay.addEventListener('mousedown', (e) => {
+    if (e.target === overlay) handleCancel();
+  });
+
+  // Initial render
+  renderFormulaSection();
+  renderGridTable();
+  renderPreviewSvg();
+  document.body.appendChild(overlay);
+  return overlay;
+}
