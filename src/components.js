@@ -33,14 +33,36 @@ export function panel(title, content) {
 }
 
 /**
+ * Berechnet die dynamische Spaltenzahl fuer KPI-Karten-Reihen (1..6).
+ * 1-5 Karten fuellen eine Zeile exakt aus; ab 6 Karten bricht das Raster symmetrisch um.
+ * @param {number} count
+ * @param {number} [explicitColumns]
+ * @returns {number}
+ */
+export function resolveCardsColumns(count, explicitColumns = 0) {
+  const req = Number(explicitColumns);
+  if (Number.isFinite(req) && req >= 1) {
+    return Math.max(1, Math.min(6, Math.floor(req)));
+  }
+  const n = Math.max(1, Number(count) || 0);
+  if (n <= 5) return n;
+  return n <= 6 ? 3 : 4;
+}
+
+/**
  * Reihe von KPI-Karten. items: [[labelHtml, wertHtml, extraHtml]].
  * data-v/data-d auf wertHtml ermoeglichen countUp().
  * @param {Array<[string, string, string]>} items
+ * @param {{ columns?: number }} [opts]
  * @returns {HTMLElement}
  */
-export function cardsRow(items) {
+export function cardsRow(items, opts = {}) {
   const row = mk('div', 'cards');
-  (items || []).forEach((c, i) => {
+  const list = items || [];
+  const cols = resolveCardsColumns(list.length, opts && opts.columns);
+  row.style.setProperty('--cards-cols', String(cols));
+  row.dataset.cols = String(cols);
+  list.forEach((c, i) => {
     c = c || [];
     const card = mk('div', 'card');
     card.style.setProperty('--i', String(i));

@@ -203,7 +203,7 @@ registerModule('list', {
 
 registerModule('kpiCards', {
   category: 'Data',
-  schema: { items: 'kpiItems' },
+  schema: { items: 'kpiItems', columns: 'number' },
   render(spec) {
     const rows = (spec.items || []).map((it) => {
       it = it || {};
@@ -231,13 +231,16 @@ registerModule('kpiCards', {
       }
       return [it.label || '', val, extra];
     });
-    return applyTextStyle(cardsRow(rows), spec);
+    return applyTextStyle(cardsRow(rows, { columns: spec.columns }), spec);
   },
   validate(spec, path = 'kpiCards') {
     if (!Array.isArray(spec.items)) {
       return [path + ': kpiCards erfordert Array "items"'];
     }
     const errs = [];
+    if (spec.columns != null && (!Number.isInteger(spec.columns) || spec.columns < 1 || spec.columns > 6)) {
+      errs.push(path + ': Feld "columns" muss eine ganze Zahl zwischen 1 und 6 sein');
+    }
     spec.items.forEach((it, i) => {
       if (!it || typeof it !== 'object') {
         errs.push(path + '.items[' + i + ']: Eintrag muss ein Objekt sein');

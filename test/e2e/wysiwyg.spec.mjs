@@ -1279,6 +1279,86 @@ async function main() {
       }));
   }
 
+  // 12f. Dynamisches KPI-Modul: startet mit 2 Karten = 2-Spalten-Breite (420px), waechst bei 3/4 mit & schrumpft sauber zurueck
+  {
+    await page.click('#btn-add-slide');
+    await page.waitForTimeout(150);
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="kpiCards"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="kpiCards"]');
+    await page.waitForTimeout(150);
+
+    const readKpiState = () => page.evaluate(() => {
+      const posInputs = Array.from(document.querySelectorAll('.ed-inspector .ed-pos-grid input'));
+      const w = Number(posInputs[2]?.value || 0);
+      const h = Number(posInputs[3]?.value || 0);
+      const cardsEl = document.querySelector('.ed-live-stage .cards');
+      const cardEls = Array.from(document.querySelectorAll('.ed-live-stage .cards .card'));
+      const colSel = Array.from(document.querySelectorAll('.ed-inspector .ed-field'))
+        .find((f) => f.textContent.includes('Spalten-Layout'))
+        ?.querySelector('select');
+      const colsCss = cardsEl ? getComputedStyle(cardsEl).gridTemplateColumns.trim().split(/\s+/).length : 0;
+      return {
+        w,
+        h,
+        dataCols: cardsEl?.dataset?.cols || '',
+        colsCss,
+        cardCount: cardEls.length,
+        hasColSelect: Boolean(colSel)
+      };
+    });
+
+    const state2 = await readKpiState();
+
+    // 2 -> 3 KPI-Karten hinzufuegen
+    await page.click('.ed-inspector button:has-text("+ KPI-Karte")');
+    await page.waitForTimeout(150);
+    const state3 = await readKpiState();
+
+    // 3 -> 4 KPI-Karten hinzufuegen
+    await page.click('.ed-inspector button:has-text("+ KPI-Karte")');
+    await page.waitForTimeout(150);
+    const state4 = await readKpiState();
+
+    // Spalten-Layout auf 2 Spalten umstellen (2x2 Raster -> Hoehe muss wachsen)
+    await page.evaluate(() => {
+      const sel = Array.from(document.querySelectorAll('.ed-inspector .ed-field'))
+        .find((f) => f.textContent.includes('Spalten-Layout'))
+        ?.querySelector('select');
+      if (sel) {
+        sel.value = '2';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await page.waitForTimeout(150);
+    const state2x2 = await readKpiState();
+
+    // Wieder auf Dynamisch zurueck & 2 Karten loeschen -> 420px / 2 Spalten
+    await page.evaluate(() => {
+      const sel = Array.from(document.querySelectorAll('.ed-inspector .ed-field'))
+        .find((f) => f.textContent.includes('Spalten-Layout'))
+        ?.querySelector('select');
+      if (sel) {
+        sel.value = '';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await page.waitForTimeout(120);
+    await page.click('.ed-inspector button[title="Karte löschen"]');
+    await page.waitForTimeout(120);
+    await page.click('.ed-inspector button[title="Karte löschen"]');
+    await page.waitForTimeout(150);
+    const stateBack2 = await readKpiState();
+
+    ok('KPI-Karten passen Container-Breite, Spaltenzahl und Mehrzeiligkeit dynamisch an (2 -> 3 -> 4 -> 2x2 -> 2)',
+      state2.w === 420 && state2.h === 120 && state2.cardCount === 2 && state2.dataCols === '2' && state2.colsCss === 2 && state2.hasColSelect
+      && state3.w === 630 && state3.cardCount === 3 && state3.dataCols === '3' && state3.colsCss === 3
+      && state4.w === 840 && state4.cardCount === 4 && state4.dataCols === '4' && state4.colsCss === 4
+      && state2x2.h >= 240 && state2x2.dataCols === '2' && state2x2.colsCss === 2
+      && stateBack2.w === 420 && stateBack2.h === 120 && stateBack2.cardCount === 2 && stateBack2.dataCols === '2' && stateBack2.colsCss === 2,
+      JSON.stringify({ state2, state3, state4, state2x2, stateBack2 }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

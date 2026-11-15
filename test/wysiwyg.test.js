@@ -23,6 +23,9 @@ import {
   CHART_KIND_NAMES,
   getDefaultChartConfig,
   getDefaultConfig,
+  getKpiCardsLayout,
+  getRecommendedModuleSize,
+  computeNextKpiBounds,
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
   DECK_THEMES,
@@ -619,6 +622,57 @@ A('def  MODULE_CATEGORIES enthaelt alle 14 Module ohne Luecke',
     && renderedMd.includes('md-task done')
     && renderedMd.includes('<blockquote class="md-quote">')
     && renderedMd.includes('<code class="md-inline-code">code()</code>'));
+
+  // Dynamisches KPI-Layout & Container-Groessenanpassung
+  const kpi2El = renderModule({
+    type: 'kpiCards',
+    items: [
+      { label: 'Umsatz', value: 100 },
+      { label: 'Marge', value: 20 }
+    ]
+  });
+  const kpi3El = renderModule({
+    type: 'kpiCards',
+    items: [
+      { label: 'Umsatz', value: 100 },
+      { label: 'Marge', value: 20 },
+      { label: 'NPS', value: 64 }
+    ]
+  });
+  const kpi6El = renderModule({
+    type: 'kpiCards',
+    items: [1, 2, 3, 4, 5, 6].map((n) => ({ label: `K${n}`, value: n }))
+  });
+  const kpiCustomColsEl = renderModule({
+    type: 'kpiCards',
+    columns: 2,
+    items: [1, 2, 3].map((n) => ({ label: `K${n}`, value: n }))
+  });
+  A('kpi  cardsRow & renderModule passen Spaltenzahl dynamisch an KPI-Anzahl an',
+    kpiCenter.dataset.cols === '1'
+    && kpi2El.dataset.cols === '2'
+    && kpi3El.dataset.cols === '3'
+    && kpi6El.dataset.cols === '3'
+    && kpiCustomColsEl.dataset.cols === '2');
+
+  const l2 = getKpiCardsLayout({ items: [1, 2] });
+  const l3 = getKpiCardsLayout({ items: [1, 2, 3] });
+  const l4 = getKpiCardsLayout({ items: [1, 2, 3, 4] });
+  const l6 = getKpiCardsLayout({ items: [1, 2, 3, 4, 5, 6] });
+  const grow23 = computeNextKpiBounds({ x: 40, y: 66, w: 420, h: 120 }, { items: [1, 2] }, { items: [1, 2, 3] });
+  const clampRight = computeNextKpiBounds({ x: 500, y: 66, w: 420, h: 120 }, { items: [1, 2] }, { items: [1, 2, 3] });
+  const shrink42 = computeNextKpiBounds({ x: 40, y: 66, w: 840, h: 120 }, { items: [1, 2, 3, 4] }, { items: [1, 2] });
+  const keepWide = computeNextKpiBounds({ x: 40, y: 66, w: 880, h: 120 }, { items: [1, 2] }, { items: [1, 2, 3] });
+  const twoRows = computeNextKpiBounds({ x: 40, y: 66, w: 840, h: 120 }, { items: [1, 2, 3, 4] }, { items: [1, 2, 3, 4], columns: 2 });
+  A('kpi  getKpiCardsLayout & computeNextKpiBounds skalieren Blockbreite/-hoehe dynamisch (inkl. Rand-Clamping)',
+    MODULE_SIZES.kpiCards.w === 420
+    && getRecommendedModuleSize('kpiCards', { items: [1, 2, 3] }).w === 630
+    && l2.w === 420 && l3.w === 630 && l4.w === 840 && l6.cols === 3 && l6.rows === 2 && l6.h === 252
+    && grow23 && grow23.w === 630 && grow23.h === 120
+    && clampRight && clampRight.w === 630 && clampRight.x + clampRight.w <= STAGE_WIDTH - 20
+    && shrink42 && shrink42.w === 420 && shrink42.h === 120
+    && keepWide === null
+    && twoRows && twoRows.h === 252 && twoRows.w === 420);
 }
 
 // ============================================================================

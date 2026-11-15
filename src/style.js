@@ -343,7 +343,7 @@ rect.hrect { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(var(--cards-cols, 4), minmax(0, 1fr));
   gap: 12px;
   flex: none;
 }
@@ -537,7 +537,8 @@ svg .axis { color: var(--mut) }
 @media (max-width: 899px) {
   .slide { padding: 46px 22px 92px }
   #topbar { padding: 0 22px }
-  .cards { grid-template-columns: repeat(2, 1fr) }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .cards[data-cols="1"] { grid-template-columns: 1fr }
   .grid2 { grid-template-columns: 1fr }
   .slide h1 { font-size: 24px }
   .title-slide h1 { font-size: 36px }

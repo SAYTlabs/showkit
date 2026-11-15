@@ -15,7 +15,8 @@ import {
   CHART_KINDS,
   CHART_KIND_NAMES,
   getDefaultChartConfig,
-  getDefaultConfig
+  getDefaultConfig,
+  getKpiCardsLayout
 } from './defaults.js';
 import { renderSlideMiniPreview } from './preview.js';
 
@@ -1384,6 +1385,27 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg) {
 
   if (kind === 'kpiCards') {
     if (!Array.isArray(cfg.items)) cfg.items = [];
+    const autoLayout = getKpiCardsLayout({ items: cfg.items });
+    parentEl.appendChild(
+      fieldSelect(
+        'Spalten-Layout',
+        cfg.columns != null ? String(cfg.columns) : '',
+        [
+          { value: '', label: `Dynamisch (${autoLayout.cols} bei ${Math.max(1, cfg.items.length)} KPIs)` },
+          { value: '1', label: '1 Spalte' },
+          { value: '2', label: '2 Spalten' },
+          { value: '3', label: '3 Spalten' },
+          { value: '4', label: '4 Spalten' },
+          { value: '5', label: '5 Spalten' },
+          { value: '6', label: '6 Spalten' }
+        ],
+        (v) => {
+          if (v) cfg.columns = Number(v);
+          else delete cfg.columns;
+          notifyCfg(true, true);
+        }
+      )
+    );
     cfg.items.forEach((item, idx) => {
       const card = mk('div', 'ed-subcard');
       const cardHead = mk('div', 'ed-subcard-head');

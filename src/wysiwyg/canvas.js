@@ -11,7 +11,9 @@ import {
   MODULE_ICONS,
   MODULE_NAMES,
   MODULE_COLORS,
-  getDefaultConfig
+  getDefaultConfig,
+  getKpiCardsLayout,
+  getRecommendedModuleSize
 } from './defaults.js';
 import {
   calcScaledDimensions,
@@ -182,7 +184,7 @@ export function autoLayoutSlideModules(modules, opts = {}) {
       const t = list[idx]?.type || 'paragraph';
       if (t === 'heading') return 54;
       if (t === 'paragraph') return 86;
-      if (t === 'kpiCards') return 110;
+      if (t === 'kpiCards') return Math.max(110, getKpiCardsLayout(list[idx]).h);
       if (t === 'stackRow' || t === 'stackLegend') return 56;
       return (MODULE_SIZES[t]?.h) || 180;
     });
@@ -513,15 +515,20 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
     });
   } else if (kind === 'kpiCards') {
     const items = Array.isArray(mCfg.items) ? mCfg.items : [];
-    const n = Math.max(1, Math.min(items.length, 4));
+    const layout = getKpiCardsLayout(mCfg);
+    const cols = Math.max(1, layout.cols);
+    const rows = Math.max(1, layout.rows);
     const gap = 8;
-    const cardW = Math.max(24, (innerW - gap * (n - 1)) / n);
-    const cardH = Math.max(24, Math.min(90, innerH));
-    items.slice(0, n).forEach((item, i) => {
-      const cx = PAD + i * (cardW + gap);
+    const cardW = Math.max(24, (innerW - gap * (cols - 1)) / cols);
+    const cardH = Math.max(24, Math.min(90, (innerH - gap * (rows - 1)) / rows));
+    items.slice(0, cols * rows).forEach((item, i) => {
+      const colIdx = i % cols;
+      const rowIdx = Math.floor(i / cols);
+      const cx = PAD + colIdx * (cardW + gap);
+      const cy = contentTop + rowIdx * (cardH + gap);
       parts.push(new fabricLib.Rect({
         left: cx,
-        top: contentTop,
+        top: cy,
         width: cardW,
         height: cardH,
         fill: c.bg,
@@ -533,7 +540,7 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
       if (cardH >= 42) {
         parts.push(new fabricLib.Text(trunc(item?.label || 'KPI', approxChars(cardW - 12, 10)), {
           left: cx + 8,
-          top: contentTop + 6,
+          top: cy + 6,
           fontSize: 10,
           fill: c.mut,
           fontFamily: 'system-ui, sans-serif'
@@ -545,7 +552,7 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
       const valFs = Math.min(18, Math.max(12, Math.floor(cardH * 0.28)));
       parts.push(new fabricLib.Text(trunc(valStr, approxChars(cardW - 12, valFs)), {
         left: cx + 8,
-        top: contentTop + (cardH >= 42 ? 22 : 6),
+        top: cy + (cardH >= 42 ? 22 : 6),
         fontSize: valFs,
         fontWeight: 'bold',
         fill: c.txt,
@@ -555,7 +562,7 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
         const sub = item?.extra ? String(item.extra) : (Number(item.value) >= Number(item.delta) ? '▲' : '▼');
         parts.push(new fabricLib.Text(trunc(sub, approxChars(cardW - 12, 10)), {
           left: cx + 8,
-          top: contentTop + cardH - 18,
+          top: cy + cardH - 18,
           fontSize: 10,
           fill: item?.extra ? c.mut : (Number(item.value) >= Number(item.delta) ? '#34d399' : '#f87171'),
           fontFamily: 'system-ui, sans-serif'
@@ -2742,7 +2749,7 @@ export function createCanvasController(opts = {}) {
         const kind = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
         if (!kind || !MODULE_SIZES[kind]) return;
         const ptr = canvas.getPointer(e);
-        const defSize = MODULE_SIZES[kind];
+        const defSize = getRecommendedModuleSize(kind, null);
         const px = snapEnabled
           ? Math.round((ptr.x - defSize.w / 2) / GRID_SIZE) * GRID_SIZE
           : Math.round(ptr.x - defSize.w / 2);
@@ -2943,7 +2950,7 @@ export function createCanvasController(opts = {}) {
 
   function addModuleObject(kind, cfg, editorBounds, customId = null) {
     if (!canvas || !MODULE_SIZES[kind]) return null;
-    const defSize = MODULE_SIZES[kind];
+    const defSize = getRecommendedModuleSize(kind, cfg);
     const x = Math.round(editorBounds?.x ?? (80 + (objects.length % 5) * 20));
     const y = Math.round(editorBounds?.y ?? (60 + (objects.length % 5) * 20));
     const w = Math.max(40, Math.round(editorBounds?.w ?? defSize.w));

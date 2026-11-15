@@ -20,6 +20,9 @@ import {
   CHART_KIND_NAMES,
   getDefaultChartConfig,
   getDefaultConfig,
+  getKpiCardsLayout,
+  getRecommendedModuleSize,
+  computeNextKpiBounds,
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
   DECK_THEMES,
@@ -59,6 +62,9 @@ export {
   CHART_KIND_NAMES,
   getDefaultChartConfig,
   getDefaultConfig,
+  getKpiCardsLayout,
+  getRecommendedModuleSize,
+  computeNextKpiBounds,
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
   DECK_THEMES,
@@ -1358,7 +1364,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
   function addModuleAt(kind, x, y) {
     const cfg = getDefaultConfig(kind);
-    const bounds = x !== undefined && y !== undefined ? { x, y, ...MODULE_SIZES[kind] } : undefined;
+    const bounds = x !== undefined && y !== undefined ? { x, y, ...getRecommendedModuleSize(kind, cfg) } : undefined;
     canvasCtrl.addModuleObject(kind, cfg, bounds);
     commitSlideHistory(true);
     inspectorTab = 'module';
@@ -1666,8 +1672,21 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         onUpdateModuleCfg: (id, nextCfg, commit, rebuildInspector) => {
           const obj = canvasCtrl.getObjects().find((o) => o.id === id);
           if (!obj) return;
+          const prevCfg = obj.cfg;
+          let nextBounds = null;
+          if (obj.kind === 'kpiCards' && obj.fabricObj) {
+            const dims = calcScaledDimensions(obj.fabricObj);
+            nextBounds = computeNextKpiBounds(
+              { x: obj.fabricObj.left ?? 0, y: obj.fabricObj.top ?? 0, w: dims.w, h: dims.h },
+              prevCfg,
+              nextCfg,
+              STAGE_WIDTH,
+              STAGE_HEIGHT
+            );
+          }
           obj.cfg = nextCfg;
-          canvasCtrl.updateModuleVisual(id);
+          canvasCtrl.updateModuleVisual(id, nextBounds);
+          if (nextBounds) slideHasEditor = true;
           if (commit) {
             commitSlideHistory(slideHasEditor);
             refreshOutlinePanel();

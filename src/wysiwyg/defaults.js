@@ -5,6 +5,7 @@
  */
 
 import { deepClone } from './history.js';
+import { resolveCardsColumns } from '../components.js';
 
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 540;
@@ -31,7 +32,7 @@ export const MODULE_SIZES = {
   paragraph: { w: 480, h: 120 },
   list: { w: 420, h: 140 },
   foot: { w: 840, h: 40 },
-  kpiCards: { w: 840, h: 120 },
+  kpiCards: { w: 420, h: 120 },
   chart: { w: 480, h: 280 },
   table: { w: 520, h: 200 },
   panel: { w: 440, h: 240 },
@@ -320,6 +321,90 @@ export function getDefaultConfig(kind) {
   const def = MODULE_DEFAULTS[kind];
   if (!def) throw new Error('Unbekannter Modul-Typ: ' + kind);
   return deepClone(def);
+}
+
+/**
+ * Computes dynamic columns, rows, and recommended canvas dimensions (px) for kpiCards.
+ * Matches card count dynamically (2 cards -> 420px / 2 cols, 3 -> 630px / 3 cols, 4 -> 840px / 4 cols, etc.).
+ * @param {Array|Object|null} itemsOrCfg
+ * @returns {{ count: number, cols: number, rows: number, w: number, h: number }}
+ */
+export function getKpiCardsLayout(itemsOrCfg) {
+  const items = Array.isArray(itemsOrCfg)
+    ? itemsOrCfg
+    : (Array.isArray(itemsOrCfg?.items) ? itemsOrCfg.items : []);
+  const count = Math.max(1, items.length);
+  const explicitCols = !Array.isArray(itemsOrCfg) ? itemsOrCfg?.columns : 0;
+  const cols = resolveCardsColumns(count, explicitCols);
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const widthByCols = { 1: 220, 2: 420, 3: 630, 4: 840, 5: 880, 6: 880 };
+  const w = widthByCols[cols] || 840;
+  const h = rows === 1 ? 120 : (rows * 120 + (rows - 1) * 12);
+  return { count, cols, rows, w, h };
+}
+
+/**
+ * Returns recommended initial canvas dimensions for a module kind + optional config.
+ * @param {string} kind
+ * @param {Object|null} [cfg]
+ * @returns {{ w: number, h: number }}
+ */
+export function getRecommendedModuleSize(kind, cfg = null) {
+  if (kind === 'kpiCards') {
+    const { w, h } = getKpiCardsLayout(cfg || MODULE_DEFAULTS.kpiCards);
+    return { w, h };
+  }
+  const base = MODULE_SIZES[kind] || { w: 400, h: 120 };
+  return { w: base.w, h: base.h };
+}
+
+/**
+ * Computes updated module bounds when kpiCards count or column layout changes.
+ * Returns null if layout dimensions do not need updating.
+ * @param {{ x?: number, y?: number, w?: number, h?: number }|null} curBounds
+ * @param {Object|null} prevCfg
+ * @param {Object|null} nextCfg
+ * @param {number} [stageW]
+ * @param {number} [stageH]
+ * @returns {{ x: number, y: number, w: number, h: number }|null}
+ */
+export function computeNextKpiBounds(curBounds, prevCfg, nextCfg, stageW = STAGE_WIDTH, stageH = STAGE_HEIGHT) {
+  if (!curBounds) return null;
+  const prevLayout = getKpiCardsLayout(prevCfg);
+  const nextLayout = getKpiCardsLayout(nextCfg);
+  const layoutChanged = prevLayout.cols !== nextLayout.cols
+    || prevLayout.rows !== nextLayout.rows
+    || prevLayout.count !== nextLayout.count;
+  if (!layoutChanged) return null;
+
+  const curW = Math.max(40, Math.round(curBounds.w ?? prevLayout.w));
+  const curH = Math.max(28, Math.round(curBounds.h ?? prevLayout.h));
+  const curX = Math.round(curBounds.x ?? 40);
+  const curY = Math.round(curBounds.y ?? 66);
+
+  let nextW = curW;
+  let nextH = curH;
+
+  if (nextLayout.cols !== prevLayout.cols) {
+    if (curW <= prevLayout.w + 60 || nextLayout.w > curW) {
+      nextW = nextLayout.w;
+    }
+  }
+
+  if (nextLayout.rows > prevLayout.rows) {
+    nextH = Math.max(curH, nextLayout.h);
+  } else if (nextLayout.rows < prevLayout.rows && curH <= prevLayout.h + 50) {
+    nextH = nextLayout.h;
+  }
+
+  if (nextW === curW && nextH === curH) return null;
+
+  const margin = 20;
+  const clampedW = Math.min(stageW - margin * 2, nextW);
+  const clampedH = Math.min(stageH - margin * 2, nextH);
+  const nextX = Math.max(margin, Math.min(curX, stageW - clampedW - margin));
+  const nextY = Math.max(margin, Math.min(curY, stageH - clampedH - margin));
+  return { x: nextX, y: nextY, w: clampedW, h: clampedH };
 }
 
 /**

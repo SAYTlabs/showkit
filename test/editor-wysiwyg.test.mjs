@@ -18,6 +18,9 @@ import {
   CHART_KINDS as DEF_CHART_KINDS,
   getDefaultChartConfig as defGetDefaultChartConfig,
   getDefaultConfig as defGetDefaultConfig,
+  getKpiCardsLayout as defGetKpiCardsLayout,
+  getRecommendedModuleSize as defGetRecommendedModuleSize,
+  computeNextKpiBounds as defComputeNextKpiBounds,
   SLIDE_TEMPLATES as DEF_SLIDE_TEMPLATES,
   createSlideFromTemplate as defCreateSlideFromTemplate,
   DECK_THEMES as DEF_DECK_THEMES,
@@ -51,6 +54,9 @@ import {
   CHART_KINDS,
   getDefaultChartConfig,
   getDefaultConfig,
+  getKpiCardsLayout,
+  getRecommendedModuleSize,
+  computeNextKpiBounds,
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
   DECK_THEMES,
@@ -347,6 +353,9 @@ A('All 7 modular WYSIWYG files exist',
   A('Re-exported DECK_THEMES and DECK_TEMPLATES match src/wysiwyg/defaults.js',
     DECK_THEMES === DEF_DECK_THEMES
     && DECK_TEMPLATES === DEF_DECK_TEMPLATES
+    && getKpiCardsLayout === defGetKpiCardsLayout
+    && getRecommendedModuleSize === defGetRecommendedModuleSize
+    && computeNextKpiBounds === defComputeNextKpiBounds
     && typeof defCreateDeckFromTemplate === 'function'
     && typeof createDeckFromTemplate === 'function');
 
