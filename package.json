@@ -8,6 +8,14 @@
     "showkit-dev": "bin/showkit-dev.js",
     "showkit-export": "bin/showkit-export.js"
   },
+  "files": [
+    "bin/",
+    "src/",
+    "vendor/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "studio": "node bin/showkit-dev.js --home --open",
     "dev": "node bin/showkit-dev.js examples/demo",

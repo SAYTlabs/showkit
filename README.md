@@ -1,9 +1,9 @@
 # ShowKit v2.0.0
 
-**Zero-Dependency HTML5/SVG Präsentations- und Dashboard-Framework** (inspiriert von SETTLER) mit **Auto-Fit v5**, **Hybrid-Layout (Flow & 16:9 Canvas Stage)**, **JSON-Spec-Format** (`deck-spec.json`), **einem einheitlichen Unified Studio Editor** (`/?edit`), **integrierter Git-Versionierung** (`/__git`) sowie **Single-File HTML-, PDF- und PPTX-Export**.
+**Zero-Dependency HTML5/SVG Präsentations- und Dashboard-Framework** mit **Auto-Fit v5**, **Hybrid-Layout (Flow & 16:9 Canvas Stage)**, **JSON-Spec-Format** (`deck-spec.json`), **einem einheitlichen Unified Studio Editor** (`/?edit` & `?home=1`), **integrierter Git-Versionierung** (`/__git`), **Vollbild- & Referentenansicht** sowie **Single-File HTML-, PDF- und PPTX-Export**.
 
-- **Zero Runtime Dependencies**: Die komplette Präsentations-Engine, alle 11 Chart-Typen, alle 13 Spec-Module, Dev-Server und HTML-Bundler laufen ohne externe Laufzeitabhängigkeiten unter Node.js (`>= 20`).
-- **Offline-fähiger Unified Studio Editor**: Fabric.js `5.3.1` liegt direkt in [`vendor/fabric.min.js`](vendor/fabric.min.js) (CDN nur als Fallback). Alle Editor-URLs (`/?edit`, `/?edit=1`, `/?edit=2`) öffnen denselben Studio Editor.
+- **Zero Runtime Dependencies**: Die komplette Präsentations-Engine, alle 12 Chart-Typen, alle 15 Spec-Module, Dev-Server und HTML-Bundler laufen ohne externe Laufzeitabhängigkeiten unter Node.js (`>= 20`).
+- **Offline-fähiger Unified Studio Editor**: Fabric.js `5.3.1` liegt direkt in [`vendor/fabric.min.js`](vendor/fabric.min.js). Alle Editor-URLs (`/?edit`, `/?edit=1`, `/?edit=2`) öffnen denselben Studio Editor; `/?home=1` (`npm run studio`) startet den Startbildschirm mit Deck-Vorlagen.
 - **Optionale DevDependency (`playwright`)**: Wird ausschließlich für die Browser-E2E-Tests (`npm run test:e2e`) sowie den PDF- und PPTX-Export (`--pdf`, `--pptx`, `/__export?format=pdf|pptx`) benötigt.
 
 ---
@@ -11,16 +11,19 @@
 ## Schnellstart
 
 ```bash
-# 1. JS-Demo starten (Standardport 4173, automatisches Ausweichen bei EADDRINUSE)
+# 1. Studio mit Startbildschirm öffnen (Vorlagen, eigene Decks unter decks/, Auto-Git)
+npm run studio
+
+# 2. JS-Demo starten (Standardport 4173, automatisches Ausweichen bei EADDRINUSE)
 npm run dev
 
-# 2. JSON-Spec-Demo starten
+# 3. JSON-Spec-Demo starten
 npm run dev:spec
 
-# 3. Unified Studio Editor öffnen (/?edit, /?edit=1 und /?edit=2 sind identisch)
+# 4. Unified Studio Editor direkt öffnen (/?edit, /?edit=1 und /?edit=2 sind identisch)
 open "http://127.0.0.1:4173/?edit"
 
-# 4. Single-File HTML-Export erstellen
+# 5. Single-File HTML-Export erstellen
 npm run export       # -> dist/demo.html
 npm run export:spec  # -> dist/spec-demo.html
 ```
@@ -64,19 +67,17 @@ t1.slide('Umsatzentwicklung', (body) => {
     ],
     unit: 'k €'
   }));
-}, { menuTitle: 'Umsatz' });
+}, { menuTitle: 'Umsatz', notes: '**Wichtiger Hinweis:** Wachstum beschleunigt sich in Q3.' });
 
-show.mount('#show');
-
-// Sauberes Aufräumen bei SPA-Unmount oder Neu-Initialisierung:
-// show.dispose();
+show.mount(document.getElementById('show'));
+show.go(0, 0, 'R');
 ```
 
 **API von `createShow(o)`:**
 - Optionen: `brand?`, `menuTitle?`, `theme?`, `fitDelay?` (Standard `1800` ms), `onEdit?` (`(globalSlideIdx) => void`).
-- Rückgabeobjekt: `{ topic(name), mount(selectorOrEl?), go(ti, ri, dir?), refitAll(), dispose(), setEditHandler(fn), globalIdx(), get topics() }`.
-- **`setEditHandler(fn)` & `#editBtn`**: Registriert im Spec-Präsentationsmodus den Button `✎ Bearbeiten` (`#editBtn`) neben `#menuBtn` und die Taste `E`.
-- **`dispose()`**: Entfernt alle Event-Listener, `#editBtn`, Timer, `requestAnimationFrame`-/`requestIdleCallback`-Handles, `ResizeObserver` sowie per-Slide-Cleanups, leert das Mount-Element, entfernt `#showkit-base-css`/`#showkit-deck-css`, sobald keine aktive ShowKit-Instanz mehr gemountet ist, und erlaubt ein erneutes `mount()`.
+- Rückgabeobjekt: `{ topic(name), mount(el), go(ti, ri, dir?), refitAll(), dispose(), setEditHandler(fn), setFullscreen(on, useBrowserFs?), isFullscreen(), setPresenter(open), isPresenter(), globalIdx(), get topics() }`.
+- **`setEditHandler(fn)` & `#editBtn`**: Registriert im Spec-Präsentationsmodus den Button `✎ Bearbeiten` (`#editBtn`) im `#topbar` und die Taste `E`.
+- **`dispose()`**: Entfernt alle Event-Listener, Timer, Intervalle, `BroadcastChannel`, `requestAnimationFrame`-/`requestIdleCallback`-Handles, `ResizeObserver` sowie per-Slide-Cleanups, leert das Mount-Element, räumt `#showkit-base-css`/`#showkit-deck-css` auf und erlaubt ein erneutes `mount()`.
 
 ### 2. Deklaratives JSON-Spec-Deck (`deck-spec.json`)
 
@@ -103,9 +104,10 @@ Ideal für den Unified Studio Editor, statische Berichte und KI-gestützte Deck-
           "title": "Kernmetriken",
           "menuTitle": "KPIs",
           "countUp": true,
+          "notes": "### Kernbotschaft\n- **ARR** um 18 % gestiegen\n- [CUE: Nachfrage zu Enterprise-Segment]",
           "modules": [
             { "type": "heading", "text": "Wachstum & Marge", "level": 2 },
-            { "type": "paragraph", "html": "Stabiles Umsatzplus von <strong>+18 %</strong> im Jahresvergleich." },
+            { "type": "paragraph", "html": "Stabiles Umsatzplus von <span style=\"color: #38bdf8\"><strong>+18 %</strong></span> im Jahresvergleich." },
             {
               "type": "kpiCards",
               "items": [
@@ -125,25 +127,27 @@ Ideal für den Unified Studio Editor, statische Berichte und KI-gestützte Deck-
 
 ShowKit unterstützt in `src/spec.js` nahtlos zwei Layout-Modi pro Folie:
 
-1. **Flow-Layout (Standard)**: Besitzen die Module einer Folie keine `_editor`-Koordinaten (`x`, `y`), ordnet die Engine sie automatisch im responsive Flexbox-/Grid-Flow an und skaliert Inhalte über **Auto-Fit v5**. Ideal für handgeschriebene und KI-generierte Specs.
-2. **16:9 Canvas Stage (`_editor`)**: Sobald Module im Unified Studio Editor (`/?edit`) frei positioniert wurden, speichert der Editor `_editor: { x, y, w, h }` relativ zur `960x540`-Stage. Zur Laufzeit erzeugt `renderSlideBody()` eine `.wysiwyg-stage-runtime` (`aspect-ratio: 16 / 9`) und platziert die `.wysiwyg-module-runtime`-Container prozentgenau. Mit `"layout": "flow"` auf Slide-Ebene lässt sich das Flow-Layout explizit erzwingen; im Editor stellt `"Flow-Layout wiederherstellen"` jederzeit auf Flow zurück (entfernt alle `_editor`-Objekte der Folie).
+1. **Flow-Layout (Standard)**: Besitzen die Module einer Folie keine `_editor`-Koordinaten (`x`, `y`), ordnet die Engine sie automatisch im responsive Flexbox-/Grid-Flow an und skaliert Inhalte über **Auto-Fit v5**.
+2. **16:9 Canvas Stage (`_editor`)**: Sobald Module im Unified Studio Editor frei positioniert wurden, speichert der Editor `_editor: { x, y, w, h }` relativ zur `960x540`-Stage. Zur Laufzeit erzeugt `renderSlideBody()` eine `.wysiwyg-stage-runtime` (`aspect-ratio: 16 / 9`) und platziert `.wysiwyg-module-runtime` prozentgenau. Mit `"layout": "flow"` oder **"Flow-Layout wiederherstellen"** lässt sich jederzeit auf Flow zurückschalten.
 
 ---
 
-## Alle 13 Spec-Module (`src/modules.js`)
+## Alle 15 Spec-Module (`src/modules.js`)
 
 | Typ | Kategorie (`modules.js`) | Pflicht- & Nutzfelder | Hinweise / Normalisierung |
 |---|---|---|---|
-| `heading` | Text | `text`, `level?` (`1..4`) | Überschrift auf Folienebene |
-| `paragraph` | Text | `html` | Verwendet `html` (nicht `text`) |
+| `heading` | Text | `text`, `level?` (`1..4`), `html?` | Überschrift auf Folienebene (auch partielles Rich-Text-HTML) |
+| `paragraph` | Text | `html` | Verwendet `html` (inkl. Teiltext-Farben/Formatierung) |
 | `list` | Text | `items` (String-Array), `ordered?` | Geordnete oder ungeordnete Liste |
-| `kpiCards` | Data | `items: [{ label, value?, valueText?, dec?, unit?, delta?, invert?, extra?, sub?, tone? }]` | `tone`: `'up' \| 'down' \| 'mut'` (nicht `cards`) |
-| `chart` | Data | `kind`, `cfg`, `legend?`, `fmt?` | Unterstützt alle 11 Chart-Typen |
-| `table` | Data | `headers`, `rows` | Tabellenkopf + Datenzeilen |
+| `kpiCards` | Data | `items: [{ label, value?, valueText?, dec?, unit?, delta?, invert?, extra?, sub?, tone? }]` | Dynamische Spalten- & Containerbreite je Kartenanzahl (`1..4`) |
+| `chart` | Data | `kind`, `cfg`, `legend?`, `fmt?` | Unterstützt alle 12 Chart-Typen, Tabellen-Link & Slider-Parameter |
+| `table` | Data | `headers`, `rows`, `refId?` | Tabellenkopf + Zeilen; per `refId` live mit Charts verknüpfbar |
 | `stackRow` | Data | `name`, `parts: [{ nm?, v, color? }]`, `total?`, `fmt?` | Aliase `label` -> `name`, `items` -> `parts` |
 | `staircase` | Data | `title?`, `steps: [label, wert][] \| { label, value }[]`, `color?`, `total?` | Gestufte Summen-/Aufbau-Visualisierung |
 | `stackCol` | Data | `segs: [{ n?, v, c? }]`, `total?`, `height?` | Gestapelte Einzelsäule (`items` -> `segs`) |
 | `stackLegend` | Data | `segs: [{ n, v?, c? }]` | Legende passend zu `stackCol` (`items` -> `segs`) |
+| `image` | Media | `src`, `alt?`, `caption?`, `badge?`, `badgeColor?`, `fit?`, `rounded?` | Bild-/Illustrationsmodul inkl. Upload/Data-URL & Badge |
+| `paramControls` | Data | `title?`, `params: [{ name, label?, min, max, step?, value }]` | Live-Parameter-Regler zur dynamischen Steuerung von Formeln & Charts |
 | `panel` | Layout | `title?`, `modules: Module[]`, `grow?` | Container für verschachtelte Module |
 | `grid2` | Layout | `columns: [{ title?, modules: Module[] }]` | 2-Spalten-Container mit Kindmodulen |
 | `foot` | Layout* | `html` | Fußzeilen-/Quellenhinweis (*im Editor unter Text gruppiert) |
@@ -171,30 +175,28 @@ registerModule('callout', {
 
 ---
 
-## Alle 11 Chart-Typen (`src/charts.js`) & Theme-Variablen
+## Alle 12 Chart-Typen (`src/charts.js`) & Theme-Variablen
 
 ### Eingebaute Diagramme (`CHART_KINDS`)
 
-1. `comboBarLine` - Kombinierte Balken- und Linienreihe
-2. `lineMulti` - Mehrfach-Liniendiagramm
-3. `groupedBars` - Gruppierte Balken über mehrere Serien
+1. `bar` - Vertikales Säulendiagramm (`data[]` oder `categories + values/series`)
+2. `groupedBars` - Gruppierte Säulen über mehrere Serien
+3. `stackedBar` - Gestapeltes Säulendiagramm (`categories + series` oder `data`)
 4. `hbars` - Horizontale Ranking-Balken
-5. `gauge` - Halbkreis-Tachometer
-6. `waterfall` - Wasserfalldiagramm (Zu-/Abgänge bis Endwert)
-7. `bar` - Vertikales Säulendiagramm (`{ data: [{ label, value, color? }] }` oder `categories + values/series`)
-8. `donut` - Ringdiagramm mit optionalem `centerLabel` / `centerSub` und anpassbarem `innerRadius`
+5. `line` - Einfaches Liniendiagramm
+6. `lineMulti` - Mehrfach-Liniendiagramm
+7. `comboBarLine` - Kombinierte Balken- und Linienreihe (Dual-Achse)
+8. `donut` - Ringdiagramm mit optionalem `centerLabel` / `centerSub`
 9. `pie` - Kreisdiagramm (`innerRadius: 0`)
-10. `line` - Einfaches Liniendiagramm (Adapter auf `lineMulti`)
-11. `stackedBar` - Gestapeltes Säulendiagramm (`categories + series` oder `data` mit Segmenten)
+10. `gauge` - Halbkreis-Tachometer
+11. `waterfall` - Wasserfalldiagramm (Basiswert über Zu-/Abgänge bis Ergebnis)
+12. `xyPlot` - Dynamischer XY-, Streu-, Spline-, Regressions- und Funktionsplot (`f(x)` per `src/math-expr.js`, Log-Achsen & Live-Slider via `paramControls`)
 
-Alle 11 Chart-Renderer nutzen die CSS-Theme-Variablen (`--line`, `--mut`, `--txt`, `--blue`, `--purple`, `--green`, `--amber`, `--red`, `--lime`, `--slate`) direkt in ihren SVG-Elementen und passen sich Theme-Änderungen dynamisch an.
+Alle 12 Chart-Renderer nutzen die CSS-Theme-Variablen (`--line`, `--mut`, `--txt`, `--blue`, `--purple`, `--green`, `--amber`, `--red`, `--lime`, `--slate`) direkt in ihren SVG-Elementen.
 
 ### CSS-Theme-System (`src/style.js`)
 
-`THEME_DEFAULTS` definiert 13 Standard-Variablen:
-`bg` (`#070d1a`), `panel` (`#0f172a`), `panel2` (`#141f36`), `line` (`#22304d`), `txt` (`#e6edf7`), `mut` (`#93a4bf`), `blue` (`#38bdf8`), `green` (`#34d399`), `lime` (`#a3e635`), `amber` (`#fbbf24`), `red` (`#f87171`), `purple` (`#c084fc`), `slate` (`#64748b`).
-
-Zudem mappt `applyTheme()` kompatible Alias-Namen: `ink` -> `txt`, `muted` -> `mut`, `accent` -> `blue`, `accent2` / `accent-2` -> `purple`.
+`THEME_DEFAULTS` definiert 13 Variablen (`bg`, `panel`, `panel2`, `line`, `txt`, `mut`, `blue`, `green`, `lime`, `amber`, `red`, `purple`, `slate`) plus Alias-Mapping (`ink` -> `txt`, `muted` -> `mut`, `accent` -> `blue`, `accent2` / `accent-2` -> `purple`).
 
 ### Eigene Chart-Typen registrieren
 
@@ -211,21 +213,40 @@ registerChart('sparkline', (cfg) => {
 
 ---
 
-## Unified Studio Editor (`/?edit`, `/?edit=1`, `/?edit=2`)
+## Unified Studio Editor (`/?edit`, `?home=1`)
 
-In ShowKit v2.0.0 gibt es genau **einen einheitlichen Studio Editor**: `/?edit`, `/?edit=1` und `/?edit=2` laden alle [`src/editor-wysiwyg.js`](src/editor-wysiwyg.js) mit seinen Submodulen unter `src/wysiwyg/*`, basierend auf dem lokal vendorierten [`vendor/fabric.min.js`](vendor/fabric.min.js) (`5.3.1`, offline ohne CDN-Zwang). [`src/editor.js`](src/editor.js) dient als schlanke ES-Modul-Brücke (`export * from './editor-wysiwyg.js'`).
+In ShowKit v2.0.0 gibt es einen einheitlichen Studio Editor (`src/editor-wysiwyg.js` + `src/wysiwyg/*`), basierend auf dem lokal vendorierten [`vendor/fabric.min.js`](vendor/fabric.min.js) (`5.3.1`):
 
-Wichtige Fähigkeiten der v2.0.0-Workbench:
-- **Präsentations-Wechsel & Deep-Linking (`?s=<idx>`)**: Aus dem Präsentationsmodus öffnet ein Klick auf `✎ Bearbeiten` (`#editBtn`) oder die Taste `E` exakt die aktuelle Folie im Editor (`/?edit=1&s=<idx>`). Umgekehrt springt `▶ Präsentieren` (`#btn-present`) direkt auf dieselbe Folie zurück (`/?s=<idx>`).
-- **Canva / PowerPoint Live-Slide Hauptbühne (`.ed-stage-shell`)**: Hinter dem transparenten Fabric-Interaktionslayer (`#fabric-canvas`, 8 Resize-Handles, `20px`-Raster, `10px`-Smart-Snap) rendert `.ed-live-stage` (`960x540`) die echte ShowKit-Folie in Echtzeit inklusive Topic-Tag, Titel, Live-Theme (`applyTheme`), SVG-Charts, KPIs und Tabellen.
-- **Schwebende Schnell-Toolbar & Ausrichtung**: Über dem selektierten Element erscheint `.ed-float-toolbar` mit Sofort-Aktionen (`Links`, `Mitte`, `Rechts`, `Breit`, `Vor`, `Zurück`, `Duplizieren`, `Löschen`). Zusätzlich bietet der Modul-Inspector ein 9-teiliges Raster **Ausrichten & Ebene** (`alignModuleBounds`, `reorderModuleZ`).
-- **Doppelklick-Inline-Textbearbeitung**: Doppelklick direkt auf ein Text-, Listen-, Panel-, KPI- oder Tabellenmodul auf der Bühne öffnet einen Inline-Editor (`.ed-inline-edit-overlay`); Doppelklick im oberen Titelbereich (`y < 48`) oder ein Klick auf `✎ Titel` (`.ed-title-edit-pill`) bearbeitet den Folientitel direkt vor Ort.
-- **Visueller Folien-Filmstreifen mit Drag & Drop**: Die linke Gliederung zeigt echte skalierte 16:9-Miniaturen (`renderSlideMiniPreview`) je Folie inklusive Modulanzahl, Hover-Aktionen und HTML5-Drag-and-Drop zum Sortieren innerhalb und zwischen Topics.
-- **7 Folien-Vorlagen (`SLIDE_TEMPLATES`)**: Über `✨ Vorlage...` (`#btn-template`, Taste `T` oder im Folien-Inspector `#btn-insp-template`) stehen 7 sofort nutzbare Vorlagen bereit (*Leere Folie*, *Titelfolie / Kapitel*, *KPI-Dashboard*, *2-Spalten-Vergleich*, *Chart & Kernaussagen*, *Datentabelle & Fazit*, *Architektur & Prozess*).
-- **Auto-Save, Git-Versionierung & Hilfe**: `#btn-autosave` speichert Änderungen automatisch nach ~1,2 s via `PUT /__save` (`Auto-Save ✓`); `#btn-git` öffnet das Modal **Git-Versionen & Snapshots** (`GET/POST /__git`) für Snapshots und Ein-Klick-Wiederherstellung; `?` (`#btn-help`) öffnet die Tastenkürzel-Übersicht.
-- **Verlustfreie History, Inspector & Export**: Pro Folie bis zu 50 Undo-/Redo-Schritte, Copy/Paste/Duplicate, Formulare für alle 13 Module inkl. Nested-Editor (`panel`/`grid2`), Live-Chart-Editor (11 Typen), 7-Farben-Theme-Editor, Split-/Modal-Live-Vorschau und Export nach PNG (`2x`), HTML, PDF, PPTX und JSON.
+- **Startbildschirm (`?home=1` / `npm run studio`)**: Dokument-Manager für eigene Decks unter `decks/` und Beispiele mit **6 Deck-Vorlagen (`DECK_TEMPLATES`)**, **4 Themes (`DECK_THEMES`)**, Auto-Git-Initialisierung beim Erstellen, Duplizieren und Löschen (`/__decks/*`).
+- **Live-Slide Hauptbühne & GPU-Drag (`src/wysiwyg/canvas.js`)**: `.ed-live-stage` (`960x540`) rendert die echte HTML/SVG-Folie unter dem transparenten Fabric-Layer; Dragging läuft per `translate3d` mit CSS-Raster/Snap-Linien und gezielten In-Place-Updates, Multi-Selektion inkl. Verteilen (`Distribute H/V`) und Z-Reihenfolge.
+- **Visuelle 12-Typen Diagramm-Galerie & Plot-Studio**: Live-Mini-SVGs in Palette (`Diagramm-Galerie (12)`), Inspector und Doppelklick-Plot-Studio (`src/wysiwyg/chart-overlay.js`) mit interaktivem Punkte-Drag/Klick, Formel-Editor `f(x)`, CSV-/Excel-Import (`src/chart-data.js`) und Live-Tabellenverknüpfung.
+- **Rich-Text- & Inline-Bearbeitung**: Doppelklick direkt auf Text, Listen, KPIs, Tabellen oder Folientitel; partielle Textfarbe nur für die aktive Textauswahl (`applyRichSelectionColor`), Blocksatz, Fett/Kursiv/Unter-/Durchstreichen und flexible SVG-Toolbar.
+- **Sprechernotizen, Referentenansicht & Vollbild**: Markdown-Notizdock unter der Bühne, Vorschau-Modal mit `Live-Folie`, `🎙 Referentenansicht` (aktuelle + nächste Folie, Timer, Uhrzeit, Notizen, Dual-Screen `🖥 Beamer`), `⛶ Vollbild` (`openFullscreen()`, ohne Werkzeugleisten) und `▶ Präsentieren`.
+- **12 Folien-Vorlagen (`SLIDE_TEMPLATES`)**, **Git-Versionen & SVG-Branch-Graph (`#btn-git`)**, Auto-Save (`PUT /__save`), Undo/Redo (bis zu 50 Schritte pro Folie) und flexible Panel-Resizer.
 
-Details zur Bedienung, allen Modalen und Tastenkürzeln stehen in [WYSIWYG-EDITOR-DOKUMENTATION.md](WYSIWYG-EDITOR-DOKUMENTATION.md).
+---
+
+## Präsentationsmodus: Vollbild & Referentenansicht
+
+Sowohl in der Live-Präsentation (`/?`) als auch in exportierten Standalone-HTML-Decks stehen neben Navigation und Menü folgende Modi bereit:
+
+- **Reiner Vollbildmodus (`#fsBtn`, Taste `F` oder `?fs=1`)**: Wechselt in Browser-Fullscreen und blendet `#topbar`, `#nav` und `#progress` komplett aus (`.show-fullscreen`), sodass ausschließlich die skalierte Folie ohne Leisten sichtbar ist (`Esc` oder `F` beendet).
+- **Referentenansicht / Presenter Mode (`#presBtn`, Taste `R` oder `?presenter=1`)**: Integriertes Cockpit (`#presMode`) mit aktueller Folie, klickbarer Vorschau der nächsten Folie, laufendem Timer (`Start`/`Pause`/`Reset`), Uhrzeit, Markdown-Sprechernotizen (`A−`/`A+`) und **`🖥 Beamer-Vollbild`** zum Öffnen eines per `BroadcastChannel` synchronisierten Publikumsfensters.
+
+### Tastatursteuerung im Präsentationsmodus
+
+| Taste | Aktion |
+|---|---|
+| `→` / `←` | Nächstes / vorheriges Thema |
+| `↓` / `Space` / `Bild↓` | Nächste Detail-Folie |
+| `↑` / `Bild↑` | Vorherige Detail-Folie |
+| `Pos1` / `Ende` | Erstes / letztes Thema |
+| `F` | Reinen Vollbildmodus ohne Leisten umschalten |
+| `R` | Referentenansicht (Presenter Mode) ein-/ausschalten |
+| `N` | Sprechernotizen-Overlay ein-/ausblenden |
+| `O` | Inhaltsverzeichnis / Themenmenü öffnen oder schließen |
+| `E` | Aktuelle Folie im Unified Studio Editor öffnen (bei Spec-Decks) |
+| `Esc` | Aktives Overlay schließen / Vollbild oder Referentenansicht beenden |
 
 ---
 
@@ -234,29 +255,22 @@ Details zur Bedienung, allen Modalen und Tastenkürzeln stehen in [WYSIWYG-EDITO
 ### Dev-Server (`bin/showkit-dev.js`)
 
 ```bash
-node bin/showkit-dev.js <deck-ordner> [port] [--open|-o]
+node bin/showkit-dev.js [deck-ordner] [port] [--open|-o] [--home]
 ```
 
-- **Automatischer Port-Fallback**: Bindet auf `127.0.0.1` (Standardport `4173`). Ist der Zielport belegt (`EADDRINUSE`), weicht der Server automatisch auf den nächsten freien Port (`4174`, `4175`, ..., bis zu 15 Versuche) aus und protokolliert dies in der Konsole.
-
-Endpunkte im laufenden Dev-Server:
-- `/` und `/?s=<index>`: Präsentationsansicht (automatische Erkennung von `deck-spec.json` vs. `deck.js`, inkl. `#editBtn` / Taste `E` bei Spec-Decks)
-- `/?edit`, `/?edit=1`, `/?edit=2`: Einheitlicher Unified Studio Editor (`src/editor-wysiwyg.js`)
-- `PUT /__save`: Speichert Spec-Änderungen direkt nach `deck-spec.json`
-- `GET /__git` & `POST /__git`: Git-Branch, Status, Commit-Historie (`commits`), Snapshot-Commits (`action: 'commit'`) und Ein-Klick-Wiederherstellung (`action: 'restore'`) ohne Shell-Interpolation (`execFileSync`)
-- `GET /__export?format=html|pdf|pptx`: Live-Export aus dem laufenden Dev-Server (HTML zero-dep, PDF/PPTX via Playwright)
-- `GET /__sse`: Server-Sent Events für automatisches Live-Reload bei Dateiänderungen
+- Bindet ausschließlich auf `127.0.0.1` (Standardport `4173`, automatischer Fallback auf freie Folgeports bei `EADDRINUSE`).
+- Endpunkte: `/`, `/?s=<idx>`, `/?fs=1`, `/?presenter=1`, `/?home=1`, `/?edit`, `PUT /__save`, `GET/POST /__git`, `/__decks/*`, `GET /__export?format=html|pdf|pptx`, `GET /__sse`.
 
 ### Export-CLI (`bin/showkit-export.js` & `src/export.js`)
 
 ```bash
-# Eigenständige Single-File HTML-Datei (zero-dep, exportSpecHtml kopiert nur src/)
+# Eigenständige Single-File HTML-Datei (zero-dep)
 node bin/showkit-export.js examples/spec-demo --out dist/spec-demo.html
 
 # PDF-Export (benötigt Playwright + Chromium)
 node bin/showkit-export.js examples/spec-demo --pdf dist/spec-demo.pdf
 
-# 16:9 OOXML PowerPoint-Export (High-DPI Slide-Screenshots via Playwright, zero-dep ZIP/OOXML-Packer)
+# 16:9 OOXML PowerPoint-Export (benötigt Playwright + Chromium)
 node bin/showkit-export.js examples/spec-demo --pptx dist/spec-demo.pptx
 
 # Alle drei Formate in einem Lauf + eigener Titel
@@ -267,46 +281,36 @@ node bin/showkit-export.js examples/spec-demo \
 
 ---
 
-## Tastatursteuerung im Präsentationsmodus
-
-| Taste | Aktion |
-|---|---|
-| `→` / `←` | Nächstes / vorheriges Thema |
-| `↓` / `Space` / `Bild↓` | Nächste Detail-Folie |
-| `↑` / `Bild↑` | Vorherige Detail-Folie |
-| `Pos1` / `Ende` | Erstes / letztes Thema |
-| `O` | Inhaltsverzeichnis / Themenmenü öffnen oder schließen |
-| `F` | Vollbild umschalten |
-| `E` | Aktuelle Folie im Unified Studio Editor öffnen (bei Spec-Decks) |
-| `Esc` | Inhaltsverzeichnis schließen |
-
----
-
 ## Projektstruktur
 
 ```text
 showkit/
 ├── bin/
-│   ├── showkit-dev.js          # Zero-dep Dev-Server: Unified ?edit, Port-Fallback, /__save, /__git, /__export, /__sse
+│   ├── showkit-dev.js          # Zero-dep Dev-Server: Studio, /__decks, /__save, /__git, /__export, /__sse
 │   └── showkit-export.js       # CLI für HTML-, PDF- & PPTX-Export
 ├── src/
-│   ├── engine.js               # Core-Engine (createShow, mount, dispose, setEditHandler, #editBtn/Taste E, Auto-Fit v5)
-│   ├── style.js                # THEME_DEFAULTS, applyTheme, Stage-/Flow-/Canvas-CSS
-│   ├── dom.js                  # DOM-/SVG-Hilfsfunktionen (el, S, nf, pct, chip)
+│   ├── engine.js               # Core-Engine (createShow, Auto-Fit v5, Vollbild, #presMode, BroadcastChannel)
+│   ├── style.js                # THEME_DEFAULTS, applyTheme, Stage-/Flow-/Vollbild-/Presenter-CSS
+│   ├── dom.js                  # DOM-/SVG-/Markdown-Hilfsfunktionen (el, S, nf, pct, renderNotesMarkdown)
 │   ├── components.js           # UI-Komponenten (panel, cardsRow, table, stackRow, staircase, ...)
-│   ├── charts.js               # 11 SVG-Diagrammtypen + registerChart()
-│   ├── modules.js              # 13 deklarative Spec-Module + registerModule()
+│   ├── math-expr.js            # Sicherer Formel-Parser, Sampling, Regression, Nice-Ticks
+│   ├── chart-data.js           # CSV-/Excel-Parser, Tabellen-Link & Parameter-Auflösung
+│   ├── charts.js               # 12 SVG-Diagrammtypen (inkl. xyPlot) + registerChart()
+│   ├── modules.js              # 15 deklarative Spec-Module + registerModule()
 │   ├── spec.js                 # validateSpec(), Hybrid-Layout-Renderer (Flow & _editor Stage)
-│   ├── spec-deck.js            # Boot-Loader für Spec-Decks (bootSpec, mapGlobalSlideIndex, ?s= Deep-Link)
-│   ├── export.js               # Bundler + HTML-, PDF- & PPTX-Exporter (exportSpecHtml, buildPptxBuffer)
+│   ├── spec-deck.js            # Boot-Loader für Spec-Decks (?s=, ?fs=1, ?presenter=1)
+│   ├── export.js               # Bundler + HTML-, PDF- & PPTX-Exporter
 │   ├── editor.js               # Kompatibilitäts-Brücke (export * from './editor-wysiwyg.js')
-│   ├── editor-wysiwyg.js       # Unified Studio Editor (/?edit, Templates, Auto-Save, Git-Modal, Hilfe-Modal)
+│   ├── editor-wysiwyg.js       # Unified Studio Editor
 │   └── wysiwyg/
-│       ├── defaults.js         # 13 Modul-Defaults, 11 Chart-Defaults, 7 SLIDE_TEMPLATES, Stage 960x540
+│       ├── defaults.js         # 15 Modul-Defaults, 12 Chart-Defaults, Chart-Kategorien, 12 Slide- & 6 Deck-Templates
 │       ├── history.js          # Lossless Undo/Redo (max 50), Clipboard, alignModuleBounds, reorderModuleZ
-│       ├── canvas.js           # Live-Slide-Hauptbühne (.ed-live-stage), Fabric-Layer, Float-Toolbar, Inline-Edit
-│       ├── inspector.js        # Visueller Filmstreifen mit DnD, 3-Tab-Inspector inkl. Ausrichten & Ebene
-│       └── preview.js          # Echte ShowKit-Live-Vorschau (Split, Modal, renderSlideMiniPreview) + Markdown
+│       ├── canvas.js           # Live-Slide-Bühne, GPU-Drag, CSS-Grid/Snap, Float-Toolbar, Inline-Edit
+│       ├── inspector.js        # Visueller Filmstreifen + selektives Slide-Update + 3-Tab-Inspector
+│       ├── preview.js          # Split-/Modal-/Vollbild-/Presenter-Vorschau + Dual-Screen-Sync
+│       ├── startscreen.js      # Startbildschirm (?home=1) mit Vorlagen & Deck-Verwaltung
+│       ├── chart-overlay.js    # Doppelklick Plot-, Daten- & Formel-Studio
+│       └── chart-gallery.js    # Visuelle 12-Typen Diagramm-Galerie mit Live-Mini-SVGs
 ├── vendor/
 │   └── fabric.min.js           # Lokal vendoriertes Fabric.js 5.3.1 für Offline-WYSIWYG
 ├── examples/
@@ -314,20 +318,17 @@ showkit/
 │   ├── spec-demo/              # JSON-Spec Demo-Deck
 │   └── test/                   # Test-Spec-Deck für Verifizierung
 ├── test/
-│   ├── engine.test.js          # Core-Engine, dispose, Auto-Fit, #editBtn, Bundler Tests
-│   ├── spec.test.js            # Spec-Validierung, 13 Module, 11 Charts, Hybrid-Layout Tests
-│   ├── wysiwyg.test.js         # Defaults, 7 Templates, History, Alignment & Z-Order Tests
-│   ├── editor-wysiwyg.test.mjs # Studio-Editor-Integrationstests (inkl. editor.js Re-Export)
+│   ├── engine.test.js          # Core-Engine, Vollbild, Presenter, dispose, Auto-Fit, Bundler Tests
+│   ├── spec.test.js            # Spec-Validierung, 15 Module, 12 Charts, ?fs=1/?presenter=1, Export Tests
+│   ├── wysiwyg.test.js         # Defaults, Templates, History, Charts, Galerie & Performance-Helfer Tests
+│   ├── editor-wysiwyg.test.mjs # Studio-Editor-Integrations- & Hygiene-Tests
 │   ├── mock.js                 # Leichtgewichtiger DOM-Mock für Node-Tests
 │   └── e2e/
-│       └── wysiwyg.spec.mjs    # Playwright E2E-Browser-Tests (Unified Editor, Git, Port-Fallback, Live-Stage)
+│       └── wysiwyg.spec.mjs    # Playwright E2E-Browser-Tests
 ├── deploy/
 │   └── showkit-dev.service     # Beispiel-systemd-Unit für Dauerbetrieb
-└── docs/
-    ├── ARCHITECTURE.md         # System- und Studio-Editor-Architektur
-    ├── PLAN.md                 # Umsetzungsplan v2.0.0 & Ausblick
-    ├── TODO.md                 # Aufgabenstatus & v2.1+ Backlog
-    └── CHANGELOG.md            # Release-Historie inkl. [2.0.0]
+├── LICENSE                     # MIT-Lizenz
+└── README.md
 ```
 
 ---
@@ -346,20 +347,3 @@ npm run test:wysiwyg
 # Browser-E2E-Tests mit Playwright (benötigt npm install)
 npm run test:e2e
 ```
-
----
-
-## Systemintegration (VS Code & systemd)
-
-- **VS Code Tasks**: Über [`.vscode/tasks.json`](.vscode/tasks.json) lässt sich der Dev-Server direkt als Background-Task aus dem Editor starten.
-- **systemd Service**: Für den Einsatz als dauerhafter Präsentations-/Editor-Dienst auf Linux liegt unter [`deploy/showkit-dev.service`](deploy/showkit-dev.service) eine vorkonfigurierte Unit-Datei.
-
----
-
-## Weiterführende Dokumentation
-
-- [QUICKSTART.md](QUICKSTART.md) - 5-Minuten-Einstieg für CLI, JSON-Specs und Unified Studio Editor
-- [WYSIWYG-EDITOR-DOKUMENTATION.md](WYSIWYG-EDITOR-DOKUMENTATION.md) - Detailliertes Handbuch für `/?edit`
-- [KNOWLEDGE.md](KNOWLEDGE.md) - Architekturprinzipien, Auto-Fit v5 und Projektwissen
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Detaillierte Architektur von Engine, Spec-System, Editor, Git-API und Export
-- [docs/CHANGELOG.md](docs/CHANGELOG.md) - Änderungen in ShowKit v2.0.0
