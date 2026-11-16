@@ -72,6 +72,7 @@ import { validateSpec, renderSlideBody } from '../src/spec.js';
 import { moduleKinds, renderModule, applyTextStyle } from '../src/modules.js';
 import { chart, chartKinds } from '../src/charts.js';
 import { createChartMiniThumb, openChartGalleryModal } from '../src/wysiwyg/chart-gallery.js';
+import { updateActiveOutlineSlide, updateInspectorBounds } from '../src/wysiwyg/inspector.js';
 import {
   compileMathExpr,
   validateMathExpr,
@@ -969,6 +970,50 @@ A('def  MODULE_CATEGORIES enthaelt alle 15 Module ohne Luecke',
   const overlay = openChartGalleryModal({ mode: 'insert' });
   A('gal  openChartGalleryModal erstellt Gallery-Overlay sicher im DOM',
     Boolean(overlay) && String(overlay.className).includes('ed-chart-gallery-overlay'));
+}
+
+// ============================================================================
+// 16. Performance: Inkrementelle Inspector-Bounds & aktives Outline-Thumbnail
+// ============================================================================
+
+{
+  const inpX = mkEl('input'); inpX.dataset = { boundKey: 'x' }; inpX.value = '10';
+  const inpY = mkEl('input'); inpY.dataset = { boundKey: 'y' }; inpY.value = '20';
+  const inpW = mkEl('input'); inpW.dataset = { boundKey: 'w' }; inpW.value = '300';
+  const inpH = mkEl('input'); inpH.dataset = { boundKey: 'h' }; inpH.value = '120';
+  const inspBox = mkEl('div');
+  inspBox.querySelectorAll = (sel) => (sel.includes('data-bound-key') ? [inpX, inpY, inpW, inpH] : []);
+  const patched = updateInspectorBounds(inspBox, { x: 145, y: 88, w: 420, h: 165 });
+  A('perf updateInspectorBounds patcht X/Y/B/H-Inputs direkt ohne DOM-Neuaufbau',
+    patched && inpX.value === '145' && inpY.value === '88' && inpW.value === '420' && inpH.value === '165');
+
+  const thumb0 = mkEl('div');
+  const thumb1 = mkEl('div');
+  const untouchedMarker = mkEl('span');
+  thumb1.appendChild(untouchedMarker);
+  const count0 = mkEl('span'); count0.textContent = '1';
+  const title0 = mkEl('span'); title0.textContent = 'Alt';
+  const slide0Item = mkEl('div');
+  slide0Item.querySelector = (sel) => {
+    if (sel === '.ed-slide-thumb') return thumb0;
+    if (sel === '.ed-slide-count') return count0;
+    if (sel === '.ed-slide-title') return title0;
+    return null;
+  };
+  const outBox = mkEl('div');
+  outBox.querySelector = (sel) => (sel === '.ed-slide-item[data-topic="0"][data-slide="0"]' ? slide0Item : null);
+  const perfSpec = {
+    topics: [{
+      name: 'T1',
+      slides: [
+        { title: 'Neu', modules: [{ type: 'heading', text: 'Hi' }, { type: 'paragraph', html: 'A' }] },
+        { title: 'Unveraendert', modules: [{ type: 'heading', text: 'F2' }] }
+      ]
+    }]
+  };
+  const outOk = updateActiveOutlineSlide(outBox, { spec: perfSpec, curTopic: 0, curSlide: 0 });
+  A('perf updateActiveOutlineSlide aktualisiert gezielt nur die aktive Folie im Filmstreifen',
+    outOk && thumb0.children.length > 0 && count0.textContent === '2' && title0.textContent === 'Neu' && thumb1.children[0] === untouchedMarker);
 }
 
 // ============================================================================

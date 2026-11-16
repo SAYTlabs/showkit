@@ -1252,8 +1252,27 @@ const LIVE_STAGE_CSS = `
     text-align: center; align-items: center; justify-content: center;
   }
   .ed-stage-shell .canvas-container {
-    position: relative !important; z-index: 2; border: 1px solid #334155;
+    position: relative !important; z-index: 3; border: 1px solid #334155;
     border-radius: 6px; overflow: hidden;
+  }
+  .ed-guide-layer {
+    position: absolute; top: 0; left: 0; width: 960px; height: 540px;
+    transform-origin: top left; pointer-events: none; z-index: 2;
+  }
+  .ed-grid-overlay {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.28;
+    background-image:
+      linear-gradient(to right, rgba(148, 163, 184, 0.26) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(148, 163, 184, 0.26) 1px, transparent 1px);
+  }
+  .ed-grid-overlay.hidden { display: none; }
+  .ed-snap-line-x {
+    position: absolute; top: 0; bottom: 0; left: 0; width: 0; display: none;
+    border-left: 1px dashed #38bdf8; pointer-events: none;
+  }
+  .ed-snap-line-y {
+    position: absolute; left: 0; right: 0; top: 0; height: 0; display: none;
+    border-top: 1px dashed #38bdf8; pointer-events: none;
   }
   .ed-title-edit-pill {
     position: absolute; top: 6px; right: 10px; z-index: 14;
@@ -1388,7 +1407,8 @@ export function createCanvasController(opts = {}) {
     onDuplicateModule: typeof opts.onDuplicateModule === 'function',
     onDeleteModule: typeof opts.onDeleteModule === 'function',
     onInlineEdit: typeof opts.onInlineEdit === 'function',
-    onSlideTitleEdit: typeof opts.onSlideTitleEdit === 'function'
+    onSlideTitleEdit: typeof opts.onSlideTitleEdit === 'function',
+    onLiveBounds: typeof opts.onLiveBounds === 'function'
   };
   const callbacks = {
     onSelect: opts.onSelect || (() => {}),
@@ -1403,21 +1423,30 @@ export function createCanvasController(opts = {}) {
     onDuplicateModule: opts.onDuplicateModule || (() => {}),
     onDeleteModule: opts.onDeleteModule || (() => {}),
     onInlineEdit: opts.onInlineEdit || (() => {}),
-    onSlideTitleEdit: opts.onSlideTitleEdit || (() => {})
+    onSlideTitleEdit: opts.onSlideTitleEdit || (() => {}),
+    onLiveBounds: opts.onLiveBounds || (() => {})
   };
 
   let areaEl = null;
   let stageShellEl = null;
   let liveStageEl = null;
+  let guideLayerEl = null;
+  let gridOverlayEl = null;
+  let snapLineXEl = null;
+  let snapLineYEl = null;
   let titlePillEl = null;
   let floatToolbarEl = null;
   let inlineOverlayEl = null;
   let canvas = null;
   let objects = []; // { id, kind, cfg, fabricObj }
   let liveModuleEls = new Map();
+  let liveStageModulesEl = null;
   let selectedId = null;
   let selectedIds = new Set();
   let multiDragOrigin = null;
+  let isInteracting = false;
+  let lastMoveStageX = null;
+  let lastMoveStageY = null;
   let zoom = 1;
   let gridEnabled = true;
   let snapEnabled = true;
@@ -1461,6 +1490,7 @@ export function createCanvasController(opts = {}) {
     if (!liveStageEl) return;
     liveStageEl.innerHTML = '';
     liveModuleEls.clear();
+    liveStageModulesEl = null;
 
     const mergedTheme = resolveStageTheme();
     applyTheme(liveStageEl, mergedTheme);
@@ -1497,6 +1527,7 @@ export function createCanvasController(opts = {}) {
 
     const stage = document.createElement('div');
     stage.className = 'wysiwyg-stage-runtime ed-live-modules';
+    liveStageModulesEl = stage;
     const slideModSpecs = objects.map((o) => ({ type: o.kind, ...deepClone(o.cfg), _canvasId: o.id }));
     const slideParams = {};
     slideModSpecs.forEach((m) => {
@@ -1511,7 +1542,7 @@ export function createCanvasController(opts = {}) {
     stage._showkitParams = slideParams;
     const liveCtx = { modules: slideModSpecs, bodyEl: stage, params: slideParams, staticOnly: true };
 
-    objects.forEach((item) => {
+    objects.forEach((item, idx) => {
       const dims = calcScaledDimensions(item.fabricObj);
       const bx = Math.round(item.fabricObj.left ?? 0);
       const by = Math.round(item.fabricObj.top ?? 0);
@@ -1521,13 +1552,18 @@ export function createCanvasController(opts = {}) {
       const wrap = document.createElement('div');
       wrap.className = 'wysiwyg-module-runtime';
       wrap.dataset.modId = item.id;
+      wrap._baseX = bx;
+      wrap._baseY = by;
+      wrap._baseW = bw;
+      wrap._baseH = bh;
       wrap.style.left = bx + 'px';
       wrap.style.top = by + 'px';
       wrap.style.width = bw + 'px';
       wrap.style.height = bh + 'px';
       wrap.style.overflow = 'hidden';
 
-      const modSpec = { type: item.kind, ...deepClone(item.cfg) };
+      const modSpec = { ...slideModSpecs[idx] };
+      delete modSpec._canvasId;
       let node;
       try {
         node = renderModule(modSpec, liveCtx);
@@ -1552,6 +1588,39 @@ export function createCanvasController(opts = {}) {
     syncMultiSelectVisuals();
   }
 
+  function refreshSingleLiveModule(item) {
+    if (!item || !liveStageModulesEl) {
+      renderLiveStage();
+      return;
+    }
+    const hasLinkedDeps = objects.some(
+      (o) => o.kind === 'table' || o.kind === 'paramControls' || (o.kind === 'chart' && o.cfg?.cfg?.source?.type === 'table')
+    );
+    const wrap = liveModuleEls.get(item.id);
+    if (hasLinkedDeps || !wrap) {
+      renderLiveStage();
+      return;
+    }
+    syncLiveModuleRect(item, false);
+    const liveCtx = { modules: [], bodyEl: liveStageModulesEl, params: liveStageModulesEl._showkitParams || {}, staticOnly: true };
+    const modSpec = { type: item.kind, ...deepClone(item.cfg) };
+    let node;
+    try {
+      node = renderModule(modSpec, liveCtx);
+    } catch (err) {
+      node = document.createElement('div');
+      node.className = 'panel';
+      node.style.borderColor = '#f87171';
+      node.style.color = '#f87171';
+      node.style.padding = '8px';
+      node.style.fontSize = '12px';
+      node.textContent = `${MODULE_NAMES[item.kind] || item.kind}: ${err.message}`;
+    }
+    wrap.innerHTML = '';
+    wrap.appendChild(node);
+    syncMultiSelectVisuals();
+  }
+
   function syncMultiSelectVisuals() {
     objects.forEach((o) => {
       const isSel = selectedIds.has(o.id) || o.id === selectedId;
@@ -1572,21 +1641,40 @@ export function createCanvasController(opts = {}) {
     if (canvas) canvas.requestRenderAll?.();
   }
 
-  function syncLiveModuleRect(item) {
+  function syncLiveModuleRect(item, useTransformDuringDrag = false) {
     if (!item) return;
     const el = liveModuleEls.get(item.id);
     if (!el) return;
+    if (useTransformDuringDrag) {
+      const bx = el._baseX ?? 0;
+      const by = el._baseY ?? 0;
+      const dx = Math.round(item.fabricObj.left ?? 0) - bx;
+      const dy = Math.round(item.fabricObj.top ?? 0) - by;
+      el.style.willChange = 'transform';
+      el.style.transform = (dx || dy) ? `translate3d(${dx}px, ${dy}px, 0)` : '';
+      return;
+    }
+    el.style.willChange = '';
+    el.style.transform = '';
     const dims = calcScaledDimensions(item.fabricObj);
-    el.style.left = Math.round(item.fabricObj.left ?? 0) + 'px';
-    el.style.top = Math.round(item.fabricObj.top ?? 0) + 'px';
-    el.style.width = Math.max(40, dims.w) + 'px';
-    el.style.height = Math.max(28, dims.h) + 'px';
+    const nx = Math.round(item.fabricObj.left ?? 0);
+    const ny = Math.round(item.fabricObj.top ?? 0);
+    const nw = Math.max(40, dims.w);
+    const nh = Math.max(28, dims.h);
+    el._baseX = nx;
+    el._baseY = ny;
+    el._baseW = nw;
+    el._baseH = nh;
+    el.style.left = nx + 'px';
+    el.style.top = ny + 'px';
+    el.style.width = nw + 'px';
+    el.style.height = nh + 'px';
   }
 
   function updateFloatToolbar() {
     if (!floatToolbarEl) return;
     const item = objects.find((o) => o.id === selectedId);
-    if (!item || inlineOverlayEl) {
+    if (!item || inlineOverlayEl || isInteracting) {
       floatToolbarEl.style.display = 'none';
       return;
     }
@@ -2248,76 +2336,40 @@ export function createCanvasController(opts = {}) {
   }
 
   function clearSnapLines() {
-    if (!canvas || !snapLines.length) return;
-    snapLines.forEach((l) => canvas.remove(l));
-    snapLines = [];
+    if (snapLineXEl) snapLineXEl.style.display = 'none';
+    if (snapLineYEl) snapLineYEl.style.display = 'none';
   }
 
   function showSnapLines(xs, ys) {
-    clearSnapLines();
-    if (!canvas) return;
-    const stroke = themeColors.accent || themeColors.blue || '#38bdf8';
-    xs.forEach((x) => {
-      const line = new fabricLib.Line([x, 0, x, STAGE_HEIGHT], {
-        stroke,
-        strokeWidth: 1,
-        strokeDashArray: [4, 4],
-        selectable: false,
-        evented: false,
-        excludeFromExport: true
-      });
-      snapLines.push(line);
-      canvas.add(line);
-    });
-    ys.forEach((y) => {
-      const line = new fabricLib.Line([0, y, STAGE_WIDTH, y], {
-        stroke,
-        strokeWidth: 1,
-        strokeDashArray: [4, 4],
-        selectable: false,
-        evented: false,
-        excludeFromExport: true
-      });
-      snapLines.push(line);
-      canvas.add(line);
-    });
+    if (snapLineXEl) {
+      if (xs.length) {
+        snapLineXEl.style.transform = `translate3d(${Math.round(xs[0])}px, 0, 0)`;
+        snapLineXEl.style.display = 'block';
+      } else {
+        snapLineXEl.style.display = 'none';
+      }
+    }
+    if (snapLineYEl) {
+      if (ys.length) {
+        snapLineYEl.style.transform = `translate3d(0, ${Math.round(ys[0])}px, 0)`;
+        snapLineYEl.style.display = 'block';
+      } else {
+        snapLineYEl.style.display = 'none';
+      }
+    }
   }
 
   function clearGrid() {
-    if (!canvas || !gridLines.length) return;
-    gridLines.forEach((l) => canvas.remove(l));
-    gridLines = [];
+    if (gridOverlayEl && gridOverlayEl.classList) {
+      gridOverlayEl.classList.add('hidden');
+    }
   }
 
   function drawGrid() {
-    clearGrid();
-    if (!canvas || !gridEnabled) return;
-    const stroke = themeColors.line || '#22304d';
-    for (let x = GRID_SIZE; x < STAGE_WIDTH; x += GRID_SIZE) {
-      const l = new fabricLib.Line([x, 0, x, STAGE_HEIGHT], {
-        stroke,
-        strokeWidth: x === STAGE_WIDTH / 2 ? 1 : 0.5,
-        opacity: x === STAGE_WIDTH / 2 ? 0.35 : 0.18,
-        selectable: false,
-        evented: false,
-        excludeFromExport: true
-      });
-      gridLines.push(l);
-      canvas.add(l);
-      canvas.sendToBack(l);
-    }
-    for (let y = GRID_SIZE; y < STAGE_HEIGHT; y += GRID_SIZE) {
-      const l = new fabricLib.Line([0, y, STAGE_WIDTH, y], {
-        stroke,
-        strokeWidth: y === STAGE_HEIGHT / 2 ? 1 : 0.5,
-        opacity: y === STAGE_HEIGHT / 2 ? 0.35 : 0.18,
-        selectable: false,
-        evented: false,
-        excludeFromExport: true
-      });
-      gridLines.push(l);
-      canvas.add(l);
-      canvas.sendToBack(l);
+    if (!gridOverlayEl) return;
+    gridOverlayEl.style.backgroundSize = `${GRID_SIZE}px ${GRID_SIZE}px`;
+    if (gridOverlayEl.classList) {
+      gridOverlayEl.classList.toggle('hidden', !gridEnabled);
     }
   }
 
@@ -2331,6 +2383,9 @@ export function createCanvasController(opts = {}) {
     }
     if (liveStageEl) {
       liveStageEl.style.transform = `scale(${zoom})`;
+    }
+    if (guideLayerEl) {
+      guideLayerEl.style.transform = `scale(${zoom})`;
     }
     canvas.setDimensions({ width: scaledW, height: scaledH });
     canvas.setViewportTransform([zoom, 0, 0, zoom, 0, 0]);
@@ -2357,15 +2412,36 @@ export function createCanvasController(opts = {}) {
   function handleObjectMoving(e) {
     const obj = e.target;
     if (!obj) return;
+    if (!isInteracting) {
+      isInteracting = true;
+      if (floatToolbarEl) floatToolbarEl.style.display = 'none';
+    }
     const item = objects.find((o) => o.fabricObj === obj);
+    const { w, h } = calcScaledDimensions(obj);
     if (!snapEnabled) {
       clearSnapLines();
-      if (item) syncLiveModuleRect(item);
-      updateFloatToolbar();
+      if (item) {
+        syncLiveModuleRect(item, true);
+        if (multiDragOrigin && multiDragOrigin.primaryId === item.id && selectedIds.size > 1) {
+          const dx = Math.round(obj.left) - multiDragOrigin.startX;
+          const dy = Math.round(obj.top) - multiDragOrigin.startY;
+          multiDragOrigin.peers.forEach((peerPos, peerId) => {
+            const peer = objects.find((o) => o.id === peerId);
+            if (peer && peer.fabricObj) {
+              peer.fabricObj.set({
+                left: Math.round(peerPos.x + dx),
+                top: Math.round(peerPos.y + dy)
+              });
+              peer.fabricObj.setCoords();
+              syncLiveModuleRect(peer, true);
+            }
+          });
+        }
+        callbacks.onLiveBounds(item, { x: Math.round(obj.left ?? 0), y: Math.round(obj.top ?? 0), w, h });
+      }
       return;
     }
 
-    const { w, h } = calcScaledDimensions(obj);
     const left = obj.left;
     const centerX = left + w / 2;
     const right = left + w;
@@ -2441,13 +2517,15 @@ export function createCanvasController(opts = {}) {
       }
     }
 
-    obj.set({ left: Math.round(snapX), top: Math.round(snapY) });
+    const finalLeft = Math.round(snapX);
+    const finalTop = Math.round(snapY);
+    obj.set({ left: finalLeft, top: finalTop });
     showSnapLines(guideX, guideY);
     if (item) {
-      syncLiveModuleRect(item);
+      syncLiveModuleRect(item, true);
       if (multiDragOrigin && multiDragOrigin.primaryId === item.id && selectedIds.size > 1) {
-        const dx = Math.round(obj.left) - multiDragOrigin.startX;
-        const dy = Math.round(obj.top) - multiDragOrigin.startY;
+        const dx = finalLeft - multiDragOrigin.startX;
+        const dy = finalTop - multiDragOrigin.startY;
         multiDragOrigin.peers.forEach((peerPos, peerId) => {
           const peer = objects.find((o) => o.id === peerId);
           if (peer && peer.fabricObj) {
@@ -2456,27 +2534,32 @@ export function createCanvasController(opts = {}) {
               top: Math.round(peerPos.y + dy)
             });
             peer.fabricObj.setCoords();
-            syncLiveModuleRect(peer);
+            syncLiveModuleRect(peer, true);
           }
         });
       }
+      callbacks.onLiveBounds(item, { x: finalLeft, y: finalTop, w, h });
     }
-    updateFloatToolbar();
   }
 
   function handleObjectModified(e) {
+    isInteracting = false;
     clearSnapLines();
     const obj = e.target;
     const item = objects.find((o) => o.fabricObj === obj);
-    if (!item) return;
+    if (!item) {
+      updateFloatToolbar();
+      return;
+    }
 
     const { w, h } = calcScaledDimensions(obj);
     const clampedW = Math.max(40, w);
     const clampedH = Math.max(28, h);
     const left = Math.round(obj.left);
     const top = Math.round(obj.top);
+    const isResize = Math.abs((obj.scaleX || 1) - 1) > 0.01 || Math.abs((obj.scaleY || 1) - 1) > 0.01;
 
-    if (Math.abs((obj.scaleX || 1) - 1) > 0.01 || Math.abs((obj.scaleY || 1) - 1) > 0.01) {
+    if (isResize) {
       withSuppressedSelection(() => {
         const idx = canvas.getObjects().indexOf(obj);
         const rebuilt = createLiveModuleHandle(fabricLib, item.kind, clampedW, clampedH, themeColors, { left, top });
@@ -2486,15 +2569,25 @@ export function createCanvasController(opts = {}) {
         if (idx >= gridLines.length) canvas.moveTo(rebuilt, idx);
         canvas.setActiveObject(rebuilt);
       });
+      refreshSingleLiveModule(item);
     } else {
       obj.set({ left, top });
       obj.setCoords();
+      syncLiveModuleRect(item, false);
+      if (multiDragOrigin && multiDragOrigin.primaryId === item.id && selectedIds.size > 1) {
+        multiDragOrigin.peers.forEach((_, peerId) => {
+          const peer = objects.find((o) => o.id === peerId);
+          if (peer) syncLiveModuleRect(peer, false);
+        });
+      }
     }
-    renderLiveStage();
     canvas.renderAll();
     updateFloatToolbar();
-    callbacks.onSelect(item);
-    callbacks.onChange({ reason: 'modified', item });
+    if (selectedId !== item.id) {
+      selectedId = item.id;
+      callbacks.onSelect(item);
+    }
+    callbacks.onChange({ reason: isResize ? 'modified' : 'moved', item });
   }
 
   function buildFloatToolbar() {
@@ -2659,9 +2752,19 @@ export function createCanvasController(opts = {}) {
       openInlineSlideTitleEditor();
     });
 
+    guideLayerEl = document.createElement('div');
+    guideLayerEl.className = 'ed-guide-layer';
+    gridOverlayEl = document.createElement('div');
+    gridOverlayEl.className = 'ed-grid-overlay';
+    snapLineXEl = document.createElement('div');
+    snapLineXEl.className = 'ed-snap-line-x';
+    snapLineYEl = document.createElement('div');
+    snapLineYEl.className = 'ed-snap-line-y';
+    guideLayerEl.append(gridOverlayEl, snapLineXEl, snapLineYEl);
+
     floatToolbarEl = buildFloatToolbar();
 
-    stageShellEl.append(liveStageEl, canvasEl, titlePillEl, floatToolbarEl);
+    stageShellEl.append(liveStageEl, guideLayerEl, canvasEl, titlePillEl, floatToolbarEl);
     areaEl.appendChild(stageShellEl);
 
     if (!fabricLib && typeof window !== 'undefined') fabricLib = window.fabric;
@@ -2671,11 +2774,12 @@ export function createCanvasController(opts = {}) {
       height: STAGE_HEIGHT,
       backgroundColor: 'rgba(0,0,0,0)',
       selection: true,
-      preserveObjectStacking: true
+      preserveObjectStacking: true,
+      enableRetinaScaling: false
     });
     if (canvas.wrapperEl) {
       canvas.wrapperEl.style.position = 'relative';
-      canvas.wrapperEl.style.zIndex = '2';
+      canvas.wrapperEl.style.zIndex = '3';
     }
     window.__showkitCanvas = canvas;
 
@@ -2768,25 +2872,40 @@ export function createCanvasController(opts = {}) {
     });
     canvas.on('object:moving', handleObjectMoving);
     canvas.on('object:scaling', (e) => {
+      if (!isInteracting) {
+        isInteracting = true;
+        if (floatToolbarEl) floatToolbarEl.style.display = 'none';
+      }
       const found = objects.find((o) => o.fabricObj === e?.target || o.id === selectedId);
       if (found) {
-        syncLiveModuleRect(found);
-        updateFloatToolbar();
-        callbacks.onSelect(found);
+        syncLiveModuleRect(found, false);
+        const dims = calcScaledDimensions(found.fabricObj);
+        callbacks.onLiveBounds(found, {
+          x: Math.round(found.fabricObj.left ?? 0),
+          y: Math.round(found.fabricObj.top ?? 0),
+          w: Math.max(40, dims.w),
+          h: Math.max(28, dims.h)
+        });
       }
     });
     canvas.on('object:modified', handleObjectModified);
     canvas.on('mouse:up', () => {
       multiDragOrigin = null;
       clearSnapLines();
+      if (isInteracting) {
+        isInteracting = false;
+        updateFloatToolbar();
+      }
     });
     canvas.on('mouse:over', (e) => {
+      if (isInteracting) return;
       if (e?.target?._guideRect) {
         e.target._guideRect.set({ opacity: 0.85, strokeDashArray: null });
         canvas.requestRenderAll?.();
       }
     });
     canvas.on('mouse:out', (e) => {
+      if (isInteracting) return;
       if (e?.target?._guideRect) {
         e.target._guideRect.set({ opacity: 0.25, strokeDashArray: [4, 4] });
         canvas.requestRenderAll?.();
@@ -2794,7 +2913,7 @@ export function createCanvasController(opts = {}) {
       if (headerEl) headerEl.classList.remove('ed-header-hover');
     });
     canvas.on('mouse:move', (e) => {
-      if (!headerEl) return;
+      if (!headerEl || isInteracting) return;
       if (e?.target) {
         headerEl.classList.remove('ed-header-hover');
         return;
@@ -3061,7 +3180,7 @@ export function createCanvasController(opts = {}) {
     return item;
   }
 
-  function updateModuleVisual(id, newPosOrSize = null) {
+  function updateModuleVisual(id, newPosOrSize = null, visualOpts = {}) {
     const item = objects.find((o) => o.id === id);
     if (!item || !canvas) return null;
     const curDims = calcScaledDimensions(item.fabricObj);
@@ -3069,8 +3188,10 @@ export function createCanvasController(opts = {}) {
     const top = Math.round(newPosOrSize?.y ?? item.fabricObj.top);
     const w = Math.max(40, Math.round(newPosOrSize?.w ?? curDims.w));
     const h = Math.max(28, Math.round(newPosOrSize?.h ?? curDims.h));
+    const sizeChanged = w !== curDims.w || h !== curDims.h;
+    const contentChanged = newPosOrSize === null || Boolean(visualOpts?.cfgChanged);
 
-    if (w !== curDims.w || h !== curDims.h) {
+    if (sizeChanged) {
       withSuppressedSelection(() => {
         const stackIdx = canvas.getObjects().indexOf(item.fabricObj);
         const wasSelected = selectedId === id;
@@ -3086,7 +3207,11 @@ export function createCanvasController(opts = {}) {
       item.fabricObj.set({ left, top });
       item.fabricObj.setCoords();
     }
-    renderLiveStage();
+    if (sizeChanged || contentChanged) {
+      refreshSingleLiveModule(item);
+    } else {
+      syncLiveModuleRect(item, false);
+    }
     canvas.renderAll();
     updateFloatToolbar();
     return item;
@@ -3378,12 +3503,18 @@ export function createCanvasController(opts = {}) {
     }
     objects = [];
     liveModuleEls.clear();
+    liveStageModulesEl = null;
     gridLines = [];
     snapLines = [];
     stageShellEl = null;
     liveStageEl = null;
+    guideLayerEl = null;
+    gridOverlayEl = null;
+    snapLineXEl = null;
+    snapLineYEl = null;
     titlePillEl = null;
     floatToolbarEl = null;
+    isInteracting = false;
   }
 
   return {
@@ -3412,7 +3543,7 @@ export function createCanvasController(opts = {}) {
     zoomOut: () => setZoom(zoom - ZOOM_STEP),
     resetZoom: () => setZoom(1),
     fitToView,
-    setGridEnabled: (v) => { gridEnabled = !!v; if (gridEnabled) drawGrid(); else clearGrid(); canvas && canvas.renderAll(); },
+    setGridEnabled: (v) => { gridEnabled = !!v; if (gridEnabled) drawGrid(); else clearGrid(); },
     isGridEnabled: () => gridEnabled,
     setSnapEnabled: (v) => { snapEnabled = !!v; },
     isSnapEnabled: () => snapEnabled,

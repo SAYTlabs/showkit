@@ -1920,6 +1920,81 @@ async function main() {
       JSON.stringify({ studioFsInfo, studioFsClosedAfterEsc, presCleanFs, presFsExited, presModeBefore, posAfterNext, presClosed }));
   }
 
+  // 12j. Drag & Move Performance-Invarianten: GPU-Transform waehrend Drag, In-Place-Drop & gezieltes Outline-Update
+  {
+    await page.goto(`${BASE}/?edit=2&s=2`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.ed-live-modules .wysiwyg-module-runtime', { timeout: 8000 });
+    await page.waitForSelector('.ed-outline .ed-slide-item', { timeout: 8000 });
+
+    const beforeRefs = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const groups = c.getObjects().filter((o) => o && o.type === 'group');
+      const obj = groups[groups.length - 1];
+      if (!obj) return null;
+      const idx = groups.indexOf(obj);
+      c.setActiveObject(obj);
+      c.renderAll();
+      window.__e2eModWraps = [...document.querySelectorAll('.ed-live-modules .wysiwyg-module-runtime')];
+      window.__e2eDragIdx = idx;
+      window.__e2eOtherThumb = document.querySelectorAll('.ed-outline .ed-slide-item .ed-slide-thumb')[0] || null;
+      const rect = c.upperCanvasEl.getBoundingClientRect();
+      const vpt = c.viewportTransform;
+      return {
+        hasGridCss: Boolean(document.querySelector('.ed-grid-overlay')),
+        hasSnapX: Boolean(document.querySelector('.ed-snap-line-x')),
+        hasSnapY: Boolean(document.querySelector('.ed-snap-line-y')),
+        wrapCount: window.__e2eModWraps.length,
+        startLeft: Math.round(obj.left || 0),
+        dragX: rect.left + (obj.left + obj.getScaledWidth() / 2) * vpt[0],
+        dragY: rect.top + (obj.top + obj.getScaledHeight() / 2) * vpt[3]
+      };
+    });
+
+    await page.mouse.move(beforeRefs.dragX, beforeRefs.dragY);
+    await page.mouse.down();
+    await page.mouse.move(beforeRefs.dragX + 60, beforeRefs.dragY + 30);
+    const duringDrag = await page.evaluate(() => ({
+      hasTransform: [...document.querySelectorAll('.ed-live-modules .wysiwyg-module-runtime')]
+        .some((el) => String(el.style?.transform || '').includes('translate3d')),
+      toolbarHiddenDuringDrag: getComputedStyle(document.querySelector('.ed-float-toolbar')).display === 'none'
+    }));
+    await page.mouse.up();
+    await page.waitForTimeout(220);
+
+    const afterDrop = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const obj = c.getActiveObject();
+      const curWraps = [...document.querySelectorAll('.ed-live-modules .wysiwyg-module-runtime')];
+      const sameModDom = curWraps.length === window.__e2eModWraps.length
+        && curWraps.every((el, idx) => el === window.__e2eModWraps[idx]);
+      const curOtherThumb = document.querySelectorAll('.ed-outline .ed-slide-item .ed-slide-thumb')[0] || null;
+      const xInp = document.querySelector('.ed-inspector .ed-pos-inp[data-bound-key="x"]');
+      return {
+        sameModDom,
+        sameOtherThumbDom: curOtherThumb === window.__e2eOtherThumb,
+        transformCleared: curWraps.every((el) => (el.style?.transform || '') === ''),
+        toolbarRestored: getComputedStyle(document.querySelector('.ed-float-toolbar')).display !== 'none',
+        movedLeft: Math.round(obj?.left || 0),
+        inspXValue: xInp ? Number(xInp.value) : null
+      };
+    });
+
+    // Raster-Toggle via Taste G schaltet .ed-grid-overlay.hidden um
+    await page.keyboard.press('g');
+    const gridHidden = await page.evaluate(() => Boolean(document.querySelector('.ed-grid-overlay.hidden')));
+    await page.keyboard.press('g');
+
+    ok('12j: GPU-Transform-Drag, In-Place-Drop ohne DOM-Rebuild, selektives Outline-Update & CSS-Grid-Toggle',
+      beforeRefs.hasGridCss && beforeRefs.hasSnapX && beforeRefs.hasSnapY
+      && duringDrag.hasTransform && duringDrag.toolbarHiddenDuringDrag
+      && afterDrop.sameModDom && afterDrop.sameOtherThumbDom
+      && afterDrop.transformCleared && afterDrop.toolbarRestored
+      && afterDrop.movedLeft !== beforeRefs.startLeft
+      && afterDrop.inspXValue === afterDrop.movedLeft
+      && gridHidden,
+      JSON.stringify({ beforeRefs, duringDrag, afterDrop, gridHidden }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

@@ -46,7 +46,12 @@ import {
   reorderModuleZ
 } from './wysiwyg/history.js';
 import { loadFabric, createCanvasController } from './wysiwyg/canvas.js';
-import { renderOutline, renderInspector } from './wysiwyg/inspector.js';
+import {
+  renderOutline,
+  updateActiveOutlineSlide,
+  renderInspector,
+  updateInspectorBounds
+} from './wysiwyg/inspector.js';
 import { createPreviewController, getGlobalSlideIndex, renderSlideMiniPreview } from './wysiwyg/preview.js';
 import { START_SCREEN_CSS, createStartScreenController } from './wysiwyg/startscreen.js';
 
@@ -1337,6 +1342,43 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   });
   previewCtrl.mount(splitHostEl, modalHostEl);
 
+  let outlineSyncTimer = null;
+  function scheduleActiveOutlineSync(immediate = false) {
+    clearTimeout(outlineSyncTimer);
+    outlineSyncTimer = null;
+    const run = () => {
+      if (!updateActiveOutlineSlide(outlineEl, { spec, curTopic, curSlide })) {
+        refreshOutlinePanel();
+      }
+    };
+    if (immediate) {
+      run();
+    } else {
+      outlineSyncTimer = setTimeout(run, 80);
+    }
+  }
+
+  let liveBoundsRaf = 0;
+  let pendingLiveBounds = null;
+  function applyLiveBounds(item, bounds) {
+    pendingLiveBounds = { item, bounds };
+    if (liveBoundsRaf) return;
+    liveBoundsRaf = requestAnimationFrame(() => {
+      liveBoundsRaf = 0;
+      const payload = pendingLiveBounds;
+      pendingLiveBounds = null;
+      if (!payload || !payload.item) return;
+      const { item: it, bounds: b } = payload;
+      const statusSel = root.querySelector('#ed-status-sel');
+      if (statusSel) {
+        statusSel.textContent = `${MODULE_NAMES[it.kind] || it.kind} | X:${Math.round(b.x)} Y:${Math.round(b.y)} B:${Math.round(b.w)} H:${Math.round(b.h)}`;
+      }
+      if (inspectorTab === 'module') {
+        updateInspectorBounds(inspectorEl, b);
+      }
+    });
+  }
+
   const canvasCtrl = createCanvasController({
     fabric: fabricLib,
     colors: resolveCanvasColors(spec.theme),
@@ -1349,10 +1391,26 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       refreshInspectorPanel();
       refreshPreviewAndStatus();
     },
-    onChange: () => {
+    onLiveBounds: (item, bounds) => {
+      applyLiveBounds(item, bounds);
+    },
+    onChange: (info = {}) => {
       commitSlideHistory(true);
-      refreshInspectorPanel();
-      refreshOutlinePanel();
+      const r = info?.reason;
+      const item = info?.item;
+      if ((r === 'moved' || r === 'modified' || r === 'align' || r === 'distribute') && inspectorTab === 'module' && item?.fabricObj) {
+        const dims = calcScaledDimensions(item.fabricObj);
+        const patched = updateInspectorBounds(inspectorEl, {
+          x: Math.round(item.fabricObj.left ?? 0),
+          y: Math.round(item.fabricObj.top ?? 0),
+          w: dims.w,
+          h: dims.h
+        });
+        if (!patched) refreshInspectorPanel();
+      } else {
+        refreshInspectorPanel();
+      }
+      scheduleActiveOutlineSync();
     },
     onZoomChange: (z) => {
       const zv = root.querySelector('#zoom-val');
@@ -1377,7 +1435,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       refreshLinkedCharts();
       commitSlideHistory(slideHasEditor);
       refreshInspectorPanel();
-      refreshOutlinePanel();
+      scheduleActiveOutlineSync();
     },
     onSlideTitleEdit: (nextTitle, nextCentered) => {
       const slide = getSlide();
@@ -1387,7 +1445,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         slide.centered = nextCentered;
       }
       setDirty(true);
-      refreshOutlinePanel();
+      scheduleActiveOutlineSync();
       refreshInspectorPanel();
       refreshPreviewAndStatus();
     },
@@ -1400,11 +1458,24 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
   function alignModuleWithHistory(id, alignKind) {
     if (!id || !alignKind) return;
-    if (!canvasCtrl.alignModule(id, alignKind)) return;
+    const item = canvasCtrl.alignModule(id, alignKind);
+    if (!item) return;
     slideHasEditor = true;
     commitSlideHistory(true);
-    refreshOutlinePanel();
-    refreshInspectorPanel();
+    scheduleActiveOutlineSync();
+    if (inspectorTab === 'module' && item.fabricObj) {
+      const dims = calcScaledDimensions(item.fabricObj);
+      if (!updateInspectorBounds(inspectorEl, {
+        x: Math.round(item.fabricObj.left ?? 0),
+        y: Math.round(item.fabricObj.top ?? 0),
+        w: dims.w,
+        h: dims.h
+      })) {
+        refreshInspectorPanel();
+      }
+    } else {
+      refreshInspectorPanel();
+    }
   }
 
   function distributeModulesWithHistory(axis = 'horizontal') {
@@ -1412,8 +1483,21 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (!changed || !changed.length) return;
     slideHasEditor = true;
     commitSlideHistory(true);
-    refreshOutlinePanel();
-    refreshInspectorPanel();
+    scheduleActiveOutlineSync();
+    const sel = canvasCtrl.getSelectedModule();
+    if (inspectorTab === 'module' && sel?.fabricObj) {
+      const dims = calcScaledDimensions(sel.fabricObj);
+      if (!updateInspectorBounds(inspectorEl, {
+        x: Math.round(sel.fabricObj.left ?? 0),
+        y: Math.round(sel.fabricObj.top ?? 0),
+        w: dims.w,
+        h: dims.h
+      })) {
+        refreshInspectorPanel();
+      }
+    } else {
+      refreshInspectorPanel();
+    }
     showToast(axis === 'vertical' ? 'Module vertikal verteilt ✓' : 'Module horizontal verteilt ✓');
   }
 
@@ -1421,7 +1505,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (!id || !dir) return;
     if (!canvasCtrl.reorderZ(id, dir)) return;
     commitSlideHistory(slideHasEditor);
-    refreshOutlinePanel();
+    scheduleActiveOutlineSync();
     refreshInspectorPanel();
   }
 
@@ -1805,6 +1889,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           slideHasEditor = true;
           if (commit) {
             commitSlideHistory(true);
+            scheduleActiveOutlineSync();
           } else {
             syncCanvasToSlide(true);
             refreshPreviewAndStatus();
@@ -1826,12 +1911,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             );
           }
           obj.cfg = nextCfg;
-          canvasCtrl.updateModuleVisual(id, nextBounds);
+          canvasCtrl.updateModuleVisual(id, nextBounds, { cfgChanged: true });
           if (obj.kind === 'table' || obj.kind === 'paramControls') refreshLinkedCharts();
           if (nextBounds) slideHasEditor = true;
           if (commit) {
             commitSlideHistory(slideHasEditor);
-            refreshOutlinePanel();
+            scheduleActiveOutlineSync();
           } else {
             syncCanvasToSlide(slideHasEditor);
             refreshPreviewAndStatus();
@@ -3763,12 +3848,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       const step = e.shiftKey ? 10 : 1;
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      canvasCtrl.updateModuleVisual(sel.id, {
-        x: Math.round(sel.fabricObj.left) + dx,
-        y: Math.round(sel.fabricObj.top) + dy
-      });
+      const nx = Math.round(sel.fabricObj.left) + dx;
+      const ny = Math.round(sel.fabricObj.top) + dy;
+      canvasCtrl.updateModuleVisual(sel.id, { x: nx, y: ny });
       commitSlideHistory(true);
-      refreshInspectorPanel();
+      scheduleActiveOutlineSync();
+      const dims = calcScaledDimensions(sel.fabricObj);
+      if (inspectorTab !== 'module' || !updateInspectorBounds(inspectorEl, { x: nx, y: ny, w: dims.w, h: dims.h })) {
+        refreshInspectorPanel();
+      }
     }
   };
   document.addEventListener('keydown', onKeyDown);

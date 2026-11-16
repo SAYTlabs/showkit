@@ -269,6 +269,60 @@ export function renderOutline(containerEl, state, callbacks) {
   });
 }
 
+/**
+ * Aktualisiert gezielt nur die Mini-Vorschau und Metazähler der aktiven Folie im
+ * linken Filmstreifen (statt bei jedem Modul-Move/Edit das gesamte Deck neu zu rendern).
+ * @param {HTMLElement} containerEl
+ * @param {{ spec: Object, curTopic: number, curSlide: number }} state
+ * @returns {boolean}
+ */
+export function updateActiveOutlineSlide(containerEl, state) {
+  if (!containerEl || typeof containerEl.querySelector !== 'function') return false;
+  const { spec, curTopic, curSlide } = state || {};
+  const slide = spec?.topics?.[curTopic]?.slides?.[curSlide];
+  if (!slide) return false;
+  const item = containerEl.querySelector(`.ed-slide-item[data-topic="${curTopic}"][data-slide="${curSlide}"]`);
+  if (!item) return false;
+
+  const thumbEl = item.querySelector('.ed-slide-thumb');
+  if (thumbEl) {
+    renderSlideMiniPreview(thumbEl, spec, curTopic, curSlide);
+  }
+  const countEl = item.querySelector('.ed-slide-count');
+  if (countEl) {
+    countEl.textContent = String((slide.modules || []).length);
+  }
+  const titleEl = item.querySelector('.ed-slide-title');
+  if (titleEl) {
+    titleEl.textContent = slide.menuTitle || slide.title || 'Ohne Titel';
+  }
+  return true;
+}
+
+/**
+ * Aktualisiert nur die X/Y/Breite/Höhe-Eingabefelder eines bereits offenen
+ * Modul-Inspektors, ohne das gesamte Inspector-DOM samt Mini-Chart neu aufzubauen.
+ * @param {HTMLElement} containerEl
+ * @param {{ x: number, y: number, w: number, h: number }} bounds
+ * @returns {boolean}
+ */
+export function updateInspectorBounds(containerEl, bounds) {
+  if (!containerEl || !bounds || typeof containerEl.querySelectorAll !== 'function') return false;
+  const inputs = containerEl.querySelectorAll('.ed-pos-inp[data-bound-key]');
+  if (!inputs || !inputs.length) return false;
+  const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+  let updated = 0;
+  inputs.forEach((inp) => {
+    const key = inp.dataset?.boundKey;
+    if (!key || bounds[key] === undefined) return;
+    if (activeEl !== inp) {
+      inp.value = String(Math.round(bounds[key]));
+    }
+    updated += 1;
+  });
+  return updated > 0;
+}
+
 function iconBtn(label, title, onClick, disabled = false) {
   const b = mk('button', 'ed-mini-btn', label);
   b.type = 'button';
@@ -672,6 +726,7 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
     const inp = document.createElement('input');
     inp.type = 'number';
     inp.className = 'ed-input ed-pos-inp';
+    inp.dataset.boundKey = gf.key;
     inp.value = String(Math.round(gf.val));
     if (gf.key === 'w' || gf.key === 'h') inp.min = '20';
 
