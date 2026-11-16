@@ -115,16 +115,123 @@ html, body {
 }
 #topbar .brand { font-weight: 600; opacity: .9; margin-right: auto }
 #topbar .brand b { color: var(--blue) }
-#notesBtn, #menuBtn {
+#presBtn, #notesBtn, #fsBtn, #menuBtn {
   pointer-events: auto;
   background: var(--panel); color: var(--txt);
   border: 1px solid var(--line); border-radius: 8px;
   padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer;
 }
-#notesBtn { margin-right: 8px; opacity: .88 }
+#presBtn, #notesBtn, #fsBtn { margin-right: 8px; opacity: .88 }
 #notesBtn.has-notes { border-color: rgba(56, 189, 248, .55); color: var(--blue) }
-#notesBtn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600; opacity: 1 }
-#notesBtn:hover, #menuBtn:hover { border-color: var(--blue) }
+#presBtn.on, #notesBtn.on, #fsBtn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600; opacity: 1 }
+#presBtn:hover, #notesBtn:hover, #fsBtn:hover, #menuBtn:hover { border-color: var(--blue) }
+
+/* ===== Reiner Vollbildmodus (ohne Topbar / Taskleiste / Progress) ===== */
+
+.show-fullscreen #topbar,
+.show-fullscreen #nav,
+.show-fullscreen #progress {
+  display: none !important;
+}
+.show-fullscreen .slide {
+  padding: 36px 52px;
+}
+.show-fullscreen .detail-hint {
+  bottom: 24px;
+}
+.show-fullscreen #presNotes {
+  bottom: 24px;
+  left: 48px;
+  right: 48px;
+}
+
+/* ===== Referentenansicht (Presenter Mode Overlay) ===== */
+
+#presMode {
+  position: fixed; inset: 0; z-index: 60;
+  background: #060b16; color: var(--txt);
+  display: none; flex-direction: column;
+}
+#presMode.open { display: flex }
+.pm-topbar {
+  height: 50px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 0 20px; background: #0b1220; border-bottom: 1px solid var(--line);
+}
+.pm-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 10px }
+.pm-title b { color: var(--blue) }
+.pm-pos { font-size: 13px; color: var(--mut); font-weight: 500; font-variant-numeric: tabular-nums }
+.pm-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.pm-btn {
+  background: var(--panel); color: var(--txt); border: 1px solid var(--line);
+  border-radius: 7px; padding: 6px 11px; font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.pm-btn:hover { border-color: var(--blue) }
+.pm-btn.primary { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600 }
+.pm-grid {
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr);
+  gap: 16px; padding: 16px 20px; overflow: hidden;
+}
+.pm-main {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+}
+.pm-label {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--mut);
+}
+.pm-slide-stage {
+  flex: 1; min-height: 0; position: relative; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+}
+.pm-scale-wrap {
+  position: relative; width: 1280px; height: 720px; flex-shrink: 0;
+  transform-origin: center center; overflow: hidden; background: var(--bg);
+}
+.pm-scale-wrap .slide {
+  position: relative !important; inset: auto !important;
+  width: 1280px !important; height: 720px !important;
+  opacity: 1 !important; visibility: visible !important;
+  transform: none !important; padding: 40px 48px !important;
+}
+.pm-scale-wrap .slide *, .pm-scale-wrap .slide *::before, .pm-scale-wrap .slide *::after {
+  transition-duration: 0.01ms !important; animation-duration: 0.01ms !important;
+}
+.pm-side {
+  display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0;
+}
+.pm-clock-card {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px;
+}
+.pm-timer {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 22px; font-weight: 800; color: var(--blue); font-variant-numeric: tabular-nums;
+}
+.pm-clock {
+  margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px; color: var(--mut); font-variant-numeric: tabular-nums;
+}
+.pm-next-card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+}
+.pm-next-stage {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 190px;
+  overflow: hidden; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+}
+.pm-notes-card {
+  flex: 1; min-height: 150px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+  overflow: hidden;
+}
+.pm-notes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.pm-notes-body {
+  flex: 1; overflow-y: auto; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 12px 14px; color: var(--txt); line-height: 1.55; word-break: break-word;
+}
+.pm-notes-body.empty { color: var(--mut); font-style: italic }
 
 #presNotes {
   position: absolute; left: 60px; right: 60px; bottom: 64px;
@@ -659,7 +766,10 @@ svg.chart path.donut-seg:hover {
 
 @media (max-width: 899px) {
   .slide { padding: 46px 22px 92px }
+  .show-fullscreen .slide { padding: 24px 22px }
   #topbar { padding: 0 22px }
+  #topbar button { padding: 5px 9px; font-size: 12px }
+  .pm-grid { grid-template-columns: 1fr; overflow-y: auto }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .cards[data-cols="1"] { grid-template-columns: 1fr }
   .grid2 { grid-template-columns: 1fr }

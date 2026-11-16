@@ -490,6 +490,21 @@ const EDITOR_CSS = `
     flex: 1; min-height: 0; overflow: auto; display: flex;
     align-items: center; justify-content: center; padding: 20px;
   }
+  #preview-modal.ed-modal-fs-clean {
+    background: var(--bg, #070d1a);
+  }
+  #preview-modal.ed-modal-fs-clean .ed-modal-topbar {
+    display: none !important;
+  }
+  #preview-modal.ed-modal-fs-clean .ed-modal-stage {
+    padding: 0;
+    overflow: hidden;
+  }
+  #preview-modal.ed-modal-fs-clean .wysiwyg-preview-scaler {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
 
   .wysiwyg-preview-scaler {
     position: relative; flex-shrink: 0; overflow: hidden; border-radius: 8px;
@@ -1087,6 +1102,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <button type="button" id="btn-split-preview" class="ed-btn" title="Split-Vorschau (P)">Split-Vorschau</button>
         <button type="button" id="btn-preview" class="ed-btn" title="Vollbild-Vorschau">Vorschau</button>
         <button type="button" id="btn-presenter" class="ed-btn" title="Referentenansicht mit Sprechernotizen & Timer (R)">🎙 Referent</button>
+        <button type="button" id="btn-fullscreen" class="ed-btn" title="Reiner Vollbildmodus ohne Leisten (Fullscreen)">⛶ Vollbild</button>
         <button type="button" id="btn-present" class="ed-btn" title="Präsentationsmodus starten">▶ Präsentieren</button>
         <div class="ed-sep"></div>
         <div class="ed-export-wrap">
@@ -2491,6 +2507,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
   root.querySelector('#btn-preview').addEventListener('click', () => previewCtrl.openModal('live'));
   root.querySelector('#btn-presenter')?.addEventListener('click', () => previewCtrl.openModal('presenter'));
+  root.querySelector('#btn-fullscreen')?.addEventListener('click', () => previewCtrl.openFullscreen());
   root.querySelector('#btn-present').addEventListener('click', () => {
     window.location.href = `/?s=${getGlobalSlideIndex(spec, curTopic, curSlide)}`;
   });
@@ -3576,7 +3593,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       ['Entf / Backspace', 'Ausgewähltes Modul löschen'],
       ['Pfeiltasten (+ Shift)', 'Modul um 1 px (oder 10 px) verschieben'],
       ['G / S / F', 'Raster / Einrasten / Bühne einpassen'],
-      ['P', 'Split-Vorschau ein-/ausblenden'],
+      ['P / R', 'Split-Vorschau / Referentenansicht (Presenter Mode)'],
       ['T', 'Folienvorlagen öffnen'],
       ['H', 'Startbildschirm (Neue Präsentation & Dokumente)'],
       ['Doppelklick auf Text / Titel', 'Direkt auf der Live-Folie bearbeiten'],
@@ -3636,19 +3653,29 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         closeAllDialogs();
         return;
       }
-      if (previewCtrl.isModalOpen()) previewCtrl.closeModal();
+      if (previewCtrl.isModalOpen()) {
+        if (previewCtrl.isFullscreen()) previewCtrl.setFullscreen(false);
+        else previewCtrl.closeModal();
+      }
       return;
     }
 
     if (isAnyDialogOpen()) return;
 
     if (previewCtrl.isModalOpen()) {
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
         e.preventDefault();
         previewCtrl.stepModal(-1);
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault();
         previewCtrl.stepModal(1);
+      } else if (!mod && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        previewCtrl.toggleFullscreen();
+      } else if (!mod && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        if (previewCtrl.isFullscreen()) previewCtrl.setFullscreen(false);
+        previewCtrl.setModalTab('presenter');
       }
       return;
     }

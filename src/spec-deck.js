@@ -64,5 +64,10 @@ export function bootSpec() {
   show.mount(root);
   const startPos = mapGlobalSlideIndex(show.topics, params ? params.get('s') : null);
   show.go(startPos[0], startPos[1], 'R');
+  if (params && (params.get('fs') === '1' || params.has('fullscreen'))) {
+    if (typeof show.setFullscreen === 'function') show.setFullscreen(true, false);
+  } else if (params && params.get('presenter') === '1') {
+    if (typeof show.setPresenter === 'function') show.setPresenter(true);
+  }
   return show;
 }

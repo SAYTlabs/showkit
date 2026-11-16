@@ -1842,6 +1842,84 @@ async function main() {
       JSON.stringify({ paletteGalStats, analysisCount, searchCount, kindAfterInsert, hasInspectorPreviewSvg, switchInitial, ownDataSvgCount, kindAfterInspectorSwitch, studioSurvivedEsc, studioTitleAfterSwitch, kindAfterStudioApply }));
   }
 
+  // 12i. Reiner Vollbildmodus (keine Leisten/Taskbar) & Referentenansicht (Studio + Praesentationsmodus)
+  {
+    // 1) Im Studio: #btn-fullscreen oeffnet reinen Vollbild-Overlay ohne Topbar
+    await page.goto(`${BASE}/?edit=2`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#btn-fullscreen', { timeout: 8000 });
+    await page.click('#btn-fullscreen');
+    await page.waitForSelector('#preview-modal.ed-modal-fs-clean .slide', { timeout: 5000 });
+
+    const studioFsInfo = await page.evaluate(() => {
+      const m = document.querySelector('#preview-modal');
+      const tb = document.querySelector('#preview-modal .ed-modal-topbar');
+      return {
+        open: m && getComputedStyle(m).display !== 'none',
+        cleanClass: m?.classList.contains('ed-modal-fs-clean'),
+        topbarHidden: tb && getComputedStyle(tb).display === 'none',
+        hasSlide: Boolean(m?.querySelector('.wysiwyg-preview-scaler .slide'))
+      };
+    });
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    const studioFsClosedAfterEsc = await page.evaluate(() => {
+      const m = document.querySelector('#preview-modal');
+      return !m || getComputedStyle(m).display === 'none';
+    });
+
+    // 2) Im Praesentationsmodus (/?s=0): #fsBtn versteckt Topbar, Nav & Progress vollstaendig; #presBtn oeffnet Presenter Mode
+    await page.goto(`${BASE}/?s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#fsBtn', { timeout: 8000 });
+    await page.waitForSelector('#presBtn', { timeout: 8000 });
+
+    await page.click('#fsBtn');
+    await page.waitForSelector('#show.show-fullscreen', { timeout: 5000 });
+    const presCleanFs = await page.evaluate(() => ({
+      hasClass: document.querySelector('#show')?.classList.contains('show-fullscreen'),
+      topbarHidden: getComputedStyle(document.querySelector('#topbar')).display === 'none',
+      navHidden: getComputedStyle(document.querySelector('#nav')).display === 'none',
+      progressHidden: getComputedStyle(document.querySelector('#progress')).display === 'none'
+    }));
+
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#presBtn', { state: 'visible', timeout: 5000 });
+    const presFsExited = await page.evaluate(() => ({
+      hasClass: Boolean(document.querySelector('#show')?.classList.contains('show-fullscreen')),
+      topbarVisible: getComputedStyle(document.querySelector('#topbar')).display !== 'none',
+      navVisible: getComputedStyle(document.querySelector('#nav')).display !== 'none'
+    }));
+
+    // 3) Presenter Mode (#presBtn / R) in Praesentationsmodus inkl. Next-Folie, Timer & Notes
+    await page.click('#presBtn');
+    await page.waitForSelector('#presMode.open', { timeout: 5000 });
+    const presModeBefore = await page.evaluate(() => ({
+      open: document.querySelector('#presMode')?.classList.contains('open'),
+      hasCurSlide: Boolean(document.querySelector('#presCurStage .pm-scale-wrap .slide')),
+      hasNextSlide: Boolean(document.querySelector('#presNextStage .pm-scale-wrap .slide')),
+      hasTimer: Boolean(document.querySelector('#presTimer')?.textContent?.match(/\d{2}:\d{2}/)),
+      hasAudienceBtn: Boolean(document.querySelector('#presAudienceBtn')),
+      posText: document.querySelector('#presPos')?.textContent || ''
+    }));
+    await page.click('#presNext');
+    await page.waitForTimeout(150);
+    const posAfterNext = await page.textContent('#presPos');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    const presClosed = await page.evaluate(() => !document.querySelector('#presMode')?.classList.contains('open'));
+
+    ok('12i: Reiner Vollbildmodus ohne Leisten & Referentenansicht (Studio + Praesentation)',
+      Boolean(studioFsInfo.open && studioFsInfo.cleanClass && studioFsInfo.topbarHidden && studioFsInfo.hasSlide)
+      && studioFsClosedAfterEsc
+      && Boolean(presCleanFs.hasClass && presCleanFs.topbarHidden && presCleanFs.navHidden && presCleanFs.progressHidden)
+      && Boolean(!presFsExited.hasClass && presFsExited.topbarVisible && presFsExited.navVisible)
+      && Boolean(presModeBefore.open && presModeBefore.hasCurSlide && presModeBefore.hasNextSlide && presModeBefore.hasTimer && presModeBefore.hasAudienceBtn)
+      && posAfterNext !== presModeBefore.posText
+      && presClosed,
+      JSON.stringify({ studioFsInfo, studioFsClosedAfterEsc, presCleanFs, presFsExited, presModeBefore, posAfterNext, presClosed }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

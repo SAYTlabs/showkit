@@ -495,6 +495,24 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
     const bootedFile = bootSpec();
     A('bootSpec(file:) erzeugt kein #editBtn', !!bootedFile && !byId.get('editBtn'));
     if (bootedFile) bootedFile.dispose();
+
+    // 4) ?fs=1 startet im reinen Vollbildmodus, ?presenter=1 in der Referentenansicht
+    byId.clear();
+    byId.set('show', rootShow);
+    window.location = { search: '?s=1&fs=1', protocol: 'http:', href: 'http://127.0.0.1:4173/?s=1&fs=1' };
+    const bootedFs = bootSpec();
+    A('bootSpec(?fs=1) startet im reinen Vollbildmodus (.show-fullscreen)',
+      !!bootedFs && bootedFs.isFullscreen() && byId.get('show').classList.contains('show-fullscreen'));
+    if (bootedFs) bootedFs.dispose();
+
+    byId.clear();
+    byId.set('show', rootShow);
+    window.location = { search: '?s=0&presenter=1', protocol: 'http:', href: 'http://127.0.0.1:4173/?s=0&presenter=1' };
+    const bootedPres = bootSpec();
+    const presNode = rootShow.children.find((c) => c && c.id === 'presMode');
+    A('bootSpec(?presenter=1) startet direkt in der Referentenansicht',
+      !!bootedPres && bootedPres.isPresenter() && !!presNode && presNode.classList.contains('open'));
+    if (bootedPres) bootedPres.dispose();
   } finally {
     document.getElementById = origGetById;
     document.createElement = origCreate;

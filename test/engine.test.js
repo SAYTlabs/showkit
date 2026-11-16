@@ -658,6 +658,48 @@ setTimeout(() => {
         rootEdit.children.length === 0 && rootEdit.innerHTML === ''
         && (docListeners.get('keydown')?.size || 0) === 0
         && (btnListeners.get(readdedBtn)?.get('click')?.size || 0) === 0);
+
+      // 14) Reiner Vollbildmodus (.show-fullscreen, Taste F, #fsBtn) & Referentenansicht (#presMode, Taste R, #presBtn)
+      const showPres = createShow({ brand: 'FS + Presenter Test', fitDelay: 1800 });
+      const pt1 = showPres.topic('Thema A');
+      pt1.slide('Folie 1', () => {}, { notes: '**Intro** Punkt' });
+      pt1.slide('Folie 2', () => {}, { notes: 'Details' });
+      const rootPres = enhanceEl(origDocCreate('div'));
+      showPres.mount(rootPres);
+      showPres.go(0, 0, 'R');
+
+      const fsBtn = byId.get('fsBtn');
+      const presBtn = byId.get('presBtn');
+      const presModeEl = byId.get('presMode');
+      A('14 #fsBtn und #presBtn werden im Topbar vor #menuBtn erstellt',
+        !!fsBtn && !!presBtn && !!presModeEl
+        && byId.get('topbar').children.indexOf(fsBtn) < byId.get('topbar').children.indexOf(byId.get('menuBtn')));
+
+      // Taste F -> .show-fullscreen aktiv, Escape -> beendet
+      const kdPres = [...(docListeners.get('keydown') || [])];
+      kdPres.forEach((fn) => fn({ key: 'f', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+      const fsActiveAfterF = showPres.isFullscreen() && has(rootPres, 'show-fullscreen') && has(fsBtn, 'on');
+      kdPres.forEach((fn) => fn({ key: 'Escape', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+      const fsExitedAfterEsc = !showPres.isFullscreen() && !has(rootPres, 'show-fullscreen') && !has(fsBtn, 'on');
+      A('14 Taste F aktiviert reinen Vollbildmodus (.show-fullscreen) und Escape beendet ihn',
+        fsActiveAfterF && fsExitedAfterEsc);
+
+      // Taste R -> #presMode.open + #presNext schaltet weiter + Escape beendet
+      kdPres.forEach((fn) => fn({ key: 'r', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+      const presOpened = showPres.isPresenter()
+        && has(presModeEl, 'open')
+        && has(presBtn, 'on')
+        && byId.get('presModeNotes').innerHTML.includes('<strong>Intro</strong>');
+      const presNextBtn = byId.get('presNext');
+      (btnListeners.get(presNextBtn)?.get('click') || new Set()).forEach((fn) => fn({ target: presNextBtn }));
+      const advancedInPres = showPres.globalIdx() === 1
+        && byId.get('presModeNotes').innerHTML.includes('Details');
+      kdPres.forEach((fn) => fn({ key: 'Escape', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+      const presClosed = !showPres.isPresenter() && !has(presModeEl, 'open');
+      A('14 Taste R oeffnet Presenter-Mode, #presNext navigiert weiter & Escape schliesst sauber',
+        presOpened && advancedInPres && presClosed);
+
+      showPres.dispose();
       document.createElement = prevCreate;
     } finally {
       document.addEventListener = origDocAdd;

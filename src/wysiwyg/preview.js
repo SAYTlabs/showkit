@@ -268,9 +268,12 @@ export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
   hostEl.appendChild(scaler);
 
   const applyScale = () => {
-    const availW = Math.max(240, hostEl.clientWidth - 24);
-    const availH = Math.max(160, hostEl.clientHeight - 24);
-    const s = Math.min(availW / PREVIEW_W, availH / PREVIEW_H, 1.2);
+    const cleanFs = typeof hostEl.closest === 'function' && Boolean(hostEl.closest('.ed-modal-fs-clean'));
+    const pad = cleanFs ? 0 : 24;
+    const cap = cleanFs ? 3.0 : 1.2;
+    const availW = Math.max(240, hostEl.clientWidth - pad);
+    const availH = Math.max(160, hostEl.clientHeight - pad);
+    const s = Math.min(availW / PREVIEW_W, availH / PREVIEW_H, cap);
     scaler.style.width = Math.round(PREVIEW_W * s) + 'px';
     scaler.style.height = Math.round(PREVIEW_H * s) + 'px';
     stageWrap.style.transform = `scale(${s.toFixed(4)})`;
@@ -357,6 +360,28 @@ export function createPreviewController(opts = {}) {
   let timerSeconds = 0;
   let timerRunning = false;
   let timerIntervalId = null;
+  let modalCleanFs = false;
+  let fsDirect = false;
+  let fsRequestInFlight = false;
+  let fsCancelledWhilePending = false;
+  let presBc = null;
+  let fsListenerAttached = false;
+
+  function ensurePresBc() {
+    if (presBc || typeof BroadcastChannel !== 'function') return presBc;
+    try {
+      presBc = new BroadcastChannel('showkit-presenter-sync');
+    } catch (_) { presBc = null; }
+    return presBc;
+  }
+
+  function broadcastModalSlide() {
+    if (!presBc) return;
+    const flat = flattenSlides(getSpec());
+    const item = flat[modalGlobalIdx];
+    if (!item) return;
+    try { presBc.postMessage({ type: 'go', t: item.ti, r: item.si, sender: 'studio-preview' }); } catch (_) {}
+  }
 
   function formatTimer(sec) {
     const m = Math.floor(sec / 60);
@@ -522,7 +547,20 @@ export function createPreviewController(opts = {}) {
       wallClock.className = 'ed-presenter-wall-clock';
       wallClock.textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
-      clockBar.append(timerDisplay, btnToggle, btnReset, wallClock);
+      const audienceBtn = document.createElement('button');
+      audienceBtn.type = 'button';
+      audienceBtn.id = 'btn-presenter-audience';
+      audienceBtn.className = 'ed-btn ed-btn-xs';
+      audienceBtn.title = 'Synchronisiertes Vollbildfenster für Beamer/Zweitbildschirm öffnen';
+      audienceBtn.textContent = '🖥 Beamer';
+      audienceBtn.addEventListener('click', () => {
+        try {
+          ensurePresBc();
+          window.open(`/?s=${modalGlobalIdx}&fs=1&sync=1`, 'showkit_audience', 'noopener');
+        } catch (_) {}
+      });
+
+      clockBar.append(timerDisplay, btnToggle, btnReset, audienceBtn, wallClock);
       sideCol.appendChild(clockBar);
 
       // Next Slide Preview Card
@@ -639,6 +677,7 @@ export function createPreviewController(opts = {}) {
           <button type="button" class="ed-btn ed-modal-tab active" data-mode="live">Live-Folie</button>
           <button type="button" class="ed-btn ed-modal-tab" data-mode="presenter">🎙 Referentenansicht</button>
           <button type="button" class="ed-btn ed-modal-tab" data-mode="markdown">Markdown</button>
+          <button type="button" id="preview-fs-btn" class="ed-btn" title="Vollbildmodus ohne Leisten (Taste F)">⛶ Vollbild</button>
           <button type="button" id="btn-modal-present" class="ed-btn ed-primary">Präsentieren</button>
         </div>
         <button type="button" id="preview-close" class="ed-btn">✕ Schließen</button>
@@ -648,6 +687,7 @@ export function createPreviewController(opts = {}) {
     modalEl.querySelector('#preview-close').addEventListener('click', closeModal);
     modalEl.querySelector('#preview-prev').addEventListener('click', () => stepModal(-1));
     modalEl.querySelector('#preview-next').addEventListener('click', () => stepModal(1));
+    modalEl.querySelector('#preview-fs-btn').addEventListener('click', () => toggleFullscreen());
     modalEl.querySelector('#btn-modal-present').addEventListener('click', () => onPresent(modalGlobalIdx));
     modalEl.querySelectorAll('.ed-modal-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -655,6 +695,44 @@ export function createPreviewController(opts = {}) {
         renderModalBody();
       });
     });
+
+    if (!fsListenerAttached && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      fsListenerAttached = true;
+      document.addEventListener('fullscreenchange', () => {
+        if (!modalEl) return;
+        const isBrowserFs = document.fullscreenElement === modalEl;
+        if (isBrowserFs) {
+          if (fsCancelledWhilePending) {
+            fsCancelledWhilePending = false;
+            fsRequestInFlight = false;
+            if (typeof document.exitFullscreen === 'function') {
+              try {
+                const p = document.exitFullscreen();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+              } catch (_) {}
+            }
+            return;
+          }
+          fsRequestInFlight = false;
+          modalCleanFs = true;
+          modalEl.classList.add('ed-modal-fs-clean');
+          if (modalOpen) renderModalBody();
+        } else {
+          fsRequestInFlight = false;
+          fsCancelledWhilePending = false;
+          if (modalCleanFs) {
+            modalCleanFs = false;
+            modalEl.classList.remove('ed-modal-fs-clean');
+            if (fsDirect) {
+              fsDirect = false;
+              closeModal();
+            } else if (modalOpen) {
+              renderModalBody();
+            }
+          }
+        }
+      });
+    }
   }
 
   function setSplitOpen(open) {
@@ -668,23 +746,104 @@ export function createPreviewController(opts = {}) {
     return splitOpen;
   }
 
+  function setFullscreen(on, fromDirect = false) {
+    if (!modalEl) return false;
+    const next = Boolean(on);
+    modalCleanFs = next;
+    modalEl.classList.toggle('ed-modal-fs-clean', next);
+    const fsBtn = modalEl.querySelector('#preview-fs-btn');
+    if (fsBtn) fsBtn.classList.toggle('active', next);
+
+    if (next) {
+      fsCancelledWhilePending = false;
+      if (modalTab !== 'live') modalTab = 'live';
+      if (typeof document !== 'undefined' && document.fullscreenElement !== modalEl && typeof modalEl.requestFullscreen === 'function') {
+        try {
+          fsRequestInFlight = true;
+          const p = modalEl.requestFullscreen();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              fsRequestInFlight = false;
+              if (!modalCleanFs && document.fullscreenElement === modalEl && typeof document.exitFullscreen === 'function') {
+                try {
+                  const ep = document.exitFullscreen();
+                  if (ep && typeof ep.catch === 'function') ep.catch(() => {});
+                } catch (_) {}
+              }
+            }).catch(() => { fsRequestInFlight = false; });
+          } else {
+            fsRequestInFlight = false;
+          }
+        } catch (_) { fsRequestInFlight = false; }
+      }
+      if (modalOpen) renderModalBody();
+    } else {
+      const wasInFlight = fsRequestInFlight;
+      fsRequestInFlight = false;
+      if (typeof document !== 'undefined' && document.fullscreenElement === modalEl && typeof document.exitFullscreen === 'function') {
+        fsCancelledWhilePending = false;
+        try {
+          const p = document.exitFullscreen();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+      } else if (wasInFlight) {
+        fsCancelledWhilePending = true;
+      }
+      if (fromDirect || fsDirect) {
+        fsDirect = false;
+        closeModal();
+      } else if (modalOpen) {
+        renderModalBody();
+      }
+    }
+    return modalCleanFs;
+  }
+
+  function toggleFullscreen() {
+    if (!modalOpen) return false;
+    return setFullscreen(!modalCleanFs, false);
+  }
+
+  function openFullscreen() {
+    fsDirect = true;
+    openModal('live');
+    setFullscreen(true, true);
+  }
+
   function openModal(initialMode = 'live') {
     const spec = getSpec();
     const { ti, si } = getCurrentIndices();
     modalGlobalIdx = getGlobalSlideIndex(spec, ti, si);
     modalTab = initialMode;
-    if (initialMode === 'presenter' && !timerRunning && timerSeconds === 0) {
-      timerRunning = true;
+    if (initialMode === 'presenter') {
+      ensurePresBc();
+      if (!timerRunning && timerSeconds === 0) timerRunning = true;
     }
     modalOpen = true;
     if (modalEl) modalEl.style.display = 'flex';
     renderModalBody();
+    broadcastModalSlide();
   }
 
   function closeModal() {
     modalOpen = false;
+    modalCleanFs = false;
+    fsDirect = false;
     stopTimerInterval();
-    if (modalEl) modalEl.style.display = 'none';
+    if (modalEl) {
+      modalEl.classList.remove('ed-modal-fs-clean');
+      modalEl.style.display = 'none';
+    }
+    if (typeof document !== 'undefined' && modalEl && document.fullscreenElement === modalEl && typeof document.exitFullscreen === 'function') {
+      try {
+        const p = document.exitFullscreen();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+    }
+    if (presBc && typeof presBc.close === 'function') {
+      try { presBc.close(); } catch (_) {}
+      presBc = null;
+    }
   }
 
   function stepModal(delta) {
@@ -692,6 +851,7 @@ export function createPreviewController(opts = {}) {
     if (!total) return;
     modalGlobalIdx = Math.max(0, Math.min(total - 1, modalGlobalIdx + delta));
     renderModalBody();
+    broadcastModalSlide();
   }
 
   function refresh() {
@@ -705,6 +865,14 @@ export function createPreviewController(opts = {}) {
     toggleSplit,
     isSplitOpen: () => splitOpen,
     openModal,
+    openFullscreen,
+    setFullscreen,
+    toggleFullscreen,
+    isFullscreen: () => modalCleanFs,
+    setModalTab: (mode) => {
+      modalTab = mode;
+      if (modalOpen) renderModalBody();
+    },
     closeModal,
     stepModal,
     isModalOpen: () => modalOpen,

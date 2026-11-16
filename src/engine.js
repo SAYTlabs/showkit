@@ -121,6 +121,16 @@ export function createShow(o = {}) {
   let listeners = [];
   const timers = new Set();
   const idleIds = new Set();
+  let fullscreenMode = false;
+  let fsRequestInFlight = false;
+  let fsCancelledWhilePending = false;
+  let presModeOpen = false;
+  let presSeconds = 0;
+  let presTimerRunning = false;
+  let presTimerId = null;
+  let presModeFontSize = 15;
+  let bc = null;
+  const syncId = 'sk-' + Math.random().toString(36).slice(2, 8);
 
   function on(target, type, fn, options) {
     if (!target || typeof target.addEventListener !== 'function') return;
@@ -286,12 +296,24 @@ export function createShow(o = {}) {
       editBtn = createEditButton();
       topbar.appendChild(editBtn);
     }
+    const presBtn = document.createElement('button');
+    presBtn.id = 'presBtn';
+    presBtn.type = 'button';
+    presBtn.textContent = '\uD83C\uDF99 Referent';
+    presBtn.title = 'Referentenansicht / Presenter Mode (Taste R)';
     const notesBtn = document.createElement('button');
     notesBtn.id = 'notesBtn';
     notesBtn.type = 'button';
     notesBtn.textContent = '\uD83D\uDCDD Notizen';
     notesBtn.title = 'Sprechernotizen ein-/ausblenden (Taste N)';
+    const fsBtn = document.createElement('button');
+    fsBtn.id = 'fsBtn';
+    fsBtn.type = 'button';
+    fsBtn.textContent = '\u26F6 Vollbild';
+    fsBtn.title = 'Vollbildmodus ohne Leisten / Fullscreen Mode (Taste F)';
+    topbar.appendChild(presBtn);
     topbar.appendChild(notesBtn);
+    topbar.appendChild(fsBtn);
     topbar.appendChild(menuBtn);
     rootEl.appendChild(topbar);
 
@@ -390,7 +412,102 @@ export function createShow(o = {}) {
     menu.appendChild(menuList);
     rootEl.appendChild(menu);
 
-    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuBtn, editBtn, notesBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose };
+    // Presenter Mode Overlay (#presMode)
+    const presMode = document.createElement('div');
+    presMode.id = 'presMode';
+
+    const pmBar = document.createElement('div');
+    pmBar.classList.add('pm-topbar');
+    const pmTitle = document.createElement('div');
+    pmTitle.classList.add('pm-title');
+    pmTitle.innerHTML = '<span>\uD83C\uDF99 <b>Referentenansicht</b></span>';
+    const presPos = document.createElement('span');
+    presPos.id = 'presPos';
+    presPos.classList.add('pm-pos');
+    pmTitle.appendChild(presPos);
+
+    const pmActs = document.createElement('div');
+    pmActs.classList.add('pm-actions');
+    const presPrev = mkNavBtn('presPrev', '\u2190 Vorherige', 'Vorherige Folie');
+    presPrev.classList.add('pm-btn');
+    const presNext = mkNavBtn('presNext', 'N\u00E4chste \u2192', 'N\u00E4chste Folie');
+    presNext.classList.add('pm-btn');
+    const presAudienceBtn = mkNavBtn('presAudienceBtn', '\uD83D\uDDA5 Beamer-Vollbild', 'Zweites Vollbildfenster f\u00FCr Publikum \u00F6ffnen & synchronisieren');
+    presAudienceBtn.classList.add('pm-btn', 'primary');
+    const presCloseBtn = mkNavBtn('presCloseBtn', '\u2715 Beenden (R / Esc)', 'Referentenansicht schlie\u00DFen');
+    presCloseBtn.classList.add('pm-btn');
+    pmActs.append(presPrev, presNext, presAudienceBtn, presCloseBtn);
+    pmBar.append(pmTitle, pmActs);
+
+    const pmGrid = document.createElement('div');
+    pmGrid.classList.add('pm-grid');
+
+    const pmMain = document.createElement('div');
+    pmMain.classList.add('pm-main');
+    const presCurTitle = document.createElement('div');
+    presCurTitle.id = 'presCurTitle';
+    presCurTitle.classList.add('pm-label');
+    const presCurStage = document.createElement('div');
+    presCurStage.id = 'presCurStage';
+    presCurStage.classList.add('pm-slide-stage');
+    pmMain.append(presCurTitle, presCurStage);
+
+    const pmSide = document.createElement('div');
+    pmSide.classList.add('pm-side');
+
+    const pmClockCard = document.createElement('div');
+    pmClockCard.classList.add('pm-clock-card');
+    const presTimer = document.createElement('span');
+    presTimer.id = 'presTimer';
+    presTimer.classList.add('pm-timer');
+    presTimer.textContent = '00:00';
+    const presTimerToggle = mkNavBtn('presTimerToggle', '\u25B6 Start', 'Timer starten/pausieren');
+    presTimerToggle.classList.add('pm-btn');
+    const presTimerReset = mkNavBtn('presTimerReset', '\u21BA Reset', 'Timer zur\u00FCcksetzen');
+    presTimerReset.classList.add('pm-btn');
+    const presClock = document.createElement('span');
+    presClock.id = 'presClock';
+    presClock.classList.add('pm-clock');
+    pmClockCard.append(presTimer, presTimerToggle, presTimerReset, presClock);
+
+    const presNextCard = document.createElement('div');
+    presNextCard.id = 'presNextCard';
+    presNextCard.classList.add('pm-next-card');
+    const presNextLabel = document.createElement('div');
+    presNextLabel.id = 'presNextLabel';
+    presNextLabel.classList.add('pm-label');
+    const presNextStage = document.createElement('div');
+    presNextStage.id = 'presNextStage';
+    presNextStage.classList.add('pm-next-stage');
+    presNextCard.append(presNextLabel, presNextStage);
+
+    const pmNotesCard = document.createElement('div');
+    pmNotesCard.classList.add('pm-notes-card');
+    const pmNotesHead = document.createElement('div');
+    pmNotesHead.classList.add('pm-notes-head');
+    const pmNotesLbl = document.createElement('span');
+    pmNotesLbl.classList.add('pm-label');
+    pmNotesLbl.textContent = '\uD83D\uDCDD Sprechernotizen';
+    const pmFontCtrls = document.createElement('div');
+    pmFontCtrls.style.display = 'flex';
+    pmFontCtrls.style.gap = '6px';
+    const presModeFontDown = mkNavBtn('presModeFontDown', 'A\u2212', 'Schrift kleiner');
+    presModeFontDown.classList.add('pm-btn');
+    const presModeFontUp = mkNavBtn('presModeFontUp', 'A+', 'Schrift gr\u00F6\u00DFer');
+    presModeFontUp.classList.add('pm-btn');
+    pmFontCtrls.append(presModeFontDown, presModeFontUp);
+    pmNotesHead.append(pmNotesLbl, pmFontCtrls);
+    const presModeNotes = document.createElement('div');
+    presModeNotes.id = 'presModeNotes';
+    presModeNotes.classList.add('pm-notes-body', 'md-notes-rendered');
+    pmNotesCard.append(pmNotesHead, presModeNotes);
+
+    pmSide.append(pmClockCard, presNextCard, pmNotesCard);
+    pmGrid.append(pmMain, pmSide);
+    presMode.append(pmBar, pmGrid);
+    rootEl.appendChild(presMode);
+
+    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp };
   }
 
   function createEditButton() {
@@ -474,7 +591,7 @@ export function createShow(o = {}) {
    * @param {number} r Detail-Index
    * @param {string} [dir]
    */
-  function go(t, r, dir) {
+  function go(t, r, dir, skipBroadcast = false) {
     const ti = Math.max(0, Math.min(TOPICS.length - 1, t | 0));
     const tp = TOPICS[ti];
     if (!tp) return;
@@ -518,6 +635,10 @@ export function createShow(o = {}) {
       if (typeof cleanup === 'function') sl._cleanup = cleanup;
     }
     updateChrome();
+    if (presModeOpen) renderPresenterMode();
+    if (!skipBroadcast && bc) {
+      try { bc.postMessage({ type: 'go', t: curT, r: curR, sender: syncId }); } catch (_) {}
+    }
     setManagedTimeout(() => {
       if (TOPICS[curT] && TOPICS[curT].slides[curR] === sl) fitSlide(sl);
     }, opts.fitDelay);
@@ -528,12 +649,219 @@ export function createShow(o = {}) {
   const detailDown = () => go(curT, curR + 1, 'D');
   const detailUp = () => go(curT, curR - 1, 'U');
 
-  function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      if (document.exitFullscreen) document.exitFullscreen();
-    } else if (document.documentElement && document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen();
+  function isTypingTarget(e) {
+    const tgt = e && e.target;
+    const tag = tgt && tgt.tagName ? String(tgt.tagName).toUpperCase() : '';
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(tgt && tgt.isContentEditable);
+  }
+
+  function applyFullscreenClass(on) {
+    fullscreenMode = Boolean(on);
+    if (rootEl && rootEl.classList) rootEl.classList.toggle('show-fullscreen', fullscreenMode);
+    if (chrome.fsBtn && chrome.fsBtn.classList) chrome.fsBtn.classList.toggle('on', fullscreenMode);
+    if (fullscreenMode) closeMenu();
+    if (mounted) {
+      refitAll();
+      scheduleRefit();
     }
+  }
+
+  function setFullscreen(enable, useBrowserFs = true) {
+    const targetOn = Boolean(enable);
+    applyFullscreenClass(targetOn);
+    if (!useBrowserFs || typeof document === 'undefined') return fullscreenMode;
+    if (targetOn) {
+      fsCancelledWhilePending = false;
+      if (!document.fullscreenElement) {
+        try {
+          const fsTarget = (rootEl && typeof rootEl.requestFullscreen === 'function')
+            ? rootEl
+            : document.documentElement;
+          if (fsTarget && typeof fsTarget.requestFullscreen === 'function') {
+            fsRequestInFlight = true;
+            const p = fsTarget.requestFullscreen();
+            if (p && typeof p.then === 'function') {
+              p.then(() => {
+                fsRequestInFlight = false;
+                if (!fullscreenMode && document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+                  try { document.exitFullscreen().catch?.(() => {}); } catch (_) {}
+                }
+              }).catch(() => {
+                fsRequestInFlight = false;
+              });
+            } else {
+              fsRequestInFlight = false;
+            }
+          }
+        } catch (_) {
+          fsRequestInFlight = false;
+        }
+      }
+    } else if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      fsCancelledWhilePending = false;
+      fsRequestInFlight = false;
+      try {
+        const p = document.exitFullscreen();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+    } else if (fsRequestInFlight) {
+      fsCancelledWhilePending = true;
+    }
+    return fullscreenMode;
+  }
+
+  function toggleFullscreen() {
+    const currentlyFs = fullscreenMode || (typeof document !== 'undefined' && Boolean(document.fullscreenElement));
+    return setFullscreen(!currentlyFs, true);
+  }
+
+  function getFlatSlides() {
+    const list = [];
+    TOPICS.forEach((t, ti) => {
+      (t.slides || []).forEach((sl, ri) => list.push({ ti, ri, sl }));
+    });
+    return list;
+  }
+
+  function stepGlobal(delta) {
+    const flat = getFlatSlides();
+    if (!flat.length) return;
+    const idx = flat.findIndex((x) => x.ti === curT && x.ri === curR);
+    const nextIdx = Math.max(0, Math.min(flat.length - 1, (idx === -1 ? 0 : idx) + delta));
+    const item = flat[nextIdx];
+    if (item) go(item.ti, item.ri, item.ti !== curT ? (item.ti > curT ? 'R' : 'L') : (item.ri > curR ? 'D' : 'U'));
+  }
+
+  function formatPresTimer(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function updatePresenterTimerDom() {
+    if (chrome.presTimer) chrome.presTimer.textContent = formatPresTimer(presSeconds);
+    if (chrome.presClock) {
+      chrome.presClock.textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    }
+    if (chrome.presTimerToggle) {
+      chrome.presTimerToggle.textContent = presTimerRunning ? '\u23F8 Pause' : '\u25B6 Start';
+    }
+  }
+
+  function fitStagePreviewWrap(stageEl) {
+    if (!stageEl || typeof stageEl.querySelector !== 'function') return;
+    const wrap = stageEl.querySelector('.pm-scale-wrap');
+    if (!wrap || !stageEl.clientWidth || !stageEl.clientHeight) return;
+    const sc = Math.min(stageEl.clientWidth / 1280, stageEl.clientHeight / 720) * 0.96;
+    wrap.style.transform = 'scale(' + Math.max(0.1, sc).toFixed(4) + ')';
+  }
+
+  function mountScaledClone(stageEl, sl) {
+    if (!stageEl) return;
+    stageEl.innerHTML = '';
+    if (!sl) return;
+    if (!sl.built) buildSlide(sl);
+    if (!sl.sec || typeof sl.sec.cloneNode !== 'function') {
+      stageEl.textContent = sl.title || '';
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.classList.add('pm-scale-wrap');
+    const clone = sl.sec.cloneNode(true);
+    FROM_CLASSES.forEach((c) => clone.classList.remove(c));
+    clone.classList.remove('anim');
+    clone.classList.add('active');
+    wrap.appendChild(clone);
+    stageEl.appendChild(wrap);
+    fitStagePreviewWrap(stageEl);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => fitStagePreviewWrap(stageEl));
+    }
+  }
+
+  function renderPresenterMode() {
+    if (!presModeOpen || !chrome.presMode) return;
+    const flat = getFlatSlides();
+    const total = flat.length;
+    const curPos = Math.max(0, flat.findIndex((x) => x.ti === curT && x.ri === curR));
+    const curItem = flat[curPos] || null;
+    const nextItem = flat[curPos + 1] || null;
+
+    if (chrome.presPos && TOPICS[curT]) {
+      chrome.presPos.textContent = 'Thema ' + (curT + 1) + '/' + TOPICS.length + ' \u00B7 Folie ' + (curPos + 1) + '/' + Math.max(total, 1);
+    }
+    if (chrome.presCurTitle) {
+      chrome.presCurTitle.textContent = curItem
+        ? 'Aktuelle Folie (' + (curPos + 1) + '/' + total + '): ' + (curItem.sl.title || 'Ohne Titel')
+        : 'Keine Folie';
+    }
+    mountScaledClone(chrome.presCurStage, curItem ? curItem.sl : null);
+
+    if (chrome.presNextLabel) {
+      chrome.presNextLabel.textContent = nextItem
+        ? 'N\u00E4chste Folie: ' + (nextItem.sl.title || 'Ohne Titel')
+        : 'N\u00E4chste Folie: Ende der Pr\u00E4sentation';
+    }
+    if (nextItem) {
+      mountScaledClone(chrome.presNextStage, nextItem.sl);
+      if (chrome.presNextCard) chrome.presNextCard.style.cursor = 'pointer';
+    } else if (chrome.presNextStage) {
+      chrome.presNextStage.innerHTML = '<div style="padding:16px;color:#64748b;font-size:12px;text-align:center">Letzte Folie erreicht</div>';
+      if (chrome.presNextCard) chrome.presNextCard.style.cursor = 'default';
+    }
+
+    if (chrome.presModeNotes) {
+      chrome.presModeNotes.style.fontSize = presModeFontSize + 'px';
+      const rawNotes = curItem && curItem.sl && typeof curItem.sl.notes === 'string'
+        ? curItem.sl.notes.trim()
+        : '';
+      if (rawNotes) {
+        chrome.presModeNotes.classList.remove('empty');
+        chrome.presModeNotes.innerHTML = renderNotesMarkdown(rawNotes);
+      } else {
+        chrome.presModeNotes.classList.add('empty');
+        chrome.presModeNotes.textContent = 'Keine Sprechernotizen f\u00FCr diese Folie hinterlegt.';
+      }
+    }
+    updatePresenterTimerDom();
+  }
+
+  function setPresenter(open) {
+    if (!mounted || !chrome.presMode) return false;
+    presModeOpen = Boolean(open);
+    chrome.presMode.classList.toggle('open', presModeOpen);
+    if (chrome.presBtn && chrome.presBtn.classList) chrome.presBtn.classList.toggle('on', presModeOpen);
+    if (presModeOpen) {
+      closeMenu();
+      closeNotes();
+      if (!presTimerRunning && presSeconds === 0) presTimerRunning = true;
+      if (!presTimerId) {
+        presTimerId = setInterval(() => {
+          if (presTimerRunning) presSeconds += 1;
+          if (presModeOpen) updatePresenterTimerDom();
+        }, 1000);
+      }
+      renderPresenterMode();
+    } else if (presTimerId) {
+      clearInterval(presTimerId);
+      presTimerId = null;
+    }
+    return presModeOpen;
+  }
+
+  function togglePresenter() {
+    return setPresenter(!presModeOpen);
+  }
+
+  function openAudienceWindow() {
+    if (typeof window === 'undefined' || typeof window.open !== 'function') return;
+    try {
+      const idx = globalIdx();
+      const base = (window.location && window.location.origin && window.location.origin !== 'null')
+        ? (window.location.origin + (window.location.pathname || '/'))
+        : (window.location ? window.location.href.split('?')[0] : '/');
+      window.open(base + '?s=' + idx + '&fs=1&sync=1', 'showkit_audience', 'noopener');
+    } catch (_) {}
   }
 
   let presNotesFontSize = 15;
@@ -605,16 +933,28 @@ export function createShow(o = {}) {
             }
           }
           break;
-        case 'Escape': closeMenu(); closeNotes(); break;
-        case 'f': case 'F': toggleFullscreen(); break;
+        case 'Escape':
+          closeMenu();
+          closeNotes();
+          if (presModeOpen) setPresenter(false);
+          if (fullscreenMode) setFullscreen(false, true);
+          break;
+        case 'f': case 'F':
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e)) {
+            e.preventDefault();
+            toggleFullscreen();
+          }
+          break;
+        case 'r': case 'R':
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e)) {
+            e.preventDefault();
+            togglePresenter();
+          }
+          break;
         case 'e': case 'E':
-          if (!e.ctrlKey && !e.metaKey && !e.altKey && opts.onEdit) {
-            const tgt = e.target;
-            const tag = tgt && tgt.tagName ? String(tgt.tagName).toUpperCase() : '';
-            if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !(tgt && tgt.isContentEditable)) {
-              e.preventDefault();
-              opts.onEdit(globalIdx());
-            }
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && opts.onEdit && !isTypingTarget(e)) {
+            e.preventDefault();
+            opts.onEdit(globalIdx());
           }
           break;
         default: break;
@@ -638,7 +978,33 @@ export function createShow(o = {}) {
     });
 
     // Fenster-Resize (rAF-gedrosselt + 650 ms Zweitanlauf)
-    if (typeof window !== 'undefined') on(window, 'resize', scheduleRefit);
+    if (typeof window !== 'undefined') {
+      on(window, 'resize', () => {
+        scheduleRefit();
+        if (presModeOpen) {
+          fitStagePreviewWrap(chrome.presCurStage);
+          fitStagePreviewWrap(chrome.presNextStage);
+        }
+      });
+    }
+
+    on(document, 'fullscreenchange', () => {
+      const hasFs = Boolean(document.fullscreenElement);
+      if (hasFs && fsCancelledWhilePending) {
+        fsCancelledWhilePending = false;
+        fsRequestInFlight = false;
+        if (typeof document.exitFullscreen === 'function') {
+          try {
+            const p = document.exitFullscreen();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
+        }
+        return;
+      }
+      fsRequestInFlight = false;
+      fsCancelledWhilePending = false;
+      applyFullscreenClass(hasFs);
+    });
 
     // ResizeObserver auf JEDEM .slide-fit: wichtigster Fix der Geschichte.
     // Feuert auch dann, wenn die Folie erst spaeter eine Hoehe bekommt
@@ -662,6 +1028,44 @@ export function createShow(o = {}) {
         if (opts.onEdit) opts.onEdit(globalIdx());
       });
     }
+    if (chrome.presBtn) on(chrome.presBtn, 'click', togglePresenter);
+    if (chrome.notesBtn) on(chrome.notesBtn, 'click', toggleNotes);
+    if (chrome.fsBtn) on(chrome.fsBtn, 'click', toggleFullscreen);
+    if (chrome.presCloseBtn) on(chrome.presCloseBtn, 'click', () => setPresenter(false));
+    if (chrome.presPrev) on(chrome.presPrev, 'click', () => stepGlobal(-1));
+    if (chrome.presNext) on(chrome.presNext, 'click', () => stepGlobal(1));
+    if (chrome.presNextCard) {
+      on(chrome.presNextCard, 'click', () => {
+        const flat = getFlatSlides();
+        const curPos = flat.findIndex((x) => x.ti === curT && x.ri === curR);
+        if (curPos !== -1 && curPos + 1 < flat.length) stepGlobal(1);
+      });
+    }
+    if (chrome.presTimerToggle) {
+      on(chrome.presTimerToggle, 'click', () => {
+        presTimerRunning = !presTimerRunning;
+        updatePresenterTimerDom();
+      });
+    }
+    if (chrome.presTimerReset) {
+      on(chrome.presTimerReset, 'click', () => {
+        presSeconds = 0;
+        updatePresenterTimerDom();
+      });
+    }
+    if (chrome.presModeFontDown) {
+      on(chrome.presModeFontDown, 'click', () => {
+        presModeFontSize = Math.max(12, presModeFontSize - 2);
+        if (chrome.presModeNotes) chrome.presModeNotes.style.fontSize = presModeFontSize + 'px';
+      });
+    }
+    if (chrome.presModeFontUp) {
+      on(chrome.presModeFontUp, 'click', () => {
+        presModeFontSize = Math.min(28, presModeFontSize + 2);
+        if (chrome.presModeNotes) chrome.presModeNotes.style.fontSize = presModeFontSize + 'px';
+      });
+    }
+    if (chrome.presAudienceBtn) on(chrome.presAudienceBtn, 'click', openAudienceWindow);
     if (chrome.notesBtn) on(chrome.notesBtn, 'click', toggleNotes);
     if (chrome.presNotesClose) on(chrome.presNotesClose, 'click', closeNotes);
     if (chrome.presNotesFontDown) {
@@ -748,6 +1152,24 @@ export function createShow(o = {}) {
     wireTriggers();
     updateChrome();
     pump();
+
+    if (typeof BroadcastChannel === 'function') {
+      try {
+        bc = new BroadcastChannel('showkit-presenter-sync');
+        bc.onmessage = (ev) => {
+          const msg = ev && ev.data;
+          if (!msg || msg.sender === syncId || !mounted) return;
+          if (msg.type === 'go' && typeof msg.t === 'number' && typeof msg.r === 'number') {
+            go(msg.t, msg.r, undefined, true);
+          } else if (msg.type === 'ping') {
+            try { bc.postMessage({ type: 'go', t: curT, r: curR, sender: syncId }); } catch (_) {}
+          }
+        };
+        if (typeof window !== 'undefined' && window.location && typeof window.location.search === 'string' && window.location.search.includes('sync=1')) {
+          try { bc.postMessage({ type: 'ping', sender: syncId }); } catch (_) {}
+        }
+      } catch (_) { bc = null; }
+    }
   }
 
   /**
@@ -758,6 +1180,21 @@ export function createShow(o = {}) {
     if (!mounted) return;
     mounted = false;
     engineActiveMounts = Math.max(0, engineActiveMounts - 1);
+
+    if (presTimerId) {
+      clearInterval(presTimerId);
+      presTimerId = null;
+    }
+    if (bc && typeof bc.close === 'function') {
+      try { bc.close(); } catch (_) {}
+      bc = null;
+    }
+    fullscreenMode = false;
+    fsRequestInFlight = false;
+    fsCancelledWhilePending = false;
+    presModeOpen = false;
+    presSeconds = 0;
+    presTimerRunning = false;
 
     listeners.forEach(([target, type, fn, options]) => {
       if (target && typeof target.removeEventListener === 'function') {
@@ -813,6 +1250,7 @@ export function createShow(o = {}) {
     }));
 
     if (rootEl) {
+      if (rootEl.classList) rootEl.classList.remove('show-fullscreen');
       rootEl.innerHTML = '';
       if (Array.isArray(rootEl.children)) rootEl.children.length = 0;
       rootEl = null;
@@ -850,7 +1288,7 @@ export function createShow(o = {}) {
     if (opts.onEdit && !chrome.editBtn) {
       const b = createEditButton();
       chrome.editBtn = b;
-      const refBtn = chrome.notesBtn || chrome.menuBtn;
+      const refBtn = chrome.presBtn || chrome.notesBtn || chrome.fsBtn || chrome.menuBtn;
       if (refBtn && typeof chrome.topbar.insertBefore === 'function') {
         chrome.topbar.insertBefore(b, refBtn);
       } else {
@@ -872,6 +1310,10 @@ export function createShow(o = {}) {
     refitAll,
     dispose,
     setEditHandler,
+    setFullscreen,
+    isFullscreen: () => fullscreenMode,
+    setPresenter,
+    isPresenter: () => presModeOpen,
     globalIdx,
     get topics() { return TOPICS; }
   };
