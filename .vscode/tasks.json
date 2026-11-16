@@ -45,7 +45,7 @@
     {
       "label": "showkit: Export Spec-Deck",
       "type": "shell",
-      "command": "npm run export-spec",
+      "command": "npm run export:spec",
       "problemMatcher": []
     },
     {
