@@ -27,6 +27,11 @@ import {
   SLIDE_TEMPLATES as DEF_SLIDE_TEMPLATES,
   createSlideFromTemplate as defCreateSlideFromTemplate,
   DECK_THEMES as DEF_DECK_THEMES,
+  THEME_PATTERNS as DEF_THEME_PATTERNS,
+  getAllDeckThemes as defGetAllDeckThemes,
+  findDeckThemeById as defFindDeckThemeById,
+  addCustomTheme as defAddCustomTheme,
+  removeCustomTheme as defRemoveCustomTheme,
   DECK_TEMPLATES as DEF_DECK_TEMPLATES,
   createDeckFromTemplate as defCreateDeckFromTemplate
 } from '../src/wysiwyg/defaults.js';
@@ -501,6 +506,29 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && detectImportFormat('<!doctype html><html></html>') === 'html'
     && detectImportFormat('anything', 'report.json') === 'json'
     && parseImportSource('Monat;Wert\nJan;42', { format: 'auto' }).format === 'csv');
+
+  // Eigene Themes & Strukturen (Custom Themes CRUD mit Mock-Storage)
+  const memMap = new Map();
+  const memStorage = {
+    getItem: (k) => (memMap.has(k) ? memMap.get(k) : null),
+    setItem: (k, v) => memMap.set(k, String(v))
+  };
+  const addedTheme = defAddCustomTheme({
+    name: 'Mein SAYT Grid',
+    theme: { bg: '#ffffff', txt: '#09090b', blue: '#111315', pattern: 'grid', patternOpacity: 0.2, patternScale: 24 }
+  }, memStorage);
+  const allAfterAdd = defGetAllDeckThemes(memStorage);
+  const foundAdded = defFindDeckThemeById(addedTheme.id, memStorage);
+  const removedOk = defRemoveCustomTheme(addedTheme.id, memStorage);
+  const allAfterDel = defGetAllDeckThemes(memStorage);
+  A('addCustomTheme, getAllDeckThemes, findDeckThemeById & removeCustomTheme speichern eigene Themes inkl. Struktur',
+    addedTheme.isCustom === true
+    && addedTheme.theme.pattern === 'grid'
+    && allAfterAdd.length === DEF_DECK_THEMES.length + 1
+    && foundAdded?.name === 'Mein SAYT Grid'
+    && removedOk === true
+    && allAfterDel.length === DEF_DECK_THEMES.length
+    && DEF_THEME_PATTERNS.length === 7);
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

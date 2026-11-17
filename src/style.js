@@ -24,6 +24,16 @@ export const THEME_DEFAULTS = {
   accentInk: '#04121f'
 };
 
+export const THEME_PATTERNS = [
+  { id: 'none', name: 'Glatt', description: 'Einfarbiger Hintergrund ohne Muster' },
+  { id: 'dots', name: 'Punktraster', description: 'Feine Geometrie-Punkte im Hintergrund' },
+  { id: 'grid', name: 'Raster / Gitter', description: 'Feine Millimeterpapier-Kachellinien' },
+  { id: 'tiles', name: 'Kacheln', description: 'Dezente abwechselnde Architektur-Kacheln' },
+  { id: 'diagonal', name: 'Diagonal', description: 'Schraege subtile Linien-Schraffur' },
+  { id: 'cross', name: 'Kreuzraster (+)', description: 'Minimalistische Eck- und Kreuzmarkierungen' },
+  { id: 'glow', name: 'Soft-Glow', description: 'Weicher radialer Schein in Akzentfarbe' }
+];
+
 const rootVars = Object.keys(THEME_DEFAULTS)
   .map((k) => '--' + k + ': ' + THEME_DEFAULTS[k] + ';')
   .join('\n  ');
@@ -64,10 +74,53 @@ html, body {
   transform: translateX(60px);
   contain: layout paint;
 }
+.slide::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+[data-bg-pattern="dots"] .slide::before {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.20) * 100%), transparent) 1.35px, transparent 1.45px);
+  background-size: var(--pattern-size, 24px) var(--pattern-size, 24px);
+}
+[data-bg-pattern="grid"] .slide::before {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.14) * 100%), transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.14) * 100%), transparent) 1px, transparent 1px);
+  background-size: var(--pattern-size, 30px) var(--pattern-size, 30px);
+}
+[data-bg-pattern="tiles"] .slide::before {
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.10) * 100%), transparent) 25%, transparent 25%, transparent 75%, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.10) * 100%), transparent) 75%),
+    linear-gradient(45deg, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.10) * 100%), transparent) 25%, transparent 25%, transparent 75%, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.10) * 100%), transparent) 75%);
+  background-size: calc(var(--pattern-size, 28px) * 2) calc(var(--pattern-size, 28px) * 2);
+  background-position: 0 0, var(--pattern-size, 28px) var(--pattern-size, 28px);
+}
+[data-bg-pattern="diagonal"] .slide::before {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.12) * 100%), transparent) 0 1px,
+    transparent 1px calc(var(--pattern-size, 24px) * 0.65)
+  );
+}
+[data-bg-pattern="cross"] .slide::before {
+  background-image:
+    radial-gradient(circle at 1.5px 1.5px, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.24) * 100%), transparent) 1.2px, transparent 1.3px),
+    conic-gradient(from 90deg at 1.5px 1.5px, transparent 90deg, color-mix(in srgb, var(--mut) calc(var(--pattern-alpha, 0.22) * 100%), transparent) 0);
+  background-size: var(--pattern-size, 28px) var(--pattern-size, 28px);
+}
+[data-bg-pattern="glow"] .slide::before {
+  background-image:
+    radial-gradient(circle at 86% 14%, color-mix(in srgb, var(--blue) calc(var(--pattern-alpha, 0.18) * 100%), transparent) 0%, transparent 52%),
+    radial-gradient(circle at 14% 86%, color-mix(in srgb, var(--purple) calc(var(--pattern-alpha, 0.12) * 100%), transparent) 0%, transparent 48%);
+}
 .slide.active { opacity: 1; visibility: visible; transform: none }
 .slide.anim { opacity: 1; visibility: visible; transform: none }
 
 .slide-fit {
+  position: relative; z-index: 1;
   flex: 1;
   display: flex; flex-direction: column;
   min-height: 0; width: 100%; max-width: 1560px; margin: 0 auto;
@@ -1117,10 +1170,12 @@ const THEME_ALIASES = {
   'accent-2': 'purple'
 };
 
+const THEME_PATTERN_IDS = new Set(THEME_PATTERNS.map((p) => p.id));
+
 /**
- * Wendet Theme-Overrides als CSS-Custom-Properties auf ein Element an.
+ * Wendet Theme-Overrides als CSS-Custom-Properties sowie Hintergrund-Struktur (Pattern) auf ein Element an.
  * @param {HTMLElement} root Ziel-Element (.Show-Root)
- * @param {Record<string, string>|null|undefined} theme Mapping Custom-Prop-Name -> Wert
+ * @param {Record<string, any>|null|undefined} theme Mapping Custom-Prop-Name -> Wert
  */
 export function applyTheme(root, theme) {
   if (!root || !theme) return;
@@ -1130,5 +1185,21 @@ export function applyTheme(root, theme) {
     } else if (Object.prototype.hasOwnProperty.call(THEME_ALIASES, k)) {
       root.style.setProperty('--' + THEME_ALIASES[k], theme[k]);
     }
+  }
+  const pat = typeof theme.pattern === 'string' && THEME_PATTERN_IDS.has(theme.pattern)
+    ? theme.pattern
+    : 'none';
+  if (root.dataset) root.dataset.bgPattern = pat;
+  if (theme.patternOpacity != null && theme.patternOpacity !== '' && isFinite(Number(theme.patternOpacity))) {
+    const clampedAlpha = Math.max(0.02, Math.min(0.45, Number(theme.patternOpacity)));
+    root.style.setProperty('--pattern-alpha', String(clampedAlpha));
+  } else if (typeof root.style.removeProperty === 'function') {
+    root.style.removeProperty('--pattern-alpha');
+  }
+  if (theme.patternScale != null && theme.patternScale !== '' && isFinite(Number(theme.patternScale))) {
+    const clampedSize = Math.max(12, Math.min(64, Math.round(Number(theme.patternScale))));
+    root.style.setProperty('--pattern-size', clampedSize + 'px');
+  } else if (typeof root.style.removeProperty === 'function') {
+    root.style.removeProperty('--pattern-size');
   }
 }

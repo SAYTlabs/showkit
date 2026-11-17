@@ -26,6 +26,11 @@ import {
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
   DECK_THEMES,
+  THEME_PATTERNS,
+  getAllDeckThemes,
+  findDeckThemeById,
+  addCustomTheme,
+  removeCustomTheme,
   DECK_TEMPLATES,
   createDeckFromTemplate
 } from './wysiwyg/defaults.js';
@@ -78,6 +83,11 @@ export {
   SLIDE_TEMPLATES,
   createSlideFromTemplate,
   DECK_THEMES,
+  THEME_PATTERNS,
+  getAllDeckThemes,
+  findDeckThemeById,
+  addCustomTheme,
+  removeCustomTheme,
   DECK_TEMPLATES,
   createDeckFromTemplate,
   deepClone,
@@ -251,6 +261,38 @@ const EDITOR_CSS = `
   }
   .ed-theme-preset-name {
     font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  }
+  .ed-theme-preset-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-width: 0;
+  }
+  .ed-theme-preset-del {
+    font-size: 10px; color: #94a3b8; padding: 0 3px; border-radius: 3px; line-height: 1.2; flex-shrink: 0;
+  }
+  .ed-theme-preset-del:hover { color: #f87171; background: rgba(248,113,113,0.16); }
+  .ed-custom-theme-row {
+    display: flex; gap: 6px; align-items: center; margin-top: 2px;
+  }
+  .ed-custom-theme-row .ed-input { flex: 1; min-width: 0; }
+  .ed-pattern-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px;
+  }
+  .ed-pattern-card {
+    display: flex; align-items: center; gap: 7px; padding: 5px 7px;
+    border-radius: 7px; border: 1px solid #334155; background: #0b1324;
+    color: #e2e8f0; cursor: pointer; text-align: left;
+  }
+  .ed-pattern-card:hover { border-color: #38bdf8; background: #131f38; }
+  .ed-pattern-card.active { border-color: #38bdf8; background: #172554; box-shadow: 0 0 0 1px #38bdf8; }
+  .ed-pattern-thumb {
+    position: relative; width: 30px; height: 22px; border-radius: 4px; overflow: hidden;
+    border: 1px solid rgba(148,163,184,0.3); flex-shrink: 0; display: block;
+  }
+  .ed-pattern-thumb .slide {
+    position: absolute; inset: 0; width: 100%; height: 100%; padding: 0;
+    opacity: 1; visibility: visible; transform: none; contain: none;
+  }
+  .ed-pattern-name {
+    font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
 
   .ed-workspace { flex: 1; min-height: 0; display: flex; overflow: hidden; }
@@ -1082,7 +1124,10 @@ function resolveCanvasColors(theme = {}) {
     blue: theme.blue || theme.accent || THEME_DEFAULTS.blue,
     purple: theme.purple || theme.accent2 || THEME_DEFAULTS.purple,
     line: theme.line || THEME_DEFAULTS.line,
-    accentInk: theme.accentInk || THEME_DEFAULTS.accentInk
+    accentInk: theme.accentInk || THEME_DEFAULTS.accentInk,
+    pattern: theme.pattern || 'none',
+    patternOpacity: theme.patternOpacity,
+    patternScale: theme.patternScale
   };
 }
 
@@ -2023,6 +2068,38 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         onApplyThemePreset: (th) => {
           if (th?.id) applyThemePresetById(th.id);
         },
+        onUpdateThemeMeta: (patch, commit = true) => {
+          const applyMeta = () => {
+            if (!spec.theme || typeof spec.theme !== 'object') spec.theme = {};
+            Object.assign(spec.theme, patch || {});
+            canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+            canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+          };
+          if (commit) {
+            runDeckUndoable('Hintergrund-Struktur', applyMeta);
+            refreshOutlinePanel();
+            refreshInspectorPanel();
+            previewCtrl.refresh();
+          } else {
+            applyMeta();
+          }
+          setDirty(true);
+        },
+        onSaveCustomTheme: (name) => {
+          try {
+            const created = addCustomTheme({ name, theme: spec.theme });
+            refreshInspectorPanel();
+            showToast(`Eigenes Theme "${created.name}" gespeichert ★`);
+          } catch (err) {
+            showToast(err?.message || 'Theme konnte nicht gespeichert werden');
+          }
+        },
+        onDeleteCustomTheme: (id) => {
+          if (removeCustomTheme(id)) {
+            refreshInspectorPanel();
+            showToast('Eigenes Theme entfernt');
+          }
+        },
         onUpdateThemeColor: (key, val, commit) => {
           spec.theme[key] = val;
           canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
@@ -2491,7 +2568,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   }
 
   function applyThemePresetById(themeId) {
-    const entry = DECK_THEMES.find((t) => t.id === themeId);
+    const entry = findDeckThemeById(themeId);
     if (!entry) return false;
     runDeckUndoable(`Theme: ${entry.name}`, () => {
       spec.theme = deepClone(entry.theme);
@@ -2509,9 +2586,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   function renderThemeMenuPopup() {
     const curBg = (spec.theme?.bg || THEME_DEFAULTS.bg).toLowerCase();
     const curBlue = (spec.theme?.blue || spec.theme?.accent || THEME_DEFAULTS.blue).toLowerCase();
+    const curPat = spec.theme?.pattern || 'none';
     themeMenu.innerHTML = '';
-    DECK_THEMES.forEach((th) => {
-      const isAct = th.theme.bg.toLowerCase() === curBg && th.theme.blue.toLowerCase() === curBlue;
+    getAllDeckThemes().forEach((th) => {
+      const isAct = th.theme.bg.toLowerCase() === curBg
+        && th.theme.blue.toLowerCase() === curBlue
+        && (th.theme.pattern || 'none') === curPat;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ed-theme-item' + (isAct ? ' active' : '');
@@ -2521,7 +2601,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       dot.className = 'ed-theme-dot';
       dot.style.background = `linear-gradient(135deg, ${th.theme.bg} 48%, ${th.theme.blue} 52%)`;
       const lbl = document.createElement('span');
-      lbl.textContent = th.name + (isAct ? ' ✓' : '');
+      lbl.textContent = (th.isCustom ? '\u2605 ' : '') + th.name + (isAct ? ' ✓' : '');
       btn.append(dot, lbl);
       btn.addEventListener('click', () => {
         closePopups();
@@ -2534,11 +2614,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     customBtn.className = 'ed-theme-item';
     customBtn.style.borderTop = '1px solid #1e293b';
     customBtn.style.marginTop = '3px';
-    customBtn.textContent = '⚙ Farben & Kapitel im Inspector...';
+    customBtn.textContent = '★ Struktur, Farben & eigenes Theme...';
     customBtn.addEventListener('click', () => {
       closePopups();
       inspectorTab = 'deck';
       refreshInspectorPanel();
+      root.querySelector('#inp-custom-theme-name')?.focus();
     });
     themeMenu.appendChild(customBtn);
   }
@@ -4153,13 +4234,34 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() },
       { id: 'act:export-json', category: 'Export', title: 'Export: Deck-Spec JSON (.json)', keywords: 'export json spec', run: () => root.querySelector('[data-fmt="json"]')?.click() }
     );
-    DECK_THEMES.forEach((th) => {
+    getAllDeckThemes().forEach((th) => {
       actions.push({
         id: 'theme:' + th.id,
         category: 'Theme',
-        title: `Design-Theme: ${th.name}`,
-        keywords: `theme farbe design ${th.id} ${th.name} ${th.description}`,
+        title: `Design-Theme: ${(th.isCustom ? '\u2605 ' : '') + th.name}`,
+        keywords: `theme farbe design muster struktur ${th.id} ${th.name} ${th.description}`,
         run: () => applyThemePresetById(th.id)
+      });
+    });
+    THEME_PATTERNS.forEach((pat) => {
+      actions.push({
+        id: 'pattern:' + pat.id,
+        category: 'Struktur',
+        title: `Hintergrund-Struktur: ${pat.name}`,
+        keywords: `muster struktur kacheln punkte raster pattern ${pat.id} ${pat.name}`,
+        run: () => {
+          runDeckUndoable(`Struktur: ${pat.name}`, () => {
+            if (!spec.theme || typeof spec.theme !== 'object') spec.theme = {};
+            spec.theme.pattern = pat.id;
+            canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+            canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+          });
+          setDirty(true);
+          refreshOutlinePanel();
+          refreshInspectorPanel();
+          previewCtrl.refresh();
+          showToast(`Struktur "${pat.name}" aktiv ✓`);
+        }
       });
     });
 

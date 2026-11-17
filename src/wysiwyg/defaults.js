@@ -6,6 +6,9 @@
 
 import { deepClone } from './history.js';
 import { resolveCardsColumns } from '../components.js';
+import { THEME_PATTERNS, THEME_DEFAULTS } from '../style.js';
+
+export { THEME_PATTERNS };
 
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 540;
@@ -1872,6 +1875,89 @@ export const DECK_TEMPLATES = [
   }
 ];
 
+export const CUSTOM_THEMES_STORAGE_KEY = 'showkit_custom_themes_v1';
+
+function resolveThemeStorage(storage) {
+  if (storage && typeof storage.getItem === 'function') return storage;
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Laedt benutzerdefinierte Themes aus localStorage (oder injiziertem Storage).
+ * @param {Storage|null} [storage]
+ * @returns {Array<{ id: string, name: string, description: string, isCustom: true, theme: Record<string, any> }>}
+ */
+export function loadCustomThemes(storage = null) {
+  const st = resolveThemeStorage(storage);
+  if (!st) return [];
+  try {
+    const raw = st.getItem(CUSTOM_THEMES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string' && t.theme && typeof t.theme === 'object')
+      .map((t) => ({ ...t, isCustom: true }));
+  } catch (_) {
+    return [];
+  }
+}
+
+export function saveCustomThemes(list, storage = null) {
+  const st = resolveThemeStorage(storage);
+  if (!st || typeof st.setItem !== 'function') return;
+  try {
+    st.setItem(CUSTOM_THEMES_STORAGE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (_) {}
+}
+
+export function getAllDeckThemes(storage = null) {
+  return [...DECK_THEMES, ...loadCustomThemes(storage)];
+}
+
+export function findDeckThemeById(id, storage = null) {
+  if (!id) return null;
+  return getAllDeckThemes(storage).find((t) => t.id === id) || null;
+}
+
+/**
+ * Speichert ein neues eigenes Theme (inkl. Hintergrundstruktur) im localStorage.
+ * @param {{ name: string, description?: string, theme: Record<string, any> }} input
+ * @param {Storage|null} [storage]
+ */
+export function addCustomTheme(input, storage = null) {
+  const rawName = typeof input?.name === 'string' ? input.name.trim() : '';
+  if (!rawName) throw new Error('Theme-Name darf nicht leer sein');
+  const mergedTheme = Object.assign({}, THEME_DEFAULTS, deepClone(input?.theme || {}));
+  if (!mergedTheme.pattern) mergedTheme.pattern = 'none';
+  const entry = {
+    id: 'custom-theme-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+    name: rawName,
+    description: (typeof input?.description === 'string' && input.description.trim())
+      ? input.description.trim()
+      : 'Eigenes Design-Theme',
+    isCustom: true,
+    theme: mergedTheme
+  };
+  const current = loadCustomThemes(storage);
+  current.unshift(entry);
+  saveCustomThemes(current, storage);
+  return entry;
+}
+
+export function removeCustomTheme(id, storage = null) {
+  if (!id) return false;
+  const current = loadCustomThemes(storage);
+  const next = current.filter((t) => t.id !== id);
+  if (next.length === current.length) return false;
+  saveCustomThemes(next, storage);
+  return true;
+}
+
 /**
  * Builds a complete deep-cloned deck spec from a `DECK_TEMPLATES` entry and optional theme/title.
  * Falls back to `'blank-deck'` if `templateId` is unknown.
@@ -1887,7 +1973,7 @@ export function createDeckFromTemplate(templateId = 'blank-deck', opts = {}) {
     spec.brand = opts.brand.trim();
   }
   const resolvedThemeId = opts.themeId || tpl.defaultThemeId || 'midnight';
-  const themeEntry = DECK_THEMES.find((t) => t.id === resolvedThemeId) || DECK_THEMES[0];
+  const themeEntry = findDeckThemeById(resolvedThemeId) || DECK_THEMES[0];
   spec.theme = deepClone(opts.theme && typeof opts.theme === 'object' ? opts.theme : themeEntry.theme);
   if (!spec.master || typeof spec.master !== 'object') {
     spec.master = {

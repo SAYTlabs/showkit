@@ -2578,6 +2578,67 @@ async function main() {
       JSON.stringify({ menuThemeCount, presetCount, saytStageColors, titleOnlyDisplay, hiddenDisplay, modeAfterUndo }));
   }
 
+  // 12r. Hintergrund-Strukturen (Punkte/Kacheln/Glow) & Eigenes Theme hinzufuegen/wiederverwenden/loeschen
+  {
+    await page.goto(`${BASE}/?edit=2&s=0`, { waitUntil: 'networkidle' });
+    await page.click('.ed-insp-tab[data-insp-tab="deck"]');
+    await page.waitForSelector('.ed-pattern-card[data-theme-pattern="dots"]', { timeout: 4000 });
+    const patternCount = await page.locator('.ed-pattern-card').count();
+
+    await page.click('.ed-pattern-card[data-theme-pattern="dots"]');
+    await page.waitForFunction(
+      () => document.querySelector('.ed-live-stage')?.dataset?.bgPattern === 'dots',
+      null,
+      { timeout: 3000 }
+    );
+    const dotsBeforeBg = await page.evaluate(() => {
+      const s = document.querySelector('.ed-live-stage .slide');
+      return s ? getComputedStyle(s, '::before').backgroundImage : '';
+    });
+
+    await page.click('.ed-pattern-card[data-theme-pattern="tiles"]');
+    await page.waitForFunction(
+      () => document.querySelector('.ed-live-stage')?.dataset?.bgPattern === 'tiles',
+      null,
+      { timeout: 3000 }
+    );
+
+    // Eigenes Theme speichern & im Theme-Menu + Startbildschirm verifizieren
+    await page.fill('#inp-custom-theme-name', 'E2E Firmen-Kachel');
+    await page.click('#btn-save-custom-theme');
+    await page.waitForSelector('.ed-theme-preset-card[data-theme-preset^="custom-theme-"]', { timeout: 4000 });
+
+    await page.click('#btn-theme-picker');
+    await page.waitForSelector('.ed-theme-menu.open .ed-theme-item[data-theme-id^="custom-theme-"]', { timeout: 3000 });
+    const inMenuCount = await page.locator('.ed-theme-menu .ed-theme-item[data-theme-id^="custom-theme-"]').count();
+    await page.keyboard.press('Escape');
+
+    await page.click('#btn-start-screen');
+    await page.waitForSelector('#start-modal.open .ed-start-theme-btn[data-theme-id^="custom-theme-"]', { timeout: 4000 });
+    const inStartCount = await page.locator('#start-modal .ed-start-theme-btn[data-theme-id^="custom-theme-"]').count();
+    await page.click('#start-modal-close');
+
+    // Speichern & in Praesentation verifizieren, dass data-bg-pattern="tiles" dort ankommt
+    await page.click('#btn-save');
+    await page.waitForTimeout(250);
+    await page.click('.ed-theme-preset-card[data-theme-preset^="custom-theme-"] .ed-theme-preset-del');
+    await page.waitForFunction(
+      () => document.querySelectorAll('.ed-theme-preset-card[data-theme-preset^="custom-theme-"]').length === 0,
+      null,
+      { timeout: 3000 }
+    );
+
+    await page.goto(`${BASE}/?s=0`, { waitUntil: 'networkidle' });
+    const presPatternAttr = await page.evaluate(() => document.querySelector('#show')?.dataset?.bgPattern || '');
+
+    ok('12r: Hintergrund-Strukturen (Punkte/Kacheln/Raster) & eigenes Theme (Speichern, Startscreen, Loeschen & Laufzeit)',
+      patternCount === 7
+      && dotsBeforeBg.includes('gradient')
+      && inMenuCount === 1 && inStartCount === 1
+      && presPatternAttr === 'tiles',
+      JSON.stringify({ patternCount, dotsBeforeBg: dotsBeforeBg.slice(0, 60), inMenuCount, inStartCount, presPatternAttr }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

@@ -5,7 +5,7 @@
  * and Deck & Theme Color Inspector.
  */
 
-import { THEME_DEFAULTS } from '../style.js';
+import { THEME_DEFAULTS, applyTheme } from '../style.js';
 import { renderNotesMarkdown } from '../dom.js';
 import { validateMathExpr } from '../math-expr.js';
 import { parseDelimitedChartData, applyTabularDataToChartCfg } from '../chart-data.js';
@@ -23,7 +23,9 @@ import {
   getKpiCardsLayout,
   applyRichSelectionColor,
   sanitizeRichInlineHtml,
-  DECK_THEMES
+  DECK_THEMES,
+  THEME_PATTERNS,
+  getAllDeckThemes
 } from './defaults.js';
 import { renderSlideMiniPreview } from './preview.js';
 import { createChartMiniThumb, openChartGalleryModal } from './chart-gallery.js';
@@ -769,12 +771,15 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   const curBg = normHex(theme.bg, normHex(THEME_DEFAULTS.bg, '#070d1a'));
   const curPanel = normHex(theme.panel, normHex(THEME_DEFAULTS.panel, '#0f172a'));
   const curBlue = normHex(theme.blue || theme.accent, normHex(THEME_DEFAULTS.blue, '#38bdf8'));
+  const curPattern = theme.pattern || 'none';
 
   const presetGrid = mk('div', 'ed-theme-preset-grid');
-  DECK_THEMES.forEach((th) => {
+  getAllDeckThemes().forEach((th) => {
+    const thPat = th.theme.pattern || 'none';
     const isMatch = normHex(th.theme.bg, '') === curBg
       && normHex(th.theme.panel, '') === curPanel
-      && normHex(th.theme.blue, '') === curBlue;
+      && normHex(th.theme.blue, '') === curBlue
+      && thPat === curPattern;
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'ed-theme-preset-card' + (isMatch ? ' active' : '');
@@ -787,12 +792,128 @@ function renderDeckThemeInspector(container, spec, callbacks) {
       s.style.background = col;
       swatches.appendChild(s);
     });
-    const nameEl = mk('span', 'ed-theme-preset-name', th.name);
-    card.append(swatches, nameEl);
+    const headLine = mk('div', 'ed-theme-preset-head');
+    const nameEl = mk('span', 'ed-theme-preset-name', (th.isCustom ? '\u2605 ' : '') + th.name);
+    headLine.appendChild(nameEl);
+    if (th.isCustom) {
+      const delBtn = mk('span', 'ed-theme-preset-del', '\u2715');
+      delBtn.title = 'Eigenes Theme entfernen';
+      delBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        callbacks.onDeleteCustomTheme?.(th.id);
+      });
+      headLine.appendChild(delBtn);
+    }
+    card.append(swatches, headLine);
     card.addEventListener('click', () => callbacks.onApplyThemePreset?.(th));
     presetGrid.appendChild(card);
   });
   secTheme.appendChild(presetGrid);
+
+  const customThemeRow = mk('div', 'ed-custom-theme-row');
+  const customThemeInput = document.createElement('input');
+  customThemeInput.type = 'text';
+  customThemeInput.id = 'inp-custom-theme-name';
+  customThemeInput.className = 'ed-input';
+  customThemeInput.placeholder = 'Name für eigenes Theme...';
+  const customThemeBtn = mk('button', 'ed-btn ed-btn-sm', '+ Speichern');
+  customThemeBtn.type = 'button';
+  customThemeBtn.id = 'btn-save-custom-theme';
+  customThemeBtn.title = 'Aktuelle Farben & Hintergrund-Struktur als eigenes Theme hinzufügen';
+  const submitCustomTheme = () => {
+    const nm = customThemeInput.value.trim();
+    if (!nm) {
+      customThemeInput.focus();
+      return;
+    }
+    callbacks.onSaveCustomTheme?.(nm);
+  };
+  customThemeBtn.addEventListener('click', submitCustomTheme);
+  customThemeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitCustomTheme();
+  });
+  customThemeRow.append(customThemeInput, customThemeBtn);
+  secTheme.appendChild(customThemeRow);
+
+  container.appendChild(secTheme);
+
+  const secPattern = section('Hintergrund-Struktur (Muster)');
+  const patternGrid = mk('div', 'ed-pattern-grid');
+  const previewThemeObj = Object.assign({}, THEME_DEFAULTS, theme);
+  THEME_PATTERNS.forEach((pat) => {
+    const pCard = document.createElement('button');
+    pCard.type = 'button';
+    pCard.className = 'ed-pattern-card' + (curPattern === pat.id ? ' active' : '');
+    pCard.dataset.themePattern = pat.id;
+    pCard.title = pat.description;
+
+    const thumb = document.createElement('span');
+    thumb.className = 'ed-pattern-thumb';
+    applyTheme(thumb, { ...previewThemeObj, pattern: pat.id, patternOpacity: 0.24, patternScale: 14 });
+    thumb.style.background = previewThemeObj.bg;
+    const miniSlide = document.createElement('span');
+    miniSlide.className = 'slide active';
+    thumb.appendChild(miniSlide);
+
+    const lbl = mk('span', 'ed-pattern-name', pat.name);
+    pCard.append(thumb, lbl);
+    pCard.addEventListener('click', () => {
+      callbacks.onUpdateThemeMeta?.({ pattern: pat.id }, true);
+    });
+    patternGrid.appendChild(pCard);
+  });
+  secPattern.appendChild(patternGrid);
+
+  const patCtrlRow = mk('div', 'ed-two-col');
+  const opacityWrap = mk('div', 'ed-field');
+  const curAlpha = theme.patternOpacity != null && isFinite(Number(theme.patternOpacity))
+    ? Number(theme.patternOpacity)
+    : 0.16;
+  const opLbl = mk('label', 'ed-field-label', `Sichtbarkeit: ${Math.round(curAlpha * 100)}%`);
+  const opSlider = document.createElement('input');
+  opSlider.type = 'range';
+  opSlider.id = 'inp-theme-pattern-opacity';
+  opSlider.min = '0.04';
+  opSlider.max = '0.40';
+  opSlider.step = '0.02';
+  opSlider.value = String(curAlpha);
+  opSlider.addEventListener('input', () => {
+    const val = Number(opSlider.value);
+    opLbl.textContent = `Sichtbarkeit: ${Math.round(val * 100)}%`;
+    callbacks.onUpdateThemeMeta?.({ patternOpacity: val }, false);
+  });
+  opSlider.addEventListener('change', () => {
+    callbacks.onUpdateThemeMeta?.({ patternOpacity: Number(opSlider.value) }, true);
+  });
+  opacityWrap.append(opLbl, opSlider);
+
+  const scaleWrap = mk('div', 'ed-field');
+  const curScale = theme.patternScale != null && isFinite(Number(theme.patternScale))
+    ? Number(theme.patternScale)
+    : 26;
+  const scLbl = mk('label', 'ed-field-label', `Rastergröße: ${Math.round(curScale)} px`);
+  const scSlider = document.createElement('input');
+  scSlider.type = 'range';
+  scSlider.id = 'inp-theme-pattern-scale';
+  scSlider.min = '12';
+  scSlider.max = '56';
+  scSlider.step = '2';
+  scSlider.value = String(curScale);
+  scSlider.addEventListener('input', () => {
+    const val = Number(scSlider.value);
+    scLbl.textContent = `Rastergröße: ${Math.round(val)} px`;
+    callbacks.onUpdateThemeMeta?.({ patternScale: val }, false);
+  });
+  scSlider.addEventListener('change', () => {
+    callbacks.onUpdateThemeMeta?.({ patternScale: Number(scSlider.value) }, true);
+  });
+  scaleWrap.append(scLbl, scSlider);
+
+  patCtrlRow.append(opacityWrap, scaleWrap);
+  secPattern.appendChild(patCtrlRow);
+  container.appendChild(secPattern);
+
+  const secColors = section('Farben im Detail');
 
   THEME_COLOR_FIELDS.forEach((f) => {
     const currentRaw = theme[f.key] || (f.alias ? theme[f.alias] : '') || THEME_DEFAULTS[f.key] || '#ffffff';
@@ -833,16 +954,16 @@ function renderDeckThemeInspector(container, spec, callbacks) {
 
     controls.append(picker, hexInput);
     row.append(lbl, controls);
-    secTheme.appendChild(row);
+    secColors.appendChild(row);
   });
 
   const resetThemeBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', 'Standardfarben wiederherstellen');
   resetThemeBtn.type = 'button';
   resetThemeBtn.style.marginTop = '8px';
   resetThemeBtn.addEventListener('click', () => callbacks.onResetTheme());
-  secTheme.appendChild(resetThemeBtn);
+  secColors.appendChild(resetThemeBtn);
 
-  container.appendChild(secTheme);
+  container.appendChild(secColors);
 }
 
 /* ============================================================================

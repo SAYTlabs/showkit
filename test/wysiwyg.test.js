@@ -9,6 +9,7 @@
 
 import './mock.js';
 import { mkEl } from './mock.js';
+import { BASE_CSS, applyTheme, THEME_PATTERNS } from '../src/style.js';
 import { renderNotesMarkdown } from '../src/dom.js';
 import {
   STAGE_WIDTH,
@@ -1015,6 +1016,21 @@ A('def  MODULE_CATEGORIES enthaelt alle 18 Module ohne Luecke',
   const outOk = updateActiveOutlineSlide(outBox, { spec: perfSpec, curTopic: 0, curSlide: 0 });
   A('perf updateActiveOutlineSlide aktualisiert gezielt nur die aktive Folie im Filmstreifen',
     outOk && thumb0.children.length > 0 && count0.textContent === '2' && title0.textContent === 'Neu' && thumb1.children[0] === untouchedMarker);
+
+  // Hintergrund-Strukturen (Patterns) & applyTheme
+  const patHost = mkEl('div');
+  applyTheme(patHost, { bg: '#ffffff', pattern: 'dots', patternOpacity: 0.25, patternScale: 20 });
+  const patApplied = patHost.dataset.bgPattern === 'dots'
+    && patHost.style.getPropertyValue('--pattern-alpha') === '0.25'
+    && patHost.style.getPropertyValue('--pattern-size') === '20px';
+  applyTheme(patHost, { pattern: 'unknown-pat' });
+  const patFallback = patHost.dataset.bgPattern === 'none';
+  A('pat  THEME_PATTERNS & applyTheme setzen data-bg-pattern, Alpha, Scale & BASE_CSS-Regeln sauber',
+    THEME_PATTERNS.length === 7
+    && ['none', 'dots', 'grid', 'tiles', 'diagonal', 'cross', 'glow'].every((id) => THEME_PATTERNS.some((p) => p.id === id))
+    && BASE_CSS.includes('.slide::before')
+    && BASE_CSS.includes('[data-bg-pattern="tiles"]')
+    && patApplied && patFallback);
 }
 
 // ============================================================================

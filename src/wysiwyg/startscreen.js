@@ -5,7 +5,7 @@
  * or manage existing decks. Zero external dependencies.
  */
 
-import { DECK_THEMES, DECK_TEMPLATES, createDeckFromTemplate } from './defaults.js';
+import { DECK_THEMES, getAllDeckThemes, DECK_TEMPLATES, createDeckFromTemplate } from './defaults.js';
 import { renderSlideMiniPreview } from './preview.js';
 
 export const START_SCREEN_CSS = `
@@ -396,7 +396,7 @@ export function createStartScreenController({
     themeLabel.textContent = 'Farbdesign (Theme)';
     const themesWrap = document.createElement('div');
     themesWrap.className = 'ed-start-themes';
-    DECK_THEMES.forEach((th) => {
+    getAllDeckThemes().forEach((th) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ed-start-theme-btn' + (th.id === activeThemeId ? ' active' : '');
@@ -406,7 +406,7 @@ export function createStartScreenController({
       dot.className = 'ed-start-theme-dot';
       dot.style.background = `linear-gradient(135deg, ${th.theme.bg} 45%, ${th.theme.blue} 55%)`;
       const txt = document.createElement('span');
-      txt.textContent = th.name;
+      txt.textContent = (th.isCustom ? '\u2605 ' : '') + th.name;
       btn.append(dot, txt);
       btn.addEventListener('click', () => {
         activeThemeId = th.id;
