@@ -139,6 +139,8 @@ export function createShow(o = {}) {
   let menuSearchQuery = '';
   let menuCards = [];
   let cursorIdleTimer = null;
+  let curStep = 0;
+  let maxStep = 0;
   let bc = null;
   const syncId = 'sk-' + Math.random().toString(36).slice(2, 8);
 
@@ -677,12 +679,84 @@ export function createShow(o = {}) {
     });
   }
 
+  function collectStepElements(node, out = []) {
+    if (!node) return out;
+    if (node.dataset && node.dataset.step != null) out.push(node);
+    const kids = node.children;
+    if (kids && kids.length) {
+      for (let i = 0; i < kids.length; i++) collectStepElements(kids[i], out);
+    }
+    return out;
+  }
+
+  function getSlideMaxStep(sl) {
+    if (!sl || !sl.sec) return 0;
+    let max = 0;
+    collectStepElements(sl.sec).forEach((node) => {
+      const n = parseInt(node.dataset.step, 10);
+      if (Number.isFinite(n) && n > max) max = n;
+    });
+    return max;
+  }
+
+  function getNextStepHint(sl, nextNum) {
+    if (!sl || !sl.sec || nextNum <= 0) return '';
+    const els = collectStepElements(sl.sec);
+    const match = els.find((node) => parseInt(node.dataset && node.dataset.step, 10) === nextNum);
+    if (!match) return '';
+    const raw = String(match.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return '';
+    return raw.length > 34 ? raw.slice(0, 31) + '...' : raw;
+  }
+
+  function applySlideSteps(sl) {
+    if (!sl || !sl.sec) { maxStep = 0; return; }
+    const stepEls = collectStepElements(sl.sec);
+    let max = 0;
+    stepEls.forEach((node) => {
+      const n = parseInt(node.dataset.step, 10);
+      if (Number.isFinite(n) && n > max) max = n;
+    });
+    maxStep = max;
+    if (curStep > maxStep) curStep = maxStep;
+    if (curStep < 0) curStep = 0;
+    if (sl.sec.dataset) {
+      if (maxStep > 0) sl.sec.dataset.stepsActive = '1';
+      else delete sl.sec.dataset.stepsActive;
+    }
+    stepEls.forEach((node) => {
+      const n = parseInt(node.dataset.step, 10) || 0;
+      if (node.classList) {
+        node.classList.toggle('step-visible', n <= curStep);
+        node.classList.toggle('step-past', n > 0 && n < curStep);
+      }
+    });
+  }
+
+  function setStep(stepIdx, skipBroadcast = false) {
+    if (!mounted || !TOPICS[curT] || !TOPICS[curT].slides[curR]) return curStep;
+    const sl = TOPICS[curT].slides[curR];
+    maxStep = getSlideMaxStep(sl);
+    const clamped = Math.max(0, Math.min(maxStep, stepIdx | 0));
+    if (clamped === curStep) return curStep;
+    curStep = clamped;
+    applySlideSteps(sl);
+    updateChrome();
+    if (presModeOpen) renderPresenterMode();
+    if (!skipBroadcast && bc) {
+      try { bc.postMessage({ type: 'step', t: curT, r: curR, step: curStep, sender: syncId }); } catch (_) {}
+    }
+    return curStep;
+  }
+
   function updateChrome() {
     const total = totalSlides();
     chrome.progress.style.transform = 'scaleX(' + ((globalIdx() + 1) / Math.max(total, 1)).toFixed(4) + ')';
     if (TOPICS[curT]) {
-      chrome.cnt.textContent = 'Thema ' + (curT + 1) + '/' + TOPICS.length +
+      let cntText = 'Thema ' + (curT + 1) + '/' + TOPICS.length +
         ' \u00B7 Detail ' + (curR + 1) + '/' + TOPICS[curT].slides.length;
+      if (maxStep > 0) cntText += ' \u00B7 Schritt ' + curStep + '/' + maxStep;
+      chrome.cnt.textContent = cntText;
     }
     chips.forEach((c, i) => c.classList.toggle('on', i === curT));
     renderDots();
@@ -726,14 +800,19 @@ export function createShow(o = {}) {
    * @param {number} r Detail-Index
    * @param {string} [dir]
    */
-  function go(t, r, dir, skipBroadcast = false) {
+  function go(t, r, dir, skipBroadcast = false, initialStep = 0) {
     const ti = Math.max(0, Math.min(TOPICS.length - 1, t | 0));
     const tp = TOPICS[ti];
     if (!tp) return;
     const ri = Math.max(0, Math.min(tp.slides.length - 1, r | 0));
     const sl = tp.slides[ri];
     if (!sl) return;
-    if (ready && sl === TOPICS[curT].slides[curR]) return;   // keine Doppel-Show
+    if (ready && sl === TOPICS[curT].slides[curR]) {
+      if (typeof initialStep === 'number' && initialStep !== curStep) {
+        setStep(initialStep, skipBroadcast);
+      }
+      return;   // keine Doppel-Show
+    }
 
     const d = dir || derive(ti, ri);
 
@@ -741,6 +820,13 @@ export function createShow(o = {}) {
     // sind der Finalzustand, Animationen laufen noch nicht.
     if (!sl.built) buildSlide(sl);
     else fitSlide(sl);
+
+    const targetMax = getSlideMaxStep(sl);
+    curStep = initialStep === 'end'
+      ? targetMax
+      : Math.max(0, Math.min(targetMax, (typeof initialStep === 'number' ? initialStep : 0) | 0));
+    maxStep = targetMax;
+    applySlideSteps(sl);
 
     const prevTopicIdx = curT, prevRowIdx = curR;
     const old = ready ? TOPICS[prevTopicIdx].slides[prevRowIdx] : null;
@@ -773,17 +859,29 @@ export function createShow(o = {}) {
     renderAnnotations();
     if (presModeOpen) renderPresenterMode();
     if (!skipBroadcast && bc) {
-      try { bc.postMessage({ type: 'go', t: curT, r: curR, sender: syncId }); } catch (_) {}
+      try { bc.postMessage({ type: 'go', t: curT, r: curR, step: curStep, sender: syncId }); } catch (_) {}
     }
     setManagedTimeout(() => {
       if (TOPICS[curT] && TOPICS[curT].slides[curR] === sl) fitSlide(sl);
     }, opts.fitDelay);
   }
 
-  const nextTopic = () => go(curT + 1, 0, 'R');
-  const prevTopic = () => go(curT - 1, 0, 'L');
-  const detailDown = () => go(curT, curR + 1, 'D');
-  const detailUp = () => go(curT, curR - 1, 'U');
+  const nextTopic = () => {
+    if (curStep < maxStep) { setStep(curStep + 1); return; }
+    go(curT + 1, 0, 'R');
+  };
+  const prevTopic = () => {
+    if (curStep > 0) { setStep(curStep - 1); return; }
+    if (curT > 0) go(curT - 1, 0, 'L', false, 'end');
+  };
+  const detailDown = () => {
+    if (curStep < maxStep) { setStep(curStep + 1); return; }
+    go(curT, curR + 1, 'D');
+  };
+  const detailUp = () => {
+    if (curStep > 0) { setStep(curStep - 1); return; }
+    if (curR > 0) go(curT, curR - 1, 'U', false, 'end');
+  };
 
   function isTypingTarget(e) {
     const tgt = e && e.target;
@@ -886,12 +984,18 @@ export function createShow(o = {}) {
   }
 
   function stepGlobal(delta) {
+    if (delta > 0 && curStep < maxStep) { setStep(curStep + 1); return; }
+    if (delta < 0 && curStep > 0) { setStep(curStep - 1); return; }
     const flat = getFlatSlides();
     if (!flat.length) return;
     const idx = flat.findIndex((x) => x.ti === curT && x.ri === curR);
     const nextIdx = Math.max(0, Math.min(flat.length - 1, (idx === -1 ? 0 : idx) + delta));
+    if (nextIdx === idx) return;
     const item = flat[nextIdx];
-    if (item) go(item.ti, item.ri, item.ti !== curT ? (item.ti > curT ? 'R' : 'L') : (item.ri > curR ? 'D' : 'U'));
+    if (item) {
+      const d = item.ti !== curT ? (item.ti > curT ? 'R' : 'L') : (item.ri > curR ? 'D' : 'U');
+      go(item.ti, item.ri, d, false, delta < 0 ? 'end' : 0);
+    }
   }
 
   function formatPresTimer(sec) {
@@ -951,7 +1055,9 @@ export function createShow(o = {}) {
     const nextItem = flat[curPos + 1] || null;
 
     if (chrome.presPos && TOPICS[curT]) {
-      chrome.presPos.textContent = 'Thema ' + (curT + 1) + '/' + TOPICS.length + ' \u00B7 Folie ' + (curPos + 1) + '/' + Math.max(total, 1);
+      let posTxt = 'Thema ' + (curT + 1) + '/' + TOPICS.length + ' \u00B7 Folie ' + (curPos + 1) + '/' + Math.max(total, 1);
+      if (maxStep > 0) posTxt += ' \u00B7 Schritt ' + curStep + '/' + maxStep;
+      chrome.presPos.textContent = posTxt;
     }
     if (chrome.presCurTitle) {
       chrome.presCurTitle.textContent = curItem
@@ -968,9 +1074,14 @@ export function createShow(o = {}) {
     renderAnnotations();
 
     if (chrome.presNextLabel) {
-      chrome.presNextLabel.textContent = nextItem
-        ? 'N\u00E4chste Folie: ' + (nextItem.sl.title || 'Ohne Titel')
-        : 'N\u00E4chste Folie: Ende der Pr\u00E4sentation';
+      if (maxStep > 0 && curStep < maxStep) {
+        const hint = curItem ? getNextStepHint(curItem.sl, curStep + 1) : '';
+        chrome.presNextLabel.textContent = 'N\u00E4chster Klick: Schritt ' + (curStep + 1) + '/' + maxStep + (hint ? ' \u00B7 ' + hint : '');
+      } else {
+        chrome.presNextLabel.textContent = nextItem
+          ? 'N\u00E4chste Folie: ' + (nextItem.sl.title || 'Ohne Titel')
+          : 'N\u00E4chste Folie: Ende der Pr\u00E4sentation';
+      }
     }
     if (nextItem) {
       mountScaledClone(chrome.presNextStage, nextItem.sl);
@@ -1450,7 +1561,7 @@ export function createShow(o = {}) {
       on(chrome.presNextCard, 'click', () => {
         const flat = getFlatSlides();
         const curPos = flat.findIndex((x) => x.ti === curT && x.ri === curR);
-        if (curPos !== -1 && curPos + 1 < flat.length) stepGlobal(1);
+        if (curStep < maxStep || (curPos !== -1 && curPos + 1 < flat.length)) stepGlobal(1);
       });
     }
     if (chrome.presTimerToggle) {
@@ -1632,7 +1743,10 @@ export function createShow(o = {}) {
           const msg = ev && ev.data;
           if (!msg || msg.sender === syncId || !mounted) return;
           if (msg.type === 'go' && typeof msg.t === 'number' && typeof msg.r === 'number') {
-            go(msg.t, msg.r, undefined, true);
+            go(msg.t, msg.r, undefined, true, typeof msg.step === 'number' ? msg.step : 0);
+          } else if (msg.type === 'step' && typeof msg.step === 'number') {
+            if (msg.t === curT && msg.r === curR) setStep(msg.step, true);
+            else if (typeof msg.t === 'number' && typeof msg.r === 'number') go(msg.t, msg.r, undefined, true, msg.step);
           } else if (msg.type === 'laser') {
             updateLaserPosition(msg.xPct || 0, msg.yPct || 0, msg.active, true);
           } else if (msg.type === 'draw-add' && msg.key && msg.stroke) {
@@ -1647,7 +1761,7 @@ export function createShow(o = {}) {
             setBlackout(msg.active, true);
           } else if (msg.type === 'ping') {
             try {
-              bc.postMessage({ type: 'go', t: curT, r: curR, sender: syncId });
+              bc.postMessage({ type: 'go', t: curT, r: curR, step: curStep, sender: syncId });
               if (blackoutMode) bc.postMessage({ type: 'blackout', active: true, sender: syncId });
             } catch (_) {}
           }
@@ -1691,6 +1805,8 @@ export function createShow(o = {}) {
     menuView = 'grid';
     menuSearchQuery = '';
     menuCards = [];
+    curStep = 0;
+    maxStep = 0;
 
     listeners.forEach(([target, type, fn, options]) => {
       if (target && typeof target.removeEventListener === 'function') {
@@ -1820,6 +1936,9 @@ export function createShow(o = {}) {
     openMenu,
     closeMenu,
     setMenuView,
+    setStep,
+    getStep: () => curStep,
+    getMaxStep: () => maxStep,
     globalIdx,
     get topics() { return TOPICS; }
   };

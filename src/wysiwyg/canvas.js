@@ -1251,6 +1251,12 @@ const LIVE_STAGE_CSS = `
   .ed-live-stage .slide.title-slide .ed-live-modules .wysiwyg-module-runtime {
     text-align: center; align-items: center; justify-content: center;
   }
+  .ed-mod-step-badge {
+    position: absolute; top: 4px; right: 4px; z-index: 6;
+    background: rgba(15, 23, 42, 0.9); color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.55); border-radius: 999px;
+    padding: 1px 6px; font-size: 10px; font-weight: 700; pointer-events: none;
+  }
   .ed-stage-shell .canvas-container {
     position: relative !important; z-index: 3; border: 1px solid #334155;
     border-radius: 6px; overflow: hidden;
@@ -1577,6 +1583,12 @@ export function createCanvasController(opts = {}) {
         node.textContent = `${MODULE_NAMES[item.kind] || item.kind}: ${err.message}`;
       }
       wrap.appendChild(node);
+      if (Number(item.cfg?.step) > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'ed-mod-step-badge';
+        badge.textContent = 'Schritt ' + Number(item.cfg.step);
+        wrap.appendChild(badge);
+      }
       stage.appendChild(wrap);
       liveModuleEls.set(item.id, wrap);
     });
@@ -1618,6 +1630,12 @@ export function createCanvasController(opts = {}) {
     }
     wrap.innerHTML = '';
     wrap.appendChild(node);
+    if (Number(item.cfg?.step) > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'ed-mod-step-badge';
+      badge.textContent = 'Schritt ' + Number(item.cfg.step);
+      wrap.appendChild(badge);
+    }
     syncMultiSelectVisuals();
   }
 

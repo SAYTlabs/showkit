@@ -747,6 +747,60 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
     grid.appendChild(cell);
   });
   posSec.appendChild(grid);
+
+  const stepWrap = mk('div', 'ed-pos-step-row');
+  stepWrap.style.cssText = 'display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #1e293b;';
+  const stepTop = mk('div', '');
+  stepTop.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 8px;';
+  const stepLbl = mk('label', 'ed-pos-lbl', 'Erscheinen beim Klick');
+  const stepSel = document.createElement('select');
+  stepSel.className = 'ed-input';
+  stepSel.dataset.modStep = '1';
+  stepSel.style.cssText = 'width: auto; min-width: 130px; padding: 3px 6px; font-size: 12px;';
+  const curStepNum = Number.isInteger(modCfg?.step) && modCfg.step > 0 ? modCfg.step : 0;
+  const maxStepOpt = Math.max(8, curStepNum);
+  const opt0 = document.createElement('option');
+  opt0.value = '0';
+  opt0.textContent = 'Sofort (0)';
+  stepSel.appendChild(opt0);
+  for (let sIdx = 1; sIdx <= maxStepOpt; sIdx++) {
+    const o = document.createElement('option');
+    o.value = String(sIdx);
+    o.textContent = `Schritt ${sIdx}`;
+    stepSel.appendChild(o);
+  }
+  stepSel.value = String(curStepNum);
+  stepTop.append(stepLbl, stepSel);
+
+  const dimRow = mk('label', 'ed-checkbox-row');
+  dimRow.style.cssText = 'display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #94a3b8; cursor: pointer;';
+  const dimChk = document.createElement('input');
+  dimChk.type = 'checkbox';
+  dimChk.dataset.modStepDimPast = '1';
+  dimChk.checked = Boolean(modCfg?.stepDimPast);
+  dimChk.disabled = curStepNum <= 0;
+  const dimTxt = mk('span', '', 'Bei folgendem Klick sanft abblenden');
+  dimRow.append(dimChk, dimTxt);
+
+  stepSel.addEventListener('change', () => {
+    const n = parseInt(stepSel.value, 10) || 0;
+    if (n > 0) modCfg.step = n;
+    else delete modCfg.step;
+    dimChk.disabled = n <= 0;
+    if (n <= 0) {
+      dimChk.checked = false;
+      delete modCfg.stepDimPast;
+    }
+    callbacks.onUpdateModuleCfg(id, deepClone(modCfg), true, false);
+  });
+  dimChk.addEventListener('change', () => {
+    if (dimChk.checked) modCfg.stepDimPast = true;
+    else delete modCfg.stepDimPast;
+    callbacks.onUpdateModuleCfg(id, deepClone(modCfg), true, false);
+  });
+
+  stepWrap.append(stepTop, dimRow);
+  posSec.appendChild(stepWrap);
   container.appendChild(posSec);
 
   const alignSec = section('Ausrichten & Ebene');

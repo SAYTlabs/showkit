@@ -34,6 +34,7 @@ export function printHelp() {
   console.log('  --out <datei>    Ausgabepfad (.html, .pdf oder .pptx wird automatisch erkannt)');
   console.log('  --pdf <datei>    Exportiert als 16:9 Multi-Page-PDF (via Playwright Chromium)');
   console.log('  --pptx <datei>   Exportiert als 16:9 OpenXML-PPTX (via Playwright Chromium)');
+  console.log('  --step-slides    Exportiert Klick-Schritte (step) jeweils als eigene PDF/PPTX-Folie');
   console.log('  --spec           Erzwingt Spec-Modus (deck-spec.json)');
   console.log('  --title "Text"   Dokumenttitel im HTML-<title>');
   console.log('  -h, --help       Diese Hilfe anzeigen');
@@ -46,6 +47,7 @@ export function parseExportArgs(argv) {
   let pptx = null;
   let title = null;
   let specMode = false;
+  let stepSlides = false;
   let help = false;
 
   const takeValue = (flag, inlineVal, i) => {
@@ -62,6 +64,10 @@ export function parseExportArgs(argv) {
     }
     if (a === '--spec') {
       specMode = true;
+      continue;
+    }
+    if (a === '--step-slides') {
+      stepSlides = true;
       continue;
     }
     const eq = a.indexOf('=');
@@ -95,7 +101,7 @@ export function parseExportArgs(argv) {
     }
   }
 
-  return { deck, out, pdf, pptx, title, specMode, help };
+  return { deck, out, pdf, pptx, title, specMode, stepSlides, help };
 }
 
 function classifyOutTarget(outPath) {
@@ -128,7 +134,7 @@ async function runCli(argv) {
   const useSpecFn = opts.specMode && (!fs.existsSync(deckResolved) || !fs.statSync(deckResolved).isDirectory());
 
   for (const t of targets) {
-    const expOpts = { title: opts.title || undefined, outFile: t.outFile, spec: opts.specMode };
+    const expOpts = { title: opts.title || undefined, outFile: t.outFile, spec: opts.specMode, stepSlides: opts.stepSlides };
     if (t.format === 'html') {
       const ok = useSpecFn
         ? exportSpecHtml(opts.deck, expOpts)

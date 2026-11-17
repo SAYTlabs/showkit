@@ -49,6 +49,12 @@ export function validateSpec(spec) {
           ok = false;
         }
       }
+      if (m.step !== undefined) {
+        if (typeof m.step !== 'number' || !Number.isInteger(m.step) || m.step < 0) {
+          add(mp + '.step', 'step muss eine nicht-negative Ganzzahl sein');
+          ok = false;
+        }
+      }
       if (m.type === 'panel' && Array.isArray(m.modules)) {
         if (!checkModules(m.modules, mp + '.modules')) ok = false;
       } else if (m.type === 'grid2' && Array.isArray(m.columns)) {
@@ -86,6 +92,14 @@ export function validateSpec(spec) {
   return errors;
 }
 
+function tagStepElement(node, m) {
+  if (!node || !m || typeof m.step !== 'number' || m.step <= 0) return node;
+  if (!node.dataset) node.dataset = {};
+  node.dataset.step = String(m.step);
+  if (m.stepDimPast) node.dataset.stepDimPast = '1';
+  return node;
+}
+
 /**
  * Rendert die Module einer Folie in den Slide-Body (Flow oder 16:9 Canvas Stage).
  * @param {Object} s Folien-Spec
@@ -112,7 +126,7 @@ export function renderSlideBody(s, body) {
   )));
 
   if (!isCanvas) {
-    mods.forEach((m) => body.appendChild(renderModule(m, slideCtx)));
+    mods.forEach((m) => body.appendChild(tagStepElement(renderModule(m, slideCtx), m)));
     return body;
   }
 
@@ -140,8 +154,10 @@ export function renderSlideBody(s, body) {
       wrap.style.width = ((w / 960) * 100).toFixed(4) + '%';
       wrap.style.minHeight = ((h / 540) * 100).toFixed(4) + '%';
       wrap.appendChild(modEl);
+      tagStepElement(wrap, m);
       stage.appendChild(wrap);
     } else {
+      tagStepElement(modEl, m);
       flowFallback.push(modEl);
     }
   });

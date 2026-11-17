@@ -522,6 +522,60 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
   }
 }
 
+/* ------------------------------------------------ Klick-Schritte (step) */
+{
+  const stepSpecValid = validateSpec({
+    topics: [{
+      name: 'Steps',
+      slides: [{
+        title: 'Storytelling',
+        modules: [
+          { type: 'heading', text: 'Intro' },
+          { type: 'paragraph', html: 'Punkt 1', step: 1, stepDimPast: true, _editor: { x: 40, y: 80, w: 400, h: 80 } },
+          { type: 'paragraph', html: 'Punkt 2', step: 2, _editor: { x: 40, y: 180, w: 400, h: 80 } }
+        ]
+      }]
+    }]
+  });
+  const stepSpecInvalid = validateSpec({
+    topics: [{
+      name: 'Steps',
+      slides: [{
+        title: 'Bad',
+        modules: [{ type: 'paragraph', html: 'X', step: -1 }]
+      }]
+    }]
+  });
+  A('step validierte positive Ganzzahlen und lehnt step < 0 ab',
+    stepSpecValid.length === 0 && stepSpecInvalid.some((e) => e.includes('.step')));
+
+  const flowBody = mkEl('div');
+  renderSlideBody({
+    title: 'FlowStep',
+    modules: [
+      { type: 'paragraph', html: 'Sofort' },
+      { type: 'paragraph', html: 'Klick 1', step: 1, stepDimPast: true }
+    ]
+  }, flowBody);
+  const canvasBody = mkEl('div');
+  renderSlideBody({
+    title: 'CanvasStep',
+    modules: [
+      { type: 'paragraph', html: 'Klick 2', step: 2, _editor: { x: 40, y: 100, w: 300, h: 60 } }
+    ]
+  }, canvasBody);
+  const canvasWrap = canvasBody.children[0] && canvasBody.children[0].children[0];
+  A('step setzt data-step & data-step-dim-past im Flow- und Canvas-Layout',
+    flowBody.children[0].dataset.step === undefined
+    && flowBody.children[1].dataset.step === '1'
+    && flowBody.children[1].dataset.stepDimPast === '1'
+    && canvasWrap && canvasWrap.dataset.step === '2');
+
+  const parsedStepArgs = parseExportArgs(['deck.json', '--pdf', 'out.pdf', '--step-slides']);
+  A('CLI --step-slides wird von parseExportArgs erkannt',
+    parsedStepArgs.stepSlides === true && parsedStepArgs.pdf === 'out.pdf');
+}
+
 /* ------------------------------------------------ Zusammenfassung */
 
 console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');

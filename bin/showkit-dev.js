@@ -353,6 +353,7 @@ async function handleExport(req, res, urlObj) {
 
   const baseName = path.basename(deckDir).replace(/[^a-zA-Z0-9._-]+/g, '-') || 'showkit-deck';
   const title = path.basename(deckDir) + ' (showkit)';
+  const stepSlides = urlObj.searchParams.get('stepSlides') === '1' || urlObj.searchParams.get('stepSlides') === 'true';
 
   try {
     if (format === 'html') {
@@ -371,8 +372,8 @@ async function handleExport(req, res, urlObj) {
     }
     if (format === 'pdf') {
       const out = isSpec
-        ? await exportSpecPdf(entryFile, { title })
-        : await exportDeckPdf(entryFile, { title });
+        ? await exportSpecPdf(entryFile, { title, stepSlides })
+        : await exportDeckPdf(entryFile, { title, stepSlides });
       res.writeHead(200, {
         'Content-Type': 'application/pdf',
         'Content-Disposition': 'attachment; filename="' + baseName + '.pdf"',
@@ -384,8 +385,8 @@ async function handleExport(req, res, urlObj) {
     }
     if (format === 'pptx') {
       const out = isSpec
-        ? await exportSpecPptx(entryFile, { title })
-        : await exportDeckPptx(entryFile, { title });
+        ? await exportSpecPptx(entryFile, { title, stepSlides })
+        : await exportDeckPptx(entryFile, { title, stepSlides });
       res.writeHead(200, {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'Content-Disposition': 'attachment; filename="' + baseName + '.pptx"',

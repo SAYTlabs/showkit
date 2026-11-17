@@ -84,6 +84,13 @@ const CHROME_HIDE_CSS = `
 }
 `;
 
+const STEP_REVEAL_ALL_CSS = `
+.slide [data-step] {
+  opacity: 1 !important;
+  transform: none !important;
+}
+`;
+
 /**
  * Liest eine Moduldatei, entfernt Import-Zeilen, stript `export ` und
  * sammelt relative Abhaengigkeiten. Wirft laut bei nicht unterstuetzter Syntax.
@@ -375,7 +382,41 @@ async function renderHtmlToPdf(html, opts = {}) {
     await page.waitForTimeout(150);
 
     // Druck-CSS injizieren und alle Folien als fertige aktive Seiten darstellen.
-    await page.addStyleTag({ content: PDF_PRINT_CSS });
+    const stepSlides = Boolean(opts.stepSlides);
+    let totalPages = slideCount;
+    if (stepSlides) {
+      totalPages = await page.evaluate(() => {
+        const deck = document.getElementById('deck');
+        const slides = Array.from(document.querySelectorAll('#deck .slide'));
+        const applyCloneStep = (sec, stepNum) => {
+          sec.dataset.stepsActive = '1';
+          sec.querySelectorAll('[data-step]').forEach((el) => {
+            const n = parseInt(el.dataset.step || '0', 10) || 0;
+            el.classList.toggle('step-visible', n <= stepNum);
+            el.classList.toggle('step-past', n > 0 && n < stepNum);
+          });
+        };
+        let pages = 0;
+        slides.forEach((sl) => {
+          const stepEls = Array.from(sl.querySelectorAll('[data-step]'));
+          const maxStep = stepEls.reduce((m, el) => Math.max(m, parseInt(el.dataset.step || '0', 10) || 0), 0);
+          pages += 1;
+          if (maxStep <= 0 || !deck) return;
+          let anchor = sl;
+          for (let s = 1; s <= maxStep; s++) {
+            const clone = sl.cloneNode(true);
+            applyCloneStep(clone, s);
+            deck.insertBefore(clone, anchor.nextSibling);
+            anchor = clone;
+            pages += 1;
+          }
+          applyCloneStep(sl, 0);
+        });
+        return pages;
+      });
+    }
+
+    await page.addStyleTag({ content: stepSlides ? PDF_PRINT_CSS : (PDF_PRINT_CSS + STEP_REVEAL_ALL_CSS) });
     await page.evaluate(() => {
       const animClasses = ['anim', 'fromL', 'fromR', 'fromD', 'fromU', 'exitL', 'exitR', 'exitU', 'exitD'];
       document.querySelectorAll('.slide').forEach((sl) => {
@@ -392,7 +433,7 @@ async function renderHtmlToPdf(html, opts = {}) {
       margin: { top: '0px', right: '0px', bottom: '0px', left: '0px' },
       preferCSSPageSize: false
     });
-    return { buffer: Buffer.from(rawPdf), pages: slideCount };
+    return { buffer: Buffer.from(rawPdf), pages: totalPages };
   } finally {
     await browser.close();
   }
@@ -407,7 +448,8 @@ async function renderHtmlToPptx(html, opts = {}) {
     });
     await page.setContent(html, { waitUntil: 'networkidle' });
     await waitForPageReady(page);
-    await page.addStyleTag({ content: CHROME_HIDE_CSS });
+    const stepSlides = Boolean(opts.stepSlides);
+    await page.addStyleTag({ content: stepSlides ? CHROME_HIDE_CSS : (CHROME_HIDE_CSS + STEP_REVEAL_ALL_CSS) });
 
     const info = await page.evaluate(() => ({
       menuCount: document.querySelectorAll('#menuList li.detail').length,
@@ -428,8 +470,21 @@ async function renderHtmlToPptx(html, opts = {}) {
       }
       await page.waitForTimeout(slideWaitMs);
       await waitTwoFrames(page);
-      const shot = await page.screenshot({ type: 'png' });
-      pngs.push(Buffer.from(shot));
+      pngs.push(Buffer.from(await page.screenshot({ type: 'png' })));
+
+      if (stepSlides) {
+        const slideMax = await page.evaluate(() => Math.max(
+          0,
+          ...Array.from(document.querySelectorAll('.slide.active [data-step]'))
+            .map((el) => parseInt(el.dataset.step || '0', 10) || 0)
+        ));
+        for (let s = 1; s <= slideMax; s++) {
+          await page.keyboard.press('ArrowDown');
+          await page.waitForTimeout(320);
+          await waitTwoFrames(page);
+          pngs.push(Buffer.from(await page.screenshot({ type: 'png' })));
+        }
+      }
     }
 
     const buffer = buildPptxBuffer(pngs);

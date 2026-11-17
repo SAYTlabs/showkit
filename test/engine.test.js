@@ -792,6 +792,56 @@ setTimeout(() => {
         A('15 dispose() entfernt alle Pro-Tools Listener rueckstandsfrei',
           (docListeners.get('keydown')?.size || 0) === 0
           && (btnListeners.get(rootPro)?.get('pointermove')?.size || 0) === 0);
+
+        // 16) Storytelling Klick-Schritte (step / Fragments) + Auto-Fit-Schutz + Schritt-Rueckwaerts
+        const showStep = createShow({ brand: 'Steps', fitDelay: 1800 });
+        const st1 = showStep.topic('Story');
+        let s1Box = null, s2Box = null;
+        st1.slide('Klick-Folie', (body) => {
+          const base = document.createElement('div');
+          base.textContent = 'Immer da';
+          s1Box = document.createElement('div');
+          s1Box.dataset.step = '1';
+          s1Box.dataset.stepDimPast = '1';
+          s1Box.textContent = 'Erster Klick';
+          s2Box = document.createElement('div');
+          s2Box.dataset.step = '2';
+          s2Box.textContent = 'Zweiter Klick';
+          body.append(base, s1Box, s2Box);
+        });
+        st1.slide('Folge-Folie', () => {});
+        const rootStep = enhanceEl(document.createElement('div'));
+        showStep.mount(rootStep);
+        showStep.go(0, 0, 'R');
+
+        const kdStep = [...(docListeners.get('keydown') || [])];
+        const initState = showStep.getStep() === 0 && showStep.getMaxStep() === 2
+          && showStep.topics[0].slides[0].sec.dataset.stepsActive === '1'
+          && !has(s1Box, 'step-visible') && !has(s2Box, 'step-visible')
+          && byId.get('cnt').textContent.includes('Schritt 0/2');
+
+        // ArrowDown schaltet erst Schritt 1 frei (noch auf Folie 0!), dann Schritt 2 (mit dimPast auf Step 1)
+        kdStep.forEach((fn) => fn({ key: 'ArrowDown', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const afterStep1 = showStep.globalIdx() === 0 && showStep.getStep() === 1
+          && has(s1Box, 'step-visible') && !has(s1Box, 'step-past') && !has(s2Box, 'step-visible');
+        kdStep.forEach((fn) => fn({ key: ' ', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const afterStep2 = showStep.globalIdx() === 0 && showStep.getStep() === 2
+          && has(s1Box, 'step-visible') && has(s1Box, 'step-past') && has(s2Box, 'step-visible');
+
+        // Weiterer Space nach maxStep wechselt endlich zu Folie 1
+        kdStep.forEach((fn) => fn({ key: ' ', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const advancedSlide = showStep.globalIdx() === 1 && showStep.getStep() === 0;
+
+        // Rueckwaerts (ArrowUp) geht auf maxStep (2) der vorigen Folie, nochmal ArrowUp -> Schritt 1
+        kdStep.forEach((fn) => fn({ key: 'ArrowUp', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const backAtMaxStep = showStep.globalIdx() === 0 && showStep.getStep() === 2 && has(s2Box, 'step-visible');
+        kdStep.forEach((fn) => fn({ key: 'ArrowUp', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const backToStep1 = showStep.globalIdx() === 0 && showStep.getStep() === 1 && !has(s2Box, 'step-visible');
+
+        showStep.dispose();
+        A('16 Klick-Schritte (step) schalten vor Folienwechsel vor/zurueck inkl. stepDimPast & dispose',
+          initState && afterStep1 && afterStep2 && advancedSlide && backAtMaxStep && backToStep1
+          && (docListeners.get('keydown')?.size || 0) === 0);
       } finally {
         document.createElementNS = origCreateNS;
       }

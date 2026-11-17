@@ -2080,6 +2080,67 @@ async function main() {
       JSON.stringify({ totalCards, hasThumbSlide, defaultGridView, blackoutDidNotOpenOnTypingB, listViewAttr, jumpedAndClosed, laserActive, drawnInfo, clearedPaths, blackoutActive, blackoutClosedKeepFs }));
   }
 
+  // 12l. Storytelling Klick-Schritte (step): Inspector -> Live-Badge -> Praesentation schrittweise einblenden
+  {
+    await page.goto(`${BASE}/?edit=2&s=1`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.ed-live-modules .wysiwyg-module-runtime', { timeout: 8000 });
+
+    const targetModId = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const groups = c.getObjects().filter((o) => o && o.type === 'group');
+      const obj = groups[0];
+      if (!obj) return null;
+      c.setActiveObject(obj);
+      c.renderAll();
+      const wrap = document.querySelector('.ed-live-modules .wysiwyg-module-runtime');
+      return wrap ? wrap.dataset.modId : null;
+    });
+    await page.waitForSelector('[data-mod-step="1"]', { timeout: 5000 });
+    await page.selectOption('[data-mod-step="1"]', '1');
+    await page.waitForSelector('.ed-live-stage .ed-mod-step-badge', { timeout: 4000 });
+
+    const editorStageCheck = await page.evaluate((modId) => {
+      const wrap = document.querySelector(`.ed-live-stage .wysiwyg-module-runtime[data-mod-id="${modId}"]`);
+      const badge = wrap ? wrap.querySelector('.ed-mod-step-badge') : null;
+      return {
+        badgeText: badge ? badge.textContent : '',
+        editorOpacity: wrap ? getComputedStyle(wrap).opacity : ''
+      };
+    }, targetModId);
+
+    // Speichern ueber #btn-save, danach Praesentationsmodus /?s=1 oeffnen & per Leertaste Schritt aufdecken
+    await page.click('#btn-save');
+    await page.waitForTimeout(250);
+    await page.goto(`${BASE}/?s=1`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.slide.active [data-step="1"]', { timeout: 6000 });
+
+    const presStepBefore = await page.evaluate(() => {
+      const el = document.querySelector('.slide.active [data-step="1"]');
+      return {
+        opacity: el ? Number(getComputedStyle(el).opacity) : -1,
+        visibleClass: Boolean(el?.classList.contains('step-visible')),
+        cntText: document.querySelector('#cnt')?.textContent || ''
+      };
+    });
+
+    await page.keyboard.press(' ');
+    await page.waitForTimeout(350);
+    const presStepAfter = await page.evaluate(() => {
+      const el = document.querySelector('.slide.active [data-step="1"]');
+      return {
+        opacity: el ? Number(getComputedStyle(el).opacity) : -1,
+        visibleClass: Boolean(el?.classList.contains('step-visible')),
+        cntText: document.querySelector('#cnt')?.textContent || ''
+      };
+    });
+
+    ok('12l: Klick-Schritte (step) ueber Inspector, Live-Badge & schrittweises Einblenden in der Praesentation',
+      editorStageCheck.badgeText === 'Schritt 1' && editorStageCheck.editorOpacity === '1'
+      && presStepBefore.opacity === 0 && !presStepBefore.visibleClass && presStepBefore.cntText.includes('Schritt 0/1')
+      && presStepAfter.opacity === 1 && presStepAfter.visibleClass && presStepAfter.cntText.includes('Schritt 1/1'),
+      JSON.stringify({ editorStageCheck, presStepBefore, presStepAfter }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

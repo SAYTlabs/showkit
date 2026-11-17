@@ -490,6 +490,25 @@ html, body {
   color: rgba(255, 255, 255, .28); font-size: 12px; user-select: none;
 }
 
+/* ===== Storytelling Klick-Schritte (Fragments, Auto-Fit v5 kompatibel) ===== */
+
+.slide[data-steps-active="1"] [data-step] {
+  transition: opacity .26s ease, transform .26s ease;
+}
+.slide[data-steps-active="1"] [data-step]:not(.step-visible) {
+  opacity: 0;
+  transform: scale(0.98);
+  pointer-events: none;
+}
+.slide[data-steps-active="1"] [data-step][data-step-dim-past="1"].step-past {
+  opacity: 0.42;
+}
+.pres-ov-thumb .slide [data-step],
+.pm-next-stage .slide [data-step] {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
 /* ===== Ein-/Ausblende-Animationen ===== */
 
 @keyframes slideInL { from { opacity: 0; transform: translateX(-60px) } to { opacity: 1; transform: none } }
@@ -890,6 +909,10 @@ svg.chart path.donut-seg:hover {
   #presAnnotBar,
   #presAnnotLayer {
     display: none !important;
+  }
+  .slide [data-step] {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 
