@@ -2122,12 +2122,37 @@ async function main() {
       };
     }, targetModId);
 
-    // Speichern ueber #btn-save, danach Praesentationsmodus /?s=1 oeffnen & per Leertaste Schritt aufdecken
+    // Speichern ueber #btn-save, danach Praesentationsmodus /?s=0 oeffnen -> Folie 0 -> Folie 1 wechseln & pruefen, dass ab Frame 0 opacity === 0 gilt (kein Flash)
     await page.click('#btn-save');
     await page.waitForTimeout(250);
-    await page.goto(`${BASE}/?s=1`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('.slide.active [data-step="1"]', { timeout: 6000 });
+    await page.goto(`${BASE}/?s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.slide.active', { timeout: 6000 });
+    await page.waitForTimeout(350);
 
+    // Folie 0 -> Folie 1 ueber Leertaste wechseln & sofort Frame-0-Opacity ohne 1->0 Flash pruefen
+    await page.evaluate(() => {
+      window.__stepFlashSamples = [];
+      window.__sampleStepSlide = () => {
+        const activeSlide = document.querySelector('#deck .slide.active');
+        const el = activeSlide?.querySelector('[data-step="1"]');
+        if (el) window.__stepFlashSamples.push(Number(getComputedStyle(el).opacity));
+      };
+    });
+    await page.keyboard.press(' ');
+    const immediateOpacity = await page.evaluate(() => {
+      window.__sampleStepSlide();
+      return new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          window.__sampleStepSlide();
+          setTimeout(() => {
+            window.__sampleStepSlide();
+            resolve(Math.max(0, ...window.__stepFlashSamples));
+          }, 40);
+        });
+      });
+    });
+
+    await page.waitForSelector('.slide.active [data-step="1"]', { timeout: 6000 });
     const presStepBefore = await page.evaluate(() => {
       const el = document.querySelector('.slide.active [data-step="1"]');
       return {
@@ -2148,11 +2173,12 @@ async function main() {
       };
     });
 
-    ok('12l: Klick-Schritte (step) ueber Inspector, Live-Badge & schrittweises Einblenden in der Praesentation',
+    ok('12l: Klick-Schritte (step) ueber Inspector, Live-Badge, Frame-0 ohne Flash & schrittweises Einblenden',
       editorStageCheck.badgeText === 'Schritt 1' && editorStageCheck.editorOpacity === '1'
+      && immediateOpacity === 0
       && presStepBefore.opacity === 0 && !presStepBefore.visibleClass && presStepBefore.cntText.includes('Schritt 0/1')
       && presStepAfter.opacity === 1 && presStepAfter.visibleClass && presStepAfter.cntText.includes('Schritt 1/1'),
-      JSON.stringify({ editorStageCheck, presStepBefore, presStepAfter }));
+      JSON.stringify({ editorStageCheck, immediateOpacity, presStepBefore, presStepAfter }));
   }
 
   // 12m. Master-Layout, Modul-Sperren (lock) & Deck-weites Struktur-Undo/Redo
