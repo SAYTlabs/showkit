@@ -1472,47 +1472,29 @@ export const DECK_THEMES = [
       amber: '#fbbf24',
       red: '#f87171',
       purple: '#c084fc',
-      slate: '#64748b'
+      slate: '#64748b',
+      accentInk: '#04121f'
     }
   },
   {
-    id: 'emerald',
-    name: 'Emerald Slate',
-    description: 'Dunkles Schiefergruen mit Smaragd- und Eisblau-Kontrast',
+    id: 'sayt',
+    name: 'SAYT Monochrome',
+    description: 'Reines Architektur-Weiss mit Logo-Schwarz, Anthrazit und Mittelgrau',
     theme: {
-      bg: '#061318',
-      panel: '#0b1e25',
-      panel2: '#102a33',
-      line: '#1b3f4a',
-      txt: '#ecfdf5',
-      mut: '#94b8b4',
-      blue: '#34d399',
-      green: '#22c55e',
-      lime: '#a3e635',
-      amber: '#fbbf24',
-      red: '#fb7185',
-      purple: '#38bdf8',
-      slate: '#64748b'
-    }
-  },
-  {
-    id: 'royal',
-    name: 'Royal Indigo',
-    description: 'Edles Nachtviolett mit Magenta- und Violett-Akzenten',
-    theme: {
-      bg: '#0c091a',
-      panel: '#161130',
-      panel2: '#1e1740',
-      line: '#2f2559',
-      txt: '#f3e8ff',
-      mut: '#b3a3d9',
-      blue: '#a78bfa',
-      green: '#34d399',
-      lime: '#a3e635',
-      amber: '#fbbf24',
-      red: '#f472b6',
-      purple: '#f472b6',
-      slate: '#7c7399'
+      bg: '#ffffff',
+      panel: '#f5f6f7',
+      panel2: '#ebedf0',
+      line: '#d2d5db',
+      txt: '#09090b',
+      mut: '#52555a',
+      blue: '#111315',
+      green: '#15803d',
+      lime: '#65a30d',
+      amber: '#b45309',
+      red: '#b91c1c',
+      purple: '#46484b',
+      slate: '#8c8e90',
+      accentInk: '#ffffff'
     }
   },
   {
@@ -1532,7 +1514,113 @@ export const DECK_THEMES = [
       amber: '#d97706',
       red: '#dc2626',
       purple: '#7c3aed',
-      slate: '#64748b'
+      slate: '#64748b',
+      accentInk: '#ffffff'
+    }
+  },
+  {
+    id: 'nordic',
+    name: 'Nordic Paper',
+    description: 'Warmes Editorial-Papier mit tiefem Petroleum-Teal',
+    theme: {
+      bg: '#faf7f2',
+      panel: '#f2ece1',
+      panel2: '#e8e0d1',
+      line: '#d6ccb9',
+      txt: '#1c242b',
+      mut: '#5c6670',
+      blue: '#0f766e',
+      green: '#15803d',
+      lime: '#4d7c0f',
+      amber: '#b45309',
+      red: '#be123c',
+      purple: '#475569',
+      slate: '#64748b',
+      accentInk: '#ffffff'
+    }
+  },
+  {
+    id: 'emerald',
+    name: 'Emerald Slate',
+    description: 'Dunkles Schiefergruen mit Smaragd- und Eisblau-Kontrast',
+    theme: {
+      bg: '#061318',
+      panel: '#0b1e25',
+      panel2: '#102a33',
+      line: '#1b3f4a',
+      txt: '#ecfdf5',
+      mut: '#94b8b4',
+      blue: '#34d399',
+      green: '#22c55e',
+      lime: '#a3e635',
+      amber: '#fbbf24',
+      red: '#fb7185',
+      purple: '#38bdf8',
+      slate: '#64748b',
+      accentInk: '#041f18'
+    }
+  },
+  {
+    id: 'royal',
+    name: 'Royal Indigo',
+    description: 'Edles Nachtviolett mit Magenta- und Violett-Akzenten',
+    theme: {
+      bg: '#0c091a',
+      panel: '#161130',
+      panel2: '#1e1740',
+      line: '#2f2559',
+      txt: '#f3e8ff',
+      mut: '#b3a3d9',
+      blue: '#a78bfa',
+      green: '#34d399',
+      lime: '#a3e635',
+      amber: '#fbbf24',
+      red: '#f472b6',
+      purple: '#f472b6',
+      slate: '#7c7399',
+      accentInk: '#160d2e'
+    }
+  },
+  {
+    id: 'sunset',
+    name: 'Warm Amber',
+    description: 'Dunkles Espresso-Braun mit warmem Gold-Bernstein',
+    theme: {
+      bg: '#130e0b',
+      panel: '#1f1611',
+      panel2: '#2b1e17',
+      line: '#453024',
+      txt: '#fef3e7',
+      mut: '#c9ad96',
+      blue: '#f59e0b',
+      green: '#34d399',
+      lime: '#a3e635',
+      amber: '#fbbf24',
+      red: '#fb7185',
+      purple: '#fb923c',
+      slate: '#8c7666',
+      accentInk: '#1f1204'
+    }
+  },
+  {
+    id: 'crimson',
+    name: 'Obsidian Crimson',
+    description: 'Tiefes Studio-Grau mit modernem Korallenrot fuer Tech-Decks',
+    theme: {
+      bg: '#0b0d11',
+      panel: '#14171f',
+      panel2: '#1d222e',
+      line: '#2d3345',
+      txt: '#f1f5f9',
+      mut: '#94a3b8',
+      blue: '#fb7185',
+      green: '#34d399',
+      lime: '#a3e635',
+      amber: '#fbbf24',
+      red: '#f43f5e',
+      purple: '#38bdf8',
+      slate: '#64748b',
+      accentInk: '#1f060d'
     }
   }
 ];

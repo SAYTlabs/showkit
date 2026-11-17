@@ -473,17 +473,18 @@ A('def  MODULE_CATEGORIES enthaelt alle 18 Module ohne Luecke',
   A('tpl  alle 12 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
 
   const deckTplsOk = DECK_TEMPLATES.length === 6
-    && DECK_THEMES.length === 4
+    && DECK_THEMES.length === 8
+    && DECK_THEMES.some((th) => th.id === 'sayt' && th.theme?.bg === '#ffffff' && th.theme?.txt === '#09090b' && th.theme?.accentInk === '#ffffff')
     && DECK_TEMPLATES.every((dt) => {
-      const ds = createDeckFromTemplate(dt.id, { title: 'Test Deck', themeId: 'arctic' });
+      const ds = createDeckFromTemplate(dt.id, { title: 'Test Deck', themeId: 'sayt' });
       const errs = validateSpec(ds);
       const modsOk = (ds.topics || []).every((t) => (t.slides || []).every((s) => {
         const minY = s.centered ? 120 : 62;
         return (s.modules || []).every((m) => m._editor && m._editor.y >= minY && (m._editor.y + m._editor.h) <= 530);
       }));
-      return errs.length === 0 && modsOk && ds.theme?.bg === '#f8fafc';
+      return errs.length === 0 && modsOk && ds.theme?.bg === '#ffffff';
     });
-  A('dtpl alle 6 DECK_TEMPLATES + 4 DECK_THEMES bestehen validateSpec() & Kopfbereich-Pruefung', deckTplsOk);
+  A('dtpl alle 6 DECK_TEMPLATES + 8 DECK_THEMES (inkl. SAYT Monochrome) bestehen validateSpec() & Kopfbereich-Pruefung', deckTplsOk);
 
   // alignModuleBounds & reorderModuleZ
   const baseBounds = { x: 120, y: 90, w: 200, h: 100 };

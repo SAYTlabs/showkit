@@ -595,7 +595,8 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
       footerText: 'ACME Corp',
       logoSrc: 'assets/logo.png',
       logoPos: 'top-right',
-      hideOnTitleSlides: true
+      hideOnTitleSlides: true,
+      topicTagMode: 'titleOnly'
     },
     topics: [{
       name: 'M',
@@ -606,12 +607,13 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
     }]
   };
   const masterBadSpec = {
-    master: { slideNumberPos: 'middle-nowhere' },
+    master: { slideNumberPos: 'middle-nowhere', topicTagMode: 'invalid-mode' },
     topics: [{ name: 'M', slides: [{ title: 'X', modules: [] }] }]
   };
-  A('master Spec validiert Ecken-Positionen sauber',
+  A('master Spec validiert Ecken-Positionen & topicTagMode sauber',
     validateSpec(masterSpec).length === 0
-    && validateSpec(masterBadSpec).some((e) => e.includes('master.slideNumberPos')));
+    && validateSpec(masterBadSpec).some((e) => e.includes('master.slideNumberPos'))
+    && validateSpec(masterBadSpec).some((e) => e.includes('master.topicTagMode')));
 
   const mShow = renderSpec(masterSpec);
   mShow.mount(mkEl('div'));
@@ -622,8 +624,9 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
     .find((c) => c._class && c._class.has('show-master-layer'))
     ?.children.find((c) => c._class && c._class.has('show-master-num'));
   const titleHiddenMaster = !titleSec.children.some((c) => c._class && c._class.has('show-master-layer'));
-  A('renderSpec erzeugt .show-master-layer mit Foliennummern und blendet Titelfolie aus',
+  A('renderSpec erzeugt .show-master-layer mit Foliennummern, topicTagMode & blendet Titelfolie aus',
     titleHiddenMaster && hasMasterLayerOnContent
+    && contentSec.dataset.topicTagMode === 'titleOnly'
     && masterNumNode && masterNumNode._class.has('master-pos-bottom-left') && masterNumNode.textContent === '2 / 2');
   mShow.dispose();
 }

@@ -83,6 +83,10 @@ export function validateSpec(spec) {
       if (spec.master.slideNumberPos != null && !validPos.has(spec.master.slideNumberPos)) {
         add('master.slideNumberPos', 'ungueltige Position "' + spec.master.slideNumberPos + '"');
       }
+      const validTopicTagModes = new Set(['subtle', 'titleOnly', 'hidden']);
+      if (spec.master.topicTagMode != null && !validTopicTagModes.has(spec.master.topicTagMode)) {
+        add('master.topicTagMode', 'ungueltiger Modus "' + spec.master.topicTagMode + '"');
+      }
     }
   }
   if (!Array.isArray(spec.topics) || !spec.topics.length) {

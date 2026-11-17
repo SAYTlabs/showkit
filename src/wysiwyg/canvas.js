@@ -26,7 +26,7 @@ import {
   computeEqualSpacingSnap
 } from './history.js';
 import { renderModule } from '../modules.js';
-import { renderMasterLayer } from '../dom.js';
+import { renderMasterLayer, renderTopicTagContent, resolveTopicTagMode } from '../dom.js';
 import { THEME_DEFAULTS, applyTheme } from '../style.js';
 import { openChartStudioOverlay } from './chart-overlay.js';
 
@@ -1218,12 +1218,14 @@ const LIVE_STAGE_CSS = `
     background: rgba(56, 189, 248, 0.06);
   }
   .ed-live-stage .ed-live-header .topic-tag {
-    margin: 0; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--mut, #93a4bf); white-space: nowrap; flex-shrink: 0; line-height: 1.25;
+    margin: 0; font-size: 8.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--mut, #93a4bf); opacity: 0.58; white-space: nowrap; flex-shrink: 0; line-height: 1.25;
   }
   .ed-live-stage .ed-live-header .topic-tag b {
-    color: var(--blue, #38bdf8); font-weight: 600;
+    color: inherit; font-weight: 600; opacity: 0.92;
   }
+  .ed-live-stage .slide[data-topic-tag-mode="titleOnly"] .ed-live-header .topic-prefix { display: none; }
+  .ed-live-stage .slide[data-topic-tag-mode="hidden"] .ed-live-header .topic-tag { display: none; }
   .ed-live-stage .ed-live-header .ed-live-title {
     margin: 0; font-size: 22.5px; font-weight: 650; line-height: 1.18;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1235,7 +1237,7 @@ const LIVE_STAGE_CSS = `
     padding: 5px 12px;
   }
   .ed-live-stage .slide.title-slide .ed-live-header .topic-tag {
-    font-size: 10.5px;
+    font-size: 9px; opacity: 0.45;
   }
   .ed-live-stage .slide.title-slide .ed-live-header .ed-live-title {
     font-size: 40px; font-weight: 700; line-height: 1.15; text-align: center;
@@ -1538,6 +1540,7 @@ export function createCanvasController(opts = {}) {
 
     const sec = document.createElement('section');
     sec.className = 'slide active' + (currentSlideCentered ? ' title-slide' : '');
+    sec.dataset.topicTagMode = resolveTopicTagMode(currentMeta.master);
 
     const fit = document.createElement('div');
     fit.className = 'slide-fit';
@@ -1551,10 +1554,7 @@ export function createCanvasController(opts = {}) {
     const tIdx = Math.max(1, Number(currentMeta.topicIndex) || 1);
     const tCnt = Math.max(1, Number(currentMeta.topicCount) || 1);
     const tName = currentMeta.topicName || 'Thema';
-    tag.innerHTML = 'Thema <b>' + tIdx + ' / ' + tCnt + '</b> \u00B7 ';
-    const tSpan = document.createElement('span');
-    tSpan.textContent = tName;
-    tag.appendChild(tSpan);
+    renderTopicTagContent(tag, tIdx - 1, tCnt, tName);
 
     const h1 = document.createElement('h1');
     h1.className = 'ed-live-title';

@@ -272,3 +272,33 @@ export function renderMasterLayer(master, opts = {}) {
   }
   return layer;
 }
+
+const TOPIC_TAG_MODES = new Set(['subtle', 'titleOnly', 'hidden']);
+
+/**
+ * Normalisiert den Anzeigemodus der Themen-Zeile (.topic-tag) aus den Master-Einstellungen.
+ * @param {Object|null|undefined} master
+ * @returns {'subtle'|'titleOnly'|'hidden'}
+ */
+export function resolveTopicTagMode(master) {
+  const mode = master && typeof master === 'object' ? master.topicTagMode : '';
+  return TOPIC_TAG_MODES.has(mode) ? mode : 'subtle';
+}
+
+/**
+ * Befuellt die Kapitel-/Themen-Zeile (.topic-tag) konsistent ueber Laufzeit, Stage & Vorschau.
+ * @param {HTMLElement} tagEl
+ * @param {number} topicIdx
+ * @param {number} topicCount
+ * @param {string} topicName
+ */
+export function renderTopicTagContent(tagEl, topicIdx, topicCount, topicName) {
+  if (!tagEl) return;
+  const idx = Math.max(0, Number(topicIdx) || 0) + 1;
+  const total = Math.max(1, Number(topicCount) || 1);
+  tagEl.innerHTML = '<span class="topic-prefix">Thema <b>' + idx + ' / ' + total + '</b> \u00B7 </span>';
+  const nameSpan = document.createElement('span');
+  nameSpan.classList.add('topic-name');
+  nameSpan.textContent = topicName || 'Thema';
+  tagEl.appendChild(nameSpan);
+}

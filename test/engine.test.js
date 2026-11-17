@@ -874,6 +874,35 @@ setTimeout(() => {
             remoteModal: Boolean(byId.get('remoteModal')),
             nextOk, prevOk, blackOk, laserOk, badCmdRejected, kdSizeAfter
           }));
+
+        // 18) Thema-Hierarchie (topicTagMode) & Click-Step Bau vor erstem Render (keine 1->0 Flash)
+        const origRaf = globalThis.requestAnimationFrame;
+        let pendingRaf = null;
+        globalThis.requestAnimationFrame = (cb) => { pendingRaf = cb; return 1; };
+        try {
+          const showHier = createShow({ brand: 'Hier', fitDelay: 1800, master: { topicTagMode: 'hidden' } });
+          const ht1 = showHier.topic('Start');
+          ht1.slide('Ohne Step', () => {});
+          let hidNode = null;
+          ht1.slide('Mit Step', (b) => {
+            hidNode = document.createElement('div');
+            hidNode.dataset.step = '1';
+            hidNode.textContent = 'Spaeter';
+            b.appendChild(hidNode);
+          });
+          showHier.mount(enhanceEl(document.createElement('div')));
+          const sec1 = showHier.topics[0].slides[1].sec;
+          showHier.go(0, 1, 'R');
+          const snapWhileEntering = has(sec1, 'step-snap') && sec1.dataset.stepsActive === '1' && !has(hidNode, 'step-visible');
+          if (pendingRaf) pendingRaf();
+          const snapReleased = !has(sec1, 'step-snap');
+          const modeSet = sec1.dataset.topicTagMode === 'hidden';
+          showHier.dispose();
+          A('18 topicTagMode="hidden" & step-snap aktiv beim Folienwechsel (ohne 1->0 Flash)',
+            modeSet && snapWhileEntering && snapReleased && (docListeners.get('keydown')?.size || 0) === 0);
+        } finally {
+          globalThis.requestAnimationFrame = origRaf;
+        }
       } finally {
         document.createElementNS = origCreateNS;
       }

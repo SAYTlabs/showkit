@@ -1252,7 +1252,7 @@ async function main() {
       startInitial.isOpen
       && startInitial.tplCount === 6
       && startInitial.thumbCount === 6
-      && startInitial.themeCount === 4
+      && startInitial.themeCount === 8
       && startInitial.autoGitChecked === true
       && startInitial.deckCount >= 1
       && (slugHint || '').includes('e2e-neues-deck')
@@ -2484,6 +2484,72 @@ async function main() {
     ok('12p: Multi-Format Import (JSON + Validierung, CSV mit Anhaengen, ShowKit HTML Re-Import)',
       fmtBtnCount === 5 && applyDisabledOnErr && slidesAfterCsvAppend === 2,
       JSON.stringify({ fmtBtnCount, applyDisabledOnErr, slidesAfterCsvAppend }));
+  }
+
+  // 12q. Nachtraeglicher Theme-Wechsel (inkl. SAYT Monochrome Logo-Theme), Deck-Inspector & Thema-Hierarchie
+  {
+    await page.goto(`${BASE}/?edit=2&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#btn-theme-picker', { timeout: 5000 });
+    await page.click('#btn-theme-picker');
+    await page.waitForSelector('.ed-theme-menu.open [data-theme-id="sayt"]', { timeout: 3000 });
+    const menuThemeCount = await page.locator('.ed-theme-menu .ed-theme-item[data-theme-id]').count();
+    await page.click('.ed-theme-menu [data-theme-id="sayt"]');
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('.ed-live-stage')).backgroundColor === 'rgb(255, 255, 255)',
+      null,
+      { timeout: 4000 }
+    );
+    const saytStageColors = await page.evaluate(() => {
+      const s = document.querySelector('.ed-live-stage');
+      const cs = getComputedStyle(s);
+      return { bg: cs.backgroundColor, txt: cs.color };
+    });
+
+    // Deck-Inspector oeffnen -> SAYT aktiv markiert + Nordisches Theme testen + Kapitel-Anzeige umschalten
+    await page.click('.ed-insp-tab[data-insp-tab="deck"]');
+    await page.waitForSelector('.ed-theme-preset-card[data-theme-preset="sayt"].active', { timeout: 3000 });
+    const presetCount = await page.locator('.ed-theme-preset-card').count();
+    await page.click('.ed-theme-preset-card[data-theme-preset="nordic"]');
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('.ed-live-stage')).backgroundColor === 'rgb(250, 247, 242)',
+      null,
+      { timeout: 4000 }
+    );
+
+    await page.selectOption('#inp-master-topic-mode', 'titleOnly');
+    await page.waitForTimeout(120);
+    const titleOnlyDisplay = await page.evaluate(() => {
+      const slide = document.querySelector('.ed-live-stage .slide');
+      const pref = slide?.querySelector('.topic-prefix');
+      return {
+        mode: slide?.dataset?.topicTagMode,
+        prefixDisplay: pref ? getComputedStyle(pref).display : null
+      };
+    });
+
+    await page.selectOption('#inp-master-topic-mode', 'hidden');
+    await page.waitForTimeout(120);
+    const hiddenDisplay = await page.evaluate(() => {
+      const slide = document.querySelector('.ed-live-stage .slide');
+      const tag = slide?.querySelector('.topic-tag');
+      return {
+        mode: slide?.dataset?.topicTagMode,
+        tagDisplay: tag ? getComputedStyle(tag).display : null
+      };
+    });
+
+    // Undo macht Theme-/Master-Wechsel rueckgaengig
+    await page.click('#btn-undo');
+    await page.waitForTimeout(120);
+    const modeAfterUndo = await page.evaluate(() => document.querySelector('.ed-live-stage .slide')?.dataset?.topicTagMode);
+
+    ok('12q: Nachtraeglicher Theme-Wechsel (8 Themes inkl. SAYT Monochrome) & Kapitel-Hierarchie (topicTagMode)',
+      menuThemeCount === 8 && presetCount === 8
+      && saytStageColors.bg === 'rgb(255, 255, 255)' && saytStageColors.txt === 'rgb(9, 9, 11)'
+      && titleOnlyDisplay.mode === 'titleOnly' && titleOnlyDisplay.prefixDisplay === 'none'
+      && hiddenDisplay.mode === 'hidden' && hiddenDisplay.tagDisplay === 'none'
+      && modeAfterUndo === 'titleOnly',
+      JSON.stringify({ menuThemeCount, presetCount, saytStageColors, titleOnlyDisplay, hiddenDisplay, modeAfterUndo }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js

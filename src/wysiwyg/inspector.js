@@ -22,7 +22,8 @@ import {
   getDefaultConfig,
   getKpiCardsLayout,
   applyRichSelectionColor,
-  sanitizeRichInlineHtml
+  sanitizeRichInlineHtml,
+  DECK_THEMES
 } from './defaults.js';
 import { renderSlideMiniPreview } from './preview.js';
 import { createChartMiniThumb, openChartGalleryModal } from './chart-gallery.js';
@@ -740,10 +741,58 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   lPosRow.appendChild(logoPosSel);
   secMaster.appendChild(lPosRow);
 
+  const topicTagRow = mk('div', 'ed-field');
+  topicTagRow.appendChild(mk('label', 'ed-field-label', 'Kapitel-Anzeige (Thema-Zeile)'));
+  const topicModeSel = document.createElement('select');
+  topicModeSel.className = 'ed-input';
+  topicModeSel.id = 'inp-master-topic-mode';
+  [
+    ['subtle', 'Dezent & hierarchisch (Standard)'],
+    ['titleOnly', 'Minimal (nur Themenname)'],
+    ['hidden', 'Ausgeblendet']
+  ].forEach(([v, l]) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = l;
+    topicModeSel.appendChild(o);
+  });
+  topicModeSel.value = master.topicTagMode || 'subtle';
+  topicModeSel.addEventListener('change', () => emitMaster({ topicTagMode: topicModeSel.value }, true));
+  topicTagRow.appendChild(topicModeSel);
+  secMaster.appendChild(topicTagRow);
+
   container.appendChild(secMaster);
 
-  const secTheme = section('Theme-Farben');
+  const secTheme = section('Design-Theme & Farbpalette');
   const theme = spec?.theme || {};
+  const normHex = (val, fb) => toHexColor(val || '', fb).toLowerCase();
+  const curBg = normHex(theme.bg, normHex(THEME_DEFAULTS.bg, '#070d1a'));
+  const curPanel = normHex(theme.panel, normHex(THEME_DEFAULTS.panel, '#0f172a'));
+  const curBlue = normHex(theme.blue || theme.accent, normHex(THEME_DEFAULTS.blue, '#38bdf8'));
+
+  const presetGrid = mk('div', 'ed-theme-preset-grid');
+  DECK_THEMES.forEach((th) => {
+    const isMatch = normHex(th.theme.bg, '') === curBg
+      && normHex(th.theme.panel, '') === curPanel
+      && normHex(th.theme.blue, '') === curBlue;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'ed-theme-preset-card' + (isMatch ? ' active' : '');
+    card.dataset.themePreset = th.id;
+    card.title = th.description;
+
+    const swatches = mk('div', 'ed-theme-swatches');
+    [th.theme.bg, th.theme.panel, th.theme.blue, th.theme.mut].forEach((col) => {
+      const s = mk('span', 'ed-theme-swatch');
+      s.style.background = col;
+      swatches.appendChild(s);
+    });
+    const nameEl = mk('span', 'ed-theme-preset-name', th.name);
+    card.append(swatches, nameEl);
+    card.addEventListener('click', () => callbacks.onApplyThemePreset?.(th));
+    presetGrid.appendChild(card);
+  });
+  secTheme.appendChild(presetGrid);
 
   THEME_COLOR_FIELDS.forEach((f) => {
     const currentRaw = theme[f.key] || (f.alias ? theme[f.alias] : '') || THEME_DEFAULTS[f.key] || '#ffffff';

@@ -8,7 +8,7 @@
  */
 
 import { BASE_CSS, applyTheme } from './style.js';
-import { renderNotesMarkdown, renderMasterLayer } from './dom.js';
+import { renderNotesMarkdown, renderMasterLayer, renderTopicTagContent, resolveTopicTagMode } from './dom.js';
 
 /* =====================================================================
  * Auto-Fit (v5)
@@ -234,13 +234,14 @@ export function createShow(o = {}) {
         const sec = document.createElement('section');
         sec.classList.add('slide');
         if (sl.centered) sec.classList.add('title-slide');
+        if (sec.dataset) sec.dataset.topicTagMode = resolveTopicTagMode(opts.master);
 
         const fit = document.createElement('div');
         fit.classList.add('slide-fit');
 
         const tag = document.createElement('div');
         tag.classList.add('topic-tag');
-        tag.innerHTML = 'Thema <b>' + (ti + 1) + ' / ' + TOPICS.length + '</b> \u00B7 ' + t.name;
+        renderTopicTagContent(tag, ti, TOPICS.length, t.name);
 
         const h1 = document.createElement('h1');
         h1.textContent = sl.title;
@@ -309,6 +310,11 @@ export function createShow(o = {}) {
     if (sl.built) return;
     if (sl.builder) sl.builder(sl.body);
     sl.built = true;
+    // Schritte bereits vor fitSlide()/Folienwechsel als aktiv markieren, damit beim ersten Frame kein 1->0 Flash entsteht
+    const stepEls = collectStepElements(sl.sec);
+    if (stepEls.some((node) => (parseInt(node.dataset?.step, 10) || 0) > 0) && sl.sec?.dataset) {
+      sl.sec.dataset.stepsActive = '1';
+    }
     fitSlide(sl);
   }
 
@@ -815,6 +821,7 @@ export function createShow(o = {}) {
     const clamped = Math.max(0, Math.min(maxStep, stepIdx | 0));
     if (clamped === curStep) return curStep;
     curStep = clamped;
+    if (sl.sec && sl.sec.classList) sl.sec.classList.remove('step-snap');
     applySlideSteps(sl);
     updateChrome();
     if (presModeOpen) renderPresenterMode();
@@ -902,7 +909,9 @@ export function createShow(o = {}) {
       ? targetMax
       : Math.max(0, Math.min(targetMax, (typeof initialStep === 'number' ? initialStep : 0) | 0));
     maxStep = targetMax;
+    if (sl.sec && sl.sec.classList) sl.sec.classList.add('step-snap');
     applySlideSteps(sl);
+    if (sl.sec) void sl.sec.offsetWidth;
 
     const prevTopicIdx = curT, prevRowIdx = curR;
     const old = ready ? TOPICS[prevTopicIdx].slides[prevRowIdx] : null;
@@ -923,6 +932,13 @@ export function createShow(o = {}) {
     FROM_CLASSES.forEach((c) => sl.sec.classList.remove(c));
     sl.sec.classList.add('active', 'anim', 'from' + d);
     endAnim(sl.sec, 'from' + d);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (sl.sec && sl.sec.classList) sl.sec.classList.remove('step-snap');
+      });
+    } else if (sl.sec && sl.sec.classList) {
+      sl.sec.classList.remove('step-snap');
+    }
 
     curT = ti; curR = ri;
     ready = true;

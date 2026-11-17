@@ -218,6 +218,41 @@ const EDITOR_CSS = `
   }
   .ed-export-item:hover { background: #1e293b; color: #38bdf8; }
 
+  .ed-theme-wrap { position: relative; display: inline-flex; }
+  .ed-theme-menu {
+    position: fixed; min-width: 230px; background: #0f172a; border: 1px solid #334155;
+    border-radius: 8px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+    display: none; flex-direction: column; gap: 3px; z-index: 400;
+  }
+  .ed-theme-menu.open { display: flex; }
+  .ed-theme-item {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    background: transparent; color: #e2e8f0; border: 1px solid transparent; text-align: left;
+    padding: 6px 9px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  }
+  .ed-theme-item:hover { background: #1e293b; border-color: #334155; }
+  .ed-theme-item.active { background: #172554; border-color: #38bdf8; color: #ffffff; font-weight: 600; }
+  .ed-theme-dot {
+    width: 16px; height: 16px; border-radius: 99px; border: 1px solid rgba(148,163,184,0.45); flex-shrink: 0;
+  }
+  .ed-theme-preset-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px;
+  }
+  .ed-theme-preset-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+    padding: 7px 8px; border-radius: 7px; border: 1px solid #334155;
+    background: #0b1324; color: #e2e8f0; cursor: pointer; text-align: left;
+  }
+  .ed-theme-preset-card:hover { border-color: #38bdf8; background: #131f38; }
+  .ed-theme-preset-card.active { border-color: #38bdf8; background: #172554; box-shadow: 0 0 0 1px #38bdf8; }
+  .ed-theme-swatches { display: flex; gap: 3px; width: 100%; }
+  .ed-theme-swatch {
+    flex: 1; height: 8px; border-radius: 3px; border: 1px solid rgba(148,163,184,0.28);
+  }
+  .ed-theme-preset-name {
+    font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  }
+
   .ed-workspace { flex: 1; min-height: 0; display: flex; overflow: hidden; }
 
   .ed-left-panel {
@@ -1046,7 +1081,8 @@ function resolveCanvasColors(theme = {}) {
     mut: theme.mut || theme.muted || THEME_DEFAULTS.mut,
     blue: theme.blue || theme.accent || THEME_DEFAULTS.blue,
     purple: theme.purple || theme.accent2 || THEME_DEFAULTS.purple,
-    line: theme.line || THEME_DEFAULTS.line
+    line: theme.line || THEME_DEFAULTS.line,
+    accentInk: theme.accentInk || THEME_DEFAULTS.accentInk
   };
 }
 
@@ -1178,6 +1214,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <button type="button" id="btn-dup-slide" class="ed-btn" title="Folie duplizieren">Duplizieren</button>
         <button type="button" id="btn-del-slide" class="ed-btn danger" title="Aktuelle Folie löschen">Löschen</button>
         <div class="ed-sep"></div>
+        <div class="ed-theme-wrap">
+          <button type="button" id="btn-theme-picker" class="ed-btn" title="Design-Theme für das gesamte Deck wechseln">🎨 Theme ▾</button>
+        </div>
         <button type="button" id="btn-notes-toggle" class="ed-btn active" title="Sprechernotizen unter der Folie ein-/ausblenden (N)">📝 Notizen</button>
         <div class="ed-sep"></div>
         <button type="button" id="btn-cmd-palette" class="ed-btn" title="Befehlspalette öffnen (Ctrl/Cmd+K)">⌘K Befehle</button>
@@ -1274,6 +1313,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     <button type="button" class="ed-export-item" data-fmt="json">Deck-Spec JSON (.json)</button>
   `;
   root.appendChild(exportMenu);
+
+  const themeMenu = document.createElement('div');
+  themeMenu.className = 'ed-theme-menu';
+  root.appendChild(themeMenu);
 
   const ctxMenu = document.createElement('div');
   ctxMenu.className = 'ed-ctx-menu';
@@ -1977,6 +2020,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (commit) previewCtrl.refresh();
         },
         onToggleLockModule: (id) => toggleModuleLock(id),
+        onApplyThemePreset: (th) => {
+          if (th?.id) applyThemePresetById(th.id);
+        },
         onUpdateThemeColor: (key, val, commit) => {
           spec.theme[key] = val;
           canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
@@ -2440,7 +2486,61 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
   function closePopups() {
     exportMenu.classList.remove('open');
+    themeMenu.classList.remove('open');
     ctxMenu.classList.remove('open');
+  }
+
+  function applyThemePresetById(themeId) {
+    const entry = DECK_THEMES.find((t) => t.id === themeId);
+    if (!entry) return false;
+    runDeckUndoable(`Theme: ${entry.name}`, () => {
+      spec.theme = deepClone(entry.theme);
+      canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+      canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+    });
+    setDirty(true);
+    refreshOutlinePanel();
+    refreshInspectorPanel();
+    previewCtrl.refresh();
+    showToast(`Theme "${entry.name}" übernommen ✓`);
+    return true;
+  }
+
+  function renderThemeMenuPopup() {
+    const curBg = (spec.theme?.bg || THEME_DEFAULTS.bg).toLowerCase();
+    const curBlue = (spec.theme?.blue || spec.theme?.accent || THEME_DEFAULTS.blue).toLowerCase();
+    themeMenu.innerHTML = '';
+    DECK_THEMES.forEach((th) => {
+      const isAct = th.theme.bg.toLowerCase() === curBg && th.theme.blue.toLowerCase() === curBlue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ed-theme-item' + (isAct ? ' active' : '');
+      btn.dataset.themeId = th.id;
+      btn.title = th.description;
+      const dot = document.createElement('span');
+      dot.className = 'ed-theme-dot';
+      dot.style.background = `linear-gradient(135deg, ${th.theme.bg} 48%, ${th.theme.blue} 52%)`;
+      const lbl = document.createElement('span');
+      lbl.textContent = th.name + (isAct ? ' ✓' : '');
+      btn.append(dot, lbl);
+      btn.addEventListener('click', () => {
+        closePopups();
+        applyThemePresetById(th.id);
+      });
+      themeMenu.appendChild(btn);
+    });
+    const customBtn = document.createElement('button');
+    customBtn.type = 'button';
+    customBtn.className = 'ed-theme-item';
+    customBtn.style.borderTop = '1px solid #1e293b';
+    customBtn.style.marginTop = '3px';
+    customBtn.textContent = '⚙ Farben & Kapitel im Inspector...';
+    customBtn.addEventListener('click', () => {
+      closePopups();
+      inspectorTab = 'deck';
+      refreshInspectorPanel();
+    });
+    themeMenu.appendChild(customBtn);
   }
 
   function pasteFromClipboard() {
@@ -2842,10 +2942,23 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const btnExportMore = root.querySelector('#btn-export-more');
   btnExportMore.addEventListener('click', (e) => {
     e.stopPropagation();
+    themeMenu.classList.remove('open');
+    ctxMenu.classList.remove('open');
     const rect = btnExportMore.getBoundingClientRect();
     exportMenu.style.left = Math.max(8, rect.right - 170) + 'px';
     exportMenu.style.top = rect.bottom + 4 + 'px';
     exportMenu.classList.toggle('open');
+  });
+  const btnThemePicker = root.querySelector('#btn-theme-picker');
+  btnThemePicker?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    exportMenu.classList.remove('open');
+    ctxMenu.classList.remove('open');
+    renderThemeMenuPopup();
+    const rect = btnThemePicker.getBoundingClientRect();
+    themeMenu.style.left = Math.max(8, rect.left) + 'px';
+    themeMenu.style.top = rect.bottom + 4 + 'px';
+    themeMenu.classList.toggle('open');
   });
   exportMenu.querySelectorAll('.ed-export-item').forEach((item) => {
     item.addEventListener('click', () => {
@@ -4040,6 +4153,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() },
       { id: 'act:export-json', category: 'Export', title: 'Export: Deck-Spec JSON (.json)', keywords: 'export json spec', run: () => root.querySelector('[data-fmt="json"]')?.click() }
     );
+    DECK_THEMES.forEach((th) => {
+      actions.push({
+        id: 'theme:' + th.id,
+        category: 'Theme',
+        title: `Design-Theme: ${th.name}`,
+        keywords: `theme farbe design ${th.id} ${th.name} ${th.description}`,
+        run: () => applyThemePresetById(th.id)
+      });
+    });
 
     const modal = document.createElement('div');
     modal.className = 'ed-dialog-modal ed-cmd-modal';
@@ -4550,6 +4672,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.ed-export-wrap') && !e.target.closest('.ed-export-menu')) {
       exportMenu.classList.remove('open');
+    }
+    if (!e.target.closest('.ed-theme-wrap') && !e.target.closest('.ed-theme-menu')) {
+      themeMenu.classList.remove('open');
     }
     if (!e.target.closest('.ed-ctx-menu')) {
       ctxMenu.classList.remove('open');

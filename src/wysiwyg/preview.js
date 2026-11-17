@@ -6,7 +6,7 @@
 
 import { renderModule } from '../modules.js';
 import { applyTheme } from '../style.js';
-import { renderNotesMarkdown, renderMasterLayer } from '../dom.js';
+import { renderNotesMarkdown, renderMasterLayer, renderTopicTagContent, resolveTopicTagMode } from '../dom.js';
 import { STAGE_WIDTH, STAGE_HEIGHT } from './defaults.js';
 
 const PREVIEW_W = 1280;
@@ -177,6 +177,7 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
 
   const sec = document.createElement('section');
   sec.className = 'slide active' + (slide.centered ? ' title-slide' : '') + (isCanvas ? ' canvas-slide' : '');
+  sec.dataset.topicTagMode = resolveTopicTagMode(spec?.master);
   if (compact && !isCanvas) sec.style.padding = '24px 32px';
 
   const fit = document.createElement('div');
@@ -184,9 +185,9 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
 
   const tag = document.createElement('div');
   tag.className = 'topic-tag';
-  tag.innerHTML = `Thema <b>${topicIdx + 1} / ${Math.max(1, topics.length)}</b> · ${esc(topic?.name || 'Thema')}`;
+  renderTopicTagContent(tag, topicIdx, Math.max(1, topics.length), topic?.name || 'Thema');
   if (compact && isCanvas) {
-    tag.style.fontSize = slide.centered ? '10.5px' : '10px';
+    tag.style.fontSize = slide.centered ? '9px' : '8.5px';
   }
 
   const h1 = document.createElement('h1');

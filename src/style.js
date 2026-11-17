@@ -20,7 +20,8 @@ export const THEME_DEFAULTS = {
   amber: '#fbbf24',
   red: '#f87171',
   purple: '#c084fc',
-  slate: '#64748b'
+  slate: '#64748b',
+  accentInk: '#04121f'
 };
 
 const rootVars = Object.keys(THEME_DEFAULTS)
@@ -79,8 +80,14 @@ html, body {
   width: 100%;
 }
 
-.topic-tag { color: var(--mut); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px }
-.topic-tag b { color: var(--blue); font-weight: 600 }
+.topic-tag {
+  color: var(--mut); opacity: .58; font-size: 11px; font-weight: 500;
+  letter-spacing: .12em; text-transform: uppercase; margin-bottom: 5px;
+}
+.topic-tag b { color: inherit; font-weight: 600; opacity: .92 }
+.title-slide .topic-tag { opacity: .45; font-size: 10.5px; letter-spacing: .14em }
+.slide[data-topic-tag-mode="titleOnly"] .topic-prefix { display: none }
+.slide[data-topic-tag-mode="hidden"] .topic-tag { display: none }
 .slide h1 { font-size: 30px; line-height: 1.2; margin: 0 0 18px; font-weight: 650 }
 
 .title-slide { justify-content: center; text-align: center }
@@ -123,7 +130,7 @@ html, body {
 }
 #presBtn, #notesBtn, #fsBtn, #drawBtn, #remoteBtn { margin-right: 8px; opacity: .88 }
 #notesBtn.has-notes { border-color: rgba(56, 189, 248, .55); color: var(--blue) }
-#presBtn.on, #notesBtn.on, #fsBtn.on, #drawBtn.on, #remoteBtn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600; opacity: 1 }
+#presBtn.on, #notesBtn.on, #fsBtn.on, #drawBtn.on, #remoteBtn.on { background: var(--blue); border-color: var(--blue); color: var(--accentInk, #04121f); font-weight: 600; opacity: 1 }
 #presBtn:hover, #notesBtn:hover, #fsBtn:hover, #drawBtn:hover, #remoteBtn:hover, #menuBtn:hover { border-color: var(--blue) }
 
 /* ===== Reiner Vollbildmodus (ohne Topbar / Taskleiste / Progress) ===== */
@@ -162,25 +169,25 @@ html, body {
 
 #presMode {
   position: fixed; inset: 0; z-index: 60;
-  background: #060b16; color: var(--txt);
+  background: var(--bg); color: var(--txt);
   display: none; flex-direction: column;
 }
 #presMode.open { display: flex }
 .pm-topbar {
   height: 50px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; padding: 0 20px; background: #0b1220; border-bottom: 1px solid var(--line);
+  gap: 12px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line);
 }
 .pm-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 10px }
 .pm-title b { color: var(--blue) }
 .pm-pos { font-size: 13px; color: var(--mut); font-weight: 500; font-variant-numeric: tabular-nums }
 .pm-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .pm-btn {
-  background: var(--panel); color: var(--txt); border: 1px solid var(--line);
+  background: var(--panel2); color: var(--txt); border: 1px solid var(--line);
   border-radius: 7px; padding: 6px 11px; font: inherit; font-size: 12.5px; cursor: pointer;
 }
 .pm-btn:hover { border-color: var(--blue) }
-.pm-btn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600 }
-.pm-btn.primary { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600 }
+.pm-btn.on { background: var(--blue); border-color: var(--blue); color: var(--accentInk, #04121f); font-weight: 600 }
+.pm-btn.primary { background: var(--blue); border-color: var(--blue); color: var(--accentInk, #04121f); font-weight: 600 }
 .pm-grid {
   flex: 1; min-height: 0; display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr);
@@ -492,8 +499,11 @@ html, body {
 
 /* ===== Storytelling Klick-Schritte (Fragments, Auto-Fit v5 kompatibel) ===== */
 
-.slide[data-steps-active="1"] [data-step] {
+.slide[data-steps-active="1"]:not(.step-snap) [data-step] {
   transition: opacity .26s ease, transform .26s ease;
+}
+.slide.step-snap [data-step] {
+  transition: none !important;
 }
 .slide[data-steps-active="1"] [data-step]:not(.step-visible) {
   opacity: 0;
