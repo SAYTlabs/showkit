@@ -1995,6 +1995,91 @@ async function main() {
       JSON.stringify({ beforeRefs, duringDrag, afterDrop, gridHidden }));
   }
 
+  // 12k. Presentation Pro Tools: Visuelle Uebersicht (O), Laserpointer (L), Freihand-Stift (D/C) & Blackout (B)
+  {
+    await page.goto(`${BASE}/?s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#menuBtn', { timeout: 8000 });
+
+    // 1) Visuelles Grid (Taste O) + Suche (ohne Blackout-Hotkey beim Tippen von 'b') + Liste-Toggle + Kartensprung
+    await page.keyboard.press('o');
+    await page.waitForSelector('#menu.open', { timeout: 4000 });
+    const totalCards = await page.locator('#menuGrid .pres-ov-card').count();
+    const hasThumbSlide = (await page.locator('#menuGrid .pres-ov-card .pres-ov-thumb .pm-scale-wrap .slide').count()) > 0;
+    const defaultGridView = await page.getAttribute('#menu', 'data-view');
+
+    await page.fill('#menuSearch', 'b');
+    await page.waitForTimeout(100);
+    const blackoutDidNotOpenOnTypingB = !(await page.evaluate(() => Boolean(document.querySelector('#presBlackout')?.classList.contains('active'))));
+    await page.fill('#menuSearch', '');
+    await page.click('#menuViewList');
+    const listViewAttr = await page.getAttribute('#menu', 'data-view');
+    await page.click('#menuViewGrid');
+    if (totalCards > 1) {
+      await page.click('#menuGrid .pres-ov-card:nth-child(2)');
+      await page.waitForTimeout(150);
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    const jumpedAndClosed = await page.evaluate(() => !document.querySelector('#menu')?.classList.contains('open'));
+
+    // 2) Laserpointer (Taste L) + Mausbewegung
+    await page.keyboard.press('l');
+    await page.mouse.move(480, 270);
+    await page.waitForTimeout(100);
+    const laserActive = await page.evaluate(() => ({
+      rootClass: document.querySelector('#show')?.classList.contains('show-laser'),
+      dotActive: document.querySelector('#presLaserDot')?.classList.contains('active'),
+      left: document.querySelector('#presLaserDot')?.style.left || '',
+      top: document.querySelector('#presLaserDot')?.style.top || ''
+    }));
+    await page.keyboard.press('l');
+
+    // 3) Freihand-Stift (Taste D) + Farbwechsel + Ziehen -> SVG <path> + C loeschen
+    await page.keyboard.press('d');
+    await page.waitForSelector('#presAnnotBar.open', { timeout: 3000 });
+    await page.click('#presAnnotBar [data-pen-color="#38bdf8"]');
+    await page.mouse.move(260, 220);
+    await page.mouse.down();
+    await page.mouse.move(460, 310, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    const drawnInfo = await page.evaluate(() => {
+      const p = document.querySelector('#presAnnotLayer path');
+      return {
+        paths: document.querySelectorAll('#presAnnotLayer path').length,
+        stroke: p ? p.getAttribute('stroke') : '',
+        drawMode: document.querySelector('#show')?.classList.contains('show-draw')
+      };
+    });
+    await page.keyboard.press('c');
+    await page.waitForTimeout(80);
+    const clearedPaths = await page.locator('#presAnnotLayer path').count();
+    await page.keyboard.press('d');
+
+    // 4) Blackout (Taste B) + Escape schliesst nur Blackout (Fullscreen bleibt!)
+    await page.keyboard.press('f');
+    await page.waitForSelector('#show.show-fullscreen', { timeout: 3000 });
+    await page.keyboard.press('b');
+    await page.waitForSelector('#presBlackout.active', { timeout: 3000 });
+    const blackoutActive = await page.evaluate(() => document.querySelector('#presBlackout')?.classList.contains('active'));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(120);
+    const blackoutClosedKeepFs = await page.evaluate(() => ({
+      blackoutClosed: !document.querySelector('#presBlackout')?.classList.contains('active'),
+      fsStillActive: Boolean(document.querySelector('#show')?.classList.contains('show-fullscreen'))
+    }));
+    await page.keyboard.press('Escape');
+
+    ok('12k: Presentation Pro Tools (Visuelle Uebersicht O, Laserpointer L, Stift D/C & Blackout B)',
+      totalCards >= 2 && hasThumbSlide && defaultGridView === 'grid'
+      && blackoutDidNotOpenOnTypingB && listViewAttr === 'list' && jumpedAndClosed
+      && Boolean(laserActive.rootClass && laserActive.dotActive && laserActive.left && laserActive.top)
+      && drawnInfo.paths === 1 && drawnInfo.stroke === '#38bdf8' && Boolean(drawnInfo.drawMode)
+      && clearedPaths === 0
+      && Boolean(blackoutActive) && Boolean(blackoutClosedKeepFs.blackoutClosed && blackoutClosedKeepFs.fsStillActive),
+      JSON.stringify({ totalCards, hasThumbSlide, defaultGridView, blackoutDidNotOpenOnTypingB, listViewAttr, jumpedAndClosed, laserActive, drawnInfo, clearedPaths, blackoutActive, blackoutClosedKeepFs }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

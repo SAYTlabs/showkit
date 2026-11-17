@@ -129,6 +129,16 @@ export function createShow(o = {}) {
   let presTimerRunning = false;
   let presTimerId = null;
   let presModeFontSize = 15;
+  let laserMode = false;
+  let drawMode = false;
+  let drawColor = '#ef4444';
+  let activeStroke = null;
+  const slideStrokes = new Map();
+  let blackoutMode = false;
+  let menuView = 'grid';
+  let menuSearchQuery = '';
+  let menuCards = [];
+  let cursorIdleTimer = null;
   let bc = null;
   const syncId = 'sk-' + Math.random().toString(36).slice(2, 8);
 
@@ -311,9 +321,17 @@ export function createShow(o = {}) {
     fsBtn.type = 'button';
     fsBtn.textContent = '\u26F6 Vollbild';
     fsBtn.title = 'Vollbildmodus ohne Leisten / Fullscreen Mode (Taste F)';
+    const drawBtn = document.createElement('button');
+    drawBtn.id = 'drawBtn';
+    drawBtn.type = 'button';
+    drawBtn.textContent = '\u270F Stift';
+    drawBtn.title = 'Freihand-Stift (Taste D) \u00B7 Laserpointer (Taste L) \u00B7 Blackout (Taste B)';
+    menuBtn.textContent = '\u2637 \u00DCbersicht';
+    menuBtn.title = 'Folien\u00FCbersicht & Suche (Taste O)';
     topbar.appendChild(presBtn);
     topbar.appendChild(notesBtn);
     topbar.appendChild(fsBtn);
+    topbar.appendChild(drawBtn);
     topbar.appendChild(menuBtn);
     rootEl.appendChild(topbar);
 
@@ -386,6 +404,52 @@ export function createShow(o = {}) {
 
     const menu = document.createElement('div');
     menu.id = 'menu';
+    menu.dataset.view = menuView;
+    const menuPanel = document.createElement('div');
+    menuPanel.classList.add('pres-ov-panel');
+    const menuHead = document.createElement('div');
+    menuHead.classList.add('pres-ov-head');
+    const menuTitle = document.createElement('div');
+    menuTitle.classList.add('pres-ov-title');
+    menuTitle.textContent = opts.menuTitle + ' \u00B7 ' + totalSlides() + ' Folien';
+    const menuSearch = document.createElement('input');
+    menuSearch.id = 'menuSearch';
+    menuSearch.type = 'search';
+    menuSearch.classList.add('pres-ov-search');
+    menuSearch.placeholder = 'Folie oder Thema suchen...';
+    menuSearch.setAttribute('aria-label', 'Folien durchsuchen');
+    const menuToggle = document.createElement('div');
+    menuToggle.classList.add('pres-ov-toggle');
+    const menuViewGrid = document.createElement('button');
+    menuViewGrid.id = 'menuViewGrid';
+    menuViewGrid.type = 'button';
+    menuViewGrid.classList.add('pres-ov-mode-btn', 'on');
+    menuViewGrid.textContent = 'Grid';
+    const menuViewList = document.createElement('button');
+    menuViewList.id = 'menuViewList';
+    menuViewList.type = 'button';
+    menuViewList.classList.add('pres-ov-mode-btn');
+    menuViewList.textContent = 'Liste';
+    menuToggle.append(menuViewGrid, menuViewList);
+    const menuCloseBtn = document.createElement('button');
+    menuCloseBtn.id = 'menuCloseBtn';
+    menuCloseBtn.type = 'button';
+    menuCloseBtn.classList.add('pres-ov-close');
+    menuCloseBtn.textContent = '\u2715';
+    menuCloseBtn.title = '\u00DCbersicht schlie\u00DFen (Esc / O)';
+    menuHead.append(menuTitle, menuSearch, menuToggle, menuCloseBtn);
+
+    const menuBody = document.createElement('div');
+    menuBody.classList.add('pres-ov-body');
+    const menuGrid = document.createElement('div');
+    menuGrid.id = 'menuGrid';
+    menuGrid.classList.add('pres-ov-grid');
+    const menuEmpty = document.createElement('div');
+    menuEmpty.id = 'menuEmpty';
+    menuEmpty.classList.add('pres-ov-empty');
+    menuEmpty.style.display = 'none';
+    menuEmpty.textContent = 'Keine passenden Folien gefunden.';
+
     const menuList = document.createElement('ol');
     menuList.id = 'menuList';
     const mt = document.createElement('li');
@@ -409,7 +473,9 @@ export function createShow(o = {}) {
         menuItems.push({ el: d, t: ti, r: ri });
       });
     });
-    menu.appendChild(menuList);
+    menuBody.append(menuGrid, menuList, menuEmpty);
+    menuPanel.append(menuHead, menuBody);
+    menu.appendChild(menuPanel);
     rootEl.appendChild(menu);
 
     // Presenter Mode Overlay (#presMode)
@@ -507,7 +573,73 @@ export function createShow(o = {}) {
     presMode.append(pmBar, pmGrid);
     rootEl.appendChild(presMode);
 
-    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp };
+    const makeSvgOverlay = (id, cls) => {
+      const svg = (typeof document.createElementNS === 'function')
+        ? document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        : document.createElement('svg');
+      if (id) svg.id = id;
+      if (cls && svg.classList) svg.classList.add(cls);
+      if (typeof svg.setAttribute === 'function') {
+        svg.setAttribute('viewBox', '0 0 1280 720');
+        svg.setAttribute('preserveAspectRatio', 'none');
+      }
+      return svg;
+    };
+
+    const presAnnotLayer = makeSvgOverlay('presAnnotLayer');
+    const presPmAnnotLayer = makeSvgOverlay('presPmAnnotLayer', 'pres-pm-annot');
+
+    const presLaserDot = document.createElement('div');
+    presLaserDot.id = 'presLaserDot';
+    const presPmLaserDot = document.createElement('div');
+    presPmLaserDot.id = 'presPmLaserDot';
+    presPmLaserDot.classList.add('pres-pm-laser');
+
+    const presAnnotBar = document.createElement('div');
+    presAnnotBar.id = 'presAnnotBar';
+    const penColors = [
+      { color: '#ef4444', title: 'Rot' },
+      { color: '#38bdf8', title: 'Blau' },
+      { color: '#34d399', title: 'Gr\u00FCn' },
+      { color: '#fbbf24', title: 'Gelb' }
+    ];
+    penColors.forEach((p, idx) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.classList.add('pres-pen-swatch');
+      if (idx === 0) sw.classList.add('on');
+      sw.dataset.penColor = p.color;
+      sw.style.background = p.color;
+      sw.title = 'Stiftfarbe: ' + p.title;
+      presAnnotBar.appendChild(sw);
+    });
+    const annotClearBtn = mkNavBtn('annotClearBtn', 'L\u00F6schen (C)', 'Zeichnung auf dieser Folie l\u00F6schen (Taste C)');
+    annotClearBtn.classList.add('pres-annot-btn');
+    const annotCloseBtn = mkNavBtn('annotCloseBtn', 'Fertig (D)', 'Zeichenmodus beenden (Taste D / Esc)');
+    annotCloseBtn.classList.add('pres-annot-btn');
+    presAnnotBar.append(annotClearBtn, annotCloseBtn);
+
+    const presBlackout = document.createElement('div');
+    presBlackout.id = 'presBlackout';
+    const blackoutHint = document.createElement('span');
+    blackoutHint.textContent = 'Pause / Blackout \u2014 Taste B, . oder Klick zum Fortfahren';
+    presBlackout.appendChild(blackoutHint);
+
+    rootEl.append(presAnnotLayer, presLaserDot, presAnnotBar, presBlackout);
+
+    const pmLaserBtn = mkNavBtn('pmLaserBtn', '\uD83D\uDD34 Laser', 'Laserpointer umschalten (Taste L)');
+    pmLaserBtn.classList.add('pm-btn');
+    const pmDrawBtn = mkNavBtn('pmDrawBtn', '\u270F Stift', 'Freihand-Stift umschalten (Taste D)');
+    pmDrawBtn.classList.add('pm-btn');
+    const pmBlackoutBtn = mkNavBtn('pmBlackoutBtn', '\u2B1B Pause', 'Blackout-Overlay umschalten (Taste B / .)');
+    pmBlackoutBtn.classList.add('pm-btn');
+    if (presAudienceBtn && presAudienceBtn.parentNode && typeof presAudienceBtn.parentNode.insertBefore === 'function') {
+      presAudienceBtn.parentNode.insertBefore(pmLaserBtn, presAudienceBtn);
+      presAudienceBtn.parentNode.insertBefore(pmDrawBtn, presAudienceBtn);
+      presAudienceBtn.parentNode.insertBefore(pmBlackoutBtn, presAudienceBtn);
+    }
+
+    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmBlackoutBtn };
   }
 
   function createEditButton() {
@@ -557,6 +689,9 @@ export function createShow(o = {}) {
     menuItems.forEach((m) => {
       if (m.r === undefined) m.el.classList.toggle('on', m.t === curT);
       else m.el.classList.toggle('on', m.t === curT && m.r === curR);
+    });
+    menuCards.forEach((c) => {
+      c.el.classList.toggle('on', c.t === curT && c.r === curR);
     });
     const curSlide = TOPICS[curT] && TOPICS[curT].slides ? TOPICS[curT].slides[curR] : null;
     const rawNotes = curSlide && typeof curSlide.notes === 'string' ? curSlide.notes.trim() : '';
@@ -635,6 +770,7 @@ export function createShow(o = {}) {
       if (typeof cleanup === 'function') sl._cleanup = cleanup;
     }
     updateChrome();
+    renderAnnotations();
     if (presModeOpen) renderPresenterMode();
     if (!skipBroadcast && bc) {
       try { bc.postMessage({ type: 'go', t: curT, r: curR, sender: syncId }); } catch (_) {}
@@ -655,11 +791,37 @@ export function createShow(o = {}) {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(tgt && tgt.isContentEditable);
   }
 
+  function clearCursorIdle() {
+    if (cursorIdleTimer != null) {
+      clearTimeout(cursorIdleTimer);
+      timers.delete(cursorIdleTimer);
+      cursorIdleTimer = null;
+    }
+    if (rootEl && rootEl.classList) rootEl.classList.remove('show-cursor-hidden');
+  }
+
+  function resetCursorIdle() {
+    clearCursorIdle();
+    const menuIsOpen = Boolean(chrome.menu && chrome.menu.classList && chrome.menu.classList.contains('open'));
+    if (!mounted || !fullscreenMode || drawMode || blackoutMode || menuIsOpen) return;
+    cursorIdleTimer = setManagedTimeout(() => {
+      cursorIdleTimer = null;
+      if (mounted && fullscreenMode && !drawMode && !blackoutMode && rootEl && rootEl.classList) {
+        rootEl.classList.add('show-cursor-hidden');
+      }
+    }, 2500);
+  }
+
   function applyFullscreenClass(on) {
     fullscreenMode = Boolean(on);
     if (rootEl && rootEl.classList) rootEl.classList.toggle('show-fullscreen', fullscreenMode);
     if (chrome.fsBtn && chrome.fsBtn.classList) chrome.fsBtn.classList.toggle('on', fullscreenMode);
-    if (fullscreenMode) closeMenu();
+    if (fullscreenMode) {
+      closeMenu();
+      resetCursorIdle();
+    } else {
+      clearCursorIdle();
+    }
     if (mounted) {
       refitAll();
       scheduleRefit();
@@ -756,7 +918,7 @@ export function createShow(o = {}) {
     wrap.style.transform = 'scale(' + Math.max(0.1, sc).toFixed(4) + ')';
   }
 
-  function mountScaledClone(stageEl, sl) {
+  function mountScaledClone(stageEl, sl, fallbackScale) {
     if (!stageEl) return;
     stageEl.innerHTML = '';
     if (!sl) return;
@@ -767,6 +929,7 @@ export function createShow(o = {}) {
     }
     const wrap = document.createElement('div');
     wrap.classList.add('pm-scale-wrap');
+    if (fallbackScale) wrap.style.transform = 'scale(' + fallbackScale + ')';
     const clone = sl.sec.cloneNode(true);
     FROM_CLASSES.forEach((c) => clone.classList.remove(c));
     clone.classList.remove('anim');
@@ -796,6 +959,13 @@ export function createShow(o = {}) {
         : 'Keine Folie';
     }
     mountScaledClone(chrome.presCurStage, curItem ? curItem.sl : null);
+    if (chrome.presCurStage && chrome.presPmAnnotLayer) {
+      chrome.presCurStage.appendChild(chrome.presPmAnnotLayer);
+    }
+    if (chrome.presCurStage && chrome.presPmLaserDot) {
+      chrome.presCurStage.appendChild(chrome.presPmLaserDot);
+    }
+    renderAnnotations();
 
     if (chrome.presNextLabel) {
       chrome.presNextLabel.textContent = nextItem
@@ -876,9 +1046,208 @@ export function createShow(o = {}) {
     if (chrome.notesBtn) chrome.notesBtn.classList.toggle('on', next);
   }
 
-  function openMenu() { chrome.menu.classList.add('open'); }
-  function closeMenu() { chrome.menu.classList.remove('open'); }
+  const slideKey = (ti = curT, ri = curR) => ti + ':' + ri;
+
+  function pointsToPathD(pts) {
+    if (!pts || !pts.length) return '';
+    if (pts.length === 1) return 'M ' + pts[0][0].toFixed(1) + ' ' + pts[0][1].toFixed(1) + ' l 0.1 0.1';
+    return 'M ' + pts.map(([x, y]) => x.toFixed(1) + ' ' + y.toFixed(1)).join(' L ');
+  }
+
+  function renderAnnotationsToLayer(layer, strokes) {
+    if (!layer) return;
+    layer.innerHTML = '';
+    if (Array.isArray(layer.children)) layer.children.length = 0;
+    if (!strokes || !strokes.length) return;
+    strokes.forEach((st) => {
+      const p = (typeof document.createElementNS === 'function')
+        ? document.createElementNS('http://www.w3.org/2000/svg', 'path')
+        : document.createElement('path');
+      if (typeof p.setAttribute === 'function') {
+        p.setAttribute('d', pointsToPathD(st.pts));
+        p.setAttribute('stroke', st.color || '#ef4444');
+        p.setAttribute('stroke-width', String(st.width || 5));
+        p.setAttribute('fill', 'none');
+        p.setAttribute('stroke-linecap', 'round');
+        p.setAttribute('stroke-linejoin', 'round');
+      }
+      layer.appendChild(p);
+    });
+  }
+
+  function renderAnnotations() {
+    const saved = slideStrokes.get(slideKey()) || [];
+    const list = activeStroke ? saved.concat([activeStroke]) : saved;
+    renderAnnotationsToLayer(chrome.presAnnotLayer, list);
+    if (presModeOpen && chrome.presPmAnnotLayer) {
+      renderAnnotationsToLayer(chrome.presPmAnnotLayer, list);
+    }
+  }
+
+  function updateLaserPosition(xPct, yPct, active, skipBroadcast = false) {
+    const x = Math.max(0, Math.min(100, Number(xPct) || 0));
+    const y = Math.max(0, Math.min(100, Number(yPct) || 0));
+    const on = Boolean(active);
+    [chrome.presLaserDot, chrome.presPmLaserDot].forEach((dot) => {
+      if (!dot) return;
+      dot.style.left = x.toFixed(2) + '%';
+      dot.style.top = y.toFixed(2) + '%';
+      if (dot.classList) dot.classList.toggle('active', on);
+    });
+    if (!skipBroadcast && bc) {
+      try { bc.postMessage({ type: 'laser', active: on, xPct: x, yPct: y, sender: syncId }); } catch (_) {}
+    }
+  }
+
+  function setLaserMode(on, skipBroadcast = false) {
+    laserMode = Boolean(on);
+    if (laserMode && drawMode) setDrawMode(false);
+    if (rootEl && rootEl.classList) rootEl.classList.toggle('show-laser', laserMode);
+    if (chrome.pmLaserBtn && chrome.pmLaserBtn.classList) chrome.pmLaserBtn.classList.toggle('on', laserMode);
+    if (!laserMode) updateLaserPosition(0, 0, false, skipBroadcast);
+    return laserMode;
+  }
+
+  function setDrawColor(color) {
+    if (!color) return;
+    drawColor = String(color);
+    if (chrome.presAnnotBar && Array.isArray(chrome.presAnnotBar.children)) {
+      chrome.presAnnotBar.children.forEach((el) => {
+        if (el.dataset && el.dataset.penColor && el.classList) {
+          el.classList.toggle('on', el.dataset.penColor === drawColor);
+        }
+      });
+    }
+  }
+
+  function setDrawMode(on) {
+    drawMode = Boolean(on);
+    if (drawMode && laserMode) setLaserMode(false);
+    if (!drawMode) activeStroke = null;
+    if (rootEl && rootEl.classList) rootEl.classList.toggle('show-draw', drawMode);
+    if (chrome.drawBtn && chrome.drawBtn.classList) chrome.drawBtn.classList.toggle('on', drawMode);
+    if (chrome.pmDrawBtn && chrome.pmDrawBtn.classList) chrome.pmDrawBtn.classList.toggle('on', drawMode);
+    if (chrome.presAnnotBar && chrome.presAnnotBar.classList) chrome.presAnnotBar.classList.toggle('open', drawMode);
+    if (drawMode) clearCursorIdle(); else resetCursorIdle();
+    return drawMode;
+  }
+
+  function clearAnnotations(skipBroadcast = false) {
+    const key = slideKey();
+    slideStrokes.delete(key);
+    activeStroke = null;
+    renderAnnotations();
+    if (!skipBroadcast && bc) {
+      try { bc.postMessage({ type: 'draw-clear', key, sender: syncId }); } catch (_) {}
+    }
+  }
+
+  function setBlackout(on, skipBroadcast = false) {
+    blackoutMode = Boolean(on);
+    if (chrome.presBlackout && chrome.presBlackout.classList) chrome.presBlackout.classList.toggle('active', blackoutMode);
+    if (chrome.pmBlackoutBtn && chrome.pmBlackoutBtn.classList) chrome.pmBlackoutBtn.classList.toggle('on', blackoutMode);
+    if (blackoutMode) clearCursorIdle(); else resetCursorIdle();
+    if (!skipBroadcast && bc) {
+      try { bc.postMessage({ type: 'blackout', active: blackoutMode, sender: syncId }); } catch (_) {}
+    }
+    return blackoutMode;
+  }
+
+  function setMenuView(view) {
+    menuView = view === 'list' ? 'list' : 'grid';
+    if (chrome.menu) chrome.menu.dataset.view = menuView;
+    if (chrome.menuViewGrid && chrome.menuViewGrid.classList) chrome.menuViewGrid.classList.toggle('on', menuView === 'grid');
+    if (chrome.menuViewList && chrome.menuViewList.classList) chrome.menuViewList.classList.toggle('on', menuView === 'list');
+    return menuView;
+  }
+
+  function renderOverviewGrid() {
+    if (!chrome.menuGrid) return;
+    chrome.menuGrid.innerHTML = '';
+    if (Array.isArray(chrome.menuGrid.children)) chrome.menuGrid.children.length = 0;
+    menuCards = [];
+    let gi = 0;
+    TOPICS.forEach((t, ti) => {
+      (t.slides || []).forEach((sl, ri) => {
+        gi += 1;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.classList.add('pres-ov-card');
+        if (ti === curT && ri === curR) card.classList.add('on');
+        card.dataset.t = ti;
+        card.dataset.r = ri;
+        card.dataset.search = ((t.name || '') + ' ' + (sl.title || '') + ' ' + (sl.menuTitle || '')).toLowerCase();
+
+        const thumb = document.createElement('div');
+        thumb.classList.add('pres-ov-thumb');
+        mountScaledClone(thumb, sl, 0.175);
+
+        const meta = document.createElement('div');
+        meta.classList.add('pres-ov-meta');
+        const num = document.createElement('span');
+        num.classList.add('pres-ov-num');
+        num.textContent = '#' + gi;
+        const topicEl = document.createElement('span');
+        topicEl.classList.add('pres-ov-topic');
+        topicEl.textContent = t.name;
+        meta.append(num, topicEl);
+
+        const nameEl = document.createElement('div');
+        nameEl.classList.add('pres-ov-name');
+        nameEl.textContent = sl.title || sl.menuTitle || ('Folie ' + gi);
+
+        card.append(thumb, meta, nameEl);
+        chrome.menuGrid.appendChild(card);
+        menuCards.push({ el: card, t: ti, r: ri, search: card.dataset.search });
+      });
+    });
+  }
+
+  function filterMenu(q) {
+    menuSearchQuery = String(q || '').trim().toLowerCase();
+    let visibleCards = 0;
+    menuCards.forEach((c) => {
+      const hit = !menuSearchQuery || c.search.includes(menuSearchQuery);
+      c.el.style.display = hit ? '' : 'none';
+      if (hit) visibleCards += 1;
+    });
+    const matchedTopics = new Set();
+    menuItems.forEach((m) => {
+      if (m.r === undefined) return;
+      const tName = TOPICS[m.t] ? TOPICS[m.t].name : '';
+      const txt = ((m.el.textContent || '') + ' ' + tName).toLowerCase();
+      const hit = !menuSearchQuery || txt.includes(menuSearchQuery);
+      m.el.style.display = hit ? '' : 'none';
+      if (hit) matchedTopics.add(m.t);
+    });
+    menuItems.forEach((m) => {
+      if (m.r !== undefined) return;
+      const tHit = !menuSearchQuery || matchedTopics.has(m.t) || (m.el.textContent || '').toLowerCase().includes(menuSearchQuery);
+      m.el.style.display = tHit ? '' : 'none';
+    });
+    if (chrome.menuEmpty) {
+      chrome.menuEmpty.style.display = visibleCards === 0 ? 'block' : 'none';
+    }
+  }
+
+  function openMenu() {
+    if (!chrome.menu) return;
+    chrome.menu.classList.add('open');
+    clearCursorIdle();
+    renderOverviewGrid();
+    setMenuView(menuView);
+    filterMenu(chrome.menuSearch ? chrome.menuSearch.value : '');
+    if (chrome.menuSearch && typeof chrome.menuSearch.focus === 'function') {
+      chrome.menuSearch.focus();
+    }
+  }
+  function closeMenu() {
+    if (!chrome.menu) return;
+    chrome.menu.classList.remove('open');
+    resetCursorIdle();
+  }
   function toggleMenu() {
+    if (!chrome.menu) return;
     if (chrome.menu.classList.contains('open')) closeMenu(); else openMenu();
   }
 
@@ -912,9 +1281,58 @@ export function createShow(o = {}) {
     }
   }
 
+  function getPointerStageRect(target) {
+    if (presModeOpen && chrome.presCurStage && typeof chrome.presCurStage.getBoundingClientRect === 'function') {
+      const inPm = target === chrome.presCurStage
+        || target === chrome.presPmAnnotLayer
+        || (typeof chrome.presCurStage.contains === 'function' && chrome.presCurStage.contains(target));
+      if (inPm) return chrome.presCurStage.getBoundingClientRect();
+    }
+    return rootEl && typeof rootEl.getBoundingClientRect === 'function'
+      ? rootEl.getBoundingClientRect()
+      : { left: 0, top: 0, width: 1280, height: 720 };
+  }
+
+  function pointerToStage(e) {
+    const rect = getPointerStageRect(e && e.target);
+    const w = rect && rect.width > 0 ? rect.width : 1280;
+    const h = rect && rect.height > 0 ? rect.height : 720;
+    const xPct = Math.max(0, Math.min(100, (((Number(e.clientX) || 0) - (rect.left || 0)) / w) * 100));
+    const yPct = Math.max(0, Math.min(100, (((Number(e.clientY) || 0) - (rect.top || 0)) / h) * 100));
+    return { xPct, yPct, xSvg: xPct * 12.8, ySvg: yPct * 7.2 };
+  }
+
+  function finishActiveStroke() {
+    if (!activeStroke) return;
+    const key = slideKey();
+    const arr = slideStrokes.get(key) || [];
+    arr.push(activeStroke);
+    slideStrokes.set(key, arr);
+    const committed = activeStroke;
+    activeStroke = null;
+    renderAnnotations();
+    if (bc) {
+      try { bc.postMessage({ type: 'draw-add', key, stroke: committed, sender: syncId }); } catch (_) {}
+    }
+  }
+
   function wireTriggers() {
     // Tastatur
     on(document, 'keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (blackoutMode) { setBlackout(false); return; }
+        if (drawMode) { setDrawMode(false); return; }
+        if (laserMode) { setLaserMode(false); return; }
+        if (chrome.menu && chrome.menu.classList && chrome.menu.classList.contains('open')) { closeMenu(); return; }
+        closeMenu();
+        closeNotes();
+        if (presModeOpen) setPresenter(false);
+        if (fullscreenMode) setFullscreen(false, true);
+        return;
+      }
+      if (isTypingTarget(e)) return;
+      if (fullscreenMode) resetCursorIdle();
+      const noMod = !e.ctrlKey && !e.metaKey && !e.altKey;
       switch (e.key) {
         case 'ArrowRight': nextTopic(); break;
         case 'ArrowLeft': prevTopic(); break;
@@ -922,37 +1340,31 @@ export function createShow(o = {}) {
         case 'ArrowUp': case 'PageUp': e.preventDefault(); detailUp(); break;
         case 'Home': e.preventDefault(); go(0, 0); break;
         case 'End': e.preventDefault(); go(TOPICS.length - 1, 0); break;
-        case 'o': case 'O': toggleMenu(); break;
+        case 'o': case 'O': if (noMod) { e.preventDefault(); toggleMenu(); } break;
+        case 'l': case 'L': if (noMod) { e.preventDefault(); setLaserMode(!laserMode); } break;
+        case 'd': case 'D': if (noMod) { e.preventDefault(); setDrawMode(!drawMode); } break;
+        case 'c': case 'C': if (noMod) { e.preventDefault(); clearAnnotations(); } break;
+        case 'b': case 'B': case '.': if (noMod) { e.preventDefault(); setBlackout(!blackoutMode); } break;
         case 'n': case 'N':
-          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-            const tgt = e.target;
-            const tag = tgt && tgt.tagName ? String(tgt.tagName).toUpperCase() : '';
-            if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !(tgt && tgt.isContentEditable)) {
-              e.preventDefault();
-              toggleNotes();
-            }
+          if (noMod) {
+            e.preventDefault();
+            toggleNotes();
           }
           break;
-        case 'Escape':
-          closeMenu();
-          closeNotes();
-          if (presModeOpen) setPresenter(false);
-          if (fullscreenMode) setFullscreen(false, true);
-          break;
         case 'f': case 'F':
-          if (!e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e)) {
+          if (noMod) {
             e.preventDefault();
             toggleFullscreen();
           }
           break;
         case 'r': case 'R':
-          if (!e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e)) {
+          if (noMod) {
             e.preventDefault();
             togglePresenter();
           }
           break;
         case 'e': case 'E':
-          if (!e.ctrlKey && !e.metaKey && !e.altKey && opts.onEdit && !isTypingTarget(e)) {
+          if (noMod && opts.onEdit) {
             e.preventDefault();
             opts.onEdit(globalIdx());
           }
@@ -1085,6 +1497,66 @@ export function createShow(o = {}) {
     on(chrome.down, 'click', detailDown);
     on(chrome.next, 'click', nextTopic);
     on(chrome.menuBtn, 'click', toggleMenu);
+    if (chrome.drawBtn) on(chrome.drawBtn, 'click', () => setDrawMode(!drawMode));
+    if (chrome.pmLaserBtn) on(chrome.pmLaserBtn, 'click', () => setLaserMode(!laserMode));
+    if (chrome.pmDrawBtn) on(chrome.pmDrawBtn, 'click', () => setDrawMode(!drawMode));
+    if (chrome.pmBlackoutBtn) on(chrome.pmBlackoutBtn, 'click', () => setBlackout(!blackoutMode));
+    if (chrome.presBlackout) on(chrome.presBlackout, 'click', () => setBlackout(false));
+    if (chrome.annotClearBtn) on(chrome.annotClearBtn, 'click', () => clearAnnotations());
+    if (chrome.annotCloseBtn) on(chrome.annotCloseBtn, 'click', () => setDrawMode(false));
+    if (chrome.presAnnotBar) {
+      on(chrome.presAnnotBar, 'click', (e) => {
+        const sw = e.target && e.target.closest ? e.target.closest('[data-pen-color]') : null;
+        if (sw && sw.dataset && sw.dataset.penColor) setDrawColor(sw.dataset.penColor);
+      });
+    }
+    if (chrome.menuSearch) {
+      on(chrome.menuSearch, 'input', () => filterMenu(chrome.menuSearch.value));
+    }
+    if (chrome.menuViewGrid) on(chrome.menuViewGrid, 'click', () => setMenuView('grid'));
+    if (chrome.menuViewList) on(chrome.menuViewList, 'click', () => setMenuView('list'));
+    if (chrome.menuCloseBtn) on(chrome.menuCloseBtn, 'click', closeMenu);
+    if (chrome.menuGrid) {
+      on(chrome.menuGrid, 'click', (e) => {
+        const card = e.target && e.target.closest ? e.target.closest('.pres-ov-card') : null;
+        if (!card || card.dataset.t == null) return;
+        go(+card.dataset.t, +(card.dataset.r || 0));
+        closeMenu();
+      });
+    }
+    on(rootEl, 'pointerdown', (e) => {
+      if (!drawMode) return;
+      const t = e && e.target;
+      if (t && typeof t.closest === 'function') {
+        if (t.closest('#presAnnotBar, #topbar, #nav, .pm-topbar, #menu, #presBlackout')) return;
+      }
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const pt = pointerToStage(e);
+      activeStroke = { color: drawColor, width: 5, pts: [[pt.xSvg, pt.ySvg]] };
+      renderAnnotations();
+    });
+    on(rootEl, 'pointermove', (e) => {
+      if (fullscreenMode) resetCursorIdle();
+      if (laserMode) {
+        const pt = pointerToStage(e);
+        updateLaserPosition(pt.xPct, pt.yPct, true);
+      }
+      if (drawMode && activeStroke) {
+        const pt = pointerToStage(e);
+        const last = activeStroke.pts[activeStroke.pts.length - 1];
+        const dx = pt.xSvg - last[0];
+        const dy = pt.ySvg - last[1];
+        if ((dx * dx + dy * dy) >= 2) {
+          activeStroke.pts.push([pt.xSvg, pt.ySvg]);
+          renderAnnotations();
+        }
+      }
+    });
+    on(rootEl, 'pointerup', finishActiveStroke);
+    on(rootEl, 'pointerleave', () => {
+      finishActiveStroke();
+      if (laserMode) updateLaserPosition(0, 0, false);
+    });
     on(chrome.topics, 'click', (e) => {
       const b = e.target && e.target.closest ? e.target.closest('button') : null;
       if (!b || b.dataset.t == null) return;
@@ -1161,8 +1633,23 @@ export function createShow(o = {}) {
           if (!msg || msg.sender === syncId || !mounted) return;
           if (msg.type === 'go' && typeof msg.t === 'number' && typeof msg.r === 'number') {
             go(msg.t, msg.r, undefined, true);
+          } else if (msg.type === 'laser') {
+            updateLaserPosition(msg.xPct || 0, msg.yPct || 0, msg.active, true);
+          } else if (msg.type === 'draw-add' && msg.key && msg.stroke) {
+            const arr = slideStrokes.get(msg.key) || [];
+            arr.push(msg.stroke);
+            slideStrokes.set(msg.key, arr);
+            if (msg.key === slideKey()) renderAnnotations();
+          } else if (msg.type === 'draw-clear' && msg.key) {
+            slideStrokes.delete(msg.key);
+            if (msg.key === slideKey()) renderAnnotations();
+          } else if (msg.type === 'blackout') {
+            setBlackout(msg.active, true);
           } else if (msg.type === 'ping') {
-            try { bc.postMessage({ type: 'go', t: curT, r: curR, sender: syncId }); } catch (_) {}
+            try {
+              bc.postMessage({ type: 'go', t: curT, r: curR, sender: syncId });
+              if (blackoutMode) bc.postMessage({ type: 'blackout', active: true, sender: syncId });
+            } catch (_) {}
           }
         };
         if (typeof window !== 'undefined' && window.location && typeof window.location.search === 'string' && window.location.search.includes('sync=1')) {
@@ -1189,12 +1676,21 @@ export function createShow(o = {}) {
       try { bc.close(); } catch (_) {}
       bc = null;
     }
+    clearCursorIdle();
     fullscreenMode = false;
     fsRequestInFlight = false;
     fsCancelledWhilePending = false;
     presModeOpen = false;
     presSeconds = 0;
     presTimerRunning = false;
+    laserMode = false;
+    drawMode = false;
+    activeStroke = null;
+    slideStrokes.clear();
+    blackoutMode = false;
+    menuView = 'grid';
+    menuSearchQuery = '';
+    menuCards = [];
 
     listeners.forEach(([target, type, fn, options]) => {
       if (target && typeof target.removeEventListener === 'function') {
@@ -1250,7 +1746,7 @@ export function createShow(o = {}) {
     }));
 
     if (rootEl) {
-      if (rootEl.classList) rootEl.classList.remove('show-fullscreen');
+      if (rootEl.classList) rootEl.classList.remove('show-fullscreen', 'show-laser', 'show-draw', 'show-cursor-hidden');
       rootEl.innerHTML = '';
       if (Array.isArray(rootEl.children)) rootEl.children.length = 0;
       rootEl = null;
@@ -1314,6 +1810,16 @@ export function createShow(o = {}) {
     isFullscreen: () => fullscreenMode,
     setPresenter,
     isPresenter: () => presModeOpen,
+    setBlackout,
+    isBlackout: () => blackoutMode,
+    setLaserMode,
+    isLaserMode: () => laserMode,
+    setDrawMode,
+    isDrawMode: () => drawMode,
+    clearAnnotations,
+    openMenu,
+    closeMenu,
+    setMenuView,
     globalIdx,
     get topics() { return TOPICS; }
   };

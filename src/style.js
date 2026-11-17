@@ -115,16 +115,16 @@ html, body {
 }
 #topbar .brand { font-weight: 600; opacity: .9; margin-right: auto }
 #topbar .brand b { color: var(--blue) }
-#presBtn, #notesBtn, #fsBtn, #menuBtn {
+#presBtn, #notesBtn, #fsBtn, #drawBtn, #menuBtn {
   pointer-events: auto;
   background: var(--panel); color: var(--txt);
   border: 1px solid var(--line); border-radius: 8px;
   padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer;
 }
-#presBtn, #notesBtn, #fsBtn { margin-right: 8px; opacity: .88 }
+#presBtn, #notesBtn, #fsBtn, #drawBtn { margin-right: 8px; opacity: .88 }
 #notesBtn.has-notes { border-color: rgba(56, 189, 248, .55); color: var(--blue) }
-#presBtn.on, #notesBtn.on, #fsBtn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600; opacity: 1 }
-#presBtn:hover, #notesBtn:hover, #fsBtn:hover, #menuBtn:hover { border-color: var(--blue) }
+#presBtn.on, #notesBtn.on, #fsBtn.on, #drawBtn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600; opacity: 1 }
+#presBtn:hover, #notesBtn:hover, #fsBtn:hover, #drawBtn:hover, #menuBtn:hover { border-color: var(--blue) }
 
 /* ===== Reiner Vollbildmodus (ohne Topbar / Taskleiste / Progress) ===== */
 
@@ -133,8 +133,21 @@ html, body {
 .show-fullscreen #progress {
   display: none !important;
 }
+.show-fullscreen.show-cursor-hidden,
+.show-fullscreen.show-cursor-hidden *,
+.show-laser #deck {
+  cursor: none !important;
+}
+.show-draw #deck,
+.show-draw #presAnnotLayer,
+.show-draw .pm-slide-stage {
+  cursor: crosshair !important;
+}
 .show-fullscreen .slide {
   padding: 36px 52px;
+}
+.show-fullscreen #presAnnotBar {
+  bottom: 22px;
 }
 .show-fullscreen .detail-hint {
   bottom: 24px;
@@ -166,6 +179,7 @@ html, body {
   border-radius: 7px; padding: 6px 11px; font: inherit; font-size: 12.5px; cursor: pointer;
 }
 .pm-btn:hover { border-color: var(--blue) }
+.pm-btn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600 }
 .pm-btn.primary { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600 }
 .pm-grid {
   flex: 1; min-height: 0; display: grid;
@@ -344,15 +358,77 @@ html, body {
 
 #menu {
   position: absolute; inset: 0;
-  background: rgba(3, 8, 18, .74);
+  background: rgba(3, 8, 18, .78);
+  backdrop-filter: blur(8px);
   display: none; align-items: center; justify-content: center;
-  z-index: 40;
+  z-index: 40; padding: 24px;
 }
 #menu.open { display: flex }
-#menuList {
+.pres-ov-panel {
+  width: min(1160px, 94vw); max-height: 86vh;
   background: var(--panel); border: 1px solid var(--line);
-  border-radius: 14px; padding: 16px 22px;
-  margin: 0; min-width: 440px; max-height: 78%; overflow: auto;
+  border-radius: 16px; display: flex; flex-direction: column;
+  overflow: hidden; box-shadow: 0 24px 64px rgba(0, 0, 0, .65);
+}
+.pres-ov-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 18px; border-bottom: 1px solid var(--line);
+  background: #0b1220; flex-shrink: 0;
+}
+.pres-ov-title { font-weight: 700; font-size: 14.5px; color: var(--txt); margin-right: auto }
+.pres-ov-search {
+  background: var(--bg); color: var(--txt); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 11px; font: inherit; font-size: 13px;
+  width: min(250px, 44vw); outline: none;
+}
+.pres-ov-search:focus { border-color: var(--blue) }
+.pres-ov-toggle {
+  display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  background: var(--bg);
+}
+.pres-ov-mode-btn {
+  background: transparent; color: var(--mut); border: none;
+  padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.pres-ov-mode-btn.on { background: var(--blue); color: #04121f; font-weight: 600 }
+.pres-ov-close {
+  background: var(--panel2); color: var(--txt); border: 1px solid var(--line);
+  border-radius: 7px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.pres-ov-close:hover { border-color: var(--blue) }
+.pres-ov-body { flex: 1; overflow-y: auto; padding: 16px 18px }
+.pres-ov-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px;
+}
+.pres-ov-card {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px; display: flex; flex-direction: column; gap: 6px;
+  cursor: pointer; text-align: left; color: var(--txt); font: inherit;
+  transition: border-color .15s, transform .12s;
+}
+.pres-ov-card:hover { border-color: var(--blue); transform: translateY(-2px) }
+.pres-ov-card.on { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(56, 189, 248, .35) }
+.pres-ov-thumb {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 108px;
+  overflow: hidden; background: var(--panel2); border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, .06);
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.pres-ov-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 6px }
+.pres-ov-num { color: var(--blue); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums }
+.pres-ov-topic {
+  color: var(--mut); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pres-ov-name {
+  font-size: 12.5px; font-weight: 600; color: var(--txt);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pres-ov-empty { text-align: center; padding: 28px 16px; color: var(--mut); font-size: 13.5px }
+#menu[data-view="grid"] #menuList { display: none }
+#menu[data-view="list"] .pres-ov-grid { display: none }
+#menuList {
+  margin: 0; padding: 0; list-style: none;
 }
 #menuList li {
   list-style: none; padding: 7px 10px; border-radius: 8px; cursor: pointer;
@@ -362,6 +438,57 @@ html, body {
 #menuList li.topic b { color: var(--blue); margin-right: 10px; font-weight: 600 }
 #menuList li.detail { padding-left: 38px; color: var(--mut); font-size: 14px }
 #menuList li.on { background: var(--panel2); outline: 1px solid var(--line) }
+
+/* ===== Presentation Pro Tools (Laser, Stift, Blackout) ===== */
+
+#presAnnotLayer {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 48; pointer-events: none; display: block;
+}
+.pres-pm-annot {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: 8; pointer-events: none;
+}
+.show-draw #presAnnotLayer,
+.show-draw .pres-pm-annot {
+  pointer-events: auto; touch-action: none; cursor: crosshair;
+}
+#presLaserDot, .pres-pm-laser {
+  position: fixed; width: 18px; height: 18px; border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #ef4444 45%, rgba(239, 68, 68, 0) 76%);
+  box-shadow: 0 0 18px 5px rgba(239, 68, 68, .82);
+  transform: translate(-50%, -50%);
+  pointer-events: none; z-index: 52; display: none;
+}
+.pres-pm-laser { position: absolute; z-index: 10 }
+#presLaserDot.active, .pres-pm-laser.active { display: block }
+#presAnnotBar {
+  position: fixed; left: 50%; bottom: 68px; transform: translateX(-50%);
+  z-index: 68; display: none; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px;
+  background: rgba(11, 18, 32, .94); border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .55); backdrop-filter: blur(8px);
+}
+#presAnnotBar.open { display: flex }
+.pres-pen-swatch {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid transparent; cursor: pointer; padding: 0;
+}
+.pres-pen-swatch.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(56, 189, 248, .55) }
+.pres-annot-btn {
+  background: var(--panel); color: var(--txt); border: 1px solid var(--line);
+  border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.pres-annot-btn:hover { border-color: var(--blue) }
+#presBlackout {
+  position: fixed; inset: 0; background: #000; z-index: 80;
+  display: none; align-items: flex-end; justify-content: center;
+  padding-bottom: 24px; cursor: pointer;
+}
+#presBlackout.active { display: flex }
+#presBlackout span {
+  color: rgba(255, 255, 255, .28); font-size: 12px; user-select: none;
+}
 
 /* ===== Ein-/Ausblende-Animationen ===== */
 
@@ -757,7 +884,11 @@ svg.chart path.donut-seg:hover {
 }
 @media print {
   .ed-chart-tooltip,
-  .ed-param-reset {
+  .ed-param-reset,
+  #presBlackout,
+  #presLaserDot,
+  #presAnnotBar,
+  #presAnnotLayer {
     display: none !important;
   }
 }

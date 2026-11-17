@@ -700,6 +700,102 @@ setTimeout(() => {
         presOpened && advancedInPres && presClosed);
 
       showPres.dispose();
+
+      // 15) Presentation Pro Tools: Visuelle Uebersicht (O + Suche + List/Grid), Laser (L), Stift (D/C), Blackout (B)
+      const origCreateNS = document.createElementNS;
+      document.createElementNS = (ns, tag) => {
+        const svgNode = document.createElement(tag);
+        svgNode.attrs = {};
+        svgNode.setAttribute = (k, v) => { svgNode.attrs[k] = v; };
+        svgNode.getAttribute = (k) => svgNode.attrs[k];
+        return svgNode;
+      };
+      try {
+        const showPro = createShow({ brand: 'Pro Tools', fitDelay: 1800 });
+        const ptA = showPro.topic('Alpha');
+        ptA.slide('Umsatz', () => {});
+        ptA.slide('Marge', () => {});
+        const ptB = showPro.topic('Beta');
+        ptB.slide('Ausblick', () => {});
+        const rootPro = enhanceEl(document.createElement('div'));
+        showPro.mount(rootPro);
+        showPro.go(0, 0, 'R');
+
+        const kdPro = [...(docListeners.get('keydown') || [])];
+        const menuEl = byId.get('menu');
+        const menuGridEl = byId.get('menuGrid');
+        const menuSearchEl = byId.get('menuSearch');
+        const menuEmptyEl = byId.get('menuEmpty');
+
+        // Taste O -> #menu.open + Grid-Karten + Suche + Typing-Guard
+        kdPro.forEach((fn) => fn({ key: 'o', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const ovOpenedGrid = has(menuEl, 'open')
+          && menuEl.dataset.view === 'grid'
+          && menuGridEl.children.length === 3;
+        menuSearchEl.value = 'marg';
+        (btnListeners.get(menuSearchEl)?.get('input') || new Set()).forEach((fn) => fn({ target: menuSearchEl }));
+        const ovFiltered = menuGridEl.children.filter((c) => c.style.display !== 'none').length === 1
+          && menuEmptyEl.style.display === 'none';
+        // B/O/L/D im Search-Input werden ignoriert (Blackout darf nicht oeffnen)
+        kdPro.forEach((fn) => fn({ key: 'b', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'INPUT' }, preventDefault() {} }));
+        const typingGuardOk = !showPro.isBlackout() && has(menuEl, 'open');
+        showPro.setMenuView('list');
+        const listSwitchOk = menuEl.dataset.view === 'list';
+        kdPro.forEach((fn) => fn({ key: 'Escape', ctrlKey: false, metaKey: false, altKey: false, target: menuSearchEl, preventDefault() {} }));
+        A('15 Taste O oeffnet visuelle Uebersicht (Grid/Suche/Liste) mit Typing-Guard',
+          ovOpenedGrid && ovFiltered && typingGuardOk && listSwitchOk && !has(menuEl, 'open'));
+
+        // Laserpointer (L) + Mausbewegung + Esc
+        kdPro.forEach((fn) => fn({ key: 'l', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const laserDot = byId.get('presLaserDot');
+        (btnListeners.get(rootPro)?.get('pointermove') || new Set()).forEach((fn) => fn({ clientX: 430, clientY: 200, target: rootPro }));
+        const laserMoved = showPro.isLaserMode()
+          && has(rootPro, 'show-laser')
+          && has(laserDot, 'active')
+          && laserDot.style.left === '50.00%'
+          && laserDot.style.top === '50.00%';
+        kdPro.forEach((fn) => fn({ key: 'Escape', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        A('15 Laserpointer (L) folgt Zeiger prozentgenau & Esc beendet Laser',
+          laserMoved && !showPro.isLaserMode() && !has(laserDot, 'active'));
+
+        // Zeichenstift (D) + Strich pro Folie + C clear
+        kdPro.forEach((fn) => fn({ key: 'd', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const annotLayer = byId.get('presAnnotLayer');
+        const annotBar = byId.get('presAnnotBar');
+        (btnListeners.get(rootPro)?.get('pointerdown') || new Set()).forEach((fn) => fn({ clientX: 86, clientY: 40, target: annotLayer, preventDefault() {} }));
+        (btnListeners.get(rootPro)?.get('pointermove') || new Set()).forEach((fn) => fn({ clientX: 430, clientY: 200, target: annotLayer }));
+        (btnListeners.get(rootPro)?.get('pointerup') || new Set()).forEach((fn) => fn({ target: annotLayer }));
+        const strokeDrawn = showPro.isDrawMode()
+          && has(annotBar, 'open')
+          && annotLayer.children.length === 1
+          && String(annotLayer.children[0].attrs.stroke) === '#ef4444';
+        showPro.go(0, 1);
+        const isolatedPerSlide = annotLayer.children.length === 0;
+        showPro.go(0, 0);
+        const restoredOnReturn = annotLayer.children.length === 1;
+        kdPro.forEach((fn) => fn({ key: 'c', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const clearedWithC = annotLayer.children.length === 0;
+        kdPro.forEach((fn) => fn({ key: 'Escape', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        A('15 Zeichenstift (D) zeichnet SVG-Pfade pro Folie & Taste C loescht',
+          strokeDrawn && isolatedPerSlide && restoredOnReturn && clearedWithC && !showPro.isDrawMode());
+
+        // Blackout (B / .) + Escape schliesst Blackout ohne Fullscreen zu beenden
+        kdPro.forEach((fn) => fn({ key: 'f', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        kdPro.forEach((fn) => fn({ key: 'b', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const blackoutOn = showPro.isBlackout() && has(byId.get('presBlackout'), 'active') && showPro.isFullscreen();
+        kdPro.forEach((fn) => fn({ key: 'Escape', ctrlKey: false, metaKey: false, altKey: false, target: { tagName: 'BODY' }, preventDefault() {} }));
+        const blackoutClosedKeepFs = !showPro.isBlackout() && !has(byId.get('presBlackout'), 'active') && showPro.isFullscreen();
+        A('15 Blackout (B) verdunkelt Bildschirm & Escape beendet nur Blackout',
+          blackoutOn && blackoutClosedKeepFs);
+
+        showPro.dispose();
+        A('15 dispose() entfernt alle Pro-Tools Listener rueckstandsfrei',
+          (docListeners.get('keydown')?.size || 0) === 0
+          && (btnListeners.get(rootPro)?.get('pointermove')?.size || 0) === 0);
+      } finally {
+        document.createElementNS = origCreateNS;
+      }
+
       document.createElement = prevCreate;
     } finally {
       document.addEventListener = origDocAdd;
