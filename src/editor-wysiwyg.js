@@ -56,7 +56,7 @@ import {
 } from './wysiwyg/inspector.js';
 import { createPreviewController, getGlobalSlideIndex, renderSlideMiniPreview } from './wysiwyg/preview.js';
 import { START_SCREEN_CSS, createStartScreenController } from './wysiwyg/startscreen.js';
-import { parseMarkdownToSpec } from './wysiwyg/markdown-import.js';
+import { parseMarkdownToSpec, parseImportSource, detectImportFormat } from './wysiwyg/markdown-import.js';
 import { findInDeckSpec, replaceInDeckSpec, filterCommandActions } from './wysiwyg/command-tools.js';
 
 export {
@@ -862,12 +862,20 @@ const EDITOR_CSS = `
   .ed-find-hit:hover, .ed-find-hit.active { border-color: #38bdf8; background: #17243d; color: #ffffff; }
   .ed-find-hit-meta { font-size: 11px; color: #38bdf8; font-weight: 600; }
 
-  .ed-md-modal { width: min(740px, 94vw); max-height: 86vh; }
+  .ed-md-modal { width: min(760px, 94vw); max-height: 88vh; }
+  .ed-import-formats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ed-import-fmt-btn {
+    border: 1px solid #334155; background: #0f172a; color: #cbd5e1;
+    border-radius: 999px; padding: 4px 11px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .ed-import-fmt-btn:hover { border-color: #38bdf8; color: #ffffff; }
+  .ed-import-fmt-btn.active { background: #38bdf8; border-color: #38bdf8; color: #082f49; }
   .ed-md-textarea {
     width: 100%; min-height: 220px; background: #070d1a; color: #e2e8f0;
     border: 1px solid #334155; border-radius: 8px; padding: 10px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; resize: vertical;
   }
+  .ed-import-err { color: #f87171 !important; }
 
   .ed-help-list { display: flex; flex-direction: column; gap: 6px; }
   .ed-help-row {
@@ -1174,7 +1182,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <div class="ed-sep"></div>
         <button type="button" id="btn-cmd-palette" class="ed-btn" title="Befehlspalette öffnen (Ctrl/Cmd+K)">⌘K Befehle</button>
         <button type="button" id="btn-find-replace" class="ed-btn" title="Suchen &amp; Ersetzen im gesamten Deck (Ctrl/Cmd+Shift+F)">🔍 Suchen</button>
-        <button type="button" id="btn-import-md" class="ed-btn" title="Markdown (.md) importieren">📄 .md Import</button>
+        <button type="button" id="btn-import-md" class="ed-btn" title="JSON, Markdown (.md), CSV/TSV oder ShowKit HTML importieren">📥 Import</button>
         <div class="ed-spacer"></div>
         <button type="button" id="btn-grid" class="ed-btn active" title="Raster anzeigen (G)">Raster</button>
         <button type="button" id="btn-snap" class="ed-btn active" title="Einrasten (S)">Snap</button>
@@ -4020,13 +4028,17 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         run: () => { inspectorTab = 'deck'; refreshInspectorPanel(); }
       },
       { id: 'act:find', category: 'Aktion', title: 'Suchen & Ersetzen im gesamten Deck (Cmd+Shift+F)', keywords: 'find replace suchen ersetzen', run: () => openFindReplaceModal() },
-      { id: 'act:md-import', category: 'Aktion', title: 'Markdown-Datei (.md) importieren', keywords: 'markdown md import', run: () => openMdImportModal() },
+      { id: 'act:md-import', category: 'Import', title: 'Importieren: JSON, Markdown, CSV oder HTML (Auto-Erkennung)', keywords: 'import json markdown md csv tsv html deck', run: () => openMdImportModal('auto') },
+      { id: 'act:json-import', category: 'Import', title: 'JSON importieren (Deck-Spec, Thema, Folien oder Daten)', keywords: 'json spec deck folie daten import', run: () => openMdImportModal('json') },
+      { id: 'act:csv-import', category: 'Import', title: 'CSV / Excel-Tabelle als Daten-Folie importieren', keywords: 'csv tsv excel tabelle diagramm import', run: () => openMdImportModal('csv') },
+      { id: 'act:html-import', category: 'Import', title: 'ShowKit HTML-Export (.html) re-importieren', keywords: 'html reimport showkit spec import', run: () => openMdImportModal('html') },
       { id: 'act:present', category: 'Aktion', title: 'Präsentieren im Browser starten', keywords: 'present play fullscreen', run: () => root.querySelector('#btn-present')?.click() },
       { id: 'act:presenter', category: 'Aktion', title: 'Referentenansicht öffnen (R)', keywords: 'presenter referent timer notizen', run: () => previewCtrl.openModal('presenter') },
       { id: 'act:save', category: 'Aktion', title: 'Deck speichern (Cmd+S)', keywords: 'save speichern', run: () => saveDeck() },
       { id: 'act:export-html', category: 'Export', title: 'Export: HTML (Single-File)', keywords: 'export html', run: () => root.querySelector('[data-fmt="html"]')?.click() },
       { id: 'act:export-pdf', category: 'Export', title: 'Export: 16:9 PDF', keywords: 'export pdf drucken', run: () => root.querySelector('[data-fmt="pdf"]')?.click() },
-      { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() }
+      { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() },
+      { id: 'act:export-json', category: 'Export', title: 'Export: Deck-Spec JSON (.json)', keywords: 'export json spec', run: () => root.querySelector('[data-fmt="json"]')?.click() }
     );
 
     const modal = document.createElement('div');
@@ -4284,10 +4296,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     findInp.focus();
   }
 
-  function openMdImportModal() {
+  function openMdImportModal(initialFormat = 'auto') {
     closePopups();
     closeAllDialogs();
     if (!mdImportModalEl) return;
+
+    let activeFormat = ['auto', 'json', 'markdown', 'csv', 'html'].includes(initialFormat) ? initialFormat : 'auto';
+    let selectedFilename = '';
 
     const modal = document.createElement('div');
     modal.className = 'ed-dialog-modal ed-md-modal';
@@ -4296,7 +4311,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     head.className = 'ed-dialog-head';
     const title = document.createElement('span');
     title.className = 'ed-dialog-title';
-    title.textContent = 'Markdown (.md) in ShowKit-Deck importieren';
+    title.textContent = 'Deck oder Folien importieren (JSON, Markdown, CSV, HTML)';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.id = 'md-import-close';
@@ -4309,36 +4324,120 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     body.className = 'ed-dialog-body';
     body.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
 
+    const FORMAT_OPTIONS = [
+      { id: 'auto', label: 'Auto-Erkennung' },
+      { id: 'json', label: 'JSON (.json)' },
+      { id: 'markdown', label: 'Markdown (.md)' },
+      { id: 'csv', label: 'CSV / TSV' },
+      { id: 'html', label: 'ShowKit HTML' }
+    ];
+    const PLACEHOLDERS = {
+      auto: 'JSON (Deck-Spec / Folien-Array / Datensaetze), Markdown (# Thema / --- / Code), CSV (Semikolon/Komma/Tab) oder exportiertes ShowKit-HTML einfuegen oder Datei waehlen...',
+      json: '{\n  "brand": "<b>Mein Deck</b>",\n  "topics": [{ "name": "Intro", "slides": [{ "title": "Willkommen", "modules": [{ "type": "heading", "text": "Hallo" }] }] }]\n}',
+      markdown: '# Thema / Titel\n\n---\n\n## Folie 2: Code & Stichpunkte\n- Punkt A\n- Punkt B\n\n```js\nconsole.log("ShowKit");\n```\n\n<!-- notes: Sprechernotiz -->',
+      csv: 'Monat;Umsatz;Ziel\nJan;120;100\nFeb;148;120\nMrz;175;140',
+      html: 'Exportierte ShowKit-HTML-Datei (enthaelt window.SHOWKIT_SPEC) oder <section>-HTML einfuegen...'
+    };
+
+    const fmtBar = document.createElement('div');
+    fmtBar.className = 'ed-import-formats';
+    const fmtBtns = new Map();
+
     const fileInp = document.createElement('input');
     fileInp.type = 'file';
     fileInp.id = 'md-import-file';
-    fileInp.accept = '.md,.markdown,.txt,text/markdown,text/plain';
+    fileInp.accept = '.json,.md,.markdown,.txt,.csv,.tsv,.html,.htm,application/json,text/markdown,text/csv,text/html,text/plain';
     fileInp.className = 'ed-input';
 
     const textarea = document.createElement('textarea');
     textarea.id = 'md-import-textarea';
     textarea.className = 'ed-md-textarea';
-    textarea.placeholder = '# Thema / Titel\n\n---\n\n## Folie 2: Code & Stichpunkte\n- Punkt A\n- Punkt B\n\n```js\nconsole.log("ShowKit");\n```\n\n<!-- notes: Sprechernotiz -->';
+    textarea.placeholder = PLACEHOLDERS[activeFormat] || PLACEHOLDERS.auto;
 
     const summaryEl = document.createElement('div');
     summaryEl.id = 'md-import-summary';
     summaryEl.style.cssText = 'font-size:12px;color:#38bdf8;';
 
-    const updateSummary = () => {
-      const val = textarea.value.trim();
-      if (!val) {
-        summaryEl.textContent = 'Markdown einfügen oder .md-Datei wählen.';
-        return null;
+    const btnAppendCur = document.createElement('button');
+    btnAppendCur.type = 'button';
+    btnAppendCur.id = 'btn-import-append';
+    btnAppendCur.className = 'ed-btn';
+    btnAppendCur.textContent = 'An aktuelles Thema anhängen';
+
+    const btnApplyCur = document.createElement('button');
+    btnApplyCur.type = 'button';
+    btnApplyCur.id = 'btn-md-apply-current';
+    btnApplyCur.className = 'ed-btn ed-primary';
+    btnApplyCur.textContent = 'In aktuelles Deck übernehmen';
+
+    const btnCreateNew = document.createElement('button');
+    btnCreateNew.type = 'button';
+    btnCreateNew.id = 'btn-md-create-new';
+    btnCreateNew.className = 'ed-btn';
+    btnCreateNew.textContent = 'Als neues Deck anlegen';
+
+    const deriveImportTitle = () => {
+      if (selectedFilename) {
+        return selectedFilename.replace(/\.[^.]+$/, '').trim() || 'Importiertes Deck';
       }
-      const parsed = parseMarkdownToSpec(val, { title: 'Markdown-Deck' });
-      const sCount = parsed.topics.reduce((a, t) => a + (t.slides?.length || 0), 0);
-      summaryEl.textContent = `Erkannt: ${parsed.topics.length} Themen, ${sCount} Folien (inkl. Code/Notizen).`;
-      return parsed;
+      return '';
     };
 
-    fileInp.addEventListener('change', () => {
-      const f = fileInp.files?.[0];
+    const setButtonsEnabled = (enabled) => {
+      [btnAppendCur, btnApplyCur, btnCreateNew].forEach((b) => {
+        b.disabled = !enabled;
+        b.style.opacity = enabled ? '' : '0.45';
+      });
+    };
+
+    const updateSummary = () => {
+      const val = textarea.value;
+      if (!val.trim()) {
+        summaryEl.classList.remove('ed-import-err');
+        summaryEl.textContent = 'Inhalt einfügen, Datei (.json, .md, .csv, .html) wählen oder per Drag & Drop ablegen.';
+        setButtonsEnabled(false);
+        return null;
+      }
+      const res = parseImportSource(val, {
+        format: activeFormat,
+        filename: selectedFilename,
+        title: deriveImportTitle()
+      });
+      if (!res.ok) {
+        summaryEl.classList.add('ed-import-err');
+        summaryEl.textContent = `Fehler (${res.label || res.format}): ${res.error}`;
+        setButtonsEnabled(false);
+        return null;
+      }
+      summaryEl.classList.remove('ed-import-err');
+      summaryEl.textContent = res.summary;
+      setButtonsEnabled(true);
+      return res;
+    };
+
+    FORMAT_OPTIONS.forEach((opt) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ed-import-fmt-btn' + (activeFormat === opt.id ? ' active' : '');
+      b.dataset.importFmt = opt.id;
+      b.textContent = opt.label;
+      b.addEventListener('click', () => {
+        activeFormat = opt.id;
+        fmtBtns.forEach((btn, id) => btn.classList.toggle('active', id === activeFormat));
+        textarea.placeholder = PLACEHOLDERS[activeFormat] || PLACEHOLDERS.auto;
+        updateSummary();
+      });
+      fmtBtns.set(opt.id, b);
+      fmtBar.appendChild(b);
+    });
+
+    const loadFileObj = (f) => {
       if (!f || typeof FileReader === 'undefined') return;
+      selectedFilename = f.name || '';
+      const sniffed = detectImportFormat('', selectedFilename);
+      if (activeFormat === 'auto' && selectedFilename) {
+        textarea.placeholder = PLACEHOLDERS[sniffed] || PLACEHOLDERS.auto;
+      }
       const r = new FileReader();
       r.onload = () => {
         if (typeof r.result === 'string') {
@@ -4347,64 +4446,93 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         }
       };
       r.readAsText(f);
+    };
+
+    fileInp.addEventListener('change', () => {
+      loadFileObj(fileInp.files?.[0]);
     });
-    textarea.addEventListener('input', updateSummary);
+    textarea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    textarea.addEventListener('drop', (e) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) {
+        e.preventDefault();
+        loadFileObj(f);
+      }
+    });
+    textarea.addEventListener('input', () => {
+      selectedFilename = '';
+      updateSummary();
+    });
 
     const btnRow = document.createElement('div');
     btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
 
-    const btnApplyCur = document.createElement('button');
-    btnApplyCur.type = 'button';
-    btnApplyCur.id = 'btn-md-apply-current';
-    btnApplyCur.className = 'ed-btn ed-primary';
-    btnApplyCur.textContent = 'In aktuelles Deck übernehmen';
+    btnAppendCur.addEventListener('click', () => {
+      const res = updateSummary();
+      if (!res) return;
+      const incomingSlides = [];
+      res.spec.topics.forEach((t) => {
+        (t.slides || []).forEach((s) => incomingSlides.push(deepClone(s)));
+      });
+      if (!incomingSlides.length) return;
+      const targetTi = Math.max(0, Math.min((spec.topics?.length || 1) - 1, curTopic));
+      let insertStartIdx = 0;
+      runDeckUndoable(`${res.label}-Folien angehängt`, () => {
+        const topic = spec.topics[targetTi];
+        if (!Array.isArray(topic.slides)) topic.slides = [];
+        insertStartIdx = topic.slides.length;
+        topic.slides.push(...incomingSlides);
+        setDirty(true);
+        selectSlide(targetTi, insertStartIdx);
+      });
+      closeMdImportModal();
+      showToast(`${incomingSlides.length} Folie(n) (${res.label}) angehängt ✓`);
+    });
+
     btnApplyCur.addEventListener('click', () => {
-      const parsed = updateSummary();
-      if (!parsed) return;
-      runDeckUndoable('Markdown-Import', () => {
+      const res = updateSummary();
+      if (!res) return;
+      runDeckUndoable(`${res.label}-Import`, () => {
         Object.keys(spec).forEach((k) => delete spec[k]);
-        Object.assign(spec, normalizeSpec(parsed));
+        Object.assign(spec, normalizeSpec(res.spec));
         historyBySlide.clear();
         canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
         setDirty(true);
         selectSlide(0, 0);
       });
       closeMdImportModal();
-      showToast('Markdown-Deck importiert ✓');
+      showToast(`${res.label}-Deck importiert ✓`);
     });
 
-    const btnCreateNew = document.createElement('button');
-    btnCreateNew.type = 'button';
-    btnCreateNew.id = 'btn-md-create-new';
-    btnCreateNew.className = 'ed-btn';
-    btnCreateNew.textContent = 'Als neues Deck anlegen';
     btnCreateNew.addEventListener('click', async () => {
-      const parsed = updateSummary();
-      if (!parsed) return;
-      const deckTitle = parsed.topics?.[0]?.name || 'Markdown-Deck';
+      const res = updateSummary();
+      if (!res) return;
+      const deckTitle = deriveImportTitle() || res.spec.topics?.[0]?.name || `${res.label}-Deck`;
       if (window.location?.protocol !== 'file:' && typeof fetch === 'function') {
         try {
-          const res = await fetch('/__decks/create', {
+          const resp = await fetch('/__decks/create', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: deckTitle, spec: parsed, initGit: true })
+            body: JSON.stringify({ title: deckTitle, spec: res.spec, initGit: true })
           });
-          const json = await res.json().catch(() => ({}));
-          if (res.ok && json?.ok) {
+          const json = await resp.json().catch(() => ({}));
+          if (resp.ok && json?.ok) {
             closeMdImportModal();
-            applyLoadedSpec(json.spec || parsed, { resetPosition: true, nextDeckMeta: json.activeDeck || null });
-            showToast(`Neues Markdown-Deck "${json.activeDeck?.name || deckTitle}" erstellt ✓`);
+            applyLoadedSpec(json.spec || res.spec, { resetPosition: true, nextDeckMeta: json.activeDeck || null });
+            showToast(`Neues ${res.label}-Deck "${json.activeDeck?.name || deckTitle}" erstellt ✓`);
             return;
           }
         } catch (_) {}
       }
       closeMdImportModal();
-      applyLoadedSpec(parsed, { resetPosition: true });
-      showToast('Markdown-Deck geladen ✓');
+      applyLoadedSpec(res.spec, { resetPosition: true });
+      showToast(`${res.label}-Deck geladen ✓`);
     });
 
-    btnRow.append(btnCreateNew, btnApplyCur);
-    body.append(fileInp, textarea, summaryEl, btnRow);
+    btnRow.append(btnAppendCur, btnCreateNew, btnApplyCur);
+    body.append(fmtBar, fileInp, textarea, summaryEl, btnRow);
     modal.append(head, body);
     modal.addEventListener('click', (e) => e.stopPropagation());
 

@@ -30,7 +30,14 @@ import {
   DECK_TEMPLATES as DEF_DECK_TEMPLATES,
   createDeckFromTemplate as defCreateDeckFromTemplate
 } from '../src/wysiwyg/defaults.js';
-import { parseMarkdownToSpec } from '../src/wysiwyg/markdown-import.js';
+import {
+  parseMarkdownToSpec,
+  parseJsonToSpec,
+  parseCsvToSpec,
+  parseHtmlToSpec,
+  detectImportFormat,
+  parseImportSource
+} from '../src/wysiwyg/markdown-import.js';
 import { findInDeckSpec, replaceInDeckSpec, filterCommandActions } from '../src/wysiwyg/command-tools.js';
 
 import {
@@ -455,6 +462,45 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
   ], 'qr');
   A('filterCommandActions filtert exakt und unscharf fuer Command Palette',
     cmdMatches.length === 1 && cmdMatches[0].id === '2');
+
+  // Multi-Format Import (JSON, CSV/TSV, ShowKit HTML, Auto-Detect)
+  const fullJsonSpec = parseJsonToSpec(JSON.stringify({
+    brand: '<b>JsonBrand</b>',
+    topics: [{ name: 'T1', slides: [{ title: 'JSON Slide', modules: [{ type: 'heading', text: 'Hallo JSON' }] }] }]
+  }));
+  const slideArrSpec = parseJsonToSpec(JSON.stringify([
+    { title: 'Folie A', modules: [{ type: 'paragraph', html: 'Alpha' }] },
+    { title: 'Folie B', modules: [{ type: 'heading', text: 'Beta' }] }
+  ]));
+  const dataArrSpec = parseJsonToSpec(JSON.stringify([
+    { Quartal: 'Q1', Umsatz: 120 },
+    { Quartal: 'Q2', Umsatz: 185 }
+  ]), { title: 'Quartale' });
+  const badJsonRes = parseImportSource('{ kaputtes json', { format: 'json' });
+  A('parseJsonToSpec unterstuetzt Deck-Spec, Folien-Array & Daten-Records und weist fehlerhaftes JSON ab',
+    fullJsonSpec.brand === '<b>JsonBrand</b>'
+    && slideArrSpec.topics[0].slides.length === 2
+    && dataArrSpec.topics[0].slides[0].modules.some((m) => m.type === 'table')
+    && dataArrSpec.topics[0].slides[0].modules.some((m) => m.type === 'chart')
+    && badJsonRes.ok === false);
+
+  const csvSpec = parseCsvToSpec('Monat;Umsatz;Ziel\nJan;110;100\nFeb;145;120', { title: 'CSV Umsatz' });
+  A('parseCsvToSpec erzeugt Tabelle + gekoppeltes SVG-Diagramm',
+    csvSpec.topics[0].slides[0].modules.some((m) => m.type === 'table' && m.rows.length === 2)
+    && csvSpec.topics[0].slides[0].modules.some((m) => m.type === 'chart' && m.kind === 'bar'));
+
+  const exportedHtml = '<script>window.SHOWKIT_SPEC = {"brand":"\\u003cb\\u003eHtmlRoundtrip\\u003c/b\\u003e","topics":[{"name":"TH","slides":[{"title":"S1","modules":[{"type":"heading","text":"Zurueck"}]}]}]};</script>';
+  const htmlSpec = parseHtmlToSpec(exportedHtml);
+  A('parseHtmlToSpec re-importiert ShowKit-HTML mit window.SHOWKIT_SPEC verlustfrei',
+    htmlSpec.brand === '<b>HtmlRoundtrip</b>'
+    && htmlSpec.topics[0].slides[0].modules[0].text === 'Zurueck');
+
+  A('detectImportFormat & parseImportSource erkennen JSON, CSV, HTML & Markdown zuverlaessig',
+    detectImportFormat('{"topics":[]}') === 'json'
+    && detectImportFormat('A;B\n1;2') === 'csv'
+    && detectImportFormat('<!doctype html><html></html>') === 'html'
+    && detectImportFormat('anything', 'report.json') === 'json'
+    && parseImportSource('Monat;Wert\nJan;42', { format: 'auto' }).format === 'csv');
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

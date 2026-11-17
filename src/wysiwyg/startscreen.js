@@ -681,8 +681,8 @@ export function createStartScreenController({
     mdBtn.type = 'button';
     mdBtn.id = 'btn-start-import-md';
     mdBtn.className = 'ed-btn';
-    mdBtn.textContent = '📄 Markdown (.md)';
-    mdBtn.title = 'Markdown-Datei als neue ShowKit-Präsentation importieren';
+    mdBtn.textContent = '📥 Import (JSON / MD / CSV / HTML)';
+    mdBtn.title = 'Deck oder Folien aus JSON, Markdown, CSV/TSV oder ShowKit HTML importieren';
     mdBtn.addEventListener('click', () => {
       close();
       onOpenMarkdownImport?.();

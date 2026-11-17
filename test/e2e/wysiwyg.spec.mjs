@@ -2411,6 +2411,81 @@ async function main() {
     }
   }
 
+  // 12p. Multi-Format Import (JSON mit Fehler-Guard, CSV mit Anhaengen ans Thema, HTML Re-Import)
+  {
+    await page.goto(`${BASE}/?edit=2&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#btn-import-md', { timeout: 5000 });
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open #md-import-textarea', { timeout: 4000 });
+
+    const fmtBtnCount = await page.locator('#md-import-modal .ed-import-fmt-btn').count();
+    await page.click('#md-import-modal [data-import-fmt="json"]');
+    await page.fill('#md-import-textarea', '{ invalid json ');
+    await page.waitForSelector('#md-import-summary.ed-import-err', { timeout: 3000 });
+    const applyDisabledOnErr = await page.isDisabled('#btn-md-apply-current');
+
+    const jsonDeck = JSON.stringify({
+      brand: '<b>JsonDeck</b>',
+      topics: [{
+        name: 'JSON Topic',
+        slides: [{
+          title: 'JSON Basis',
+          modules: [{ type: 'heading', text: 'Aus JSON geladen', level: 1 }]
+        }]
+      }]
+    });
+    await page.fill('#md-import-textarea', jsonDeck);
+    await page.waitForFunction(
+      () => (document.querySelector('#md-import-summary')?.textContent || '').includes('Erkannt (JSON)'),
+      null,
+      { timeout: 3000 }
+    );
+    await page.click('#btn-md-apply-current');
+    await page.waitForFunction(
+      () => (document.querySelector('.ed-live-stage')?.textContent || '').includes('Aus JSON geladen'),
+      null,
+      { timeout: 4000 }
+    );
+
+    // CSV an aktuelles Thema anhaengen
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open #md-import-textarea', { timeout: 4000 });
+    await page.click('#md-import-modal [data-import-fmt="auto"]');
+    await page.fill('#md-import-textarea', 'Quartal;Umsatz;Ziel\nQ1;110;100\nQ2;165;140');
+    await page.waitForFunction(
+      () => (document.querySelector('#md-import-summary')?.textContent || '').includes('Erkannt (CSV/TSV)'),
+      null,
+      { timeout: 3000 }
+    );
+    await page.click('#btn-import-append');
+    await page.waitForFunction(
+      () => document.querySelectorAll('.ed-live-stage svg').length > 0 && document.querySelectorAll('.ed-live-stage table').length > 0,
+      null,
+      { timeout: 4000 }
+    );
+    const slidesAfterCsvAppend = await page.locator('.ed-outline .ed-slide-item').count();
+
+    // ShowKit HTML Re-Import
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open #md-import-textarea', { timeout: 4000 });
+    await page.fill('#md-import-textarea', '<script>window.SHOWKIT_SPEC = {"brand":"<b>HTML</b>","topics":[{"name":"HtmlTopic","slides":[{"title":"HtmlFolie","modules":[{"type":"heading","text":"Aus HTML Reimport","level":2}]}]}]};</script>');
+    await page.waitForFunction(
+      () => (document.querySelector('#md-import-summary')?.textContent || '').includes('Erkannt (HTML)'),
+      null,
+      { timeout: 3000 }
+    );
+    await page.click('#btn-md-apply-current');
+    await page.waitForFunction(
+      () => (document.querySelector('.ed-live-stage')?.textContent || '').includes('Aus HTML Reimport'),
+      null,
+      { timeout: 4000 }
+    );
+
+    ok('12p: Multi-Format Import (JSON + Validierung, CSV mit Anhaengen, ShowKit HTML Re-Import)',
+      fmtBtnCount === 5 && applyDisabledOnErr && slidesAfterCsvAppend === 2,
+      JSON.stringify({ fmtBtnCount, applyDisabledOnErr, slidesAfterCsvAppend }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();
