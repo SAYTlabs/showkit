@@ -19,12 +19,19 @@ export const MODULE_KINDS = [
   'list',
   'foot',
   'code',
+  'quote',
+  'callout',
+  'agenda',
   'kpiCards',
   'chart',
   'table',
   'timeline',
+  'funnel',
   'panel',
   'grid2',
+  'compare',
+  'pricing',
+  'tags',
   'stackRow',
   'staircase',
   'stackCol',
@@ -40,12 +47,19 @@ export const MODULE_SIZES = {
   list: { w: 420, h: 140 },
   foot: { w: 840, h: 40 },
   code: { w: 540, h: 220 },
+  quote: { w: 620, h: 200 },
+  callout: { w: 620, h: 120 },
+  agenda: { w: 780, h: 320 },
   kpiCards: { w: 420, h: 120 },
   chart: { w: 480, h: 280 },
   table: { w: 520, h: 200 },
   timeline: { w: 720, h: 190 },
+  funnel: { w: 720, h: 320 },
   panel: { w: 440, h: 240 },
   grid2: { w: 840, h: 280 },
+  compare: { w: 860, h: 300 },
+  pricing: { w: 880, h: 340 },
+  tags: { w: 760, h: 160 },
   stackRow: { w: 640, h: 60 },
   staircase: { w: 480, h: 200 },
   stackCol: { w: 180, h: 260 },
@@ -61,12 +75,19 @@ export const MODULE_ICONS = {
   list: '≡',
   foot: '⊥',
   code: '</>',
+  quote: '❝',
+  callout: '💡',
+  agenda: '📑',
   kpiCards: '⊞',
   chart: '◔',
   table: '▦',
   timeline: '⇢',
+  funnel: '▽',
   panel: '▢',
   grid2: '◫',
+  compare: '⚖',
+  pricing: '💎',
+  tags: '✦',
   stackRow: '▬',
   staircase: '▁▃▆',
   stackCol: '▮',
@@ -82,12 +103,19 @@ export const MODULE_NAMES = {
   list: 'Liste',
   foot: 'Fußzeile',
   code: 'Code-Block',
+  quote: 'Zitat / Testimonial',
+  callout: 'Callout / Hinweis',
+  agenda: 'Inhaltsverzeichnis',
   kpiCards: 'KPI-Karten',
   chart: 'Diagramm',
   table: 'Tabelle',
   timeline: 'Timeline',
+  funnel: 'Conversion-Funnel',
   panel: 'Panel',
   grid2: '2-Spalten',
+  compare: 'Vorher / Nachher',
+  pricing: 'Preise & Pakete',
+  tags: 'Tech-Stack / Badges',
   stackRow: 'Stapelzeile',
   staircase: 'Treppe',
   stackCol: 'Stapelsäule',
@@ -103,12 +131,19 @@ export const MODULE_COLORS = {
   list: '#34d399',
   foot: '#94a3b8',
   code: '#c084fc',
+  quote: '#a78bfa',
+  callout: '#fbbf24',
+  agenda: '#38bdf8',
   kpiCards: '#f472b6',
   chart: '#c084fc',
   table: '#2dd4bf',
   timeline: '#38bdf8',
+  funnel: '#fb7185',
   panel: '#fbbf24',
   grid2: '#a78bfa',
+  compare: '#34d399',
+  pricing: '#c084fc',
+  tags: '#22d3ee',
   stackRow: '#38bdf8',
   staircase: '#22d3ee',
   stackCol: '#818cf8',
@@ -119,9 +154,9 @@ export const MODULE_COLORS = {
 };
 
 export const MODULE_CATEGORIES = {
-  Text: ['heading', 'paragraph', 'list', 'foot', 'code'],
-  Data: ['kpiCards', 'chart', 'table', 'timeline', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
-  Layout: ['panel', 'grid2', 'image', 'qr']
+  Text: ['heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda'],
+  Data: ['kpiCards', 'chart', 'table', 'timeline', 'funnel', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
+  Layout: ['panel', 'grid2', 'compare', 'pricing', 'tags', 'image', 'qr']
 };
 
 export const CHART_KINDS = [
@@ -474,6 +509,98 @@ const MODULE_DEFAULTS = {
     label: 'showkit.dev',
     color: '#0f172a',
     bg: '#ffffff'
+  },
+  quote: {
+    text: 'Gute Präsentationen reduzieren Komplexität auf den einen Gedanken, der hängen bleibt.',
+    author: 'Dr. Lena Hartmann',
+    role: 'VP Product · Beispiel GmbH',
+    style: 'accent'
+  },
+  callout: {
+    variant: 'info',
+    title: 'Wichtige Erkenntnis',
+    text: 'Automatisierte Abläufe senken die Fehlerquote messbar ab dem ersten Quartal.'
+  },
+  compare: {
+    leftTitle: 'Vorher (Manuell)',
+    leftTone: 'negative',
+    leftItems: [
+      'Verteilte Einzeldokumente ohne Standard',
+      'Hoher manueller Pflegeaufwand je Update',
+      'Unterschiedliche Designs im Team'
+    ],
+    rightTitle: 'Nachher (Mit ShowKit)',
+    rightTone: 'positive',
+    rightItems: [
+      'Zentrale Struktur mit Live-Vorschau',
+      'Änderungen in Sekunden konsistent ausgerollt',
+      'Einheitliches Branding auf Knopfdruck'
+    ],
+    highlightSide: 'right'
+  },
+  agenda: {
+    mode: 'auto',
+    title: 'Agenda & Inhaltsverzeichnis',
+    columns: 1,
+    includeSlides: true,
+    showActive: true,
+    activeIndex: 0,
+    items: [
+      { title: 'Ausgangslage & Ziel', meta: '01', detail: 'Markt, Problem und Fokus' },
+      { title: 'Lösung & Architektur', meta: '02', detail: 'Aufbau, Nutzen und Demo' },
+      { title: 'Roadmap & Nächste Schritte', meta: '03', detail: 'Zeitplan und Umsetzung' }
+    ]
+  },
+  pricing: {
+    tiers: [
+      {
+        name: 'Starter',
+        price: '€ 0',
+        period: 'pro Monat',
+        badge: '',
+        featured: false,
+        cta: 'Kostenlos testen',
+        features: ['Bis 3 Decks', 'Standard-Themes', 'HTML & JSON Export']
+      },
+      {
+        name: 'Pro',
+        price: '€ 29',
+        period: 'pro Nutzer / Monat',
+        badge: 'Empfohlen',
+        featured: true,
+        cta: 'Jetzt starten',
+        features: ['Unbegrenzte Decks', 'Custom Branding & Themes', 'Live-Präsentation & Notizen']
+      },
+      {
+        name: 'Enterprise',
+        price: 'Auf Anfrage',
+        period: 'individuell',
+        badge: '',
+        featured: false,
+        cta: 'Kontakt aufnehmen',
+        features: ['SSO & Team-Bibliothek', 'Dedizierter Support', 'On-Premise Option']
+      }
+    ]
+  },
+  funnel: {
+    title: 'Sales & Conversion Funnel',
+    showRates: true,
+    steps: [
+      { label: 'Website-Besucher', value: 10000, unit: '', color: '#38bdf8' },
+      { label: 'Registrierte Leads', value: 2400, unit: '', color: '#818cf8' },
+      { label: 'Produkt-Demos', value: 620, unit: '', color: '#c084fc' },
+      { label: 'Aktive Kunden', value: 185, unit: '', color: '#34d399' }
+    ]
+  },
+  tags: {
+    title: 'Technologie & Integrationen',
+    style: 'pill',
+    items: [
+      { label: 'TypeScript / ESM', sub: 'Core', tone: 'blue' },
+      { label: 'Playwright E2E', sub: 'QA', tone: 'green' },
+      { label: 'REST & Webhooks', sub: 'API', tone: 'purple' },
+      { label: 'Zero Lock-In', sub: 'JSON', tone: 'amber' }
+    ]
   }
 };
 
@@ -1436,6 +1563,241 @@ export const SLIDE_TEMPLATES = [
           type: 'foot',
           html: 'Lenkungsausschuss | Statusbericht aktuelle Kalenderwoche',
           _editor: { x: 40, y: 470, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'agenda-auto',
+    category: 'structure',
+    name: 'Auto-Inhaltsverzeichnis & Agenda',
+    icon: '📑',
+    description: 'Dynamische Kapitel-Agenda aus dem Deck plus Fokus-Callout und Themen-Tags',
+    build: () => ({
+      title: 'Agenda & Überblick',
+      modules: [
+        {
+          type: 'agenda',
+          mode: 'auto',
+          title: 'Automatisch synchronisierte Kapitel',
+          columns: 1,
+          includeSlides: true,
+          showActive: true,
+          items: [
+            { title: 'Ausgangslage', meta: '01', detail: 'Markt & Problemstellung' },
+            { title: 'Lösung', meta: '02', detail: 'Architektur & Live-Demo' },
+            { title: 'Nächste Schritte', meta: '03', detail: 'Roadmap & Pilotstart' }
+          ],
+          _editor: { x: 40, y: 66, w: 580, h: 388 }
+        },
+        {
+          type: 'callout',
+          variant: 'info',
+          title: 'Live-Synchronisation',
+          text: 'Dieser Block übernimmt Kapitelnamen, Folienzahl und aktiven Abschnitt automatisch aus Ihrem Deck.',
+          _editor: { x: 640, y: 66, w: 280, h: 170 }
+        },
+        {
+          type: 'tags',
+          title: 'Session-Fokus',
+          style: 'pill',
+          items: [
+            { label: '45 Min.', sub: 'Dauer', tone: 'blue' },
+            { label: 'Live-Demo', sub: 'Q&A', tone: 'green' },
+            { label: 'Entscheidung', sub: 'Ziel', tone: 'purple' }
+          ],
+          _editor: { x: 640, y: 252, w: 280, h: 202 }
+        },
+        {
+          type: 'foot',
+          html: 'Hinweis: Im Modus "Semi-Auto" können Zeiten und Details zusätzlich pro Kapitel editiert werden',
+          _editor: { x: 40, y: 472, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'problem-solution',
+    category: 'strategy',
+    name: 'Problem vs. Lösung (Vorher/Nachher)',
+    icon: '⚖',
+    description: 'Gegenüberstellung von Status quo und Zielbild mit hervorgehobener Lösungsseite',
+    build: () => ({
+      title: 'Ausgangslage vs. Zielbild',
+      modules: [
+        {
+          type: 'compare',
+          leftTitle: 'Heute: Fragmentierte Prozesse',
+          leftTone: 'negative',
+          leftItems: [
+            'Manuelles Kopieren über E-Mails und Einzeldokumente',
+            'Veraltete Zahlen bei Rückfragen im Meeting',
+            'Inkonsistente Foliendesigns zwischen Teams'
+          ],
+          rightTitle: 'Zielbild: Einheitliche Plattform',
+          rightTone: 'positive',
+          rightItems: [
+            'Eine Datenquelle für alle Reports und Pitches',
+            'Interaktive Szenarien und Live-Updates im Termin',
+            'Freigegebene Brand-Themes auf Knopfdruck'
+          ],
+          highlightSide: 'right',
+          _editor: { x: 40, y: 66, w: 880, h: 292 }
+        },
+        {
+          type: 'callout',
+          variant: 'success',
+          title: 'Direkter Mehrwert ab Tag 1',
+          text: 'Durch den Wegfall manueller Abstimmungsschleifen spart das Team durchschnittlich 6 Stunden pro Woche.',
+          _editor: { x: 40, y: 374, w: 880, h: 92 }
+        },
+        {
+          type: 'foot',
+          html: 'Vorher-Nachher-Analyse | Interne Prozessbewertung',
+          _editor: { x: 40, y: 476, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'testimonial-quote',
+    category: 'strategy',
+    name: 'Kundenstimme & Social Proof',
+    icon: '❞',
+    description: 'Prominentes Testimonial-Zitat mit Kennzahlen und vertrauten Partner-Badges',
+    build: () => ({
+      title: 'Stimmen aus der Praxis',
+      countUp: true,
+      modules: [
+        {
+          type: 'quote',
+          style: 'card',
+          text: 'Wir bereiten unsere Executive Reviews jetzt in einem Drittel der Zeit vor und können Rückfragen direkt live am Zahlenmodell beantworten.',
+          author: 'Dr. Lena Hartmann',
+          role: 'VP Operations · Beispiel AG',
+          _editor: { x: 40, y: 66, w: 560, h: 266 }
+        },
+        {
+          type: 'kpiCards',
+          items: [
+            { label: 'Vorbereitungszeit', value: 65, dec: 0, unit: '% weniger', delta: 40 },
+            { label: 'Team-Akzeptanz', value: 94, dec: 0, unit: '%', delta: 12 }
+          ],
+          _editor: { x: 620, y: 66, w: 300, h: 266 }
+        },
+        {
+          type: 'tags',
+          title: 'Vertraut von Partnern & Teams',
+          style: 'outline',
+          items: [
+            { label: 'FinTech Nord', sub: 'Enterprise', tone: 'blue' },
+            { label: 'MedCore Group', sub: '120 Sitze', tone: 'green' },
+            { label: 'Logistik24', sub: 'Rollout Q2', tone: 'purple' },
+            { label: 'AlphaCloud', sub: 'ISO-konform', tone: 'neutral' }
+          ],
+          _editor: { x: 40, y: 348, w: 880, h: 114 }
+        },
+        {
+          type: 'foot',
+          html: 'Kundenbefragung nach 6 Monaten produktiver Nutzung',
+          _editor: { x: 40, y: 474, w: 880, h: 40 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'pricing-tiers',
+    category: 'strategy',
+    name: 'Preise & Pakete (3 Stufen)',
+    icon: '💎',
+    description: 'Dreistufiger Paketvergleich mit Empfehlung und Hinweis-Box für Rollout',
+    build: () => ({
+      title: 'Pakete & Konditionen',
+      modules: [
+        {
+          type: 'pricing',
+          tiers: [
+            {
+              name: 'Starter',
+              price: '€ 0',
+              period: 'pro Monat',
+              badge: '',
+              featured: false,
+              cta: 'Kostenlos testen',
+              features: ['Bis 3 Präsentationen', 'Alle Basis-Module', 'HTML & JSON Export']
+            },
+            {
+              name: 'Business Pro',
+              price: '€ 29',
+              period: 'pro Nutzer / Monat',
+              badge: 'Empfohlen',
+              featured: true,
+              cta: 'Pilot starten',
+              features: ['Unbegrenzte Decks', 'Eigene Brand-Themes & Logos', 'Auto-Agenda & Live-Notizen']
+            },
+            {
+              name: 'Enterprise',
+              price: 'Individuell',
+              period: 'ab 25 Sitzen',
+              badge: '',
+              featured: false,
+              cta: 'Angebot anfordern',
+              features: ['SSO & zentrale Templates', 'Dediziertes Onboarding', 'Self-Hosting / On-Premise']
+            }
+          ],
+          _editor: { x: 40, y: 66, w: 880, h: 332 }
+        },
+        {
+          type: 'callout',
+          variant: 'tip',
+          title: 'Pilotprogramm: 30 Tage unverbindlich testen',
+          text: 'Inklusive Vorlagen-Setup für Ihr Team und Übernahme bestehender Markenfarben.',
+          _editor: { x: 40, y: 412, w: 880, h: 98 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'sales-funnel',
+    category: 'data',
+    name: 'Conversion-Funnel & Zielmetriken',
+    icon: '▽',
+    description: 'Mehrstufiger Sales-Funnel mit Quoten, KPI-Karten und Handlungsempfehlung',
+    build: () => ({
+      title: 'Pipeline & Conversion Funnel',
+      countUp: true,
+      modules: [
+        {
+          type: 'funnel',
+          title: 'Q3 Neukunden-Pipeline',
+          showRates: true,
+          steps: [
+            { label: 'Reichweite / Besucher', value: 12000, unit: '', color: '#38bdf8' },
+            { label: 'Qualifizierte Leads', value: 2880, unit: '', color: '#818cf8' },
+            { label: 'Durchgeführte Demos', value: 740, unit: '', color: '#c084fc' },
+            { label: 'Abgeschlossene Verträge', value: 222, unit: '', color: '#34d399' }
+          ],
+          _editor: { x: 40, y: 66, w: 580, h: 388 }
+        },
+        {
+          type: 'kpiCards',
+          items: [
+            { label: 'Lead-to-Win', value: 1.85, dec: 2, unit: '%', delta: 0.4 },
+            { label: 'Ø Dealgröße', value: 18.4, dec: 1, unit: 'k EUR', delta: 2.1 }
+          ],
+          _editor: { x: 640, y: 66, w: 280, h: 212 }
+        },
+        {
+          type: 'callout',
+          variant: 'success',
+          title: 'Größter Hebel: Demo-Quote',
+          text: 'Interaktive Produkt-Demos erhöhen den Abschluss von Qualifiziert auf Kunde um +30%.',
+          _editor: { x: 640, y: 294, w: 280, h: 160 }
+        },
+        {
+          type: 'foot',
+          html: 'CRM-Auswertung Q3 | Stand Monatsende',
+          _editor: { x: 40, y: 472, w: 880, h: 40 }
         }
       ]
     })

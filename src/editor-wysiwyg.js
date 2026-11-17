@@ -1218,7 +1218,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     slideNum: getGlobalSlideIndex(spec, curTopic, curSlide) + 1,
     totalSlides: getTotalSlideCount(),
     theme: spec.theme,
-    master: spec.master || null
+    master: spec.master || null,
+    topics: spec.topics,
+    topicIdx: curTopic,
+    slideIdx: curSlide
   });
 
   // Build root layout
@@ -1803,14 +1806,20 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (commit) {
             runDeckUndoable('Thema umbenennen', () => {
               spec.topics[ti].name = nextName || `Thema ${ti + 1}`;
-              if (ti === curTopic) canvasCtrl.updateSlideMeta?.({ topicName: spec.topics[ti].name });
+              canvasCtrl.updateSlideMeta?.({
+                topicName: ti === curTopic ? spec.topics[ti].name : undefined,
+                topics: spec.topics
+              });
               setDirty(true);
               refreshOutlinePanel();
               previewCtrl.refresh();
             });
           } else {
             spec.topics[ti].name = nextName || `Thema ${ti + 1}`;
-            if (ti === curTopic) canvasCtrl.updateSlideMeta?.({ topicName: spec.topics[ti].name });
+            canvasCtrl.updateSlideMeta?.({
+              topicName: ti === curTopic ? spec.topics[ti].name : undefined,
+              topics: spec.topics
+            });
             setDirty(true);
             refreshOutlinePanel();
           }
@@ -2002,7 +2011,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (patch.notes === undefined && 'notes' in patch) delete slide.notes;
           canvasCtrl.updateSlideMeta?.({
             title: slide.title,
-            centered: !!slide.centered
+            centered: !!slide.centered,
+            topics: (patch.title !== undefined || patch.menuTitle !== undefined) ? spec.topics : undefined
           });
           setDirty(true);
           refreshOutlinePanel();
@@ -2013,7 +2023,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         onRenameTopic: (ti, name, commit = true) => {
           if (!spec.topics[ti]) return;
           spec.topics[ti].name = name;
-          if (ti === curTopic) canvasCtrl.updateSlideMeta?.({ topicName: name });
+          canvasCtrl.updateSlideMeta?.({
+            topicName: ti === curTopic ? name : undefined,
+            topics: spec.topics
+          });
           setDirty(true);
           refreshOutlinePanel();
           if (commit) previewCtrl.refresh();

@@ -147,12 +147,13 @@ A('src/editor.js cleanly re-exports every symbol from src/editor-wysiwyg.js',
 console.log('\n=== Defaults & Chart Configs ===\n');
 
 const ALL_13 = [
-  'heading', 'paragraph', 'list', 'foot', 'code', 'kpiCards', 'chart', 'table',
-  'timeline', 'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'qr', 'paramControls'
+  'heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda',
+  'kpiCards', 'chart', 'table', 'timeline', 'funnel', 'panel', 'grid2', 'compare', 'pricing', 'tags',
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'qr', 'paramControls'
 ];
 
-A('All 18 modules present in MODULE_KINDS & MODULE_SIZES',
-  MODULE_KINDS.length === 18 && ALL_13.every((k) => {
+A('All 25 modules present in MODULE_KINDS & MODULE_SIZES',
+  MODULE_KINDS.length === 25 && ALL_13.every((k) => {
     const s = MODULE_SIZES[k];
     return MODULE_KINDS.includes(k) && s && s.w > 0 && s.h > 0 && !!MODULE_ICONS[k] && !!MODULE_NAMES[k];
   }));
@@ -163,7 +164,7 @@ A('All 18 modules present in MODULE_KINDS & MODULE_SIZES',
     const cfg = getDefaultConfig(kind);
     if (!cfg || typeof cfg !== 'object' || 'type' in cfg || '_editor' in cfg) bad++;
   }
-  A('getDefaultConfig(kind) returns clean object without type/_editor for all 13 modules', bad === 0);
+  A('getDefaultConfig(kind) returns clean object without type/_editor for all 25 modules', bad === 0);
 
   let threw = '';
   try { getDefaultConfig('doesNotExist'); } catch (e) { threw = e.message; }
@@ -305,10 +306,11 @@ console.log('\n=== Slide Templates, Alignment & Z-Order ===\n');
 {
   const expectedIds = [
     'blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture',
-    'executive-summary', 'donut-breakdown', 'roadmap-timeline', 'quote-spotlight', 'gauge-health'
+    'executive-summary', 'donut-breakdown', 'roadmap-timeline', 'quote-spotlight', 'gauge-health',
+    'agenda-auto', 'problem-solution', 'testimonial-quote', 'pricing-tiers', 'sales-funnel'
   ];
-  A('All 12 SLIDE_TEMPLATES registered with id, name, icon, description, build',
-    SLIDE_TEMPLATES.length === 12
+  A('All 17 SLIDE_TEMPLATES registered with id, name, icon, description, build',
+    SLIDE_TEMPLATES.length === 17
     && expectedIds.every((id) => {
       const t = SLIDE_TEMPLATES.find((x) => x.id === id);
       return t && typeof t.name === 'string' && typeof t.icon === 'string' && typeof t.build === 'function';
@@ -319,7 +321,7 @@ console.log('\n=== Slide Templates, Alignment & Z-Order ===\n');
     return s && typeof s.title === 'string' && Array.isArray(s.modules) && s.modules.length >= 2
       && s.modules.every((m) => MODULE_KINDS.includes(m.type) && m._editor && typeof m._editor.x === 'number');
   });
-  A('createSlideFromTemplate(id) builds valid module specs with _editor bounds for all 12 templates', slidesOk);
+  A('createSlideFromTemplate(id) builds valid module specs with _editor bounds for all 17 templates', slidesOk);
 
   const b = { x: 100, y: 120, w: 300, h: 160 };
   A('alignModuleBounds supports left, center, right, top, middle, bottom, fullWidth',

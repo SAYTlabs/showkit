@@ -1503,7 +1503,18 @@ export function createCanvasController(opts = {}) {
   };
   let currentSlideTitle = 'Ohne Titel';
   let currentSlideCentered = false;
-  let currentMeta = { topicName: 'Thema', topicIndex: 1, topicCount: 1, slideNum: 1, totalSlides: 1, theme: null, master: null };
+  let currentMeta = {
+    topicName: 'Thema',
+    topicIndex: 1,
+    topicCount: 1,
+    slideNum: 1,
+    totalSlides: 1,
+    theme: null,
+    master: null,
+    topics: null,
+    topicIdx: -1,
+    slideIdx: -1
+  };
   let headerEl = null;
   let nextId = 1;
   let isPanning = false;
@@ -1579,7 +1590,15 @@ export function createCanvasController(opts = {}) {
       }
     });
     stage._showkitParams = slideParams;
-    const liveCtx = { modules: slideModSpecs, bodyEl: stage, params: slideParams, staticOnly: true };
+    const liveCtx = {
+      modules: slideModSpecs,
+      bodyEl: stage,
+      params: slideParams,
+      staticOnly: true,
+      topics: currentMeta.topics || null,
+      topicIdx: typeof currentMeta.topicIdx === 'number' ? currentMeta.topicIdx : Math.max(0, (Number(currentMeta.topicIndex) || 1) - 1),
+      slideIdx: typeof currentMeta.slideIdx === 'number' ? currentMeta.slideIdx : -1
+    };
 
     objects.forEach((item, idx) => {
       const dims = calcScaledDimensions(item.fabricObj);
@@ -1662,7 +1681,15 @@ export function createCanvasController(opts = {}) {
       return;
     }
     syncLiveModuleRect(item, false);
-    const liveCtx = { modules: [], bodyEl: liveStageModulesEl, params: liveStageModulesEl._showkitParams || {}, staticOnly: true };
+    const liveCtx = {
+      modules: [],
+      bodyEl: liveStageModulesEl,
+      params: liveStageModulesEl._showkitParams || {},
+      staticOnly: true,
+      topics: currentMeta.topics || null,
+      topicIdx: typeof currentMeta.topicIdx === 'number' ? currentMeta.topicIdx : Math.max(0, (Number(currentMeta.topicIndex) || 1) - 1),
+      slideIdx: typeof currentMeta.slideIdx === 'number' ? currentMeta.slideIdx : -1
+    };
     const modSpec = { type: item.kind, ...deepClone(item.cfg) };
     let node;
     try {
@@ -3278,7 +3305,10 @@ export function createCanvasController(opts = {}) {
         slideNum: meta.slideNum ?? currentMeta.slideNum ?? 1,
         totalSlides: meta.totalSlides ?? currentMeta.totalSlides ?? 1,
         theme: meta.theme !== undefined ? meta.theme : currentMeta.theme,
-        master: meta.master !== undefined ? meta.master : currentMeta.master
+        master: meta.master !== undefined ? meta.master : currentMeta.master,
+        topics: meta.topics !== undefined ? meta.topics : currentMeta.topics,
+        topicIdx: meta.topicIdx !== undefined ? meta.topicIdx : currentMeta.topicIdx,
+        slideIdx: meta.slideIdx !== undefined ? meta.slideIdx : currentMeta.slideIdx
       };
     }
     currentSlideTitle = slide?.title || 'Ohne Titel';
@@ -3325,6 +3355,9 @@ export function createCanvasController(opts = {}) {
     if (meta.totalSlides !== undefined) currentMeta.totalSlides = meta.totalSlides;
     if (meta.theme !== undefined) currentMeta.theme = meta.theme;
     if (meta.master !== undefined) currentMeta.master = meta.master;
+    if (meta.topics !== undefined) currentMeta.topics = meta.topics;
+    if (meta.topicIdx !== undefined) currentMeta.topicIdx = meta.topicIdx;
+    if (meta.slideIdx !== undefined) currentMeta.slideIdx = meta.slideIdx;
     renderLiveStage();
   }
 

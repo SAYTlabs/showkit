@@ -4,7 +4,7 @@
  * hybrid `_editor`/flow positioning, and toggleable Markdown view.
  */
 
-import { renderModule } from '../modules.js';
+import { renderModule, buildAgendaItemsFromTopics } from '../modules.js';
 import { applyTheme } from '../style.js';
 import { renderNotesMarkdown, renderMasterLayer, renderTopicTagContent, resolveTopicTagMode } from '../dom.js';
 import { STAGE_WIDTH, STAGE_HEIGHT } from './defaults.js';
@@ -132,6 +132,43 @@ export function specToMarkdown(spec) {
       lines.push('');
     } else if (m.type === 'qr') {
       lines.push(`${indent}QR-Code: [${m.label || m.url}](${m.url || ''})`, '');
+    } else if (m.type === 'quote') {
+      lines.push(`${indent}> "${m.text || ''}"`);
+      if (m.author || m.role) lines.push(`${indent}> - ${[m.author, m.role].filter(Boolean).join(', ')}`);
+      lines.push('');
+    } else if (m.type === 'callout') {
+      lines.push(`${indent}> **${m.title || (m.variant || 'info').toUpperCase()}**: ${m.text || ''}`, '');
+    } else if (m.type === 'compare') {
+      lines.push(`${indent}**${m.leftTitle || 'Links'}**`);
+      (m.leftItems || []).forEach((it) => lines.push(`${indent}- ${it}`));
+      lines.push(`${indent}**${m.rightTitle || 'Rechts'}**`);
+      (m.rightItems || []).forEach((it) => lines.push(`${indent}- ${it}`));
+      lines.push('');
+    } else if (m.type === 'agenda') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      const agRows = m.mode === 'auto' && Array.isArray(spec?.topics) && spec.topics.length
+        ? buildAgendaItemsFromTopics(spec.topics, m.includeSlides !== false)
+        : (m.items || []).filter((it) => it && !it.hidden);
+      agRows.forEach((it, idx) => {
+        lines.push(`${indent}${idx + 1}. **${it.title || ''}**${it.meta ? ' (' + it.meta + ')' : ''}${it.detail ? ' - ' + it.detail : ''}`);
+      });
+      lines.push('');
+    } else if (m.type === 'pricing') {
+      (m.tiers || []).forEach((t) => {
+        lines.push(`${indent}**${t.name || 'Paket'}** (${t.price || ''} ${t.period || ''})`);
+        (t.features || []).forEach((f) => lines.push(`${indent}- ${f}`));
+      });
+      lines.push('');
+    } else if (m.type === 'funnel') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      (m.steps || []).forEach((s) => {
+        lines.push(`${indent}- **${s.label || ''}**: ${s.value ?? 0}${s.unit ? ' ' + s.unit : ''}`);
+      });
+      lines.push('');
+    } else if (m.type === 'tags') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      const tTxt = (m.items || []).map((it) => (it && typeof it === 'object' ? (it.label + (it.sub ? ` (${it.sub})` : '')) : String(it))).join(', ');
+      lines.push(`${indent}${tTxt}`, '');
     }
   };
 
@@ -216,7 +253,7 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
 
     const stage = document.createElement('div');
     stage.className = 'wysiwyg-stage-runtime';
-    const previewCtx = { slideSpec: slide, modules, bodyEl: stage };
+    const previewCtx = { slideSpec: slide, modules, bodyEl: stage, topics, topicIdx, slideIdx };
     modules.forEach((m) => {
       const node = safeRenderModule(m, previewCtx);
       if (m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
@@ -235,7 +272,7 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
     });
     body.appendChild(stage);
   } else {
-    const previewCtx = { slideSpec: slide, modules, bodyEl: body };
+    const previewCtx = { slideSpec: slide, modules, bodyEl: body, topics, topicIdx, slideIdx };
     modules.forEach((m) => {
       body.appendChild(safeRenderModule(m, previewCtx));
     });

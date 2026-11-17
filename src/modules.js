@@ -1251,3 +1251,465 @@ registerModule('qr', {
       : [path + ': qr erfordert nicht-leeres Feld "url"'];
   }
 });
+
+// ---- Pitch- & Praesentations-Module ----
+
+function quoteInitials(name) {
+  const skip = new Set(['dr', 'dr.', 'prof', 'prof.', 'dipl.-ing.', 'ing.']);
+  const words = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w && !skip.has(w.toLowerCase()));
+  if (!words.length) return '?';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+
+/**
+ * Erzeugt normierte Agenda-Eintraege aus den Deck-Kapiteln (topics).
+ * Dient sowohl der Live-Auto-Agenda als auch dem Semi-Auto-Sync im Editor.
+ * @param {Array} topics
+ * @param {boolean} [includeSlides=true]
+ * @param {Array} [existingItems=[]]
+ * @returns {Array<{title: string, meta: string, detail: string, hidden?: boolean}>}
+ */
+export function buildAgendaItemsFromTopics(topics, includeSlides = true, existingItems = []) {
+  const list = Array.isArray(topics) ? topics : [];
+  const prevByTitle = new Map();
+  if (Array.isArray(existingItems)) {
+    existingItems.forEach((it) => {
+      if (it && it.title) prevByTitle.set(String(it.title).trim().toLowerCase(), it);
+    });
+  }
+  return list.map((t, idx) => {
+    const title = String(t?.name || `Thema ${idx + 1}`);
+    const slides = Array.isArray(t?.slides) ? t.slides : [];
+    const autoMeta = `${slides.length} ${slides.length === 1 ? 'Folie' : 'Folien'}`;
+    const slideTitles = slides.map((s, si) => String(s?.menuTitle || s?.title || `Folie ${si + 1}`));
+    const autoDetail = includeSlides
+      ? (slideTitles.slice(0, 4).join(' \u00B7 ') + (slideTitles.length > 4 ? ` +${slideTitles.length - 4}` : ''))
+      : '';
+    const prev = prevByTitle.get(title.trim().toLowerCase());
+    const out = {
+      title,
+      meta: (prev && typeof prev.meta === 'string' && prev.meta.trim()) ? prev.meta : autoMeta,
+      detail: (prev && typeof prev.detail === 'string' && prev.detail.trim()) ? prev.detail : autoDetail
+    };
+    if (prev && prev.hidden) out.hidden = true;
+    return out;
+  });
+}
+
+registerModule('quote', {
+  category: 'Text',
+  schema: { text: 'string', author: 'string', role: 'string', style: 'select:accent,centered,card' },
+  render(spec) {
+    const allowed = new Set(['accent', 'centered', 'card']);
+    const style = allowed.has(spec.style) ? spec.style : 'accent';
+    const wrap = el('div', `mod-quote mod-quote-${style}`);
+
+    const mark = el('div', 'mod-quote-mark');
+    mark.textContent = '\u201C';
+    wrap.appendChild(mark);
+
+    const textEl = el('div', 'mod-quote-text');
+    textEl.textContent = String(spec.text || '');
+    wrap.appendChild(textEl);
+
+    if (spec.author || spec.role) {
+      const meta = el('div', 'mod-quote-meta');
+      if (spec.author) {
+        const av = el('div', 'mod-quote-avatar');
+        av.textContent = quoteInitials(spec.author);
+        meta.appendChild(av);
+      }
+      const who = el('div', 'mod-quote-who');
+      if (spec.author) {
+        const aEl = el('div', 'mod-quote-author');
+        aEl.textContent = String(spec.author);
+        who.appendChild(aEl);
+      }
+      if (spec.role) {
+        const rEl = el('div', 'mod-quote-role');
+        rEl.textContent = String(spec.role);
+        who.appendChild(rEl);
+      }
+      meta.appendChild(who);
+      wrap.appendChild(meta);
+    }
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'quote') {
+    return typeof spec.text === 'string' && spec.text.trim().length > 0
+      ? []
+      : [path + ': quote erfordert nicht-leeres Feld "text"'];
+  }
+});
+
+registerModule('callout', {
+  category: 'Text',
+  schema: { variant: 'select:info,success,warning,tip', title: 'string', text: 'string' },
+  render(spec) {
+    const icons = {
+      info: '\u2139',
+      success: '\u2713',
+      warning: '\u26A0',
+      tip: '\u2605'
+    };
+    const variant = Object.prototype.hasOwnProperty.call(icons, spec.variant) ? spec.variant : 'info';
+    const wrap = el('div', `mod-callout mod-callout-${variant}`);
+
+    const ic = el('div', 'mod-callout-icon');
+    ic.textContent = icons[variant];
+    wrap.appendChild(ic);
+
+    const body = el('div', 'mod-callout-body');
+    if (spec.title) {
+      const tEl = el('div', 'mod-callout-title');
+      tEl.textContent = String(spec.title);
+      body.appendChild(tEl);
+    }
+    if (spec.text) {
+      const pEl = el('div', 'mod-callout-text');
+      pEl.textContent = String(spec.text);
+      body.appendChild(pEl);
+    }
+    wrap.appendChild(body);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'callout') {
+    const hasTitle = typeof spec.title === 'string' && spec.title.trim().length > 0;
+    const hasText = typeof spec.text === 'string' && spec.text.trim().length > 0;
+    return (hasTitle || hasText)
+      ? []
+      : [path + ': callout erfordert "title" oder "text"'];
+  }
+});
+
+registerModule('compare', {
+  category: 'Layout',
+  schema: {
+    leftTitle: 'string',
+    leftTone: 'select:neutral,negative,positive,accent',
+    leftItems: 'array',
+    rightTitle: 'string',
+    rightTone: 'select:neutral,negative,positive,accent',
+    rightItems: 'array',
+    highlightSide: 'select:none,left,right'
+  },
+  render(spec) {
+    const wrap = el('div', 'mod-compare');
+    const tones = new Set(['neutral', 'negative', 'positive', 'accent']);
+    const glyphs = { positive: '\u2713', negative: '\u2715', accent: '\u2605', neutral: '\u2022' };
+    const sides = [
+      {
+        title: spec.leftTitle || 'Vorher',
+        tone: tones.has(spec.leftTone) ? spec.leftTone : 'negative',
+        items: Array.isArray(spec.leftItems) ? spec.leftItems : [],
+        highlighted: spec.highlightSide === 'left'
+      },
+      {
+        title: spec.rightTitle || 'Nachher',
+        tone: tones.has(spec.rightTone) ? spec.rightTone : 'positive',
+        items: Array.isArray(spec.rightItems) ? spec.rightItems : [],
+        highlighted: spec.highlightSide === 'right'
+      }
+    ];
+    sides.forEach((side) => {
+      const col = el('div', `mod-compare-col mod-compare-tone-${side.tone}${side.highlighted ? ' is-highlighted' : ''}`);
+      const head = el('div', 'mod-compare-head');
+      const badge = el('span', 'mod-compare-badge');
+      badge.textContent = glyphs[side.tone] || '\u2022';
+      const titleSpan = el('span');
+      titleSpan.textContent = String(side.title);
+      head.append(badge, titleSpan);
+      col.appendChild(head);
+
+      const ul = el('ul', 'mod-compare-list');
+      side.items.forEach((item) => {
+        const li = el('li');
+        const g = el('span', 'mod-compare-item-glyph');
+        g.textContent = glyphs[side.tone] || '\u2022';
+        const txt = el('span');
+        txt.textContent = String(item ?? '');
+        li.append(g, txt);
+        ul.appendChild(li);
+      });
+      col.appendChild(ul);
+      wrap.appendChild(col);
+    });
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'compare') {
+    const l = Array.isArray(spec.leftItems) ? spec.leftItems : [];
+    const r = Array.isArray(spec.rightItems) ? spec.rightItems : [];
+    return (l.length > 0 || r.length > 0)
+      ? []
+      : [path + ': compare erfordert nicht-leere Listen "leftItems" oder "rightItems"'];
+  }
+});
+
+registerModule('agenda', {
+  category: 'Text',
+  schema: {
+    mode: 'select:auto,semi,manual',
+    title: 'string',
+    columns: 'select:1,2',
+    includeSlides: 'boolean',
+    showActive: 'boolean',
+    activeIndex: 'number',
+    items: 'array'
+  },
+  render(spec, ctx = null) {
+    const mode = (spec.mode === 'semi' || spec.mode === 'manual') ? spec.mode : 'auto';
+    const includeSlides = spec.includeSlides !== false;
+    const showActive = spec.showActive !== false;
+    const hasCtxTopics = !!(ctx && Array.isArray(ctx.topics) && ctx.topics.length);
+    const cols = Number(spec.columns) === 2 ? 2 : 1;
+
+    let rows;
+    if (mode === 'auto') {
+      if (hasCtxTopics) {
+        rows = buildAgendaItemsFromTopics(ctx.topics, includeSlides);
+      } else if (Array.isArray(spec.items) && spec.items.length) {
+        rows = spec.items.filter((it) => it && !it.hidden);
+      } else {
+        rows = [
+          { title: 'Ausgangslage & Ziel', meta: '01', detail: 'Automatisch aus Themen' },
+          { title: 'Lösung & Aufbau', meta: '02', detail: 'Aktuelles Kapitel markiert' },
+          { title: 'Roadmap & Ausblick', meta: '03', detail: 'Live aktualisiert' }
+        ];
+      }
+    } else {
+      const src = Array.isArray(spec.items) && spec.items.length
+        ? spec.items
+        : (hasCtxTopics ? buildAgendaItemsFromTopics(ctx.topics, includeSlides) : []);
+      rows = src.filter((it) => it && !it.hidden);
+    }
+
+    let activeIdx = -1;
+    if (showActive) {
+      if (mode === 'auto') {
+        if (hasCtxTopics && typeof ctx.topicIdx === 'number' && ctx.topicIdx >= 0) {
+          activeIdx = ctx.topicIdx;
+        } else if (Number.isInteger(spec.activeIndex)) {
+          activeIdx = spec.activeIndex;
+        }
+      } else if (mode === 'semi' && hasCtxTopics && typeof ctx.topicIdx === 'number' && ctx.topicIdx >= 0) {
+        const curName = String(ctx.topics[ctx.topicIdx]?.name || '').trim().toLowerCase();
+        const match = curName ? rows.findIndex((r) => String(r.title || '').trim().toLowerCase() === curName) : -1;
+        if (match >= 0) activeIdx = match;
+        else if (ctx.topicIdx < rows.length) activeIdx = ctx.topicIdx;
+      } else if (Number.isInteger(spec.activeIndex)) {
+        activeIdx = spec.activeIndex;
+      }
+    }
+
+    const wrap = el('div', 'mod-agenda' + (cols === 2 ? ' mod-agenda-2col' : ''));
+    if (spec.title) {
+      const head = el('div', 'mod-agenda-head');
+      const tEl = el('div', 'mod-agenda-title');
+      tEl.textContent = String(spec.title);
+      const subEl = el('div', 'mod-agenda-sub');
+      subEl.textContent = `${rows.length} ${rows.length === 1 ? 'Punkt' : 'Punkte'}`;
+      head.append(tEl, subEl);
+      wrap.appendChild(head);
+    }
+
+    const list = el('ol', 'mod-agenda-list');
+    rows.forEach((item, idx) => {
+      const cls = 'mod-agenda-item'
+        + (idx === activeIdx ? ' is-active' : '')
+        + (activeIdx >= 0 && idx < activeIdx ? ' is-past' : '');
+      const li = el('li', cls);
+
+      const num = el('div', 'mod-agenda-num');
+      num.textContent = String(idx + 1).padStart(2, '0');
+      li.appendChild(num);
+
+      const body = el('div', 'mod-agenda-body');
+      const itemTitle = el('div', 'mod-agenda-item-title');
+      itemTitle.textContent = String(item?.title || `Abschnitt ${idx + 1}`);
+      body.appendChild(itemTitle);
+      if (item?.detail) {
+        const detailEl = el('div', 'mod-agenda-detail');
+        detailEl.textContent = String(item.detail);
+        body.appendChild(detailEl);
+      }
+      li.appendChild(body);
+
+      if (item?.meta) {
+        const metaEl = el('div', 'mod-agenda-meta');
+        metaEl.textContent = String(item.meta);
+        li.appendChild(metaEl);
+      }
+      list.appendChild(li);
+    });
+    wrap.appendChild(list);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'agenda') {
+    if (spec.mode === 'semi' || spec.mode === 'manual') {
+      return Array.isArray(spec.items) && spec.items.length > 0
+        ? []
+        : [path + ': agenda im Modus "' + spec.mode + '" erfordert mindestens einen Eintrag in "items"'];
+    }
+    return [];
+  }
+});
+
+registerModule('pricing', {
+  category: 'Layout',
+  schema: { tiers: 'array' },
+  render(spec) {
+    const tiers = Array.isArray(spec.tiers) ? spec.tiers : [];
+    const cols = Math.min(4, Math.max(1, tiers.length || 3));
+    const wrap = el('div', `mod-pricing mod-pricing-cols-${cols}`);
+
+    tiers.forEach((tier, idx) => {
+      const card = el('div', 'mod-pricing-tier' + (tier?.featured ? ' is-featured' : ''));
+      if (tier?.badge) {
+        const badge = el('span', 'mod-pricing-badge');
+        badge.textContent = String(tier.badge);
+        card.appendChild(badge);
+      }
+      const name = el('div', 'mod-pricing-name');
+      name.textContent = String(tier?.name || `Paket ${idx + 1}`);
+      card.appendChild(name);
+
+      const pRow = el('div', 'mod-pricing-price-row');
+      const price = el('div', 'mod-pricing-price');
+      price.textContent = String(tier?.price ?? '');
+      pRow.appendChild(price);
+      if (tier?.period) {
+        const per = el('div', 'mod-pricing-period');
+        per.textContent = String(tier.period);
+        pRow.appendChild(per);
+      }
+      card.appendChild(pRow);
+
+      const feats = Array.isArray(tier?.features) ? tier.features : [];
+      const ul = el('ul', 'mod-pricing-features');
+      feats.forEach((f) => {
+        const li = el('li');
+        const ck = el('span', 'mod-pricing-check');
+        ck.textContent = '\u2713';
+        const tx = el('span');
+        tx.textContent = String(f ?? '');
+        li.append(ck, tx);
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+
+      if (tier?.cta) {
+        const cta = el('div', 'mod-pricing-cta');
+        cta.textContent = String(tier.cta);
+        card.appendChild(cta);
+      }
+      wrap.appendChild(card);
+    });
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'pricing') {
+    return Array.isArray(spec.tiers) && spec.tiers.length > 0
+      ? []
+      : [path + ': pricing erfordert mindestens einen Eintrag in "tiers"'];
+  }
+});
+
+registerModule('funnel', {
+  category: 'Data',
+  schema: { title: 'string', showRates: 'boolean', steps: 'array' },
+  render(spec) {
+    const wrap = el('div', 'mod-funnel');
+    if (spec.title) {
+      const t = el('div', 'mod-funnel-title');
+      t.textContent = String(spec.title);
+      wrap.appendChild(t);
+    }
+    const steps = Array.isArray(spec.steps) ? spec.steps : [];
+    const palette = ['#38bdf8', '#818cf8', '#c084fc', '#34d399', '#fbbf24'];
+    const maxVal = Math.max(...steps.map((s) => Math.abs(Number(s?.value) || 0)), 1);
+    const firstVal = Math.max(1, Math.abs(Number(steps[0]?.value) || maxVal));
+    const showRates = spec.showRates !== false;
+
+    const rows = el('div', 'mod-funnel-rows');
+    steps.forEach((st, idx) => {
+      const val = Number(st?.value) || 0;
+      const pctWidth = Math.max(14, Math.min(100, Math.round((Math.abs(val) / maxVal) * 100)));
+      const rateRaw = (Math.abs(val) / firstVal) * 100;
+      const rateStr = idx === 0
+        ? '100%'
+        : (rateRaw >= 10 ? Math.round(rateRaw) + '%' : rateRaw.toFixed(1) + '%');
+
+      const row = el('div', 'mod-funnel-row');
+      const lbl = el('div', 'mod-funnel-label');
+      lbl.textContent = String(st?.label || `Stufe ${idx + 1}`);
+
+      const track = el('div', 'mod-funnel-track');
+      const bar = el('div', 'mod-funnel-bar');
+      bar.style.width = pctWidth + '%';
+      bar.style.background = st?.color || palette[idx % palette.length];
+      track.appendChild(bar);
+
+      const valWrap = el('div', 'mod-funnel-val');
+      const numEl = el('span', 'mod-funnel-num');
+      numEl.textContent = nf(val) + (st?.unit ? ' ' + st.unit : '');
+      valWrap.appendChild(numEl);
+      if (showRates) {
+        const rateEl = el('span', 'mod-funnel-rate');
+        rateEl.textContent = rateStr;
+        valWrap.appendChild(rateEl);
+      }
+      row.append(lbl, track, valWrap);
+      rows.appendChild(row);
+    });
+    wrap.appendChild(rows);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'funnel') {
+    return Array.isArray(spec.steps) && spec.steps.length > 0
+      ? []
+      : [path + ': funnel erfordert mindestens eine Stufe in "steps"'];
+  }
+});
+
+registerModule('tags', {
+  category: 'Layout',
+  schema: { title: 'string', style: 'select:pill,card,outline', items: 'array' },
+  render(spec) {
+    const allowedStyles = new Set(['pill', 'card', 'outline']);
+    const allowedTones = new Set(['blue', 'green', 'purple', 'amber', 'red', 'neutral']);
+    const style = allowedStyles.has(spec.style) ? spec.style : 'pill';
+    const wrap = el('div', `mod-tags mod-tags-style-${style}`);
+
+    if (spec.title) {
+      const t = el('div', 'mod-tags-title');
+      t.textContent = String(spec.title);
+      wrap.appendChild(t);
+    }
+    const list = el('div', 'mod-tags-list');
+    const items = Array.isArray(spec.items) ? spec.items : [];
+    items.forEach((raw) => {
+      const item = (raw && typeof raw === 'object') ? raw : { label: String(raw ?? '') };
+      const tone = allowedTones.has(item.tone) ? item.tone : 'blue';
+      const chipEl = el('div', `mod-tag-chip mod-tag-tone-${tone}`);
+      const lbl = el('span', 'mod-tag-label');
+      lbl.textContent = String(item.label ?? '');
+      chipEl.appendChild(lbl);
+      if (item.sub) {
+        const sub = el('span', 'mod-tag-sub');
+        sub.textContent = String(item.sub);
+        chipEl.appendChild(sub);
+      }
+      list.appendChild(chipEl);
+    });
+    wrap.appendChild(list);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'tags') {
+    return Array.isArray(spec.items) && spec.items.length > 0
+      ? []
+      : [path + ': tags erfordert mindestens einen Eintrag in "items"'];
+  }
+});

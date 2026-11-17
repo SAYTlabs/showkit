@@ -110,13 +110,14 @@ function A(name, cond) {
 // ============================================================================
 
 const EXPECTED_13 = [
-  'heading', 'paragraph', 'list', 'foot', 'code', 'kpiCards', 'chart', 'table',
-  'timeline', 'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'qr', 'paramControls'
+  'heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda',
+  'kpiCards', 'chart', 'table', 'timeline', 'funnel', 'panel', 'grid2', 'compare', 'pricing', 'tags',
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'qr', 'paramControls'
 ];
 
 A('def  STAGE_WIDTH=960, STAGE_HEIGHT=540', STAGE_WIDTH === 960 && STAGE_HEIGHT === 540);
-A('def  MODULE_KINDS deckt alle 18 Module ab',
-  MODULE_KINDS.length === 18 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
+A('def  MODULE_KINDS deckt alle 25 Module ab',
+  MODULE_KINDS.length === 25 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
 A('def  MODULE_KINDS entspricht src/modules.js moduleKinds()',
   moduleKinds().every((k) => MODULE_KINDS.includes(k)));
 
@@ -164,10 +165,10 @@ A('def  getDefaultConfig gibt tiefe Klone zurueck',
     return !b.items.includes('Mutiert');
   })());
 
-A('def  MODULE_CATEGORIES enthaelt alle 18 Module ohne Luecke',
+A('def  MODULE_CATEGORIES enthaelt alle 25 Module ohne Luecke',
   (() => {
     const flat = Object.values(MODULE_CATEGORIES).flat();
-    return flat.length === 18 && EXPECTED_13.every((k) => flat.includes(k));
+    return flat.length === 25 && EXPECTED_13.every((k) => flat.includes(k));
   })());
 
 // Alle 12 Chart-Typen
@@ -434,12 +435,13 @@ A('def  MODULE_CATEGORIES enthaelt alle 18 Module ohne Luecke',
   A('prv  renderSlideMiniPreview rendert skalierte 16:9 Live-Miniatur',
     !!miniWrapper && miniWrapper.style.transform === 'scale(0.2000)' && miniSvgCount === 1);
 
-  // Alle 12 SLIDE_TEMPLATES & createSlideFromTemplate
+  // Alle 17 SLIDE_TEMPLATES & createSlideFromTemplate
   const expectedTplIds = [
     'blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture',
-    'executive-summary', 'donut-breakdown', 'roadmap-timeline', 'quote-spotlight', 'gauge-health'
+    'executive-summary', 'donut-breakdown', 'roadmap-timeline', 'quote-spotlight', 'gauge-health',
+    'agenda-auto', 'problem-solution', 'testimonial-quote', 'pricing-tiers', 'sales-funnel'
   ];
-  let tplValid = SLIDE_TEMPLATES.length === 12 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
+  let tplValid = SLIDE_TEMPLATES.length === 17 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
   let tplRender = true;
   for (const tpl of SLIDE_TEMPLATES) {
     const slide = createSlideFromTemplate(tpl.id);
@@ -462,7 +464,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 18 Module ohne Luecke',
   tplA.modules[0]._editor.x = 999;
   const tplB = createSlideFromTemplate('kpi-dashboard');
   const tplFallback = createSlideFromTemplate('unbekannt');
-  A('tpl  alle 12 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
+  A('tpl  alle 17 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
     tplValid && tplRender && tplB.modules[0]._editor.x !== 999
     && tplFallback.title === createSlideFromTemplate('blank').title);
 
@@ -471,7 +473,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 18 Module ohne Luecke',
     const minY = s.centered ? 120 : 62;
     return (s.modules || []).every((m) => m._editor && m._editor.y >= minY && (m._editor.y + m._editor.h) <= 530);
   });
-  A('tpl  alle 12 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
+  A('tpl  alle 17 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
 
   const deckTplsOk = DECK_TEMPLATES.length === 6
     && DECK_THEMES.length === 8
@@ -1031,6 +1033,17 @@ A('def  MODULE_CATEGORIES enthaelt alle 18 Module ohne Luecke',
     && BASE_CSS.includes('.slide::before')
     && BASE_CSS.includes('[data-bg-pattern="tiles"]')
     && patApplied && patFallback);
+
+  const pitchMd = specToMarkdown({
+    brand: 'Pitch',
+    topics: [
+      { name: 'Kapitel A', slides: [createSlideFromTemplate('agenda-auto')] },
+      { name: 'Kapitel B', slides: [createSlideFromTemplate('pricing-tiers'), createSlideFromTemplate('sales-funnel')] }
+    ]
+  });
+  A('md   specToMarkdown exportiert Auto-Agenda, Pricing & Funnel lesbar',
+    pitchMd.includes('Kapitel A') && pitchMd.includes('Kapitel B')
+    && pitchMd.includes('Business Pro') && pitchMd.includes('Q3 Neukunden-Pipeline'));
 }
 
 // ============================================================================

@@ -7,7 +7,7 @@ import './mock.js';                     // MUSS zuerst importiert werden
 import { mkEl } from './mock.js';
 import { renderSpec, validateSpec, renderSlideBody } from '../src/spec.js';
 import { bootSpec, mapGlobalSlideIndex } from '../src/spec-deck.js';
-import { renderModule, registerModule, getModule, moduleKinds } from '../src/modules.js';
+import { renderModule, registerModule, getModule, moduleKinds, buildAgendaItemsFromTopics } from '../src/modules.js';
 import { exportSpecHtml, exportDeckHtml, exportDeckPdf, exportSpecPdf, exportDeckPptx, exportSpecPptx, buildPptxBuffer, inlineSpecAssets } from '../src/export.js';
 import { encodeQrMatrix, qrSvgString } from '../src/qr.js';
 import {
@@ -105,11 +105,12 @@ A('specR alle Folien baubar', built);
 const BUILTIN_13 = [
   'heading', 'paragraph', 'list', 'kpiCards', 'chart', 'table',
   'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot', 'image', 'paramControls',
-  'code', 'timeline', 'qr'
+  'code', 'timeline', 'qr',
+  'quote', 'callout', 'compare', 'agenda', 'pricing', 'funnel', 'tags'
 ];
 const currentKinds = moduleKinds();
-A('modM alle 18 eingebauten Modultypen registriert',
-  currentKinds.length === 18 && BUILTIN_13.every((k) => currentKinds.includes(k)));
+A('modM alle 25 eingebauten Modultypen registriert',
+  currentKinds.length === 25 && BUILTIN_13.every((k) => currentKinds.includes(k)));
 
 let threw = '';
 try { renderModule({ type: 'gibtsnicht' }); } catch (e) { threw = e.message; }
@@ -701,6 +702,101 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
   } finally {
     fs.rmSync(tmpAssetDeck, { recursive: true, force: true });
   }
+}
+
+/* ------------------------------------------------ Pitch-Module & Auto/Semi Agenda */
+
+{
+  const qEl = renderModule({ type: 'quote', text: 'Fokus gewinnt.', author: 'Dr. Anna Meyer', role: 'CEO', style: 'card' });
+  const cEl = renderModule({ type: 'callout', variant: 'warning', title: 'Achtung', text: 'Limit erreicht' });
+  const cmpEl = renderModule({
+    type: 'compare',
+    leftTitle: 'Alt',
+    leftTone: 'negative',
+    leftItems: ['Langsam'],
+    rightTitle: 'Neu',
+    rightTone: 'positive',
+    rightItems: ['Schnell'],
+    highlightSide: 'right'
+  });
+  const prEl = renderModule({
+    type: 'pricing',
+    tiers: [
+      { name: 'Basic', price: '0', period: 'mo', features: ['A'] },
+      { name: 'Pro', price: '29', period: 'mo', featured: true, badge: 'Top', cta: 'Start', features: ['A', 'B'] }
+    ]
+  });
+  const fnEl = renderModule({
+    type: 'funnel',
+    title: 'Sales',
+    showRates: true,
+    steps: [
+      { label: 'Visits', value: 1000 },
+      { label: 'Wins', value: 100 }
+    ]
+  });
+  const tgEl = renderModule({
+    type: 'tags',
+    title: 'Stack',
+    style: 'pill',
+    items: [{ label: 'ESM', sub: 'Core', tone: 'green' }, 'ZeroDeps']
+  });
+
+  A('pitchM alle 6 neuen Inhaltsmodule rendern sauber (quote, callout, compare, pricing, funnel, tags)',
+    qEl._class.has('mod-quote-card')
+    && qEl.children[2].children[0].textContent === 'AM'
+    && cEl._class.has('mod-callout-warning')
+    && cmpEl._class.has('mod-compare') && cmpEl.children[1]._class.has('is-highlighted')
+    && prEl._class.has('mod-pricing-cols-2') && prEl.children[1]._class.has('is-featured')
+    && fnEl._class.has('mod-funnel') && fnEl.children[1].children.length === 2
+    && tgEl._class.has('mod-tags') && tgEl.children[1].children.length === 2);
+
+  const pitchDeck = {
+    brand: 'PitchDeck',
+    topics: [
+      {
+        name: 'Auftakt',
+        slides: [{ title: 'Intro & Agenda', modules: [{ type: 'agenda', mode: 'auto', includeSlides: true, showActive: true }] }]
+      },
+      {
+        name: 'Umsetzung',
+        slides: [{ title: 'Status Agenda', modules: [{ type: 'agenda', mode: 'auto', includeSlides: true, showActive: true }] }]
+      }
+    ]
+  };
+  const valOk = validateSpec(pitchDeck);
+  const valBad = validateSpec({
+    topics: [{
+      name: 'Invalid',
+      slides: [{
+        title: 'Bad',
+        modules: [
+          { type: 'quote', text: '' },
+          { type: 'callout', title: '', text: '' },
+          { type: 'compare', leftItems: [], rightItems: [] },
+          { type: 'agenda', mode: 'semi', items: [] },
+          { type: 'pricing', tiers: [] },
+          { type: 'funnel', steps: [] },
+          { type: 'tags', items: [] }
+        ]
+      }]
+    }]
+  });
+  const pShow = renderSpec(pitchDeck);
+  pShow.mount(mkEl('div'));
+  pShow.go(0, 0, 'R');
+  pShow.go(1, 0, 'R');
+  const ag0 = pShow.topics[0].slides[0].body.children[0].children[0];
+  const ag1 = pShow.topics[1].slides[0].body.children[0].children[0];
+  const synced = buildAgendaItemsFromTopics(pitchDeck.topics, true, [{ title: 'Auftakt', meta: '5 Min.', hidden: false }]);
+
+  A('pitchM Auto-Agenda nutzt Deck-Kapitel + markiert aktives Kapitel & Validation prueft Pflichtfelder',
+    valOk.length === 0
+    && valBad.length === 7
+    && ag0.children.length === 2
+    && ag0.children[0]._class.has('is-active')
+    && ag1.children[0]._class.has('is-past') && ag1.children[1]._class.has('is-active')
+    && synced.length === 2 && synced[0].meta === '5 Min.');
 }
 
 /* ------------------------------------------- Smartphone-Remote (Phase 5) */

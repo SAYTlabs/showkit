@@ -7,6 +7,7 @@
 
 import { THEME_DEFAULTS, applyTheme } from '../style.js';
 import { renderNotesMarkdown } from '../dom.js';
+import { buildAgendaItemsFromTopics } from '../modules.js';
 import { validateMathExpr } from '../math-expr.js';
 import { parseDelimitedChartData, applyTabularDataToChartCfg } from '../chart-data.js';
 import { deepClone, alignModuleBounds, reorderModuleZ } from './history.js';
@@ -440,7 +441,7 @@ export function renderInspector(containerEl, state, callbacks) {
     : (spec?.topics?.[curTopic]?.slides?.[curSlide]?.modules || []);
 
   if (activeTab === 'module' && selectedModule) {
-    renderModuleInspector(body, selectedModule, callbacks, { slideModules });
+    renderModuleInspector(body, selectedModule, callbacks, { slideModules, topics: spec?.topics || [], curTopic });
   } else if (activeTab === 'deck') {
     renderDeckThemeInspector(body, spec, callbacks);
   } else {
@@ -1175,6 +1176,8 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
   const chartCtx = {
     moduleId: id,
     slideModules: extraCtx.slideModules || [],
+    topics: extraCtx.topics || [],
+    curTopic: extraCtx.curTopic ?? 0,
     callbacks
   };
   buildModuleCfgEditor(contentSec, kind, modCfg, notifyCfg, chartCtx);
@@ -2429,6 +2432,426 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       })
     );
     parentEl.appendChild(cRow);
+    return;
+  }
+
+  if (kind === 'quote') {
+    parentEl.appendChild(
+      fieldSelect('Stil', cfg.style || 'accent', [
+        { value: 'accent', label: 'Akzent-Linie links' },
+        { value: 'card', label: 'Karte mit Rahmen' },
+        { value: 'centered', label: 'Zentriertes Statement' }
+      ], (v) => {
+        cfg.style = v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldTextarea('Zitat-Text', cfg.text ?? '', 3, (v, commit) => {
+        cfg.text = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Autor / Person', cfg.author ?? '', 'text', (v, commit) => {
+        cfg.author = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Rolle / Unternehmen', cfg.role ?? '', 'text', (v, commit) => {
+        cfg.role = v;
+        notifyCfg(commit, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'callout') {
+    parentEl.appendChild(
+      fieldSelect('Variante', cfg.variant || 'info', [
+        { value: 'info', label: 'Info (Blau)' },
+        { value: 'success', label: 'Erfolg / Plus (Grün)' },
+        { value: 'warning', label: 'Warnung / Risiko (Amber)' },
+        { value: 'tip', label: 'Tipp / Highlight (Violett)' }
+      ], (v) => {
+        cfg.variant = v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Titel', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldTextarea('Inhalt / Text', cfg.text ?? '', 3, (v, commit) => {
+        cfg.text = v;
+        notifyCfg(commit, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'compare') {
+    parentEl.appendChild(
+      fieldSelect('Hervorhebung', cfg.highlightSide || 'right', [
+        { value: 'right', label: 'Rechte Spalte' },
+        { value: 'left', label: 'Linke Spalte' },
+        { value: 'none', label: 'Keine' }
+      ], (v) => {
+        cfg.highlightSide = v;
+        notifyCfg(true, false);
+      })
+    );
+    const toneOpts = [
+      { value: 'negative', label: 'Negativ / Problem' },
+      { value: 'positive', label: 'Positiv / Lösung' },
+      { value: 'accent', label: 'Akzent / Fokus' },
+      { value: 'neutral', label: 'Neutral' }
+    ];
+    [
+      { label: 'Linke Spalte', titleKey: 'leftTitle', toneKey: 'leftTone', itemsKey: 'leftItems', defTitle: 'Vorher', defTone: 'negative' },
+      { label: 'Rechte Spalte', titleKey: 'rightTitle', toneKey: 'rightTone', itemsKey: 'rightItems', defTitle: 'Nachher', defTone: 'positive' }
+    ].forEach((side) => {
+      const box = mk('div', 'ed-subcard');
+      box.appendChild(mk('div', 'ed-subcard-head', side.label));
+      box.appendChild(
+        fieldInput('Spaltentitel', cfg[side.titleKey] ?? side.defTitle, 'text', (v, commit) => {
+          cfg[side.titleKey] = v;
+          notifyCfg(commit, false);
+        })
+      );
+      box.appendChild(
+        fieldSelect('Farbton', cfg[side.toneKey] || side.defTone, toneOpts, (v) => {
+          cfg[side.toneKey] = v;
+          notifyCfg(true, false);
+        })
+      );
+      const items = Array.isArray(cfg[side.itemsKey]) ? cfg[side.itemsKey] : [];
+      box.appendChild(
+        fieldTextarea('Punkte (eine Zeile pro Punkt)', items.join('\n'), 3, (v, commit) => {
+          cfg[side.itemsKey] = v.split('\n').map((s) => s.trimEnd()).filter(Boolean);
+          notifyCfg(commit, false);
+        })
+      );
+      parentEl.appendChild(box);
+    });
+    return;
+  }
+
+  if (kind === 'agenda') {
+    const mode = (cfg.mode === 'semi' || cfg.mode === 'manual') ? cfg.mode : 'auto';
+    const deckTopics = Array.isArray(chartCtx?.topics) ? chartCtx.topics : [];
+    if (!Array.isArray(cfg.items)) cfg.items = [];
+
+    parentEl.appendChild(
+      fieldSelect('Modus', mode, [
+        { value: 'auto', label: 'Auto (live aus Deck-Kapiteln)' },
+        { value: 'semi', label: 'Semi-Auto (Sync + editierbar)' },
+        { value: 'manual', label: 'Manuell (frei pflegen)' }
+      ], (v) => {
+        cfg.mode = v;
+        if (v === 'semi' && deckTopics.length && (!cfg.items.length || mode === 'auto')) {
+          cfg.items = buildAgendaItemsFromTopics(deckTopics, cfg.includeSlides !== false, cfg.items);
+        }
+        notifyCfg(true, true);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Überschrift', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldSelect('Spalten', String(Number(cfg.columns) === 2 ? 2 : 1), [
+        { value: '1', label: '1 Spalte' },
+        { value: '2', label: '2 Spalten' }
+      ], (v) => {
+        cfg.columns = Number(v);
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldCheckbox('Aktuelles Kapitel hervorheben', cfg.showActive !== false, (checked) => {
+        cfg.showActive = checked;
+        notifyCfg(true, false);
+      })
+    );
+
+    if (mode === 'auto') {
+      parentEl.appendChild(
+        fieldCheckbox('Folien-Untertitel automatisch anzeigen', cfg.includeSlides !== false, (checked) => {
+          cfg.includeSlides = checked;
+          notifyCfg(true, false);
+        })
+      );
+      parentEl.appendChild(
+        mk('div', 'ed-hint', `Live-Synchronisation aktiv: ${deckTopics.length} Deck-${deckTopics.length === 1 ? 'Kapitel' : 'Kapitel'} werden automatisch übernommen und beim Präsentieren fortlaufend markiert.`)
+      );
+      return;
+    }
+
+    if (mode === 'semi') {
+      parentEl.appendChild(
+        fieldCheckbox('Folientitel bei Sync übernehmen', cfg.includeSlides !== false, (checked) => {
+          cfg.includeSlides = checked;
+          notifyCfg(true, false);
+        })
+      );
+      const syncBtn = mk('button', 'ed-btn ed-btn-primary ed-btn-sm ed-btn-block', `↻ Aus Deck synchronisieren (${deckTopics.length} Kapitel)`);
+      syncBtn.type = 'button';
+      syncBtn.id = 'btn-agenda-sync';
+      syncBtn.addEventListener('click', () => {
+        cfg.items = buildAgendaItemsFromTopics(deckTopics, cfg.includeSlides !== false, cfg.items);
+        notifyCfg(true, true);
+      });
+      parentEl.appendChild(syncBtn);
+    } else {
+      const curIdx = Number.isInteger(cfg.activeIndex) && cfg.activeIndex >= 0 ? cfg.activeIndex + 1 : 0;
+      parentEl.appendChild(
+        fieldInput('Aktiver Punkt (1..N, 0 = keiner)', curIdx, 'number', (v, commit) => {
+          const n = parseInt(v, 10);
+          cfg.activeIndex = (isFinite(n) && n >= 1) ? n - 1 : -1;
+          notifyCfg(commit, false);
+        })
+      );
+    }
+
+    cfg.items.forEach((it, idx) => {
+      const box = mk('div', 'ed-subcard');
+      const head = mk('div', 'ed-subcard-head');
+      head.appendChild(mk('span', '', `#${idx + 1}: ${it.title || 'Punkt'}`));
+      const btns = mk('span', 'ed-outline-tools');
+      const up = iconBtn('↑', 'Nach oben', () => {
+        if (idx === 0) return;
+        const [x] = cfg.items.splice(idx, 1);
+        cfg.items.splice(idx - 1, 0, x);
+        notifyCfg(true, true);
+      }, idx === 0);
+      const dn = iconBtn('↓', 'Nach unten', () => {
+        if (idx >= cfg.items.length - 1) return;
+        const [x] = cfg.items.splice(idx, 1);
+        cfg.items.splice(idx + 1, 0, x);
+        notifyCfg(true, true);
+      }, idx >= cfg.items.length - 1);
+      const del = iconBtn('×', 'Entfernen', () => {
+        cfg.items.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      btns.append(up, dn, del);
+      head.appendChild(btns);
+      box.appendChild(head);
+
+      const topRow = mk('div', 'ed-two-col');
+      topRow.appendChild(
+        fieldInput('Titel', it.title ?? '', 'text', (v, c) => {
+          it.title = v;
+          notifyCfg(c, false);
+        })
+      );
+      topRow.appendChild(
+        fieldInput('Meta / Zeit', it.meta ?? '', 'text', (v, c) => {
+          it.meta = v;
+          notifyCfg(c, false);
+        })
+      );
+      box.appendChild(topRow);
+      box.appendChild(
+        fieldInput('Untertitel / Detail', it.detail ?? '', 'text', (v, c) => {
+          it.detail = v;
+          notifyCfg(c, false);
+        })
+      );
+      box.appendChild(
+        fieldCheckbox('In dieser Agenda ausblenden', !!it.hidden, (checked) => {
+          if (checked) it.hidden = true;
+          else delete it.hidden;
+          notifyCfg(true, false);
+        })
+      );
+      parentEl.appendChild(box);
+    });
+
+    const addItemBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Agenda-Punkt hinzufügen');
+    addItemBtn.type = 'button';
+    addItemBtn.addEventListener('click', () => {
+      cfg.items.push({
+        title: `Abschnitt ${cfg.items.length + 1}`,
+        meta: String(cfg.items.length + 1).padStart(2, '0'),
+        detail: ''
+      });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addItemBtn);
+    return;
+  }
+
+  if (kind === 'pricing') {
+    if (!Array.isArray(cfg.tiers)) cfg.tiers = [];
+    cfg.tiers.forEach((tier, idx) => {
+      const box = mk('div', 'ed-subcard');
+      const head = mk('div', 'ed-subcard-head');
+      head.appendChild(mk('span', '', `Paket #${idx + 1}: ${tier.name || ''}`));
+      const btns = mk('span', 'ed-outline-tools');
+      const up = iconBtn('↑', 'Nach links/oben', () => {
+        if (idx === 0) return;
+        const [x] = cfg.tiers.splice(idx, 1);
+        cfg.tiers.splice(idx - 1, 0, x);
+        notifyCfg(true, true);
+      }, idx === 0);
+      const del = iconBtn('×', 'Entfernen', () => {
+        cfg.tiers.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      btns.append(up, del);
+      head.appendChild(btns);
+      box.appendChild(head);
+
+      const r1 = mk('div', 'ed-two-col');
+      r1.appendChild(fieldInput('Paketname', tier.name ?? '', 'text', (v, c) => { tier.name = v; notifyCfg(c, false); }));
+      r1.appendChild(fieldInput('Badge', tier.badge ?? '', 'text', (v, c) => { tier.badge = v; notifyCfg(c, false); }));
+      box.appendChild(r1);
+
+      const r2 = mk('div', 'ed-two-col');
+      r2.appendChild(fieldInput('Preis', tier.price ?? '', 'text', (v, c) => { tier.price = v; notifyCfg(c, false); }));
+      r2.appendChild(fieldInput('Zeitraum', tier.period ?? '', 'text', (v, c) => { tier.period = v; notifyCfg(c, false); }));
+      box.appendChild(r2);
+
+      box.appendChild(fieldInput('CTA-Label', tier.cta ?? '', 'text', (v, c) => { tier.cta = v; notifyCfg(c, false); }));
+      box.appendChild(fieldCheckbox('Als Empfehlung hervorheben', !!tier.featured, (checked) => {
+        tier.featured = checked;
+        notifyCfg(true, false);
+      }));
+      box.appendChild(
+        fieldTextarea('Features (eine Zeile pro Punkt)', (Array.isArray(tier.features) ? tier.features : []).join('\n'), 3, (v, c) => {
+          tier.features = v.split('\n').map((s) => s.trimEnd()).filter(Boolean);
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(box);
+    });
+    const addTierBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Paket hinzufügen');
+    addTierBtn.type = 'button';
+    addTierBtn.addEventListener('click', () => {
+      cfg.tiers.push({
+        name: `Paket ${cfg.tiers.length + 1}`,
+        price: '€ 49',
+        period: 'pro Monat',
+        badge: '',
+        featured: false,
+        cta: 'Auswählen',
+        features: ['Punkt A', 'Punkt B']
+      });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addTierBtn);
+    return;
+  }
+
+  if (kind === 'funnel') {
+    if (!Array.isArray(cfg.steps)) cfg.steps = [];
+    parentEl.appendChild(
+      fieldInput('Titel', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldCheckbox('Conversion-Quoten (%) anzeigen', cfg.showRates !== false, (checked) => {
+        cfg.showRates = checked;
+        notifyCfg(true, false);
+      })
+    );
+    cfg.steps.forEach((st, idx) => {
+      const box = mk('div', 'ed-subcard');
+      const head = mk('div', 'ed-subcard-head');
+      head.appendChild(mk('span', '', `Stufe #${idx + 1}: ${st.label || ''}`));
+      const del = iconBtn('×', 'Entfernen', () => {
+        cfg.steps.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      head.appendChild(del);
+      box.appendChild(head);
+
+      box.appendChild(fieldInput('Bezeichnung', st.label ?? '', 'text', (v, c) => { st.label = v; notifyCfg(c, false); }));
+      const row = mk('div', 'ed-two-col');
+      row.appendChild(fieldInput('Wert', st.value ?? 0, 'number', (v, c) => { st.value = Number(v) || 0; notifyCfg(c, false); }));
+      row.appendChild(fieldInput('Einheit', st.unit ?? '', 'text', (v, c) => { st.unit = v; notifyCfg(c, false); }));
+      box.appendChild(row);
+      box.appendChild(fieldColor('Balkenfarbe', st.color || '#38bdf8', (v, c) => { st.color = v; notifyCfg(c, false); }));
+      parentEl.appendChild(box);
+    });
+    const addFunnelBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Funnel-Stufe hinzufügen');
+    addFunnelBtn.type = 'button';
+    addFunnelBtn.addEventListener('click', () => {
+      const prev = cfg.steps[cfg.steps.length - 1]?.value || 1000;
+      cfg.steps.push({ label: `Stufe ${cfg.steps.length + 1}`, value: Math.round(prev * 0.4), unit: '', color: '#34d399' });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addFunnelBtn);
+    return;
+  }
+
+  if (kind === 'tags') {
+    if (!Array.isArray(cfg.items)) cfg.items = [];
+    parentEl.appendChild(
+      fieldInput('Überschrift', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldSelect('Stil', cfg.style || 'pill', [
+        { value: 'pill', label: 'Pills (Abgerundet)' },
+        { value: 'card', label: 'Karten (2-zeilig)' },
+        { value: 'outline', label: 'Outline (Transparent)' }
+      ], (v) => {
+        cfg.style = v;
+        notifyCfg(true, false);
+      })
+    );
+    const toneOpts = [
+      { value: 'blue', label: 'Blau' },
+      { value: 'green', label: 'Grün' },
+      { value: 'purple', label: 'Violett' },
+      { value: 'amber', label: 'Amber' },
+      { value: 'red', label: 'Rot' },
+      { value: 'neutral', label: 'Neutral' }
+    ];
+    cfg.items.forEach((raw, idx) => {
+      if (!raw || typeof raw !== 'object') cfg.items[idx] = { label: String(raw ?? ''), sub: '', tone: 'blue' };
+      const it = cfg.items[idx];
+      const box = mk('div', 'ed-subcard');
+      const head = mk('div', 'ed-subcard-head');
+      head.appendChild(mk('span', '', `Tag #${idx + 1}: ${it.label || ''}`));
+      const del = iconBtn('×', 'Entfernen', () => {
+        cfg.items.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      head.appendChild(del);
+      box.appendChild(head);
+
+      const r1 = mk('div', 'ed-two-col');
+      r1.appendChild(fieldInput('Label', it.label ?? '', 'text', (v, c) => { it.label = v; notifyCfg(c, false); }));
+      r1.appendChild(fieldInput('Sub / Zusatz', it.sub ?? '', 'text', (v, c) => { it.sub = v; notifyCfg(c, false); }));
+      box.appendChild(r1);
+      box.appendChild(fieldSelect('Farbton', it.tone || 'blue', toneOpts, (v) => { it.tone = v; notifyCfg(true, false); }));
+      parentEl.appendChild(box);
+    });
+    const addTagBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Tag / Badge hinzufügen');
+    addTagBtn.type = 'button';
+    addTagBtn.addEventListener('click', () => {
+      cfg.items.push({ label: `Tag ${cfg.items.length + 1}`, sub: '', tone: 'blue' });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addTagBtn);
     return;
   }
 
@@ -3953,7 +4376,7 @@ function buildNestedModulesEditor(parentEl, modulesArr, notifyCfg) {
 
     const body = mk('div', 'ed-nested-body');
     const notifyChild = (commit = false, rebuild = false) => notifyCfg(commit, rebuild);
-    buildModuleCfgEditor(body, childKind, child, notifyChild);
+    buildModuleCfgEditor(body, childKind, child, notifyChild, chartCtx);
     det.appendChild(body);
     listWrap.appendChild(det);
   });

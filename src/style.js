@@ -858,6 +858,616 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   font-size: 12px; color: var(--mut); text-align: center; word-break: break-all; max-width: 100%;
 }
 
+/* ===== Pitch- & Praesentations-Module ===== */
+
+/* Quote / Testimonial */
+.mod-quote {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 22px;
+  border-radius: 12px;
+  color: var(--txt);
+  box-sizing: border-box;
+  height: 100%;
+}
+.mod-quote-accent {
+  border-left: 4px solid var(--blue);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  padding-left: 22px;
+}
+.mod-quote-centered {
+  text-align: center;
+  align-items: center;
+  padding: 20px 28px;
+}
+.mod-quote-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+.mod-quote-mark {
+  font-size: 40px;
+  line-height: 0.72;
+  font-weight: 800;
+  color: var(--blue);
+  opacity: 0.85;
+  font-family: Georgia, serif;
+}
+.mod-quote-text {
+  font-size: clamp(16px, 1.5vw, 22px);
+  line-height: 1.42;
+  font-weight: 500;
+  color: var(--txt);
+}
+.mod-quote-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+.mod-quote-centered .mod-quote-meta {
+  justify-content: center;
+}
+.mod-quote-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--blue) 18%, var(--panel2));
+  color: var(--blue);
+  border: 1px solid color-mix(in srgb, var(--blue) 42%, var(--line));
+  flex: 0 0 auto;
+}
+.mod-quote-who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+}
+.mod-quote-centered .mod-quote-who {
+  text-align: center;
+}
+.mod-quote-author {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--txt);
+}
+.mod-quote-role {
+  font-size: 11.5px;
+  color: var(--mut);
+}
+
+/* Callout / Highlight */
+.mod-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, var(--panel));
+  box-sizing: border-box;
+  height: 100%;
+}
+.mod-callout-success {
+  border-left-color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 35%, var(--line));
+  background: color-mix(in srgb, var(--green) 10%, var(--panel));
+}
+.mod-callout-warning {
+  border-left-color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 38%, var(--line));
+  background: color-mix(in srgb, var(--amber) 11%, var(--panel));
+}
+.mod-callout-tip {
+  border-left-color: var(--purple);
+  border-color: color-mix(in srgb, var(--purple) 36%, var(--line));
+  background: color-mix(in srgb, var(--purple) 10%, var(--panel));
+}
+.mod-callout-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  flex: 0 0 auto;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 16%, transparent);
+}
+.mod-callout-success .mod-callout-icon {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+}
+.mod-callout-warning .mod-callout-icon {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 18%, transparent);
+}
+.mod-callout-tip .mod-callout-icon {
+  color: var(--purple);
+  background: color-mix(in srgb, var(--purple) 16%, transparent);
+}
+.mod-callout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.mod-callout-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--txt);
+}
+.mod-callout-text {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--mut);
+}
+
+/* Compare (Vorher/Nachher & Pro/Contra) */
+.mod-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+.mod-compare-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.mod-compare-col.is-highlighted {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue) 35%, transparent), 0 8px 22px rgba(0, 0, 0, 0.16);
+}
+.mod-compare-tone-positive {
+  border-top: 3px solid var(--green);
+}
+.mod-compare-tone-negative {
+  border-top: 3px solid var(--red);
+}
+.mod-compare-tone-accent {
+  border-top: 3px solid var(--blue);
+}
+.mod-compare-tone-neutral {
+  border-top: 3px solid var(--mut);
+}
+.mod-compare-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--txt);
+}
+.mod-compare-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  flex: 0 0 auto;
+  background: color-mix(in srgb, var(--mut) 16%, transparent);
+  color: var(--mut);
+}
+.mod-compare-tone-positive .mod-compare-badge {
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+  color: var(--green);
+}
+.mod-compare-tone-negative .mod-compare-badge {
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+  color: var(--red);
+}
+.mod-compare-tone-accent .mod-compare-badge {
+  background: color-mix(in srgb, var(--blue) 18%, transparent);
+  color: var(--blue);
+}
+.mod-compare-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mod-compare-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--txt);
+}
+.mod-compare-item-glyph {
+  flex: 0 0 auto;
+  font-weight: 700;
+  color: var(--mut);
+  margin-top: 1px;
+}
+.mod-compare-tone-positive .mod-compare-item-glyph { color: var(--green); }
+.mod-compare-tone-negative .mod-compare-item-glyph { color: var(--red); }
+.mod-compare-tone-accent .mod-compare-item-glyph { color: var(--blue); }
+
+/* Agenda / Inhaltsverzeichnis */
+.mod-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+.mod-agenda-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mod-agenda-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--txt);
+}
+.mod-agenda-sub {
+  font-size: 11px;
+  color: var(--mut);
+}
+.mod-agenda-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mod-agenda-2col .mod-agenda-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+.mod-agenda-item {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  transition: border-color 0.2s, background 0.2s;
+}
+.mod-agenda-item.is-active {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+}
+.mod-agenda-item.is-past {
+  opacity: 0.7;
+}
+.mod-agenda-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--panel2);
+  color: var(--mut);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.mod-agenda-item.is-active .mod-agenda-num {
+  background: var(--blue);
+  color: var(--accentInk, #04121f);
+  border-color: var(--blue);
+}
+.mod-agenda-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mod-agenda-item-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--txt);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mod-agenda-detail {
+  font-size: 11.5px;
+  color: var(--mut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mod-agenda-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mut);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+.mod-agenda-item.is-active .mod-agenda-meta {
+  color: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
+}
+
+/* Pricing / Pakete */
+.mod-pricing {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  align-items: stretch;
+}
+.mod-pricing-cols-1 { grid-template-columns: minmax(0, 1fr); }
+.mod-pricing-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mod-pricing-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mod-pricing-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mod-pricing-tier {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 16px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.mod-pricing-tier.is-featured {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 8%, var(--panel));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2);
+}
+.mod-pricing-badge {
+  align-self: flex-start;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: var(--accentInk, #04121f);
+}
+.mod-pricing-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--txt);
+}
+.mod-pricing-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mod-pricing-price {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--txt);
+  line-height: 1.1;
+}
+.mod-pricing-period {
+  font-size: 11px;
+  color: var(--mut);
+}
+.mod-pricing-features {
+  margin: 2px 0 auto;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mod-pricing-features li {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--mut);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.mod-pricing-check {
+  color: var(--green);
+  font-weight: 800;
+  flex: 0 0 auto;
+}
+.mod-pricing-cta {
+  margin-top: 6px;
+  text-align: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  color: var(--txt);
+}
+.mod-pricing-tier.is-featured .mod-pricing-cta {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--accentInk, #04121f);
+}
+
+/* Funnel */
+.mod-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-sizing: border-box;
+  height: 100%;
+}
+.mod-funnel-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--txt);
+}
+.mod-funnel-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.mod-funnel-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.1fr) minmax(140px, 2.2fr) minmax(96px, auto);
+  align-items: center;
+  gap: 12px;
+}
+.mod-funnel-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--txt);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mod-funnel-track {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 26px;
+  background: color-mix(in srgb, var(--panel2) 70%, transparent);
+  border-radius: 7px;
+  padding: 2px;
+  overflow: hidden;
+}
+.mod-funnel-bar {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.35s ease;
+  min-width: 14%;
+}
+.mod-funnel-val {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mod-funnel-num {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--txt);
+}
+.mod-funnel-rate {
+  font-size: 11px;
+  color: var(--mut);
+}
+
+/* Tags / Tech-Stack / Badges */
+.mod-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+.mod-tags-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.mod-tags-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  align-content: flex-start;
+}
+.mod-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--line));
+  color: var(--txt);
+}
+.mod-tags-style-card .mod-tag-chip {
+  border-radius: 10px;
+  padding: 10px 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 130px;
+}
+.mod-tag-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--txt);
+}
+.mod-tag-sub {
+  font-size: 11px;
+  color: var(--mut);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--txt) 8%, transparent);
+}
+.mod-tags-style-card .mod-tag-sub {
+  padding: 0;
+  background: transparent;
+}
+.mod-tag-tone-green {
+  background: color-mix(in srgb, var(--green) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--green) 38%, var(--line));
+}
+.mod-tag-tone-purple {
+  background: color-mix(in srgb, var(--purple) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--purple) 38%, var(--line));
+}
+.mod-tag-tone-amber {
+  background: color-mix(in srgb, var(--amber) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--amber) 40%, var(--line));
+}
+.mod-tag-tone-red {
+  background: color-mix(in srgb, var(--red) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--red) 38%, var(--line));
+}
+.mod-tag-tone-neutral {
+  background: var(--panel);
+  border-color: var(--line);
+}
+.mod-tags-style-outline .mod-tag-chip {
+  background: transparent;
+}
+
 /* ===== Charts ===== */
 
 svg.chart { flex: 1 1 auto; min-height: 160px; width: 100% }

@@ -123,7 +123,7 @@ function tagStepElement(node, m) {
  * @param {HTMLElement} body .slide-body Element
  * @returns {HTMLElement}
  */
-export function renderSlideBody(s, body) {
+export function renderSlideBody(s, body, ctxMeta = null) {
   const mods = Array.isArray(s && s.modules) ? s.modules : [];
   const slideParams = {};
   mods.forEach((m) => {
@@ -136,7 +136,15 @@ export function renderSlideBody(s, body) {
     }
   });
   if (body) body._showkitParams = slideParams;
-  const slideCtx = { slideSpec: s, modules: mods, bodyEl: body, params: slideParams };
+  const slideCtx = {
+    slideSpec: s,
+    modules: mods,
+    bodyEl: body,
+    params: slideParams,
+    topics: ctxMeta?.topics || null,
+    topicIdx: typeof ctxMeta?.topicIdx === 'number' ? ctxMeta.topicIdx : -1,
+    slideIdx: typeof ctxMeta?.slideIdx === 'number' ? ctxMeta.slideIdx : -1
+  };
   const isCanvas = !!(s && (s.layout === 'canvas' || (
     s.layout !== 'flow' &&
     mods.some((m) => m && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number')
@@ -202,11 +210,11 @@ export function renderSpec(spec) {
     master: spec.master || null,
     fitDelay: spec.fitDelay
   });
-  spec.topics.forEach((td) => {
+  spec.topics.forEach((td, ti) => {
     const t = show.topic(td.name);
-    td.slides.forEach((sd) => {
+    td.slides.forEach((sd, ri) => {
       t.slide(sd.title, (body) => {
-        renderSlideBody(sd, body);
+        renderSlideBody(sd, body, { topics: spec.topics, topicIdx: ti, slideIdx: ri });
       }, {
         centered: !!sd.centered,
         menuTitle: sd.menuTitle || sd.title,

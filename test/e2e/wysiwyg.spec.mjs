@@ -575,10 +575,10 @@ async function main() {
     hasSvg: Boolean(document.querySelector('.ed-live-stage svg.chart')),
     hasPanel: Boolean([...document.querySelectorAll('.ed-live-stage .panel .p-title')].some((h) => h.textContent.includes('Kernaussagen')))
   }));
-  ok('Slide Template Picker (#btn-template) zeigt 12 Vorlagen + eigene Vorlagen & Auto-Save ist standardmaessig aktiv',
+  ok('Slide Template Picker (#btn-template) zeigt 17 Vorlagen + eigene Vorlagen & Auto-Save ist standardmaessig aktiv',
     autoSaveDefaultOn
-    && tplModalInfo.cardCount === 12 && tplModalInfo.thumbCount === 12
-    && tplModalInfo.hasSaveCustomBtn && cardCountAfterCustom === 13
+    && tplModalInfo.cardCount === 17 && tplModalInfo.thumbCount === 17
+    && tplModalInfo.hasSaveCustomBtn && cardCountAfterCustom === 18
     && afterTplInfo.slideCount === slideCountBeforeTpl + 1
     && afterTplInfo.liveTitle === 'Entwicklung & Kernaussagen'
     && afterTplInfo.hasSvg && afterTplInfo.hasPanel,
@@ -2637,6 +2637,134 @@ async function main() {
       && inMenuCount === 1 && inStartCount === 1
       && presPatternAttr === 'tiles',
       JSON.stringify({ patternCount, dotsBeforeBg: dotsBeforeBg.slice(0, 60), inMenuCount, inStartCount, presPatternAttr }));
+  }
+
+  // 12s. Pitch-Module (quote/callout/compare/pricing/funnel/tags) + Auto/Semi-Auto Inhaltsverzeichnis + Vorlagen
+  {
+    await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#btn-template', { timeout: 5000 });
+
+    // 1) Vorlage agenda-auto einfuegen & Auto-Sync beim Anlegen eines neuen Themas pruefen
+    await page.click('#btn-template');
+    await page.waitForSelector('#template-modal.open .ed-tpl-card[data-template-id="agenda-auto"]', { timeout: 5000 });
+    await page.click('#template-modal .ed-tpl-card[data-template-id="agenda-auto"] .ed-btn.ed-primary');
+    await page.waitForFunction(() => !document.querySelector('#template-modal')?.classList.contains('open'), { timeout: 5000 });
+    await page.waitForTimeout(200);
+
+    const expectedTopicCount = await page.evaluate(() => document.querySelectorAll('.ed-topic-header').length);
+    const autoAgendaInfo = await page.evaluate(() => ({
+      items: document.querySelectorAll('.ed-live-stage .mod-agenda-item').length,
+      activeCount: document.querySelectorAll('.ed-live-stage .mod-agenda-item.is-active').length,
+      hasCallout: Boolean(document.querySelector('.ed-live-stage .mod-callout')),
+      hasTags: Boolean(document.querySelector('.ed-live-stage .mod-tags'))
+    }));
+
+    // Neues Thema anlegen -> legt leere Folie im neuen Thema an & Auto-Agenda auf vorheriger Folie waechst mit
+    await page.click('.ed-tab[data-tab="outline"]');
+    await page.click('#btn-add-topic');
+    await page.waitForTimeout(200);
+
+    // Semi-Auto Agenda auf der neuen Folie einfuegen & konfigurieren (kein Overlap mit Auto-Agenda!)
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="agenda"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="agenda"]');
+    await page.waitForSelector('.ed-inspector select.ed-input', { timeout: 5000 });
+    await page.evaluate(() => {
+      const sel = [...document.querySelectorAll('.ed-inspector .ed-field')]
+        .find((f) => f.querySelector('.ed-field-label')?.textContent?.trim() === 'Modus')
+        ?.querySelector('select');
+      if (sel) {
+        sel.value = 'semi';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await page.waitForSelector('#btn-agenda-sync', { timeout: 5000 });
+    const semiSubcardsBefore = await page.evaluate(() => document.querySelectorAll('.ed-inspector .ed-subcard').length);
+
+    // Noch ein Thema anlegen -> semiSlide wieder anwaehlen -> einzige Agenda dort klicken -> #btn-agenda-sync druecken
+    await page.click('.ed-tab[data-tab="outline"]');
+    await page.click('#btn-add-topic');
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+      const headers = [...document.querySelectorAll('.ed-topic-header')];
+      const semiHeader = headers[headers.length - 2];
+      semiHeader?.querySelector('.ed-topic-name')?.click();
+    });
+    await page.waitForTimeout(200);
+    const semiCenter = await page.evaluate(() => {
+      const r = document.querySelector('.ed-live-stage .mod-agenda')?.closest('.wysiwyg-module-runtime')?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    });
+    if (semiCenter) {
+      await page.mouse.click(semiCenter.x, semiCenter.y);
+      await page.waitForSelector('#btn-agenda-sync', { timeout: 5000 });
+    }
+    await page.click('#btn-agenda-sync');
+    await page.waitForTimeout(150);
+    const semiSubcardsAfter = await page.evaluate(() => document.querySelectorAll('.ed-inspector .ed-subcard').length);
+
+    // Auto-Agenda-Folie wieder aufrufen und live aktualisierte Kapitelzahl pruefen
+    await page.evaluate(() => {
+      const slides = [...document.querySelectorAll('.ed-slide-item')];
+      const agSlide = slides.find((el) => el.textContent.includes('Agenda &'));
+      agSlide?.click();
+    });
+    await page.waitForTimeout(200);
+    const autoAfterAdd = await page.evaluate(() => document.querySelectorAll('.ed-live-stage .mod-agenda-item').length);
+
+    // Weitere Vorlagen (pricing-tiers, sales-funnel, problem-solution, testimonial-quote) einfuegen
+    for (const tplId of ['pricing-tiers', 'sales-funnel', 'problem-solution', 'testimonial-quote']) {
+      await page.click('#btn-template');
+      await page.waitForSelector(`#template-modal.open .ed-tpl-card[data-template-id="${tplId}"]`, { timeout: 5000 });
+      await page.click(`#template-modal .ed-tpl-card[data-template-id="${tplId}"] .ed-btn.ed-primary`);
+      await page.waitForFunction(() => !document.querySelector('#template-modal')?.classList.contains('open'), { timeout: 5000 });
+      await page.waitForTimeout(150);
+    }
+
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="quote"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="quote"]');
+    await page.waitForTimeout(150);
+    const paletteQuoteOk = await page.evaluate(() => Boolean(document.querySelector('.ed-live-stage .mod-quote')));
+
+    await page.click('#btn-save');
+    await page.waitForTimeout(300);
+
+    const presPagePitch = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    presPagePitch.on('pageerror', (err) => pageErrors.push('PITCH PAGEERROR: ' + err.message));
+    await presPagePitch.goto(`${BASE}/?s=0`, { waitUntil: 'networkidle' });
+    await presPagePitch.waitForSelector('#deck .slide', { timeout: 8000 });
+    await presPagePitch.waitForFunction(
+      () => document.querySelectorAll('#deck .mod-pricing').length >= 1
+        && document.querySelectorAll('#deck .mod-funnel').length >= 1
+        && document.querySelectorAll('#deck .mod-compare').length >= 1
+        && document.querySelectorAll('#deck .mod-quote').length >= 1,
+      null,
+      { timeout: 5000 }
+    );
+    const runtimeDom = await presPagePitch.evaluate(() => ({
+      agendas: document.querySelectorAll('#deck .mod-agenda').length,
+      pricings: document.querySelectorAll('#deck .mod-pricing').length,
+      funnels: document.querySelectorAll('#deck .mod-funnel').length,
+      compares: document.querySelectorAll('#deck .mod-compare').length,
+      quotes: document.querySelectorAll('#deck .mod-quote').length,
+      callouts: document.querySelectorAll('#deck .mod-callout').length,
+      tags: document.querySelectorAll('#deck .mod-tags').length
+    }));
+    await presPagePitch.close();
+
+    ok('12s: Neue Pitch-Module, 5 Vorlagen & Auto/Semi-Auto Inhaltsverzeichnis (Studio + Laufzeit)',
+      autoAgendaInfo.items === expectedTopicCount
+      && autoAgendaInfo.activeCount >= 1
+      && autoAgendaInfo.hasCallout && autoAgendaInfo.hasTags
+      && semiSubcardsBefore === expectedTopicCount + 1
+      && semiSubcardsAfter === semiSubcardsBefore + 1
+      && autoAfterAdd === expectedTopicCount + 2
+      && paletteQuoteOk
+      && runtimeDom.agendas >= 2 && runtimeDom.pricings >= 1 && runtimeDom.funnels >= 1
+      && runtimeDom.compares >= 1 && runtimeDom.quotes >= 1
+      && runtimeDom.callouts >= 1 && runtimeDom.tags >= 1,
+      JSON.stringify({ expectedTopicCount, autoAgendaInfo, semiSubcardsBefore, semiSubcardsAfter, autoAfterAdd, paletteQuoteOk, runtimeDom }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
