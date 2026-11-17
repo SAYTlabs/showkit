@@ -1764,5 +1764,13 @@ export function createDeckFromTemplate(templateId = 'blank-deck', opts = {}) {
   const resolvedThemeId = opts.themeId || tpl.defaultThemeId || 'midnight';
   const themeEntry = DECK_THEMES.find((t) => t.id === resolvedThemeId) || DECK_THEMES[0];
   spec.theme = deepClone(opts.theme && typeof opts.theme === 'object' ? opts.theme : themeEntry.theme);
+  if (!spec.master || typeof spec.master !== 'object') {
+    spec.master = {
+      showSlideNumbers: true,
+      slideNumberPos: 'bottom-right',
+      hideOnTitleSlides: true,
+      logoPos: 'top-right'
+    };
+  }
   return spec;
 }

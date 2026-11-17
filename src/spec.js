@@ -72,6 +72,19 @@ export function validateSpec(spec) {
     add('spec', 'Deck-Spec muss ein Objekt sein');
     return errors;
   }
+  if (spec.master != null) {
+    if (typeof spec.master !== 'object' || Array.isArray(spec.master)) {
+      add('master', 'master muss ein Objekt sein');
+    } else {
+      const validPos = new Set(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
+      if (spec.master.logoPos != null && !validPos.has(spec.master.logoPos)) {
+        add('master.logoPos', 'ungueltige Position "' + spec.master.logoPos + '"');
+      }
+      if (spec.master.slideNumberPos != null && !validPos.has(spec.master.slideNumberPos)) {
+        add('master.slideNumberPos', 'ungueltige Position "' + spec.master.slideNumberPos + '"');
+      }
+    }
+  }
   if (!Array.isArray(spec.topics) || !spec.topics.length) {
     add('topics', 'mindestens ein Thema erforderlich');
   }
@@ -182,6 +195,7 @@ export function renderSpec(spec) {
     brand: spec.brand || '',
     menuTitle: spec.menuTitle || 'Inhalt',
     theme: spec.theme || null,
+    master: spec.master || null,
     fitDelay: spec.fitDelay
   });
   spec.topics.forEach((td) => {

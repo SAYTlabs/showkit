@@ -229,3 +229,46 @@ export function renderNotesMarkdown(md) {
 
   return out.join('\n');
 }
+
+const MASTER_CORNERS = new Set(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
+
+/**
+ * Rendert die Master-Layout-Ebene (.show-master-layer) fuer Logo, Footer und Foliennummern.
+ * @param {Object|null|undefined} master
+ * @param {{ slideNum?: number, totalSlides?: number, isTitleSlide?: boolean }} [opts]
+ * @returns {HTMLElement|null}
+ */
+export function renderMasterLayer(master, opts = {}) {
+  if (!master || typeof master !== 'object' || Array.isArray(master)) return null;
+  if (master.hideOnTitleSlides !== false && opts.isTitleSlide) return null;
+
+  const hasLogo = typeof master.logoSrc === 'string' && master.logoSrc.trim().length > 0;
+  const hasFooter = typeof master.footerText === 'string' && master.footerText.trim().length > 0;
+  const showNum = master.showSlideNumbers === true;
+  if (!hasLogo && !hasFooter && !showNum) return null;
+
+  const layer = el('div', 'show-master-layer');
+  if (hasLogo) {
+    const lPos = MASTER_CORNERS.has(master.logoPos) ? master.logoPos : 'top-right';
+    const imgWrap = el('div', 'show-master-logo master-pos-' + lPos);
+    const img = el('img');
+    img.src = master.logoSrc.trim();
+    img.alt = 'Logo';
+    imgWrap.appendChild(img);
+    layer.appendChild(imgWrap);
+  }
+  if (hasFooter) {
+    const f = el('div', 'show-master-footer');
+    f.textContent = master.footerText.trim();
+    layer.appendChild(f);
+  }
+  if (showNum) {
+    const nPos = MASTER_CORNERS.has(master.slideNumberPos) ? master.slideNumberPos : 'bottom-right';
+    const numEl = el('div', 'show-master-num master-pos-' + nPos);
+    const cur = Math.max(1, Number(opts.slideNum) || 1);
+    const tot = Math.max(cur, Number(opts.totalSlides) || cur);
+    numEl.textContent = cur + ' / ' + tot;
+    layer.appendChild(numEl);
+  }
+  return layer;
+}

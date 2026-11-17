@@ -8,7 +8,7 @@
  */
 
 import { BASE_CSS, applyTheme } from './style.js';
-import { renderNotesMarkdown } from './dom.js';
+import { renderNotesMarkdown, renderMasterLayer } from './dom.js';
 
 /* =====================================================================
  * Auto-Fit (v5)
@@ -99,6 +99,7 @@ export function createShow(o = {}) {
     brand: o.brand || '',
     menuTitle: o.menuTitle || 'Inhalt',
     theme: o.theme || null,
+    master: o.master || null,
     fitDelay: typeof o.fitDelay === 'number' ? o.fitDelay : 1800,
     onEdit: typeof o.onEdit === 'function' ? o.onEdit : null
   };
@@ -241,6 +242,15 @@ export function createShow(o = {}) {
           hint.classList.add('detail-hint');
           hint.textContent = '\u2193 ' + t.name + ' im Detail (' + (t.slides.length - 1) + ' weitere Folien)';
           sec.appendChild(hint);
+        }
+
+        if (opts.master) {
+          const masterEl = renderMasterLayer(opts.master, {
+            slideNum: gi + 1,
+            totalSlides: totalSlides(),
+            isTitleSlide: Boolean(sl.centered)
+          });
+          if (masterEl) sec.appendChild(masterEl);
         }
 
         sl.sec = sec; sl.fit = fit; sl.body = body; sl.idx = gi++;

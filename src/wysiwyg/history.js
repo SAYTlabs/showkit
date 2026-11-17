@@ -68,9 +68,11 @@ export function snapshotModule(mod) {
       h: Math.round(mod.h ?? 120)
     };
   }
+  if (mod.locked || mod._editor?.locked) _editor.locked = true;
 
   const out = { kind, cfg, _editor };
   if (mod.id !== undefined) out.id = mod.id;
+  if (mod.locked || mod._editor?.locked) out.locked = true;
   return out;
 }
 
@@ -173,6 +175,8 @@ export function cloneModuleForClipboard(mod) {
   if (!mod || !(mod.kind || mod.type)) return null;
   const snap = snapshotModule(mod);
   delete snap.id;
+  delete snap.locked;
+  if (snap._editor && snap._editor.locked) delete snap._editor.locked;
   return snap;
 }
 
@@ -348,4 +352,200 @@ export function distributeModuleBounds(items, axis = 'horizontal', stageW = 960,
     byIdx[_idx] = clean;
   });
   return byIdx;
+}
+
+/**
+ * Computes equal-spacing snap coordinates and visual gap guides for a dragged
+ * module rectangle relative to sibling module rectangles.
+ * @param {{ x: number, y: number, w: number, h: number }} rect
+ * @param {Array<{ x: number, y: number, w: number, h: number }>} others
+ * @param {number} [threshold=6]
+ * @returns {{ x: number|null, y: number|null, guides: Array<Object> }}
+ */
+export function computeEqualSpacingSnap(rect, others, threshold = 6) {
+  const result = { x: null, y: null, guides: [] };
+  if (!rect || !Array.isArray(others) || others.length < 2) return result;
+
+  const rx = Number(rect.x) || 0;
+  const ry = Number(rect.y) || 0;
+  const rw = Math.max(1, Number(rect.w) || 40);
+  const rh = Math.max(1, Number(rect.h) || 28);
+  const rMidX = rx + rw / 2;
+  const rMidY = ry + rh / 2;
+
+  const boxes = others
+    .filter((o) => o && typeof o.x === 'number' && typeof o.y === 'number')
+    .map((o) => {
+      const w = Math.max(1, Number(o.w) || 40);
+      const h = Math.max(1, Number(o.h) || 28);
+      return {
+        l: o.x,
+        r: o.x + w,
+        t: o.y,
+        b: o.y + h,
+        w,
+        h,
+        cx: o.x + w / 2,
+        cy: o.y + h / 2
+      };
+    });
+
+  // 1) Horizontal equal spacing
+  const horizCands = boxes
+    .filter((b) => Math.min(ry + rh, b.b) - Math.max(ry, b.t) >= -40)
+    .sort((a, b) => a.l - b.l);
+
+  let bestDx = threshold + 0.01;
+  let horizGuides = [];
+  const leftOf = horizCands.filter((b) => b.r <= rMidX).sort((a, b) => b.r - a.r)[0];
+  const rightOf = horizCands.find((b) => b.l >= rMidX);
+  if (leftOf && rightOf && (rightOf.l - leftOf.r - rw) >= 8) {
+    const targetX = Math.round((leftOf.r + rightOf.l - rw) / 2);
+    const gap = Math.round(targetX - leftOf.r);
+    const d = Math.abs(rx - targetX);
+    if (gap >= 4 && d < bestDx) {
+      bestDx = d;
+      result.x = targetX;
+      const gy = Math.round((Math.max(ry, leftOf.t, rightOf.t) + Math.min(ry + rh, leftOf.b, rightOf.b)) / 2) || Math.round(rMidY);
+      horizGuides = [
+        { axis: 'x', x1: leftOf.r, x2: targetX, y: gy, gap },
+        { axis: 'x', x1: targetX + rw, x2: rightOf.l, y: gy, gap }
+      ];
+    }
+  }
+  for (let i = 0; i < horizCands.length - 1; i++) {
+    const a = horizCands[i];
+    const b = horizCands[i + 1];
+    const gap = Math.round(b.l - a.r);
+    if (gap < 4) continue;
+    const tRight = Math.round(b.r + gap);
+    const dRight = Math.abs(rx - tRight);
+    if (dRight < bestDx) {
+      bestDx = dRight;
+      result.x = tRight;
+      const gy = Math.round((a.cy + b.cy) / 2);
+      horizGuides = [
+        { axis: 'x', x1: a.r, x2: b.l, y: gy, gap },
+        { axis: 'x', x1: b.r, x2: tRight, y: Math.round((b.cy + rMidY) / 2), gap }
+      ];
+    }
+    const tLeft = Math.round(a.l - gap - rw);
+    const dLeft = Math.abs(rx - tLeft);
+    if (dLeft < bestDx) {
+      bestDx = dLeft;
+      result.x = tLeft;
+      const gy = Math.round((a.cy + b.cy) / 2);
+      horizGuides = [
+        { axis: 'x', x1: tLeft + rw, x2: a.l, y: Math.round((rMidY + a.cy) / 2), gap },
+        { axis: 'x', x1: a.r, x2: b.l, y: gy, gap }
+      ];
+    }
+  }
+  if (horizGuides.length) result.guides.push(...horizGuides);
+
+  // 2) Vertical equal spacing
+  const vertCands = boxes
+    .filter((b) => Math.min(rx + rw, b.r) - Math.max(rx, b.l) >= -40)
+    .sort((a, b) => a.t - b.t);
+
+  let bestDy = threshold + 0.01;
+  let vertGuides = [];
+  const topOf = vertCands.filter((b) => b.b <= rMidY).sort((a, b) => b.b - a.b)[0];
+  const botOf = vertCands.find((b) => b.t >= rMidY);
+  if (topOf && botOf && (botOf.t - topOf.b - rh) >= 8) {
+    const targetY = Math.round((topOf.b + botOf.t - rh) / 2);
+    const gap = Math.round(targetY - topOf.b);
+    const d = Math.abs(ry - targetY);
+    if (gap >= 4 && d < bestDy) {
+      bestDy = d;
+      result.y = targetY;
+      const gx = Math.round((Math.max(rx, topOf.l, botOf.l) + Math.min(rx + rw, topOf.r, botOf.r)) / 2) || Math.round(rMidX);
+      vertGuides = [
+        { axis: 'y', y1: topOf.b, y2: targetY, x: gx, gap },
+        { axis: 'y', y1: targetY + rh, y2: botOf.t, x: gx, gap }
+      ];
+    }
+  }
+  for (let i = 0; i < vertCands.length - 1; i++) {
+    const a = vertCands[i];
+    const b = vertCands[i + 1];
+    const gap = Math.round(b.t - a.b);
+    if (gap < 4) continue;
+    const tBot = Math.round(b.b + gap);
+    const dBot = Math.abs(ry - tBot);
+    if (dBot < bestDy) {
+      bestDy = dBot;
+      result.y = tBot;
+      const gx = Math.round((a.cx + b.cx) / 2);
+      vertGuides = [
+        { axis: 'y', y1: a.b, y2: b.t, x: gx, gap },
+        { axis: 'y', y1: b.b, y2: tBot, x: Math.round((b.cx + rMidX) / 2), gap }
+      ];
+    }
+    const tTop = Math.round(a.t - gap - rh);
+    const dTop = Math.abs(ry - tTop);
+    if (dTop < bestDy) {
+      bestDy = dTop;
+      result.y = tTop;
+      const gx = Math.round((a.cx + b.cx) / 2);
+      vertGuides = [
+        { axis: 'y', y1: tTop + rh, y2: a.t, x: Math.round((rMidX + a.cx) / 2), gap },
+        { axis: 'y', y1: a.b, y2: b.t, x: gx, gap }
+      ];
+    }
+  }
+  if (vertGuides.length) result.guides.push(...vertGuides);
+
+  return result;
+}
+
+/**
+ * Manages deck-wide structural actions interleaved cleanly with per-slide canvas actions.
+ * @param {number} [maxDeckEntries=25]
+ */
+export function createDeckUndoManager(maxDeckEntries = 25) {
+  const undoStack = [];
+  const redoStack = [];
+  const cap = Math.max(1, maxDeckEntries | 0);
+
+  return {
+    pushSlideAction(slideKey) {
+      undoStack.push({ kind: 'slide', key: String(slideKey) });
+      redoStack.length = 0;
+    },
+    pushDeckAction(beforeSnap, afterSnap, label = 'Struktur') {
+      undoStack.push({
+        kind: 'deck',
+        before: deepClone(beforeSnap),
+        after: deepClone(afterSnap),
+        label: String(label || 'Struktur')
+      });
+      redoStack.length = 0;
+      let deckCount = 0;
+      for (let i = undoStack.length - 1; i >= 0; i--) {
+        if (undoStack[i].kind === 'deck') {
+          deckCount++;
+          if (deckCount > cap) undoStack.splice(i, 1);
+        }
+      }
+    },
+    canUndo: () => undoStack.length > 0,
+    canRedo: () => redoStack.length > 0,
+    peekUndo: () => undoStack[undoStack.length - 1] || null,
+    peekRedo: () => redoStack[redoStack.length - 1] || null,
+    popUndo() {
+      const entry = undoStack.pop() || null;
+      if (entry) redoStack.push(entry);
+      return entry;
+    },
+    popRedo() {
+      const entry = redoStack.pop() || null;
+      if (entry) undoStack.push(entry);
+      return entry;
+    },
+    clear() {
+      undoStack.length = 0;
+      redoStack.length = 0;
+    }
+  };
 }

@@ -43,6 +43,8 @@ import {
   calcScaledDimensions as histCalcDims,
   snapshotModule as histSnapshot,
   alignModuleBounds as histAlignBounds,
+  computeEqualSpacingSnap as histSpacingSnap,
+  createDeckUndoManager as histDeckUndo,
   reorderModuleZ as histReorderZ
 } from '../src/wysiwyg/history.js';
 
@@ -386,6 +388,41 @@ A('CHART_CATEGORIES, CHART_KIND_META & adaptChartConfig exported cleanly for all
   ];
   A('All 52 required v2.0 E2E selectors & server endpoints present',
     requiredContracts.every((tok) => combined.includes(tok)));
+}
+
+// ============================================================================
+console.log('\n=== Phase 3: Master Defaults, Lock, Equal-Spacing & Deck Undo ===\n');
+
+{
+  const newDeck = defCreateDeckFromTemplate('pitch-deck', { title: 'Pitch' });
+  A('createDeckFromTemplate setzt Standard-Master mit Foliennummern aktiviert & Titelschutz',
+    newDeck.master?.showSlideNumbers === true
+    && newDeck.master?.slideNumberPos === 'bottom-right'
+    && newDeck.master?.hideOnTitleSlides === true);
+
+  const lockedMod = { id: 'm1', kind: 'heading', cfg: { text: 'Fix', level: 2 }, locked: true, _editor: { x: 40, y: 60, w: 300, h: 60, locked: true } };
+  const snapLocked = histSnapshot(lockedMod);
+  const clipLocked = histCloneClip(lockedMod);
+  A('snapshotModule bewahrt locked=true verlustfrei; Clipboard entsperrt neue Kopie',
+    snapLocked.locked === true && snapLocked._editor.locked === true && !clipLocked._editor.locked && !clipLocked.locked);
+
+  const spacing = histSpacingSnap(
+    { x: 353, y: 120, w: 120, h: 80 },
+    [{ x: 40, y: 120, w: 120, h: 80 }, { x: 196, y: 120, w: 120, h: 80 }],
+    8
+  );
+  A('computeEqualSpacingSnap erkennt gleichen horizontalen Abstand (36 px) und snappt X',
+    spacing.x === 352 && spacing.guides.some((g) => g.axis === 'x' && g.gap === 36));
+
+  const undoMgr = histDeckUndo(2);
+  undoMgr.pushSlideAction('0:0');
+  undoMgr.pushDeckAction({ curTopic: 0, curSlide: 0, n: 1 }, { curTopic: 0, curSlide: 1, n: 2 }, 'Folie+');
+  undoMgr.pushDeckAction({ curTopic: 0, curSlide: 1, n: 2 }, { curTopic: 0, curSlide: 2, n: 3 }, 'Folie++');
+  const pop1 = undoMgr.popUndo();
+  const redo1 = undoMgr.popRedo();
+  A('createDeckUndoManager verschachtelt Folien-/Deck-Undo/Redo mit Kappenlimit cleanly',
+    pop1?.kind === 'deck' && pop1.label === 'Folie++'
+    && redo1?.label === 'Folie++' && undoMgr.canUndo());
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

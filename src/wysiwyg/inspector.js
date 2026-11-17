@@ -615,6 +615,90 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   );
   container.appendChild(secDeck);
 
+  const secMaster = section('Master & Branding');
+  const master = spec?.master && typeof spec.master === 'object' ? spec.master : {};
+  const emitMaster = (patch, commit = true) => {
+    const next = Object.assign({}, master, patch);
+    Object.assign(master, next);
+    callbacks.onUpdateMaster?.(next, commit);
+  };
+
+  const numRow = mk('label', 'ed-checkbox-row');
+  numRow.style.cssText = 'display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 6px; cursor: pointer;';
+  const numChk = document.createElement('input');
+  numChk.type = 'checkbox';
+  numChk.id = 'inp-master-numbers';
+  numChk.checked = master.showSlideNumbers === true;
+  numChk.addEventListener('change', () => emitMaster({ showSlideNumbers: numChk.checked }, true));
+  numRow.append(numChk, mk('span', '', 'Foliennummern anzeigen (z.B. 2 / 6)'));
+  secMaster.appendChild(numRow);
+
+  const posRow = mk('div', 'ed-field');
+  posRow.appendChild(mk('label', 'ed-field-label', 'Position Foliennummer'));
+  const numPosSel = document.createElement('select');
+  numPosSel.className = 'ed-input';
+  numPosSel.id = 'inp-master-num-pos';
+  [
+    ['bottom-right', 'Unten rechts'],
+    ['bottom-left', 'Unten links'],
+    ['top-right', 'Oben rechts'],
+    ['top-left', 'Oben links']
+  ].forEach(([v, l]) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = l;
+    numPosSel.appendChild(o);
+  });
+  numPosSel.value = master.slideNumberPos || 'bottom-right';
+  numPosSel.addEventListener('change', () => emitMaster({ slideNumberPos: numPosSel.value }, true));
+  posRow.appendChild(numPosSel);
+  secMaster.appendChild(posRow);
+
+  const hideTitleRow = mk('label', 'ed-checkbox-row');
+  hideTitleRow.style.cssText = 'display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 8px; cursor: pointer;';
+  const hideTitleChk = document.createElement('input');
+  hideTitleChk.type = 'checkbox';
+  hideTitleChk.id = 'inp-master-hide-title';
+  hideTitleChk.checked = master.hideOnTitleSlides !== false;
+  hideTitleChk.addEventListener('change', () => emitMaster({ hideOnTitleSlides: hideTitleChk.checked }, true));
+  hideTitleRow.append(hideTitleChk, mk('span', '', 'Auf Titelfolien ausblenden'));
+  secMaster.appendChild(hideTitleRow);
+
+  secMaster.appendChild(
+    fieldInput('Footer-Text (alle Folien)', master.footerText || '', 'text', (v, commit) => {
+      emitMaster({ footerText: v }, commit);
+    })
+  );
+  const logoField = fieldInput('Logo-URL / Pfad', master.logoSrc || '', 'text', (v, commit) => {
+    emitMaster({ logoSrc: v }, commit);
+  });
+  const logoInput = logoField.querySelector('input');
+  if (logoInput) logoInput.id = 'inp-master-logo';
+  secMaster.appendChild(logoField);
+
+  const lPosRow = mk('div', 'ed-field');
+  lPosRow.appendChild(mk('label', 'ed-field-label', 'Logo-Position'));
+  const logoPosSel = document.createElement('select');
+  logoPosSel.className = 'ed-input';
+  logoPosSel.id = 'inp-master-logo-pos';
+  [
+    ['top-right', 'Oben rechts'],
+    ['top-left', 'Oben links'],
+    ['bottom-right', 'Unten rechts'],
+    ['bottom-left', 'Unten links']
+  ].forEach(([v, l]) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = l;
+    logoPosSel.appendChild(o);
+  });
+  logoPosSel.value = master.logoPos || 'top-right';
+  logoPosSel.addEventListener('change', () => emitMaster({ logoPos: logoPosSel.value }, true));
+  lPosRow.appendChild(logoPosSel);
+  secMaster.appendChild(lPosRow);
+
+  container.appendChild(secMaster);
+
   const secTheme = section('Theme-Farben');
   const theme = spec?.theme || {};
 
@@ -674,7 +758,8 @@ function renderDeckThemeInspector(container, spec, callbacks) {
  * ============================================================================ */
 
 function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
-  const { id, kind, cfg, bounds } = selected;
+  const { id, kind, cfg, bounds, locked } = selected;
+  const isLocked = Boolean(locked);
   const modCfg = deepClone(cfg || getDefaultConfig(kind));
 
   const header = mk('div', 'ed-mod-head');
@@ -684,6 +769,13 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
     `<span>${esc(MODULE_NAMES[kind] || kind)}</span>`;
 
   const actionRow = mk('div', 'ed-mod-actions');
+  const lockBtn = mk('button', 'ed-btn ed-btn-xs' + (isLocked ? ' active' : ''), isLocked ? '\uD83D\uDD12 Entsperren' : '\uD83D\uDD13 Sperren');
+  lockBtn.type = 'button';
+  lockBtn.id = 'btn-mod-lock';
+  lockBtn.dataset.modLock = '1';
+  lockBtn.title = isLocked ? 'Position & Größe entsperren' : 'Modul vor versehentlichem Verschieben sperren';
+  lockBtn.addEventListener('click', () => callbacks.onToggleLockModule?.(id));
+
   const frontBtn = mk('button', 'ed-btn ed-btn-xs', 'Vorne');
   frontBtn.type = 'button';
   frontBtn.title = 'In den Vordergrund';
@@ -700,9 +792,10 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
 
   const delBtn = mk('button', 'ed-btn ed-btn-xs danger', 'Löschen');
   delBtn.type = 'button';
+  delBtn.disabled = isLocked;
   delBtn.addEventListener('click', () => callbacks.onDeleteModule(id));
 
-  actionRow.append(frontBtn, backBtn, dupBtn, delBtn);
+  actionRow.append(lockBtn, frontBtn, backBtn, dupBtn, delBtn);
   header.append(titleBadge, actionRow);
   container.appendChild(header);
 
@@ -728,6 +821,7 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
     inp.className = 'ed-input ed-pos-inp';
     inp.dataset.boundKey = gf.key;
     inp.value = String(Math.round(gf.val));
+    inp.disabled = isLocked;
     if (gf.key === 'w' || gf.key === 'h') inp.min = '20';
 
     inp.addEventListener('input', () => {
@@ -820,6 +914,7 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
     const btn = mk('button', 'ed-btn ed-btn-xs ed-align-btn', btnDef.label);
     btn.type = 'button';
     btn.title = btnDef.title;
+    if (btnDef.type === 'align') btn.disabled = isLocked;
     if (btnDef.type === 'align') btn.dataset.align = btnDef.arg;
     else btn.dataset.z = btnDef.arg;
     btn.addEventListener('click', () => {

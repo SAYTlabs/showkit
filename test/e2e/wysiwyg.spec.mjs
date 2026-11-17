@@ -9,7 +9,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const PORT = 4199 + Math.floor(Math.random() * 400);
+const PORT = await new Promise((resolve, reject) => {
+  const s = net.createServer();
+  s.once('error', reject);
+  s.listen(0, '127.0.0.1', () => {
+    const p = s.address().port;
+    s.close(() => resolve(p));
+  });
+});
 const BASE = `http://127.0.0.1:${PORT}`;
 
 let server;
@@ -1207,7 +1214,14 @@ async function main() {
     let initGitResStatus = 0;
     let initGitOk = false;
     try {
-      const initPort = PORT + 5;
+      const initPort = await new Promise((resolve, reject) => {
+        const s = net.createServer();
+        s.once('error', reject);
+        s.listen(0, '127.0.0.1', () => {
+          const p = s.address().port;
+          s.close(() => resolve(p));
+        });
+      });
       initProc = await startServer(ungitDir, initPort, {
         SHOWKIT_DECKS_DIR: path.join(ungitRoot, 'decks-ungit')
       });
@@ -2139,6 +2153,67 @@ async function main() {
       && presStepBefore.opacity === 0 && !presStepBefore.visibleClass && presStepBefore.cntText.includes('Schritt 0/1')
       && presStepAfter.opacity === 1 && presStepAfter.visibleClass && presStepAfter.cntText.includes('Schritt 1/1'),
       JSON.stringify({ editorStageCheck, presStepBefore, presStepAfter }));
+  }
+
+  // 12m. Master-Layout, Modul-Sperren (lock) & Deck-weites Struktur-Undo/Redo
+  {
+    await page.goto(`${BASE}/?edit=2&s=1`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.ed-live-modules .wysiwyg-module-runtime', { timeout: 8000 });
+
+    // 1) Deck & Theme Tab -> Master Foliennummern + Ecke + Footer aktivieren -> Live-Stage pruefen
+    await page.click('.ed-insp-tab[data-insp-tab="deck"], .ed-insp-tabs button:has-text("Deck")');
+    await page.waitForSelector('#inp-master-numbers', { timeout: 4000 });
+    await page.check('#inp-master-numbers');
+    await page.selectOption('#inp-master-num-pos', 'bottom-left');
+    const masterRendered = await page.evaluate(() => {
+      const layer = document.querySelector('.ed-live-stage .show-master-layer');
+      const numEl = layer ? layer.querySelector('.show-master-num') : null;
+      return {
+        hasLayer: Boolean(layer),
+        posClass: Boolean(numEl?.classList.contains('master-pos-bottom-left')),
+        text: numEl ? numEl.textContent : ''
+      };
+    });
+
+    // 2) Modul auswaehlen -> Sperren (#btn-mod-lock) -> Delete blockiert -> Entsperren
+    await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const g = c.getObjects().filter((o) => o && o.type === 'group')[0];
+      if (g) { c.setActiveObject(g); c.renderAll(); }
+    });
+    await page.click('.ed-insp-tab[data-insp-tab="module"]');
+    await page.waitForSelector('#btn-mod-lock', { timeout: 4000 });
+    const countBeforeDel = await page.locator('.ed-live-modules .wysiwyg-module-runtime').count();
+    await page.click('#btn-mod-lock');
+    await page.waitForSelector('.ed-live-stage .ed-mod-locked .ed-mod-lock-badge', { timeout: 4000 });
+    const lockedXDisabled = await page.isDisabled('[data-bound-key="x"]');
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press('Delete');
+    await page.waitForTimeout(120);
+    const countAfterDelWhileLocked = await page.locator('.ed-live-modules .wysiwyg-module-runtime').count();
+    await page.click('#btn-mod-lock');
+    await page.waitForTimeout(100);
+    const unlockedOk = (await page.locator('.ed-live-stage .ed-mod-locked').count()) === 0;
+
+    // 3) Deck-weites Undo/Redo ueber Folienstruktur (#btn-add-slide -> #btn-undo -> #btn-redo)
+    const slidesBeforeAdd = await page.locator('.ed-outline .ed-slide-item').count();
+    await page.click('#btn-add-slide');
+    await page.waitForTimeout(150);
+    const slidesAfterAdd = await page.locator('.ed-outline .ed-slide-item').count();
+    const undoEnabled = !(await page.isDisabled('#btn-undo'));
+    await page.click('#btn-undo');
+    await page.waitForTimeout(150);
+    const slidesAfterUndo = await page.locator('.ed-outline .ed-slide-item').count();
+    await page.click('#btn-redo');
+    await page.waitForTimeout(150);
+    const slidesAfterRedo = await page.locator('.ed-outline .ed-slide-item').count();
+
+    ok('12m: Master-Layout (Position & Foliennummern), Modul-Sperre (Lock) & Deck-weites Undo/Redo',
+      masterRendered.hasLayer && masterRendered.posClass && masterRendered.text.includes('/')
+      && lockedXDisabled && countAfterDelWhileLocked === countBeforeDel && unlockedOk
+      && slidesAfterAdd === slidesBeforeAdd + 1 && undoEnabled
+      && slidesAfterUndo === slidesBeforeAdd && slidesAfterRedo === slidesAfterAdd,
+      JSON.stringify({ masterRendered, lockedXDisabled, countBeforeDel, countAfterDelWhileLocked, unlockedOk, slidesBeforeAdd, slidesAfterAdd, undoEnabled, slidesAfterUndo, slidesAfterRedo }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js

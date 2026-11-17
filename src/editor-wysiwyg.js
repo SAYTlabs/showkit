@@ -35,6 +35,7 @@ import {
   calcScaledDimensions,
   snapshotModule,
   createHistoryState,
+  createDeckUndoManager,
   canUndo,
   canRedo,
   pushHistorySnapshot,
@@ -43,6 +44,7 @@ import {
   cloneModuleForClipboard,
   createPastedModule,
   alignModuleBounds,
+  computeEqualSpacingSnap,
   reorderModuleZ
 } from './wysiwyg/history.js';
 import { loadFabric, createCanvasController } from './wysiwyg/canvas.js';
@@ -80,6 +82,7 @@ export {
   calcScaledDimensions,
   snapshotModule,
   createHistoryState,
+  createDeckUndoManager,
   canUndo,
   canRedo,
   pushHistorySnapshot,
@@ -88,6 +91,7 @@ export {
   cloneModuleForClipboard,
   createPastedModule,
   alignModuleBounds,
+  computeEqualSpacingSnap,
   reorderModuleZ
 };
 
@@ -1075,14 +1079,19 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   })();
 
   const historyBySlide = new Map();
+  const deckUndo = createDeckUndoManager(25);
   const slideKey = (ti = curTopic, si = curSlide) => `${ti}:${si}`;
   const getTopic = (ti = curTopic) => spec.topics[ti] || spec.topics[0];
   const getSlide = (ti = curTopic, si = curSlide) => getTopic(ti)?.slides?.[si] || getTopic(0)?.slides?.[0];
+  const getTotalSlideCount = () => Math.max(1, (spec.topics || []).reduce((a, t) => a + (t.slides?.length || 0), 0));
   const getSlideMeta = () => ({
     topicName: getTopic(curTopic)?.name || `Thema ${curTopic + 1}`,
     topicIndex: curTopic + 1,
     topicCount: Math.max(1, (spec.topics || []).length),
-    theme: spec.theme
+    slideNum: getGlobalSlideIndex(spec, curTopic, curSlide) + 1,
+    totalSlides: getTotalSlideCount(),
+    theme: spec.theme,
+    master: spec.master || null
   });
 
   // Build root layout
@@ -1289,8 +1298,18 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     const hist = historyBySlide.get(slideKey()) || createHistoryState();
     const uBtn = root.querySelector('#btn-undo');
     const rBtn = root.querySelector('#btn-redo');
-    if (uBtn) uBtn.disabled = !canUndo(hist);
-    if (rBtn) rBtn.disabled = !canRedo(hist);
+    if (uBtn) uBtn.disabled = !(deckUndo.canUndo() || canUndo(hist));
+    if (rBtn) rBtn.disabled = !(deckUndo.canRedo() || canRedo(hist));
+  }
+
+  function runDeckUndoable(label, mutatorFn) {
+    syncCanvasToSlide(slideHasEditor);
+    const before = { spec: deepClone(spec), curTopic, curSlide, slideHasEditor };
+    mutatorFn();
+    syncCanvasToSlide(slideHasEditor);
+    const after = { spec: deepClone(spec), curTopic, curSlide, slideHasEditor };
+    deckUndo.pushDeckAction(before, after, label);
+    refreshUndoRedoButtons();
   }
 
   function syncCanvasToSlide(markEditorCoords = false) {
@@ -1306,6 +1325,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     const hist = historyBySlide.get(key) || createHistoryState(50);
     const snap = canvasCtrl.exportSnapshots();
     historyBySlide.set(key, pushHistorySnapshot(hist, snap));
+    deckUndo.pushSlideAction(key);
     setDirty(true);
     refreshUndoRedoButtons();
     refreshPreviewAndStatus();
@@ -1453,8 +1473,21 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     onDistributeModules: (axis) => distributeModulesWithHistory(axis),
     onReorderZ: (id, dir) => reorderModuleZWithHistory(id, dir),
     onDuplicateModule: (id) => duplicateModuleById(id),
-    onDeleteModule: (id) => deleteModuleById(id)
+    onDeleteModule: (id) => deleteModuleById(id),
+    onToggleLockModule: (id) => toggleModuleLock(id)
   });
+
+  function toggleModuleLock(id) {
+    if (!id) return;
+    const item = canvasCtrl.getObjects().find((o) => o.id === id);
+    if (!item) return;
+    const nextLocked = !item.locked;
+    canvasCtrl.setModuleLocked(id, nextLocked);
+    if (nextLocked) slideHasEditor = true;
+    commitSlideHistory(slideHasEditor);
+    refreshInspectorPanel();
+    showToast(nextLocked ? 'Modul gesperrt' : 'Modul entsperrt');
+  }
 
   function alignModuleWithHistory(id, alignKind) {
     if (!id || !alignKind) return;
@@ -1612,128 +1645,155 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       {
         onSelectSlide: selectSlide,
         onAddTopic: () => {
-          spec.topics.push({
-            name: `Thema ${spec.topics.length + 1}`,
-            slides: [{ title: 'Neue Folie', modules: [{ type: 'heading', text: 'Neue Folie', level: 1 }] }]
+          runDeckUndoable('Thema hinzufügen', () => {
+            spec.topics.push({
+              name: `Thema ${spec.topics.length + 1}`,
+              slides: [{ title: 'Neue Folie', modules: [{ type: 'heading', text: 'Neue Folie', level: 1 }] }]
+            });
+            setDirty(true);
+            selectSlide(spec.topics.length - 1, 0);
           });
-          setDirty(true);
-          selectSlide(spec.topics.length - 1, 0);
         },
         onRenameTopic: (ti, nextName, commit = true) => {
           if (!spec.topics[ti]) return;
-          spec.topics[ti].name = nextName || `Thema ${ti + 1}`;
-          if (ti === curTopic) canvasCtrl.updateSlideMeta?.({ topicName: spec.topics[ti].name });
-          setDirty(true);
-          refreshOutlinePanel();
-          if (commit) previewCtrl.refresh();
+          if (commit) {
+            runDeckUndoable('Thema umbenennen', () => {
+              spec.topics[ti].name = nextName || `Thema ${ti + 1}`;
+              if (ti === curTopic) canvasCtrl.updateSlideMeta?.({ topicName: spec.topics[ti].name });
+              setDirty(true);
+              refreshOutlinePanel();
+              previewCtrl.refresh();
+            });
+          } else {
+            spec.topics[ti].name = nextName || `Thema ${ti + 1}`;
+            if (ti === curTopic) canvasCtrl.updateSlideMeta?.({ topicName: spec.topics[ti].name });
+            setDirty(true);
+            refreshOutlinePanel();
+          }
         },
         onMoveTopic: (ti, delta) => {
           const target = ti + delta;
           if (target < 0 || target >= spec.topics.length) return;
-          const [t] = spec.topics.splice(ti, 1);
-          spec.topics.splice(target, 0, t);
-          historyBySlide.clear();
-          setDirty(true);
-          selectSlide(target, 0);
+          runDeckUndoable('Thema verschieben', () => {
+            const [t] = spec.topics.splice(ti, 1);
+            spec.topics.splice(target, 0, t);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(target, 0);
+          });
         },
         onReorderTopic: (fromTi, toIndex) => {
           if (fromTi < 0 || fromTi >= spec.topics.length) return;
           if (fromTi === toIndex || fromTi + 1 === toIndex) return;
-          syncCanvasToSlide(slideHasEditor);
-          const [moved] = spec.topics.splice(fromTi, 1);
-          if (!moved) return;
-          let insertIdx = Number.isFinite(toIndex) ? toIndex : spec.topics.length;
-          if (fromTi < insertIdx) insertIdx -= 1;
-          insertIdx = Math.max(0, Math.min(spec.topics.length, insertIdx));
-          spec.topics.splice(insertIdx, 0, moved);
-          historyBySlide.clear();
-          setDirty(true);
-          selectSlide(insertIdx, 0);
-          showToast('Thema verschoben');
+          runDeckUndoable('Thema umsortieren', () => {
+            const [moved] = spec.topics.splice(fromTi, 1);
+            if (!moved) return;
+            let insertIdx = Number.isFinite(toIndex) ? toIndex : spec.topics.length;
+            if (fromTi < insertIdx) insertIdx -= 1;
+            insertIdx = Math.max(0, Math.min(spec.topics.length, insertIdx));
+            spec.topics.splice(insertIdx, 0, moved);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(insertIdx, 0);
+            showToast('Thema verschoben');
+          });
         },
         onDuplicateTopic: (ti) => {
           const src = spec.topics[ti];
           if (!src) return;
-          const copy = deepClone(src);
-          copy.name = `${copy.name} (Kopie)`;
-          spec.topics.splice(ti + 1, 0, copy);
-          historyBySlide.clear();
-          setDirty(true);
-          selectSlide(ti + 1, 0);
+          runDeckUndoable('Thema duplizieren', () => {
+            const copy = deepClone(src);
+            copy.name = `${copy.name} (Kopie)`;
+            spec.topics.splice(ti + 1, 0, copy);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(ti + 1, 0);
+          });
         },
         onDeleteTopic: (ti) => {
           if (spec.topics.length <= 1) return;
-          spec.topics.splice(ti, 1);
-          historyBySlide.clear();
-          setDirty(true);
-          selectSlide(Math.min(ti, spec.topics.length - 1), 0);
+          runDeckUndoable('Thema löschen', () => {
+            spec.topics.splice(ti, 1);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(Math.min(ti, spec.topics.length - 1), 0);
+          });
         },
         onAddSlideInTopic: (ti) => {
           const t = spec.topics[ti];
           if (!t) return;
-          t.slides.push({
-            title: 'Neue Folie',
-            modules: [{ type: 'heading', text: 'Neue Folie', level: 2 }]
+          runDeckUndoable('Folie hinzufügen', () => {
+            t.slides.push({
+              title: 'Neue Folie',
+              modules: [{ type: 'heading', text: 'Neue Folie', level: 2 }]
+            });
+            setDirty(true);
+            selectSlide(ti, t.slides.length - 1);
           });
-          setDirty(true);
-          selectSlide(ti, t.slides.length - 1);
         },
         onMoveSlide: (ti, si, delta) => {
           const slides = spec.topics[ti]?.slides;
           const target = si + delta;
           if (!slides || target < 0 || target >= slides.length) return;
-          const [s] = slides.splice(si, 1);
-          slides.splice(target, 0, s);
-          historyBySlide.clear();
-          setDirty(true);
-          selectSlide(ti, target);
+          runDeckUndoable('Folie verschieben', () => {
+            const [s] = slides.splice(si, 1);
+            slides.splice(target, 0, s);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(ti, target);
+          });
         },
         onReorderSlide: (fromTi, fromSi, toTi, toIndex) => {
           const srcTopic = spec.topics[fromTi];
           const dstTopic = spec.topics[toTi];
           if (!srcTopic || !dstTopic || !srcTopic.slides?.[fromSi]) return;
           if (fromTi === toTi && (fromSi === toIndex || fromSi + 1 === toIndex)) return;
-          syncCanvasToSlide(slideHasEditor);
-          const [moved] = srcTopic.slides.splice(fromSi, 1);
-          if (!moved) return;
-          let insertIdx = Number.isFinite(toIndex) ? toIndex : dstTopic.slides.length;
-          if (fromTi === toTi && fromSi < insertIdx) insertIdx -= 1;
-          insertIdx = Math.max(0, Math.min(dstTopic.slides.length, insertIdx));
-          dstTopic.slides.splice(insertIdx, 0, moved);
-          if (srcTopic.slides.length === 0 && spec.topics.length > 1) {
-            spec.topics.splice(fromTi, 1);
-          }
-          const nextTi = Math.max(0, spec.topics.indexOf(dstTopic));
-          historyBySlide.clear();
-          setDirty(true);
-          selectSlide(nextTi, insertIdx);
-          showToast('Folie verschoben');
+          runDeckUndoable('Folie umsortieren', () => {
+            const [moved] = srcTopic.slides.splice(fromSi, 1);
+            if (!moved) return;
+            let insertIdx = Number.isFinite(toIndex) ? toIndex : dstTopic.slides.length;
+            if (fromTi === toTi && fromSi < insertIdx) insertIdx -= 1;
+            insertIdx = Math.max(0, Math.min(dstTopic.slides.length, insertIdx));
+            dstTopic.slides.splice(insertIdx, 0, moved);
+            if (srcTopic.slides.length === 0 && spec.topics.length > 1) {
+              spec.topics.splice(fromTi, 1);
+            }
+            const nextTi = Math.max(0, spec.topics.indexOf(dstTopic));
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(nextTi, insertIdx);
+            showToast('Folie verschoben');
+          });
         },
         onDuplicateSlideAt: (ti, si) => {
           const slides = spec.topics[ti]?.slides;
           if (!slides || !slides[si]) return;
-          const copy = deepClone(slides[si]);
-          copy.title = `${copy.title || 'Folie'} (Kopie)`;
-          slides.splice(si + 1, 0, copy);
-          historyBySlide.clear();
-          setDirty(true);
-          selectSlide(ti, si + 1);
+          runDeckUndoable('Folie duplizieren', () => {
+            const copy = deepClone(slides[si]);
+            copy.title = `${copy.title || 'Folie'} (Kopie)`;
+            slides.splice(si + 1, 0, copy);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(ti, si + 1);
+          });
         },
         onDeleteSlideAt: (ti, si) => {
           const slides = spec.topics[ti]?.slides;
           if (!slides) return;
           if (slides.length <= 1 && spec.topics.length <= 1) return;
-          if (slides.length <= 1) {
-            spec.topics.splice(ti, 1);
+          runDeckUndoable('Folie löschen', () => {
+            if (slides.length <= 1) {
+              spec.topics.splice(ti, 1);
+              historyBySlide.clear();
+              setDirty(true);
+              selectSlide(Math.min(ti, spec.topics.length - 1), 0);
+              return;
+            }
+            slides.splice(si, 1);
             historyBySlide.clear();
             setDirty(true);
-            selectSlide(Math.min(ti, spec.topics.length - 1), 0);
-            return;
-          }
-          slides.splice(si, 1);
-          historyBySlide.clear();
-          setDirty(true);
-          selectSlide(ti, Math.min(si, slides.length - 1));
+            selectSlide(ti, Math.min(si, slides.length - 1));
+          });
         }
       }
     );
@@ -1758,6 +1818,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         id: sel.id,
         kind: sel.kind,
         cfg: sel.cfg,
+        locked: Boolean(sel.locked),
         bounds: {
           x: Math.round(sel.fabricObj.left),
           y: Math.round(sel.fabricObj.top),
@@ -1845,6 +1906,21 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           setDirty(true);
           if (commit) previewCtrl.refresh();
         },
+        onUpdateMaster: (nextMaster, commit = true) => {
+          if (commit) {
+            runDeckUndoable('Master-Layout', () => {
+              spec.master = nextMaster ? deepClone(nextMaster) : {};
+              canvasCtrl.updateSlideMeta?.(getSlideMeta());
+            });
+          } else {
+            spec.master = nextMaster ? deepClone(nextMaster) : {};
+            canvasCtrl.updateSlideMeta?.(getSlideMeta());
+          }
+          setDirty(true);
+          refreshOutlinePanel();
+          if (commit) previewCtrl.refresh();
+        },
+        onToggleLockModule: (id) => toggleModuleLock(id),
         onUpdateThemeColor: (key, val, commit) => {
           spec.theme[key] = val;
           canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
@@ -1974,10 +2050,21 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (!id) return;
     const selIds = canvasCtrl.getSelectedIds?.() || [];
     const idsToDelete = selIds.length > 1 && selIds.includes(id) ? selIds.slice() : [id];
+    const objs = canvasCtrl.getObjects();
+    let blockedLocked = 0;
     let removedAny = false;
     idsToDelete.forEach((tid) => {
+      const target = objs.find((o) => o.id === tid);
+      if (target && target.locked) {
+        blockedLocked += 1;
+        return;
+      }
       if (canvasCtrl.removeModuleObject(tid)) removedAny = true;
     });
+    if (blockedLocked > 0 && !removedAny) {
+      showToast('Gesperrtes Modul kann nicht gelöscht werden');
+      return;
+    }
     if (removedAny) {
       commitSlideHistory(slideHasEditor);
       refreshOutlinePanel();
@@ -2006,7 +2093,54 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     }
   }
 
+  function applyDeckUndoSnapshot(snap) {
+    if (!snap || !snap.spec) return;
+    const nextSpec = deepClone(snap.spec);
+    Object.keys(spec).forEach((k) => delete spec[k]);
+    Object.assign(spec, nextSpec);
+    historyBySlide.clear();
+    canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
+    const maxTi = Math.max(0, (spec.topics?.length || 1) - 1);
+    const nextTi = Math.max(0, Math.min(maxTi, snap.curTopic ?? 0));
+    const maxSi = Math.max(0, (spec.topics?.[nextTi]?.slides?.length || 1) - 1);
+    const nextSi = Math.max(0, Math.min(maxSi, snap.curSlide ?? 0));
+    selectSlide(nextTi, nextSi);
+    setDirty(true);
+    refreshUndoRedoButtons();
+  }
+
   function performUndo() {
+    const topAction = deckUndo.peekUndo();
+    if (topAction && topAction.kind === 'deck') {
+      const popped = deckUndo.popUndo();
+      if (popped && popped.before) {
+        applyDeckUndoSnapshot(popped.before);
+        showToast(`Rückgängig: ${popped.label}`);
+        return;
+      }
+    }
+    if (topAction && topAction.kind === 'slide') {
+      const targetKey = topAction.key || slideKey();
+      const targetHist = historyBySlide.get(targetKey);
+      if (targetHist && canUndo(targetHist)) {
+        deckUndo.popUndo();
+        if (targetKey !== slideKey()) {
+          const [tiStr, siStr] = targetKey.split(':');
+          selectSlide(Number(tiStr) || 0, Number(siStr) || 0);
+        }
+        const { state, snapshot } = undoSnapshot(targetHist);
+        historyBySlide.set(targetKey, state);
+        const curSelId = canvasCtrl.getSelectedId();
+        canvasCtrl.restoreSnapshots(snapshot, curSelId);
+        syncCanvasToSlide(slideHasEditor);
+        setDirty(true);
+        refreshUndoRedoButtons();
+        refreshOutlinePanel();
+        refreshInspectorPanel();
+        refreshPreviewAndStatus();
+        return;
+      }
+    }
     const key = slideKey();
     const hist = historyBySlide.get(key);
     if (!hist || !canUndo(hist)) return;
@@ -2023,6 +2157,37 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   }
 
   function performRedo() {
+    const topAction = deckUndo.peekRedo();
+    if (topAction && topAction.kind === 'deck') {
+      const popped = deckUndo.popRedo();
+      if (popped && popped.after) {
+        applyDeckUndoSnapshot(popped.after);
+        showToast(`Wiederhergestellt: ${popped.label}`);
+        return;
+      }
+    }
+    if (topAction && topAction.kind === 'slide') {
+      const targetKey = topAction.key || slideKey();
+      const targetHist = historyBySlide.get(targetKey);
+      if (targetHist && canRedo(targetHist)) {
+        deckUndo.popRedo();
+        if (targetKey !== slideKey()) {
+          const [tiStr, siStr] = targetKey.split(':');
+          selectSlide(Number(tiStr) || 0, Number(siStr) || 0);
+        }
+        const { state, snapshot } = redoSnapshot(targetHist);
+        historyBySlide.set(targetKey, state);
+        const curSelId = canvasCtrl.getSelectedId();
+        canvasCtrl.restoreSnapshots(snapshot, curSelId);
+        syncCanvasToSlide(slideHasEditor);
+        setDirty(true);
+        refreshUndoRedoButtons();
+        refreshOutlinePanel();
+        refreshInspectorPanel();
+        refreshPreviewAndStatus();
+        return;
+      }
+    }
     const key = slideKey();
     const hist = historyBySlide.get(key);
     if (!hist || !canRedo(hist)) return;
@@ -2169,7 +2334,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   function openContextMenu(cx, cy, id) {
     ctxMenu.innerHTML = '';
     if (id) {
+      const targetItem = canvasCtrl.getObjects().find((o) => o.id === id);
       const actions = [
+        { label: targetItem?.locked ? '\uD83D\uDD13 Entsperren' : '\uD83D\uDD12 Sperren', fn: () => toggleModuleLock(id) },
         { label: 'Duplizieren', fn: () => duplicateModuleById(id) },
         { label: 'In den Vordergrund', fn: () => { canvasCtrl.bringToFront(id); commitSlideHistory(slideHasEditor); } },
         { label: 'In den Hintergrund', fn: () => { canvasCtrl.sendToBack(id); commitSlideHistory(slideHasEditor); } },
@@ -2243,24 +2410,28 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
   // Wire toolbar buttons
   root.querySelector('#btn-add-slide').addEventListener('click', () => {
-    const t = getTopic();
-    t.slides.splice(curSlide + 1, 0, {
-      title: 'Neue Folie',
-      modules: [{ type: 'heading', text: 'Neue Folie', level: 2 }]
+    runDeckUndoable('Folie hinzufügen', () => {
+      const t = getTopic();
+      t.slides.splice(curSlide + 1, 0, {
+        title: 'Neue Folie',
+        modules: [{ type: 'heading', text: 'Neue Folie', level: 2 }]
+      });
+      historyBySlide.clear();
+      setDirty(true);
+      selectSlide(curTopic, curSlide + 1);
     });
-    historyBySlide.clear();
-    setDirty(true);
-    selectSlide(curTopic, curSlide + 1);
   });
 
   root.querySelector('#btn-dup-slide').addEventListener('click', () => {
-    const t = getTopic();
-    const copy = deepClone(getSlide());
-    copy.title = `${copy.title || 'Folie'} (Kopie)`;
-    t.slides.splice(curSlide + 1, 0, copy);
-    historyBySlide.clear();
-    setDirty(true);
-    selectSlide(curTopic, curSlide + 1);
+    runDeckUndoable('Folie duplizieren', () => {
+      const t = getTopic();
+      const copy = deepClone(getSlide());
+      copy.title = `${copy.title || 'Folie'} (Kopie)`;
+      t.slides.splice(curSlide + 1, 0, copy);
+      historyBySlide.clear();
+      setDirty(true);
+      selectSlide(curTopic, curSlide + 1);
+    });
   });
 
   root.querySelector('#btn-del-slide').addEventListener('click', () => {
@@ -2269,17 +2440,20 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       showToast('Die letzte verbleibende Folie kann nicht gelöscht werden.');
       return;
     }
-    if (t.slides.length <= 1) {
-      spec.topics.splice(curTopic, 1);
+    runDeckUndoable('Folie löschen', () => {
+      const topicRef = getTopic();
+      if (topicRef.slides.length <= 1) {
+        spec.topics.splice(curTopic, 1);
+        historyBySlide.clear();
+        setDirty(true);
+        selectSlide(Math.min(curTopic, spec.topics.length - 1), 0);
+        return;
+      }
+      topicRef.slides.splice(curSlide, 1);
       historyBySlide.clear();
       setDirty(true);
-      selectSlide(Math.min(curTopic, spec.topics.length - 1), 0);
-      return;
-    }
-    t.slides.splice(curSlide, 1);
-    historyBySlide.clear();
-    setDirty(true);
-    selectSlide(curTopic, Math.min(curSlide, t.slides.length - 1));
+      selectSlide(curTopic, Math.min(curSlide, topicRef.slides.length - 1));
+    });
   });
 
   root.querySelector('#btn-undo').addEventListener('click', performUndo);
@@ -2715,6 +2889,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     Object.keys(spec).forEach((k) => delete spec[k]);
     Object.assign(spec, normalized);
     historyBySlide.clear();
+    deckUndo.clear();
     clearTimeout(autoSaveTimer);
     autoSaveTimer = null;
     setDirty(false);
@@ -2785,29 +2960,32 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     const templated = buildSlideFromAnyTemplate(tplId);
     const tplMeta = SLIDE_TEMPLATES.find((x) => x.id === tplId) || customTemplates.find((x) => x.id === tplId);
     const label = tplMeta?.name || tplId;
-    if (replaceCurrent) {
-      const cur = getSlide();
-      if (cur) {
-        cur.title = templated.title;
-        if (templated.centered) cur.centered = true;
-        else delete cur.centered;
-        if (templated.countUp) cur.countUp = true;
-        else delete cur.countUp;
-        cur.modules = deepClone(templated.modules || []);
-        historyBySlide.clear();
-        setDirty(true);
-        closeTemplateModal();
-        selectSlide(curTopic, curSlide);
-        showToast(`Vorlage "${label}" angewendet`);
-        return;
+    runDeckUndoable(`Vorlage ${label}`, () => {
+      const topicRef = getTopic();
+      if (replaceCurrent) {
+        const cur = getSlide();
+        if (cur) {
+          cur.title = templated.title;
+          if (templated.centered) cur.centered = true;
+          else delete cur.centered;
+          if (templated.countUp) cur.countUp = true;
+          else delete cur.countUp;
+          cur.modules = deepClone(templated.modules || []);
+          historyBySlide.clear();
+          setDirty(true);
+          closeTemplateModal();
+          selectSlide(curTopic, curSlide);
+          showToast(`Vorlage "${label}" angewendet`);
+          return;
+        }
       }
-    }
-    t.slides.splice(curSlide + 1, 0, templated);
-    historyBySlide.clear();
-    setDirty(true);
-    closeTemplateModal();
-    selectSlide(curTopic, curSlide + 1);
-    showToast(`Vorlage "${label}" eingefügt`);
+      topicRef.slides.splice(curSlide + 1, 0, templated);
+      historyBySlide.clear();
+      setDirty(true);
+      closeTemplateModal();
+      selectSlide(curTopic, curSlide + 1);
+      showToast(`Vorlage "${label}" eingefügt`);
+    });
   }
 
   function openTemplateModal() {
@@ -3843,7 +4021,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       canvasCtrl.fitToView();
     } else if (!mod && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       const sel = canvasCtrl.getSelectedModule();
-      if (!sel) return;
+      if (!sel || sel.locked) return;
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;

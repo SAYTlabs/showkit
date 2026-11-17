@@ -509,6 +509,41 @@ html, body {
   transform: none !important;
 }
 
+/* ===== Master-Layout & Branding (.show-master-layer) ===== */
+
+.show-master-layer {
+  position: absolute; inset: 0; pointer-events: none; z-index: 4;
+}
+.show-master-logo {
+  position: absolute; max-width: 140px; max-height: 44px;
+  display: flex; align-items: center;
+}
+.show-master-logo img {
+  max-width: 100%; max-height: 44px; object-fit: contain; display: block;
+}
+.show-master-footer {
+  position: absolute; left: 52px; bottom: 18px;
+  font-size: 12px; color: var(--mut); opacity: 0.84;
+  max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.show-master-num {
+  position: absolute; font-size: 12px; font-weight: 600;
+  color: var(--mut); opacity: 0.88; font-variant-numeric: tabular-nums;
+}
+.master-pos-top-left { top: 18px; left: 52px }
+.master-pos-top-right { top: 18px; right: 52px }
+.master-pos-bottom-left { bottom: 18px; left: 52px }
+.master-pos-bottom-right { bottom: 18px; right: 52px }
+#show:not(.show-fullscreen) #deck .slide .show-master-footer,
+#show:not(.show-fullscreen) #deck .slide .master-pos-bottom-left,
+#show:not(.show-fullscreen) #deck .slide .master-pos-bottom-right {
+  bottom: 62px;
+}
+#show:not(.show-fullscreen) #deck .slide .master-pos-top-left,
+#show:not(.show-fullscreen) #deck .slide .master-pos-top-right {
+  top: 52px;
+}
+
 /* ===== Ein-/Ausblende-Animationen ===== */
 
 @keyframes slideInL { from { opacity: 0; transform: translateX(-60px) } to { opacity: 1; transform: none } }

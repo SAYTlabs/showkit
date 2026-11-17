@@ -6,7 +6,7 @@
 
 import { renderModule } from '../modules.js';
 import { applyTheme } from '../style.js';
-import { renderNotesMarkdown } from '../dom.js';
+import { renderNotesMarkdown, renderMasterLayer } from '../dom.js';
 import { STAGE_WIDTH, STAGE_HEIGHT } from './defaults.js';
 
 const PREVIEW_W = 1280;
@@ -232,6 +232,24 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
   fit.appendChild(h1);
   fit.appendChild(body);
   sec.appendChild(fit);
+  if (spec?.master) {
+    let totalSlides = 0;
+    let slideNum = 1;
+    let pos = 0;
+    topics.forEach((t, tIdx) => {
+      (t?.slides || []).forEach((_, sIdx) => {
+        pos += 1;
+        totalSlides += 1;
+        if (tIdx === topicIdx && sIdx === slideIdx) slideNum = pos;
+      });
+    });
+    const mLayer = renderMasterLayer(spec.master, {
+      slideNum,
+      totalSlides: Math.max(1, totalSlides),
+      isTitleSlide: Boolean(slide.centered)
+    });
+    if (mLayer) sec.appendChild(mLayer);
+  }
   return sec;
 }
 

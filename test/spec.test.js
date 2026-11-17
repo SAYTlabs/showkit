@@ -576,6 +576,48 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
     parsedStepArgs.stepSlides === true && parsedStepArgs.pdf === 'out.pdf');
 }
 
+/* ------------------------------------------------ Master-Layout (spec.master) */
+{
+  const masterSpec = {
+    master: {
+      showSlideNumbers: true,
+      slideNumberPos: 'bottom-left',
+      footerText: 'ACME Corp',
+      logoSrc: 'assets/logo.png',
+      logoPos: 'top-right',
+      hideOnTitleSlides: true
+    },
+    topics: [{
+      name: 'M',
+      slides: [
+        { title: 'Titel', centered: true, modules: [{ type: 'heading', text: 'Hallo' }] },
+        { title: 'Content', modules: [{ type: 'paragraph', html: 'Inhalt' }] }
+      ]
+    }]
+  };
+  const masterBadSpec = {
+    master: { slideNumberPos: 'middle-nowhere' },
+    topics: [{ name: 'M', slides: [{ title: 'X', modules: [] }] }]
+  };
+  A('master Spec validiert Ecken-Positionen sauber',
+    validateSpec(masterSpec).length === 0
+    && validateSpec(masterBadSpec).some((e) => e.includes('master.slideNumberPos')));
+
+  const mShow = renderSpec(masterSpec);
+  mShow.mount(mkEl('div'));
+  const titleSec = mShow.topics[0].slides[0].sec;
+  const contentSec = mShow.topics[0].slides[1].sec;
+  const hasMasterLayerOnContent = contentSec.children.some((c) => c._class && c._class.has('show-master-layer'));
+  const masterNumNode = contentSec.children
+    .find((c) => c._class && c._class.has('show-master-layer'))
+    ?.children.find((c) => c._class && c._class.has('show-master-num'));
+  const titleHiddenMaster = !titleSec.children.some((c) => c._class && c._class.has('show-master-layer'));
+  A('renderSpec erzeugt .show-master-layer mit Foliennummern und blendet Titelfolie aus',
+    titleHiddenMaster && hasMasterLayerOnContent
+    && masterNumNode && masterNumNode._class.has('master-pos-bottom-left') && masterNumNode.textContent === '2 / 2');
+  mShow.dispose();
+}
+
 /* ------------------------------------------------ Zusammenfassung */
 
 console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');

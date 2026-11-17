@@ -22,9 +22,11 @@ import {
   deepClone,
   alignModuleBounds,
   distributeModuleBounds,
-  reorderModuleZ
+  reorderModuleZ,
+  computeEqualSpacingSnap
 } from './history.js';
 import { renderModule } from '../modules.js';
+import { renderMasterLayer } from '../dom.js';
 import { THEME_DEFAULTS, applyTheme } from '../style.js';
 import { openChartStudioOverlay } from './chart-overlay.js';
 
@@ -1257,6 +1259,34 @@ const LIVE_STAGE_CSS = `
     border: 1px solid rgba(56, 189, 248, 0.55); border-radius: 999px;
     padding: 1px 6px; font-size: 10px; font-weight: 700; pointer-events: none;
   }
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime.ed-mod-locked {
+    outline: 1px dashed rgba(251, 191, 36, 0.65);
+  }
+  .ed-mod-lock-badge {
+    position: absolute; top: 4px; left: 4px; z-index: 6;
+    background: rgba(15, 23, 42, 0.9); color: #fbbf24;
+    border: 1px solid rgba(251, 191, 36, 0.55); border-radius: 999px;
+    padding: 1px 6px; font-size: 10px; font-weight: 700; pointer-events: none;
+  }
+  .ed-spacing-layer {
+    position: absolute; inset: 0; pointer-events: none;
+  }
+  .ed-spacing-ind {
+    position: absolute; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ed-spacing-ind.x {
+    border-top: 1px dashed #22d3ee; height: 0;
+  }
+  .ed-spacing-ind.y {
+    border-left: 1px dashed #22d3ee; width: 0;
+  }
+  .ed-spacing-badge {
+    background: #0284c7; color: #ffffff;
+    font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+    padding: 1px 4px; border-radius: 4px; white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
   .ed-stage-shell .canvas-container {
     position: relative !important; z-index: 3; border: 1px solid #334155;
     border-radius: 6px; overflow: hidden;
@@ -1414,7 +1444,8 @@ export function createCanvasController(opts = {}) {
     onDeleteModule: typeof opts.onDeleteModule === 'function',
     onInlineEdit: typeof opts.onInlineEdit === 'function',
     onSlideTitleEdit: typeof opts.onSlideTitleEdit === 'function',
-    onLiveBounds: typeof opts.onLiveBounds === 'function'
+    onLiveBounds: typeof opts.onLiveBounds === 'function',
+    onToggleLockModule: typeof opts.onToggleLockModule === 'function'
   };
   const callbacks = {
     onSelect: opts.onSelect || (() => {}),
@@ -1430,7 +1461,8 @@ export function createCanvasController(opts = {}) {
     onDeleteModule: opts.onDeleteModule || (() => {}),
     onInlineEdit: opts.onInlineEdit || (() => {}),
     onSlideTitleEdit: opts.onSlideTitleEdit || (() => {}),
-    onLiveBounds: opts.onLiveBounds || (() => {})
+    onLiveBounds: opts.onLiveBounds || (() => {}),
+    onToggleLockModule: opts.onToggleLockModule || (() => {})
   };
 
   let areaEl = null;
@@ -1440,6 +1472,7 @@ export function createCanvasController(opts = {}) {
   let gridOverlayEl = null;
   let snapLineXEl = null;
   let snapLineYEl = null;
+  let spacingLayerEl = null;
   let titlePillEl = null;
   let floatToolbarEl = null;
   let inlineOverlayEl = null;
@@ -1468,7 +1501,7 @@ export function createCanvasController(opts = {}) {
   };
   let currentSlideTitle = 'Ohne Titel';
   let currentSlideCentered = false;
-  let currentMeta = { topicName: 'Thema', topicIndex: 1, topicCount: 1, theme: null };
+  let currentMeta = { topicName: 'Thema', topicIndex: 1, topicCount: 1, slideNum: 1, totalSlides: 1, theme: null, master: null };
   let headerEl = null;
   let nextId = 1;
   let isPanning = false;
@@ -1583,6 +1616,13 @@ export function createCanvasController(opts = {}) {
         node.textContent = `${MODULE_NAMES[item.kind] || item.kind}: ${err.message}`;
       }
       wrap.appendChild(node);
+      if (item.locked) {
+        wrap.classList.add('ed-mod-locked');
+        const lBadge = document.createElement('span');
+        lBadge.className = 'ed-mod-lock-badge';
+        lBadge.textContent = '\uD83D\uDD12 Gesperrt';
+        wrap.appendChild(lBadge);
+      }
       if (Number(item.cfg?.step) > 0) {
         const badge = document.createElement('span');
         badge.className = 'ed-mod-step-badge';
@@ -1596,6 +1636,14 @@ export function createCanvasController(opts = {}) {
     body.appendChild(stage);
     fit.append(header, body);
     sec.appendChild(fit);
+    if (currentMeta.master) {
+      const mLayer = renderMasterLayer(currentMeta.master, {
+        slideNum: currentMeta.slideNum || 1,
+        totalSlides: currentMeta.totalSlides || 1,
+        isTitleSlide: currentSlideCentered
+      });
+      if (mLayer) sec.appendChild(mLayer);
+    }
     liveStageEl.appendChild(sec);
     syncMultiSelectVisuals();
   }
@@ -1630,6 +1678,13 @@ export function createCanvasController(opts = {}) {
     }
     wrap.innerHTML = '';
     wrap.appendChild(node);
+    wrap.classList.toggle('ed-mod-locked', Boolean(item.locked));
+    if (item.locked) {
+      const lBadge = document.createElement('span');
+      lBadge.className = 'ed-mod-lock-badge';
+      lBadge.textContent = '\uD83D\uDD12 Gesperrt';
+      wrap.appendChild(lBadge);
+    }
     if (Number(item.cfg?.step) > 0) {
       const badge = document.createElement('span');
       badge.className = 'ed-mod-step-badge';
@@ -1716,6 +1771,15 @@ export function createCanvasController(opts = {}) {
         if (sBtn) sBtn.classList.toggle('active', hasDecorationToken(item.cfg, 'line-through'));
       }
     }
+    const lockBtn = floatToolbarEl.querySelector('[data-action="lock"]');
+    if (lockBtn) {
+      lockBtn.classList.toggle('active', Boolean(item.locked));
+      lockBtn.textContent = item.locked ? '\uD83D\uDD12' : '\uD83D\uDD13';
+      lockBtn.title = item.locked ? 'Modul entsperren' : 'Modul sperren';
+    }
+    floatToolbarEl.querySelectorAll('[data-action^="align:"], [data-action="del"]').forEach((btn) => {
+      btn.disabled = Boolean(item.locked);
+    });
 
     const dims = calcScaledDimensions(item.fabricObj);
     const modLeft = (item.fabricObj.left ?? 0) * zoom;
@@ -1897,6 +1961,7 @@ export function createCanvasController(opts = {}) {
   }
 
   function openInlineModuleEditor(item) {
+    if (item && item.locked) return false;
     if (item && item.kind === 'chart') {
       return openChartEditorByItem(item);
     }
@@ -2356,6 +2421,35 @@ export function createCanvasController(opts = {}) {
   function clearSnapLines() {
     if (snapLineXEl) snapLineXEl.style.display = 'none';
     if (snapLineYEl) snapLineYEl.style.display = 'none';
+    if (spacingLayerEl) spacingLayerEl.innerHTML = '';
+  }
+
+  function showSpacingGuides(guides = []) {
+    if (!spacingLayerEl) return;
+    spacingLayerEl.innerHTML = '';
+    if (!guides.length) return;
+    guides.forEach((g) => {
+      const ind = document.createElement('div');
+      ind.className = 'ed-spacing-ind ' + g.axis;
+      if (g.axis === 'x') {
+        const left = Math.min(g.x1, g.x2);
+        const w = Math.max(2, Math.abs(g.x2 - g.x1));
+        ind.style.left = Math.round(left) + 'px';
+        ind.style.top = Math.round(g.y) + 'px';
+        ind.style.width = Math.round(w) + 'px';
+      } else {
+        const top = Math.min(g.y1, g.y2);
+        const h = Math.max(2, Math.abs(g.y2 - g.y1));
+        ind.style.left = Math.round(g.x) + 'px';
+        ind.style.top = Math.round(top) + 'px';
+        ind.style.height = Math.round(h) + 'px';
+      }
+      const badge = document.createElement('span');
+      badge.className = 'ed-spacing-badge';
+      badge.textContent = `${Math.round(g.gap)} px`;
+      ind.appendChild(badge);
+      spacingLayerEl.appendChild(ind);
+    });
   }
 
   function showSnapLines(xs, ys) {
@@ -2535,10 +2629,30 @@ export function createCanvasController(opts = {}) {
       }
     }
 
+    let spacingGuides = [];
+    if (!multiDragOrigin && objects.length >= 3) {
+      const siblingBoxes = [];
+      for (const other of objects) {
+        if (other.fabricObj === obj) continue;
+        const od = calcScaledDimensions(other.fabricObj);
+        siblingBoxes.push({ x: other.fabricObj.left ?? 0, y: other.fabricObj.top ?? 0, w: od.w, h: od.h });
+      }
+      const spSnap = computeEqualSpacingSnap({ x: snapX, y: snapY, w, h }, siblingBoxes, Math.min(8, thresh));
+      if (spSnap.x !== null && (guideX.length === 0 || Math.abs(spSnap.x - left) < bestDx)) {
+        snapX = spSnap.x;
+        spacingGuides.push(...spSnap.guides.filter((g) => g.axis === 'x'));
+      }
+      if (spSnap.y !== null && (guideY.length === 0 || Math.abs(spSnap.y - top) < bestDy)) {
+        snapY = spSnap.y;
+        spacingGuides.push(...spSnap.guides.filter((g) => g.axis === 'y'));
+      }
+    }
+
     const finalLeft = Math.round(snapX);
     const finalTop = Math.round(snapY);
     obj.set({ left: finalLeft, top: finalTop });
     showSnapLines(guideX, guideY);
+    showSpacingGuides(spacingGuides);
     if (item) {
       syncLiveModuleRect(item, true);
       if (multiDragOrigin && multiDragOrigin.primaryId === item.id && selectedIds.size > 1) {
@@ -2666,6 +2780,7 @@ export function createCanvasController(opts = {}) {
       { action: 'dist:vertical', icon: 'distVert', label: 'Verteilen V', title: 'Module vertikal gleichmäßig verteilen' },
       { action: 'z:front', label: 'Vor', title: 'In den Vordergrund' },
       { action: 'z:back', label: 'Zurück', title: 'In den Hintergrund' },
+      { action: 'lock', label: '\uD83D\uDD13', title: 'Modul sperren / entsperren' },
       { action: 'dup', label: 'Duplizieren', title: 'Modul duplizieren' },
       { action: 'del', label: 'Löschen', title: 'Modul löschen', danger: true }
     ];
@@ -2703,6 +2818,12 @@ export function createCanvasController(opts = {}) {
           if (hasCallback.onReorderZ) callbacks.onReorderZ(selectedId, dir);
           else {
             if (reorderZ(selectedId, dir)) callbacks.onChange({ reason: 'zorder', id: selectedId });
+          }
+        } else if (b.action === 'lock') {
+          if (hasCallback.onToggleLockModule) callbacks.onToggleLockModule(selectedId);
+          else {
+            const cur = objects.find((o) => o.id === selectedId);
+            if (cur) setModuleLocked(selectedId, !cur.locked);
           }
         } else if (b.action === 'dup') {
           if (hasCallback.onDuplicateModule) callbacks.onDuplicateModule(selectedId);
@@ -2778,7 +2899,9 @@ export function createCanvasController(opts = {}) {
     snapLineXEl.className = 'ed-snap-line-x';
     snapLineYEl = document.createElement('div');
     snapLineYEl.className = 'ed-snap-line-y';
-    guideLayerEl.append(gridOverlayEl, snapLineXEl, snapLineYEl);
+    spacingLayerEl = document.createElement('div');
+    spacingLayerEl.className = 'ed-spacing-layer';
+    guideLayerEl.append(gridOverlayEl, snapLineXEl, snapLineYEl, spacingLayerEl);
 
     floatToolbarEl = buildFloatToolbar();
 
@@ -3095,6 +3218,21 @@ export function createCanvasController(opts = {}) {
     updateFloatToolbar();
   }
 
+  function applyLockToFabricObj(item) {
+    if (!item || !item.fabricObj) return;
+    const lck = Boolean(item.locked);
+    item.fabricObj.set({
+      lockMovementX: lck,
+      lockMovementY: lck,
+      lockScalingX: lck,
+      lockScalingY: lck,
+      hasControls: !lck,
+      borderDashArray: lck ? [3, 3] : null,
+      borderColor: lck ? '#fbbf24' : '#38bdf8'
+    });
+    item.fabricObj.setCoords();
+  }
+
   function loadSlide(slide, colors, meta = null) {
     if (colors) themeColors = colors;
     if (meta && typeof meta === 'object') {
@@ -3102,7 +3240,10 @@ export function createCanvasController(opts = {}) {
         topicName: meta.topicName ?? currentMeta.topicName ?? 'Thema',
         topicIndex: meta.topicIndex ?? currentMeta.topicIndex ?? 1,
         topicCount: meta.topicCount ?? currentMeta.topicCount ?? 1,
-        theme: meta.theme !== undefined ? meta.theme : currentMeta.theme
+        slideNum: meta.slideNum ?? currentMeta.slideNum ?? 1,
+        totalSlides: meta.totalSlides ?? currentMeta.totalSlides ?? 1,
+        theme: meta.theme !== undefined ? meta.theme : currentMeta.theme,
+        master: meta.master !== undefined ? meta.master : currentMeta.master
       };
     }
     currentSlideTitle = slide?.title || 'Ohne Titel';
@@ -3123,9 +3264,12 @@ export function createCanvasController(opts = {}) {
           if (k !== 'type' && k !== '_editor') cfg[k] = deepClone(m[k]);
         }
         const box = layout[i];
+        const isLocked = Boolean(m?._editor?.locked);
         const group = createLiveModuleHandle(fabricLib, m.type, box.w, box.h, themeColors, { left: box.x, top: box.y });
+        const entry = { id: genId(), kind: m.type, cfg, locked: isLocked, fabricObj: group };
+        if (isLocked) applyLockToFabricObj(entry);
         canvas.add(group);
-        objects.push({ id: genId(), kind: m.type, cfg, fabricObj: group });
+        objects.push(entry);
       });
     });
 
@@ -3142,7 +3286,10 @@ export function createCanvasController(opts = {}) {
     if (meta.topicName !== undefined) currentMeta.topicName = meta.topicName;
     if (meta.topicIndex !== undefined) currentMeta.topicIndex = meta.topicIndex;
     if (meta.topicCount !== undefined) currentMeta.topicCount = meta.topicCount;
+    if (meta.slideNum !== undefined) currentMeta.slideNum = meta.slideNum;
+    if (meta.totalSlides !== undefined) currentMeta.totalSlides = meta.totalSlides;
     if (meta.theme !== undefined) currentMeta.theme = meta.theme;
+    if (meta.master !== undefined) currentMeta.master = meta.master;
     renderLiveStage();
   }
 
@@ -3154,10 +3301,13 @@ export function createCanvasController(opts = {}) {
         if (!s || !MODULE_SIZES[s.kind]) return;
         const ed = s._editor || { x: 40, y: 40, w: MODULE_SIZES[s.kind].w, h: MODULE_SIZES[s.kind].h };
         const cfg = deepClone(s.cfg || getDefaultConfig(s.kind));
+        const isLocked = Boolean(s?.locked || ed?.locked);
         const group = createLiveModuleHandle(fabricLib, s.kind, ed.w, ed.h, themeColors, { left: ed.x, top: ed.y });
-        canvas.add(group);
         const id = s.id || genId();
-        objects.push({ id, kind: s.kind, cfg, fabricObj: group });
+        const entry = { id, kind: s.kind, cfg, locked: isLocked, fabricObj: group };
+        if (isLocked) applyLockToFabricObj(entry);
+        canvas.add(group);
+        objects.push(entry);
       });
     });
     drawGrid();
@@ -3177,13 +3327,15 @@ export function createCanvasController(opts = {}) {
     const y = Math.round(editorBounds?.y ?? (60 + (objects.length % 5) * 20));
     const w = Math.max(40, Math.round(editorBounds?.w ?? defSize.w));
     const h = Math.max(28, Math.round(editorBounds?.h ?? defSize.h));
+    const isLocked = Boolean(editorBounds?.locked);
     const cleanCfg = deepClone(cfg || getDefaultConfig(kind));
 
     const id = customId || genId();
     const item = withSuppressedSelection(() => {
       const group = createLiveModuleHandle(fabricLib, kind, w, h, themeColors, { left: x, top: y });
+      const entry = { id, kind, cfg: cleanCfg, locked: isLocked, fabricObj: group };
+      if (isLocked) applyLockToFabricObj(entry);
       canvas.add(group);
-      const entry = { id, kind, cfg: cleanCfg, fabricObj: group };
       objects.push(entry);
       selectedId = id;
       selectedIds.clear();
@@ -3195,6 +3347,18 @@ export function createCanvasController(opts = {}) {
     canvas.renderAll();
     updateFloatToolbar();
     callbacks.onSelect(item);
+    return item;
+  }
+
+  function setModuleLocked(id, lockedVal) {
+    const item = objects.find((o) => o.id === id);
+    if (!item || !canvas) return null;
+    item.locked = Boolean(lockedVal);
+    applyLockToFabricObj(item);
+    refreshSingleLiveModule(item);
+    canvas.renderAll();
+    updateFloatToolbar();
+    if (selectedId === id) callbacks.onSelect(item);
     return item;
   }
 
@@ -3216,6 +3380,7 @@ export function createCanvasController(opts = {}) {
         const prevObj = item.fabricObj;
         const rebuilt = createLiveModuleHandle(fabricLib, item.kind, w, h, themeColors, { left, top });
         item.fabricObj = rebuilt;
+        if (item.locked) applyLockToFabricObj(item);
         canvas.remove(prevObj);
         canvas.add(rebuilt);
         if (stackIdx >= gridLines.length) canvas.moveTo(rebuilt, stackIdx);
@@ -3325,13 +3490,13 @@ export function createCanvasController(opts = {}) {
 
   function alignModule(id, alignKind) {
     const item = objects.find((o) => o.id === id);
-    if (!item || !canvas) return null;
+    if (!item || !canvas || item.locked) return null;
     const targetIds = (selectedIds.size > 1 && selectedIds.has(id))
       ? Array.from(selectedIds)
       : [id];
     targetIds.forEach((tid) => {
       const tItem = objects.find((o) => o.id === tid);
-      if (!tItem) return;
+      if (!tItem || tItem.locked) return;
       const dims = calcScaledDimensions(tItem.fabricObj);
       const next = alignModuleBounds(
         { x: Math.round(tItem.fabricObj.left ?? 0), y: Math.round(tItem.fabricObj.top ?? 0), w: dims.w, h: dims.h },
@@ -3402,13 +3567,14 @@ export function createCanvasController(opts = {}) {
     return objects.map((o) => {
       const dims = calcScaledDimensions(o.fabricObj);
       const out = { type: o.kind, ...deepClone(o.cfg) };
-      if (includeEditorCoords) {
+      if (includeEditorCoords || o.locked) {
         out._editor = {
           x: Math.round(o.fabricObj.left),
           y: Math.round(o.fabricObj.top),
           w: Math.max(40, dims.w),
           h: Math.max(28, dims.h)
         };
+        if (o.locked) out._editor.locked = true;
       }
       return out;
     });
@@ -3417,17 +3583,21 @@ export function createCanvasController(opts = {}) {
   function exportSnapshots() {
     return objects.map((o) => {
       const dims = calcScaledDimensions(o.fabricObj);
-      return {
+      const ed = {
+        x: Math.round(o.fabricObj.left),
+        y: Math.round(o.fabricObj.top),
+        w: Math.max(40, dims.w),
+        h: Math.max(28, dims.h)
+      };
+      if (o.locked) ed.locked = true;
+      const snap = {
         id: o.id,
         kind: o.kind,
         cfg: deepClone(o.cfg),
-        _editor: {
-          x: Math.round(o.fabricObj.left),
-          y: Math.round(o.fabricObj.top),
-          w: Math.max(40, dims.w),
-          h: Math.max(28, dims.h)
-        }
+        _editor: ed
       };
+      if (o.locked) snap.locked = true;
+      return snap;
     });
   }
 
@@ -3530,6 +3700,7 @@ export function createCanvasController(opts = {}) {
     gridOverlayEl = null;
     snapLineXEl = null;
     snapLineYEl = null;
+    spacingLayerEl = null;
     titlePillEl = null;
     floatToolbarEl = null;
     isInteracting = false;
@@ -3541,6 +3712,7 @@ export function createCanvasController(opts = {}) {
     updateSlideMeta,
     restoreSnapshots,
     addModuleObject,
+    setModuleLocked,
     updateModuleVisual,
     removeModuleObject,
     selectModuleById,
