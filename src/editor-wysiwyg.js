@@ -56,6 +56,8 @@ import {
 } from './wysiwyg/inspector.js';
 import { createPreviewController, getGlobalSlideIndex, renderSlideMiniPreview } from './wysiwyg/preview.js';
 import { START_SCREEN_CSS, createStartScreenController } from './wysiwyg/startscreen.js';
+import { parseMarkdownToSpec } from './wysiwyg/markdown-import.js';
+import { findInDeckSpec, replaceInDeckSpec, filterCommandActions } from './wysiwyg/command-tools.js';
 
 export {
   STAGE_WIDTH,
@@ -831,6 +833,42 @@ const EDITOR_CSS = `
     border: 1px solid #1e293b; border-radius: 8px; font-size: 12px; line-height: 1.5;
   }
 
+  .ed-cmd-modal { width: min(640px, 94vw); max-height: 78vh; }
+  .ed-cmd-search {
+    width: 100%; background: #070d1a; color: #f8fafc; border: 1px solid #334155;
+    border-radius: 8px; padding: 9px 12px; font-size: 14px; outline: none; margin-bottom: 10px;
+  }
+  .ed-cmd-search:focus { border-color: #38bdf8; }
+  .ed-cmd-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
+  .ed-cmd-item {
+    width: 100%; text-align: left; background: #131d31; border: 1px solid #1e293b;
+    border-radius: 7px; padding: 8px 11px; color: #e2e8f0; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px;
+  }
+  .ed-cmd-item:hover, .ed-cmd-item.active {
+    background: #17243d; border-color: #38bdf8; color: #ffffff;
+  }
+  .ed-cmd-cat { font-size: 10.5px; color: #38bdf8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+
+  .ed-find-modal { width: min(680px, 94vw); max-height: 82vh; }
+  .ed-find-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .ed-find-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .ed-find-hits { display: flex; flex-direction: column; gap: 5px; max-height: 44vh; overflow-y: auto; }
+  .ed-find-hit {
+    width: 100%; text-align: left; background: #131d31; border: 1px solid #1e293b;
+    border-radius: 7px; padding: 7px 10px; color: #cbd5e1; cursor: pointer;
+    display: flex; flex-direction: column; gap: 3px; font-size: 12px;
+  }
+  .ed-find-hit:hover, .ed-find-hit.active { border-color: #38bdf8; background: #17243d; color: #ffffff; }
+  .ed-find-hit-meta { font-size: 11px; color: #38bdf8; font-weight: 600; }
+
+  .ed-md-modal { width: min(740px, 94vw); max-height: 86vh; }
+  .ed-md-textarea {
+    width: 100%; min-height: 220px; background: #070d1a; color: #e2e8f0;
+    border: 1px solid #334155; border-radius: 8px; padding: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; resize: vertical;
+  }
+
   .ed-help-list { display: flex; flex-direction: column; gap: 6px; }
   .ed-help-row {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -1133,6 +1171,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <button type="button" id="btn-del-slide" class="ed-btn danger" title="Aktuelle Folie löschen">Löschen</button>
         <div class="ed-sep"></div>
         <button type="button" id="btn-notes-toggle" class="ed-btn active" title="Sprechernotizen unter der Folie ein-/ausblenden (N)">📝 Notizen</button>
+        <div class="ed-sep"></div>
+        <button type="button" id="btn-cmd-palette" class="ed-btn" title="Befehlspalette öffnen (Ctrl/Cmd+K)">⌘K Befehle</button>
+        <button type="button" id="btn-find-replace" class="ed-btn" title="Suchen &amp; Ersetzen im gesamten Deck (Ctrl/Cmd+Shift+F)">🔍 Suchen</button>
+        <button type="button" id="btn-import-md" class="ed-btn" title="Markdown (.md) importieren">📄 .md Import</button>
         <div class="ed-spacer"></div>
         <button type="button" id="btn-grid" class="ed-btn active" title="Raster anzeigen (G)">Raster</button>
         <button type="button" id="btn-snap" class="ed-btn active" title="Einrasten (S)">Snap</button>
@@ -1203,6 +1245,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     <div id="template-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="git-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="help-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
+    <div id="cmd-palette-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
+    <div id="find-replace-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
+    <div id="md-import-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
   `;
 
   document.body.innerHTML = '';
@@ -1251,6 +1296,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const templateModalEl = root.querySelector('#template-modal');
   const gitModalEl = root.querySelector('#git-modal');
   const helpModalEl = root.querySelector('#help-modal');
+  const cmdPaletteModalEl = root.querySelector('#cmd-palette-modal');
+  const findReplaceModalEl = root.querySelector('#find-replace-modal');
+  const mdImportModalEl = root.querySelector('#md-import-modal');
   const btnAutoSave = root.querySelector('#btn-autosave');
 
   function updateDeckBadge(meta = deckMeta) {
@@ -1439,8 +1487,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     onContextMenu: (cx, cy, id) => {
       openContextMenu(cx, cy, id);
     },
-    onDropModule: (kind, x, y) => {
-      addModuleAt(kind, x, y);
+    onDropModule: (kind, x, y, cfgOverride) => {
+      addModuleAt(kind, x, y, cfgOverride);
     },
     onDoubleClick: (item) => {
       if (!item) return;
@@ -2855,6 +2903,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     onLocalFallbackSpec: (nextSpec, nextMeta) => {
       applyLoadedSpec(nextSpec, { resetPosition: true, nextDeckMeta: nextMeta });
     },
+    onOpenMarkdownImport: () => {
+      openMdImportModal();
+    },
     showToast
   });
 
@@ -2862,11 +2913,35 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     startScreenCtrl.close();
   }
 
+  function closeCommandPaletteModal() {
+    if (!cmdPaletteModalEl) return;
+    cmdPaletteModalEl.classList.remove('open');
+    cmdPaletteModalEl.setAttribute('aria-hidden', 'true');
+    cmdPaletteModalEl.innerHTML = '';
+  }
+
+  function closeFindReplaceModal() {
+    if (!findReplaceModalEl) return;
+    findReplaceModalEl.classList.remove('open');
+    findReplaceModalEl.setAttribute('aria-hidden', 'true');
+    findReplaceModalEl.innerHTML = '';
+  }
+
+  function closeMdImportModal() {
+    if (!mdImportModalEl) return;
+    mdImportModalEl.classList.remove('open');
+    mdImportModalEl.setAttribute('aria-hidden', 'true');
+    mdImportModalEl.innerHTML = '';
+  }
+
   function closeAllDialogs() {
     closeStartModal();
     closeTemplateModal();
     closeGitModal();
     closeHelpModal();
+    closeCommandPaletteModal();
+    closeFindReplaceModal();
+    closeMdImportModal();
   }
 
   function isAnyDialogOpen() {
@@ -2874,11 +2949,17 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       startModalEl?.classList.contains('open') ||
       templateModalEl?.classList.contains('open') ||
       gitModalEl?.classList.contains('open') ||
-      helpModalEl?.classList.contains('open')
+      helpModalEl?.classList.contains('open') ||
+      cmdPaletteModalEl?.classList.contains('open') ||
+      findReplaceModalEl?.classList.contains('open') ||
+      mdImportModalEl?.classList.contains('open')
     );
   }
 
   root.querySelector('#btn-start-screen')?.addEventListener('click', () => startScreenCtrl.open());
+  root.querySelector('#btn-cmd-palette')?.addEventListener('click', () => openCommandPaletteModal());
+  root.querySelector('#btn-find-replace')?.addEventListener('click', () => openFindReplaceModal());
+  root.querySelector('#btn-import-md')?.addEventListener('click', () => openMdImportModal());
 
   function applyLoadedSpec(nextRawSpec, opts = {}) {
     const resetPosition = !!(opts && opts.resetPosition);
@@ -3848,6 +3929,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     list.className = 'ed-help-list';
 
     const shortcuts = [
+      ['Ctrl / Cmd + K', 'Befehlspalette öffnen (Folien, Bausteine, Export)'],
+      ['Ctrl / Cmd + Shift + F', 'Deck-weites Suchen & Ersetzen'],
       ['Ctrl / Cmd + S', 'Deck speichern'],
       ['Ctrl / Cmd + Z', 'Rückgängig (Undo)'],
       ['Ctrl / Cmd + Shift + Z', 'Wiederherstellen (Redo)'],
@@ -3890,6 +3973,452 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     helpModalEl.setAttribute('aria-hidden', 'false');
   }
 
+  function openCommandPaletteModal() {
+    closePopups();
+    closeAllDialogs();
+    if (!cmdPaletteModalEl) return;
+
+    syncCanvasToSlide(slideHasEditor);
+    const actions = [];
+    (spec.topics || []).forEach((t, ti) => {
+      (t.slides || []).forEach((sl, si) => {
+        actions.push({
+          id: `go:${ti}:${si}`,
+          category: 'Folie',
+          title: `Gehe zu: ${t.name || `Thema ${ti + 1}`} / ${sl.title || `Folie ${si + 1}`}`,
+          keywords: `${t.name || ''} ${sl.title || ''} slide ${si + 1}`,
+          run: () => selectSlide(ti, si)
+        });
+      });
+    });
+    MODULE_KINDS.forEach((kind) => {
+      actions.push({
+        id: `add:${kind}`,
+        category: 'Baustein',
+        title: `Einfügen: ${MODULE_NAMES[kind] || kind}`,
+        keywords: `${kind} ${MODULE_NAMES[kind] || ''}`,
+        run: () => addModuleAt(kind)
+      });
+    });
+    actions.push(
+      { id: 'act:template', category: 'Aktion', title: 'Folienvorlage anwenden (T)', keywords: 'template vorlage', run: () => openTemplateModal() },
+      {
+        id: 'act:gallery',
+        category: 'Aktion',
+        title: 'Diagramm-Galerie öffnen (12 Typen)',
+        keywords: 'chart diagramm plot galerie',
+        run: () => openChartGalleryModal({
+          mode: 'insert',
+          onSelect: (k, c) => addModuleAt('chart', undefined, undefined, { kind: k, cfg: c, legend: [] })
+        })
+      },
+      {
+        id: 'act:master',
+        category: 'Aktion',
+        title: 'Master & Branding bearbeiten (Foliennummern, Logo, Footer)',
+        keywords: 'master branding footer logo seitenzahl',
+        run: () => { inspectorTab = 'deck'; refreshInspectorPanel(); }
+      },
+      { id: 'act:find', category: 'Aktion', title: 'Suchen & Ersetzen im gesamten Deck (Cmd+Shift+F)', keywords: 'find replace suchen ersetzen', run: () => openFindReplaceModal() },
+      { id: 'act:md-import', category: 'Aktion', title: 'Markdown-Datei (.md) importieren', keywords: 'markdown md import', run: () => openMdImportModal() },
+      { id: 'act:present', category: 'Aktion', title: 'Präsentieren im Browser starten', keywords: 'present play fullscreen', run: () => root.querySelector('#btn-present')?.click() },
+      { id: 'act:presenter', category: 'Aktion', title: 'Referentenansicht öffnen (R)', keywords: 'presenter referent timer notizen', run: () => previewCtrl.openModal('presenter') },
+      { id: 'act:save', category: 'Aktion', title: 'Deck speichern (Cmd+S)', keywords: 'save speichern', run: () => saveDeck() },
+      { id: 'act:export-html', category: 'Export', title: 'Export: HTML (Single-File)', keywords: 'export html', run: () => root.querySelector('[data-fmt="html"]')?.click() },
+      { id: 'act:export-pdf', category: 'Export', title: 'Export: 16:9 PDF', keywords: 'export pdf drucken', run: () => root.querySelector('[data-fmt="pdf"]')?.click() },
+      { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() }
+    );
+
+    const modal = document.createElement('div');
+    modal.className = 'ed-dialog-modal ed-cmd-modal';
+
+    const head = document.createElement('div');
+    head.className = 'ed-dialog-head';
+    const title = document.createElement('span');
+    title.className = 'ed-dialog-title';
+    title.textContent = 'Befehlspalette (Cmd / Ctrl + K)';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'cmd-palette-close';
+    closeBtn.className = 'ed-btn ed-btn-sm';
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', closeCommandPaletteModal);
+    head.append(title, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'ed-dialog-body';
+    const searchInp = document.createElement('input');
+    searchInp.type = 'search';
+    searchInp.id = 'cmd-palette-input';
+    searchInp.className = 'ed-cmd-search';
+    searchInp.placeholder = 'Folie, Baustein, Master, Export oder Befehl eingeben...';
+
+    const listEl = document.createElement('div');
+    listEl.id = 'cmd-palette-list';
+    listEl.className = 'ed-cmd-list';
+
+    let activeIdx = 0;
+    let filtered = actions.slice();
+
+    const runAction = (act) => {
+      if (!act) return;
+      closeCommandPaletteModal();
+      act.run();
+    };
+
+    const renderList = () => {
+      filtered = filterCommandActions(actions, searchInp.value);
+      if (activeIdx >= filtered.length) activeIdx = Math.max(0, filtered.length - 1);
+      listEl.innerHTML = '';
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="ed-git-empty">Keine passenden Befehle gefunden.</div>';
+        return;
+      }
+      filtered.slice(0, 40).forEach((act, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ed-cmd-item' + (idx === activeIdx ? ' active' : '');
+        btn.dataset.cmdId = act.id;
+        const lbl = document.createElement('span');
+        lbl.textContent = act.title;
+        const cat = document.createElement('span');
+        cat.className = 'ed-cmd-cat';
+        cat.textContent = act.category;
+        btn.append(lbl, cat);
+        btn.addEventListener('click', () => runAction(act));
+        listEl.appendChild(btn);
+      });
+    };
+
+    searchInp.addEventListener('input', () => {
+      activeIdx = 0;
+      renderList();
+    });
+    searchInp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        if (filtered.length) {
+          activeIdx = (activeIdx + 1) % Math.min(filtered.length, 40);
+          renderList();
+        }
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        const lim = Math.min(filtered.length, 40);
+        if (lim) {
+          activeIdx = (activeIdx - 1 + lim) % lim;
+          renderList();
+        }
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        runAction(filtered[activeIdx] || filtered[0]);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeCommandPaletteModal();
+      }
+    });
+
+    body.append(searchInp, listEl);
+    modal.append(head, body);
+    modal.addEventListener('click', (e) => e.stopPropagation());
+
+    cmdPaletteModalEl.innerHTML = '';
+    cmdPaletteModalEl.appendChild(modal);
+    cmdPaletteModalEl.onclick = (e) => {
+      if (e.target === cmdPaletteModalEl) closeCommandPaletteModal();
+    };
+    cmdPaletteModalEl.classList.add('open');
+    cmdPaletteModalEl.setAttribute('aria-hidden', 'false');
+    renderList();
+    searchInp.focus();
+  }
+
+  function openFindReplaceModal() {
+    closePopups();
+    closeAllDialogs();
+    if (!findReplaceModalEl) return;
+
+    syncCanvasToSlide(slideHasEditor);
+    const modal = document.createElement('div');
+    modal.className = 'ed-dialog-modal ed-find-modal';
+
+    const head = document.createElement('div');
+    head.className = 'ed-dialog-head';
+    const title = document.createElement('span');
+    title.className = 'ed-dialog-title';
+    title.textContent = 'Deck-weites Suchen & Ersetzen (Cmd / Ctrl + Shift + F)';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'find-replace-close';
+    closeBtn.className = 'ed-btn ed-btn-sm';
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', closeFindReplaceModal);
+    head.append(title, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'ed-dialog-body';
+
+    const grid = document.createElement('div');
+    grid.className = 'ed-find-grid';
+    const findInp = document.createElement('input');
+    findInp.type = 'text';
+    findInp.id = 'find-query-input';
+    findInp.className = 'ed-input';
+    findInp.placeholder = 'Suchbegriff...';
+    const repInp = document.createElement('input');
+    repInp.type = 'text';
+    repInp.id = 'find-replace-input';
+    repInp.className = 'ed-input';
+    repInp.placeholder = 'Ersetzen durch...';
+    grid.append(findInp, repInp);
+
+    const bar = document.createElement('div');
+    bar.className = 'ed-find-bar';
+    const caseLbl = document.createElement('label');
+    caseLbl.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#cbd5e1;margin-right:auto;cursor:pointer;';
+    const caseChk = document.createElement('input');
+    caseChk.type = 'checkbox';
+    caseChk.id = 'find-case-chk';
+    caseLbl.append(caseChk, document.createTextNode('Groß-/Kleinschreibung'));
+
+    const btnOne = document.createElement('button');
+    btnOne.type = 'button';
+    btnOne.id = 'btn-find-replace-one';
+    btnOne.className = 'ed-btn ed-btn-sm';
+    btnOne.textContent = 'Auswahl ersetzen';
+
+    const btnAll = document.createElement('button');
+    btnAll.type = 'button';
+    btnAll.id = 'btn-find-replace-all';
+    btnAll.className = 'ed-btn ed-btn-sm ed-primary';
+    btnAll.textContent = 'Alle ersetzen';
+
+    bar.append(caseLbl, btnOne, btnAll);
+
+    const statusLine = document.createElement('div');
+    statusLine.id = 'find-hits-status';
+    statusLine.style.cssText = 'font-size:11.5px;color:#94a3b8;margin-bottom:8px;';
+
+    const hitsEl = document.createElement('div');
+    hitsEl.id = 'find-hits-list';
+    hitsEl.className = 'ed-find-hits';
+
+    let hits = [];
+    let selectedHitIdx = 0;
+
+    const renderHits = () => {
+      const q = findInp.value;
+      hits = findInDeckSpec(spec, q, { caseSensitive: caseChk.checked });
+      if (selectedHitIdx >= hits.length) selectedHitIdx = Math.max(0, hits.length - 1);
+      statusLine.textContent = q
+        ? `${hits.length} ${hits.length === 1 ? 'Treffer' : 'Treffer'} im Deck gefunden`
+        : 'Suchbegriff eingeben, um alle Folien, Module & Sprechernotizen zu durchsuchen.';
+      hitsEl.innerHTML = '';
+      hits.forEach((h, idx) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'ed-find-hit' + (idx === selectedHitIdx ? ' active' : '');
+        const meta = document.createElement('div');
+        meta.className = 'ed-find-hit-meta';
+        meta.textContent = `${h.topicName} / ${h.slideTitle} (${h.label})`;
+        const snip = document.createElement('div');
+        snip.textContent = h.snippet;
+        row.append(meta, snip);
+        row.addEventListener('click', () => {
+          selectedHitIdx = idx;
+          selectSlide(h.ti, h.si);
+          renderHits();
+        });
+        hitsEl.appendChild(row);
+      });
+    };
+
+    findInp.addEventListener('input', () => {
+      selectedHitIdx = 0;
+      renderHits();
+    });
+    caseChk.addEventListener('change', renderHits);
+
+    btnOne.addEventListener('click', () => {
+      if (!findInp.value || !hits.length) return;
+      let res = { replacements: 0 };
+      runDeckUndoable('Ersetzen', () => {
+        res = replaceInDeckSpec(spec, findInp.value, repInp.value, {
+          caseSensitive: caseChk.checked,
+          targetIndex: selectedHitIdx
+        });
+        historyBySlide.clear();
+        selectSlide(curTopic, curSlide);
+        setDirty(true);
+      });
+      renderHits();
+      showToast(`${res.replacements} Ersetzung durchgeführt`);
+    });
+
+    btnAll.addEventListener('click', () => {
+      if (!findInp.value || !hits.length) return;
+      let res = { replacements: 0 };
+      runDeckUndoable('Alle ersetzen', () => {
+        res = replaceInDeckSpec(spec, findInp.value, repInp.value, {
+          caseSensitive: caseChk.checked
+        });
+        historyBySlide.clear();
+        selectSlide(curTopic, curSlide);
+        setDirty(true);
+      });
+      renderHits();
+      showToast(`${res.replacements} Treffer im gesamten Deck ersetzt`);
+    });
+
+    body.append(grid, bar, statusLine, hitsEl);
+    modal.append(head, body);
+    modal.addEventListener('click', (e) => e.stopPropagation());
+
+    findReplaceModalEl.innerHTML = '';
+    findReplaceModalEl.appendChild(modal);
+    findReplaceModalEl.onclick = (e) => {
+      if (e.target === findReplaceModalEl) closeFindReplaceModal();
+    };
+    findReplaceModalEl.classList.add('open');
+    findReplaceModalEl.setAttribute('aria-hidden', 'false');
+    renderHits();
+    findInp.focus();
+  }
+
+  function openMdImportModal() {
+    closePopups();
+    closeAllDialogs();
+    if (!mdImportModalEl) return;
+
+    const modal = document.createElement('div');
+    modal.className = 'ed-dialog-modal ed-md-modal';
+
+    const head = document.createElement('div');
+    head.className = 'ed-dialog-head';
+    const title = document.createElement('span');
+    title.className = 'ed-dialog-title';
+    title.textContent = 'Markdown (.md) in ShowKit-Deck importieren';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'md-import-close';
+    closeBtn.className = 'ed-btn ed-btn-sm';
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', closeMdImportModal);
+    head.append(title, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'ed-dialog-body';
+    body.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+
+    const fileInp = document.createElement('input');
+    fileInp.type = 'file';
+    fileInp.id = 'md-import-file';
+    fileInp.accept = '.md,.markdown,.txt,text/markdown,text/plain';
+    fileInp.className = 'ed-input';
+
+    const textarea = document.createElement('textarea');
+    textarea.id = 'md-import-textarea';
+    textarea.className = 'ed-md-textarea';
+    textarea.placeholder = '# Thema / Titel\n\n---\n\n## Folie 2: Code & Stichpunkte\n- Punkt A\n- Punkt B\n\n```js\nconsole.log("ShowKit");\n```\n\n<!-- notes: Sprechernotiz -->';
+
+    const summaryEl = document.createElement('div');
+    summaryEl.id = 'md-import-summary';
+    summaryEl.style.cssText = 'font-size:12px;color:#38bdf8;';
+
+    const updateSummary = () => {
+      const val = textarea.value.trim();
+      if (!val) {
+        summaryEl.textContent = 'Markdown einfügen oder .md-Datei wählen.';
+        return null;
+      }
+      const parsed = parseMarkdownToSpec(val, { title: 'Markdown-Deck' });
+      const sCount = parsed.topics.reduce((a, t) => a + (t.slides?.length || 0), 0);
+      summaryEl.textContent = `Erkannt: ${parsed.topics.length} Themen, ${sCount} Folien (inkl. Code/Notizen).`;
+      return parsed;
+    };
+
+    fileInp.addEventListener('change', () => {
+      const f = fileInp.files?.[0];
+      if (!f || typeof FileReader === 'undefined') return;
+      const r = new FileReader();
+      r.onload = () => {
+        if (typeof r.result === 'string') {
+          textarea.value = r.result;
+          updateSummary();
+        }
+      };
+      r.readAsText(f);
+    });
+    textarea.addEventListener('input', updateSummary);
+
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
+
+    const btnApplyCur = document.createElement('button');
+    btnApplyCur.type = 'button';
+    btnApplyCur.id = 'btn-md-apply-current';
+    btnApplyCur.className = 'ed-btn ed-primary';
+    btnApplyCur.textContent = 'In aktuelles Deck übernehmen';
+    btnApplyCur.addEventListener('click', () => {
+      const parsed = updateSummary();
+      if (!parsed) return;
+      runDeckUndoable('Markdown-Import', () => {
+        Object.keys(spec).forEach((k) => delete spec[k]);
+        Object.assign(spec, normalizeSpec(parsed));
+        historyBySlide.clear();
+        canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
+        setDirty(true);
+        selectSlide(0, 0);
+      });
+      closeMdImportModal();
+      showToast('Markdown-Deck importiert ✓');
+    });
+
+    const btnCreateNew = document.createElement('button');
+    btnCreateNew.type = 'button';
+    btnCreateNew.id = 'btn-md-create-new';
+    btnCreateNew.className = 'ed-btn';
+    btnCreateNew.textContent = 'Als neues Deck anlegen';
+    btnCreateNew.addEventListener('click', async () => {
+      const parsed = updateSummary();
+      if (!parsed) return;
+      const deckTitle = parsed.topics?.[0]?.name || 'Markdown-Deck';
+      if (window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+        try {
+          const res = await fetch('/__decks/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: deckTitle, spec: parsed, initGit: true })
+          });
+          const json = await res.json().catch(() => ({}));
+          if (res.ok && json?.ok) {
+            closeMdImportModal();
+            applyLoadedSpec(json.spec || parsed, { resetPosition: true, nextDeckMeta: json.activeDeck || null });
+            showToast(`Neues Markdown-Deck "${json.activeDeck?.name || deckTitle}" erstellt ✓`);
+            return;
+          }
+        } catch (_) {}
+      }
+      closeMdImportModal();
+      applyLoadedSpec(parsed, { resetPosition: true });
+      showToast('Markdown-Deck geladen ✓');
+    });
+
+    btnRow.append(btnCreateNew, btnApplyCur);
+    body.append(fileInp, textarea, summaryEl, btnRow);
+    modal.append(head, body);
+    modal.addEventListener('click', (e) => e.stopPropagation());
+
+    mdImportModalEl.innerHTML = '';
+    mdImportModalEl.appendChild(modal);
+    mdImportModalEl.onclick = (e) => {
+      if (e.target === mdImportModalEl) closeMdImportModal();
+    };
+    mdImportModalEl.classList.add('open');
+    mdImportModalEl.setAttribute('aria-hidden', 'false');
+    updateSummary();
+    textarea.focus();
+  }
+
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.ed-export-wrap') && !e.target.closest('.ed-export-menu')) {
       exportMenu.classList.remove('open');
@@ -3920,6 +4449,20 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         if (previewCtrl.isFullscreen()) previewCtrl.setFullscreen(false);
         else previewCtrl.closeModal();
       }
+      return;
+    }
+
+    if (mod && e.key.toLowerCase() === 'k' && !e.shiftKey) {
+      e.preventDefault();
+      if (cmdPaletteModalEl?.classList.contains('open')) closeCommandPaletteModal();
+      else openCommandPaletteModal();
+      return;
+    }
+
+    if (mod && e.key.toLowerCase() === 'f' && e.shiftKey) {
+      e.preventDefault();
+      if (findReplaceModalEl?.classList.contains('open')) closeFindReplaceModal();
+      else openFindReplaceModal();
       return;
     }
 

@@ -8,7 +8,8 @@ import { mkEl } from './mock.js';
 import { renderSpec, validateSpec, renderSlideBody } from '../src/spec.js';
 import { bootSpec, mapGlobalSlideIndex } from '../src/spec-deck.js';
 import { renderModule, registerModule, getModule, moduleKinds } from '../src/modules.js';
-import { exportSpecHtml, exportDeckHtml, exportDeckPdf, exportSpecPdf, exportDeckPptx, exportSpecPptx, buildPptxBuffer } from '../src/export.js';
+import { exportSpecHtml, exportDeckHtml, exportDeckPdf, exportSpecPdf, exportDeckPptx, exportSpecPptx, buildPptxBuffer, inlineSpecAssets } from '../src/export.js';
+import { encodeQrMatrix, qrSvgString } from '../src/qr.js';
 import { parseExportArgs } from '../bin/showkit-export.js';
 import { el } from '../src/dom.js';
 import fs from 'node:fs';
@@ -95,11 +96,12 @@ A('specR alle Folien baubar', built);
 
 const BUILTIN_13 = [
   'heading', 'paragraph', 'list', 'kpiCards', 'chart', 'table',
-  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot', 'image', 'paramControls'
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot', 'image', 'paramControls',
+  'code', 'timeline', 'qr'
 ];
 const currentKinds = moduleKinds();
-A('modM alle 15 eingebauten Modultypen registriert',
-  currentKinds.length === 15 && BUILTIN_13.every((k) => currentKinds.includes(k)));
+A('modM alle 18 eingebauten Modultypen registriert',
+  currentKinds.length === 18 && BUILTIN_13.every((k) => currentKinds.includes(k)));
 
 let threw = '';
 try { renderModule({ type: 'gibtsnicht' }); } catch (e) { threw = e.message; }
@@ -616,6 +618,78 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
     titleHiddenMaster && hasMasterLayerOnContent
     && masterNumNode && masterNumNode._class.has('master-pos-bottom-left') && masterNumNode.textContent === '2 / 2');
   mShow.dispose();
+}
+
+/* ------------------------------------------------ Phase 4: code, timeline, qr & Asset-Inlining */
+{
+  const qr = encodeQrMatrix('https://showkit.dev');
+  const topLeftFinderOk = qr.matrix[0][0] === 1 && qr.matrix[0][6] === 1 && qr.matrix[3][3] === 1 && qr.matrix[0][7] === 0;
+  const svgOut = qrSvgString('https://showkit.dev');
+  A('qr encoder baut gueltige 21x21+ Matrix mit Finder-Pattern und Inline-SVG',
+    qr.size >= 21 && topLeftFinderOk && svgOut.includes('<svg') && svgOut.includes('viewBox='));
+
+  const codeEl = renderModule({
+    type: 'code',
+    lang: 'js',
+    title: 'app.js',
+    highlightLines: '2',
+    code: 'const x = 42;\nreturn x;'
+  });
+  const tlEl = renderModule({
+    type: 'timeline',
+    title: 'Roadmap',
+    steps: [
+      { date: 'Q1', title: 'Alpha', status: 'done' },
+      { date: 'Q2', title: 'Beta', status: 'active' }
+    ]
+  });
+  const qrEl = renderModule({ type: 'qr', url: 'https://showkit.dev', label: 'Demo' });
+  A('code, timeline & qr Module rendern sauber und bestehen validateSpec',
+    codeEl.children.length === 2
+    && tlEl._class.has('mod-timeline')
+    && qrEl.children[0].innerHTML.includes('<svg')
+    && validateSpec({
+      topics: [{
+        name: 'P4',
+        slides: [{
+          title: 'Neue Module',
+          modules: [
+            { type: 'code', code: 'let a = 1;' },
+            { type: 'timeline', steps: [{ title: 'Start' }] },
+            { type: 'qr', url: 'https://showkit.dev' }
+          ]
+        }]
+      }]
+    }).length === 0);
+
+  // inlineSpecAssets + exportSpecHtml bettet assets/... direkt als data:image/png;base64,... ein
+  const tmpAssetDeck = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-asset-exp-'));
+  try {
+    fs.mkdirSync(path.join(tmpAssetDeck, 'assets'), { recursive: true });
+    const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
+    fs.writeFileSync(path.join(tmpAssetDeck, 'assets', 'hero.png'), png1x1);
+    const assetSpec = {
+      master: { logoSrc: 'assets/hero.png', showSlideNumbers: true },
+      topics: [{
+        name: 'Assets',
+        slides: [{
+          title: 'Mit Asset',
+          modules: [{ type: 'image', src: 'assets/hero.png', alt: 'Hero' }]
+        }]
+      }]
+    };
+    const specFile = path.join(tmpAssetDeck, 'deck-spec.json');
+    fs.writeFileSync(specFile, JSON.stringify(assetSpec), 'utf8');
+    const inlined = inlineSpecAssets(assetSpec, tmpAssetDeck);
+    const htmlRes = exportSpecHtml(specFile, { title: 'AssetExport' });
+    A('inlineSpecAssets & exportSpecHtml betten lokale assets/... als Data-URI ein',
+      inlined.master.logoSrc.startsWith('data:image/png;base64,')
+      && inlined.topics[0].slides[0].modules[0].src.startsWith('data:image/png;base64,')
+      && htmlRes.html.includes('data:image/png;base64,')
+      && !htmlRes.html.includes('"assets/hero.png"'));
+  } finally {
+    fs.rmSync(tmpAssetDeck, { recursive: true, force: true });
+  }
 }
 
 /* ------------------------------------------------ Zusammenfassung */

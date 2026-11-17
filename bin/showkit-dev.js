@@ -305,6 +305,10 @@ function handleSave(req, res, urlObj) {
           try {
             ensureGitIdentity(ctx.gitRoot);
             runGit(ctx.gitRoot, ['add', '--', ctx.specRelPath]);
+            const assetsRel = path.join(path.dirname(ctx.specRelPath), 'assets').split(path.sep).join('/');
+            if (fs.existsSync(path.join(deckDir, 'assets'))) {
+              try { runGit(ctx.gitRoot, ['add', '--', assetsRel === '.' ? 'assets' : assetsRel]); } catch (_) {}
+            }
             const st = runGit(ctx.gitRoot, ['status', '--porcelain', '--', ctx.specRelPath]).trim();
             if (st) {
               const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -1408,8 +1412,116 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (p === '/__assets/upload') {
+    if (req.method !== 'POST') {
+      res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('405 nur POST');
+      return;
+    }
+    handleAssetUpload(req, res);
+    return;
+  }
+
+  if (p.startsWith('/assets/')) {
+    handleAssetGet(res, p);
+    return;
+  }
+
   serveStatic(req, res, p);
 });
+
+const ASSET_EXT_BY_MIME = {
+  png: '.png',
+  jpeg: '.jpg',
+  jpg: '.jpg',
+  webp: '.webp',
+  'svg+xml': '.svg',
+  gif: '.gif'
+};
+
+function handleAssetUpload(req, res) {
+  let raw = '';
+  let tooBig = false;
+  req.on('data', (c) => {
+    raw += c;
+    if (raw.length > 14 * 1024 * 1024) {
+      tooBig = true;
+      req.destroy();
+    }
+  });
+  req.on('end', () => {
+    if (tooBig) {
+      sendJson(res, 413, { ok: false, error: 'Datei zu gross (max. 10 MB)' });
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse(raw || '{}');
+    } catch (e) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltiges JSON' });
+      return;
+    }
+    const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl.trim() : '';
+    const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|svg\+xml|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (!m) {
+      sendJson(res, 400, { ok: false, error: 'Erlaubt sind nur Base64-Bilder (PNG, JPG, WebP, SVG, GIF)' });
+      return;
+    }
+    const ext = ASSET_EXT_BY_MIME[m[1].toLowerCase()];
+    const buf = Buffer.from(m[2].replace(/\s+/g, ''), 'base64');
+    if (!buf.length || buf.length > 10 * 1024 * 1024) {
+      sendJson(res, 413, { ok: false, error: 'Bild groesser als 10 MB oder leer' });
+      return;
+    }
+    const origName = typeof body.filename === 'string' ? body.filename : 'image';
+    const rawBase = path.basename(origName, path.extname(origName));
+    const slug = slugifyDeckName(rawBase);
+    const assetsDir = path.join(deckDir, 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    let fileName = slug + ext;
+    let counter = 2;
+    while (fs.existsSync(path.join(assetsDir, fileName))) {
+      fileName = slug + '-' + counter + ext;
+      counter += 1;
+    }
+    const targetPath = path.join(assetsDir, fileName);
+    if (path.dirname(targetPath) !== assetsDir) {
+      sendJson(res, 403, { ok: false, error: 'Ungueltiger Zielpfad' });
+      return;
+    }
+    fs.writeFileSync(targetPath, buf);
+    sendJson(res, 200, { ok: true, src: 'assets/' + fileName, bytes: buf.length });
+  });
+}
+
+function handleAssetGet(res, urlPath) {
+  const rel = urlPath.slice('/assets/'.length).replace(/^\/+/, '');
+  if (!rel || rel.includes('..') || rel.includes('\\')) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('403 Forbidden');
+    return;
+  }
+  const assetsDir = path.join(deckDir, 'assets');
+  const candidate = path.resolve(assetsDir, rel);
+  if (!isInsideDir(candidate, assetsDir)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404 Asset nicht gefunden');
+    return;
+  }
+  const st = fs.statSync(candidate);
+  if (!st.isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404 Not a file');
+    return;
+  }
+  const ext = path.extname(candidate).toLowerCase();
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Content-Length': String(st.size),
+    'Cache-Control': 'public, max-age=3600'
+  });
+  fs.createReadStream(candidate).pipe(res);
+}
 
 const MAX_PORT_ATTEMPTS = 15;
 let currentPort = port;

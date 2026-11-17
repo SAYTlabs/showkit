@@ -15,9 +15,11 @@ export const MODULE_KINDS = [
   'paragraph',
   'list',
   'foot',
+  'code',
   'kpiCards',
   'chart',
   'table',
+  'timeline',
   'panel',
   'grid2',
   'stackRow',
@@ -25,6 +27,7 @@ export const MODULE_KINDS = [
   'stackCol',
   'stackLegend',
   'image',
+  'qr',
   'paramControls'
 ];
 
@@ -33,9 +36,11 @@ export const MODULE_SIZES = {
   paragraph: { w: 480, h: 120 },
   list: { w: 420, h: 140 },
   foot: { w: 840, h: 40 },
+  code: { w: 540, h: 220 },
   kpiCards: { w: 420, h: 120 },
   chart: { w: 480, h: 280 },
   table: { w: 520, h: 200 },
+  timeline: { w: 720, h: 190 },
   panel: { w: 440, h: 240 },
   grid2: { w: 840, h: 280 },
   stackRow: { w: 640, h: 60 },
@@ -43,6 +48,7 @@ export const MODULE_SIZES = {
   stackCol: { w: 180, h: 260 },
   stackLegend: { w: 520, h: 60 },
   image: { w: 420, h: 240 },
+  qr: { w: 220, h: 240 },
   paramControls: { w: 460, h: 115 }
 };
 
@@ -51,9 +57,11 @@ export const MODULE_ICONS = {
   paragraph: 'T',
   list: '≡',
   foot: '⊥',
+  code: '</>',
   kpiCards: '⊞',
   chart: '◔',
   table: '▦',
+  timeline: '⇢',
   panel: '▢',
   grid2: '◫',
   stackRow: '▬',
@@ -61,6 +69,7 @@ export const MODULE_ICONS = {
   stackCol: '▮',
   stackLegend: '◉',
   image: '🖼',
+  qr: '▣',
   paramControls: '🎚'
 };
 
@@ -69,9 +78,11 @@ export const MODULE_NAMES = {
   paragraph: 'Textabsatz',
   list: 'Liste',
   foot: 'Fußzeile',
+  code: 'Code-Block',
   kpiCards: 'KPI-Karten',
   chart: 'Diagramm',
   table: 'Tabelle',
+  timeline: 'Timeline',
   panel: 'Panel',
   grid2: '2-Spalten',
   stackRow: 'Stapelzeile',
@@ -79,6 +90,7 @@ export const MODULE_NAMES = {
   stackCol: 'Stapelsäule',
   stackLegend: 'Stapellegende',
   image: 'Bild / Badge',
+  qr: 'QR-Code',
   paramControls: 'Parameter-Regler'
 };
 
@@ -87,9 +99,11 @@ export const MODULE_COLORS = {
   paragraph: '#60a5fa',
   list: '#34d399',
   foot: '#94a3b8',
+  code: '#c084fc',
   kpiCards: '#f472b6',
   chart: '#c084fc',
   table: '#2dd4bf',
+  timeline: '#38bdf8',
   panel: '#fbbf24',
   grid2: '#a78bfa',
   stackRow: '#38bdf8',
@@ -97,13 +111,14 @@ export const MODULE_COLORS = {
   stackCol: '#818cf8',
   stackLegend: '#a3e635',
   image: '#f43f5e',
+  qr: '#e2e8f0',
   paramControls: '#38bdf8'
 };
 
 export const MODULE_CATEGORIES = {
-  Text: ['heading', 'paragraph', 'list', 'foot'],
-  Data: ['kpiCards', 'chart', 'table', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
-  Layout: ['panel', 'grid2', 'image']
+  Text: ['heading', 'paragraph', 'list', 'foot', 'code'],
+  Data: ['kpiCards', 'chart', 'table', 'timeline', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
+  Layout: ['panel', 'grid2', 'image', 'qr']
 };
 
 export const CHART_KINDS = [
@@ -434,6 +449,28 @@ const MODULE_DEFAULTS = {
       { name: 'a', label: 'Amplitude a', min: 0.2, max: 4, step: 0.1, value: 1.8 },
       { name: 'b', label: 'Frequenz b', min: 0.2, max: 3, step: 0.1, value: 0.9 }
     ]
+  },
+  code: {
+    title: 'Beispiel.js',
+    lang: 'js',
+    lineNumbers: true,
+    highlightLines: '2',
+    code: 'export function greet(name) {\n  return `Hallo, ${name}!`;\n}'
+  },
+  timeline: {
+    title: 'Projekt-Roadmap',
+    direction: 'horizontal',
+    steps: [
+      { date: 'Q1', title: 'Analyse', desc: 'Anforderungen & Design', status: 'done' },
+      { date: 'Q2', title: 'Umsetzung', desc: 'Kernfunktionen bauen', status: 'active' },
+      { date: 'Q3', title: 'Rollout', desc: 'Livebetrieb & Skalierung', status: 'open' }
+    ]
+  },
+  qr: {
+    url: 'https://showkit.dev',
+    label: 'showkit.dev',
+    color: '#0f172a',
+    bg: '#ffffff'
   }
 };
 

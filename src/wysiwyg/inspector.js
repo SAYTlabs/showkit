@@ -63,6 +63,31 @@ function toHexColor(val, fallback = '#38bdf8') {
   return fallback;
 }
 
+async function uploadOrReadAssetFile(file) {
+  if (!file || typeof FileReader === 'undefined') return '';
+  const dataUrl = await new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+  if (!dataUrl) return '';
+  if (typeof window !== 'undefined' && window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/__assets/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name || 'bild.png', dataUrl })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.ok && json.src) return json.src;
+      }
+    } catch (_) {}
+  }
+  return dataUrl;
+}
+
 /**
  * Renders the Topics & Slides filmstrip outline into `.ed-outline`.
  * Preserves E2E selectors `.ed-topic-header` and `.ed-slide-item` and supports
@@ -675,6 +700,24 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   const logoInput = logoField.querySelector('input');
   if (logoInput) logoInput.id = 'inp-master-logo';
   secMaster.appendChild(logoField);
+
+  const logoUpRow = mk('div', 'ed-field');
+  const logoFileInp = document.createElement('input');
+  logoFileInp.type = 'file';
+  logoFileInp.accept = 'image/*';
+  logoFileInp.className = 'ed-input ed-master-logo-upload';
+  logoFileInp.title = 'Logo lokal in Deck-Assets speichern';
+  logoFileInp.addEventListener('change', async () => {
+    const f = logoFileInp.files?.[0];
+    if (!f) return;
+    const src = await uploadOrReadAssetFile(f);
+    if (src) {
+      if (logoInput) logoInput.value = src;
+      emitMaster({ logoSrc: src }, true);
+    }
+  });
+  logoUpRow.appendChild(logoFileInp);
+  secMaster.appendChild(logoUpRow);
 
   const lPosRow = mk('div', 'ed-field');
   lPosRow.appendChild(mk('label', 'ed-field-label', 'Logo-Position'));
@@ -1985,18 +2028,15 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
     fileInp.type = 'file';
     fileInp.accept = 'image/*';
     fileInp.className = 'ed-input ed-image-upload';
-    fileInp.addEventListener('change', () => {
+    fileInp.addEventListener('change', async () => {
       const file = fileInp.files?.[0];
-      if (!file || typeof FileReader === 'undefined') return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          cfg.src = reader.result;
-          if (!cfg.alt) cfg.alt = file.name.replace(/\.[^.]+$/, '');
-          notifyCfg(true, true);
-        }
-      };
-      reader.readAsDataURL(file);
+      if (!file) return;
+      const src = await uploadOrReadAssetFile(file);
+      if (src) {
+        cfg.src = src;
+        if (!cfg.alt) cfg.alt = file.name.replace(/\.[^.]+$/, '');
+        notifyCfg(true, true);
+      }
     });
     upWrap.append(upLbl, fileInp);
     parentEl.appendChild(upWrap);
@@ -2056,6 +2096,169 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       })
     );
     renderParamListEditor(parentEl, cfg.params, notifyCfg);
+    return;
+  }
+
+  if (kind === 'code') {
+    const row1 = mk('div', 'ed-two-col');
+    row1.appendChild(
+      fieldInput('Titel / Datei', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    row1.appendChild(
+      fieldSelect(
+        'Sprache',
+        cfg.lang || 'js',
+        [
+          { value: 'js', label: 'JavaScript' },
+          { value: 'ts', label: 'TypeScript' },
+          { value: 'py', label: 'Python' },
+          { value: 'json', label: 'JSON' },
+          { value: 'bash', label: 'Bash' },
+          { value: 'html', label: 'HTML' },
+          { value: 'css', label: 'CSS' }
+        ],
+        (v) => {
+          cfg.lang = v;
+          notifyCfg(true, false);
+        }
+      )
+    );
+    parentEl.appendChild(row1);
+    parentEl.appendChild(
+      fieldTextarea('Quellcode', cfg.code ?? '', 7, (v, commit) => {
+        cfg.code = v;
+        notifyCfg(commit, false);
+      })
+    );
+    const hlVal = Array.isArray(cfg.highlightLines) ? cfg.highlightLines.join(',') : String(cfg.highlightLines ?? '');
+    parentEl.appendChild(
+      fieldInput('Hervorgehobene Zeilen (z.B. 2,4-5)', hlVal, 'text', (v, commit) => {
+        cfg.highlightLines = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldCheckbox('Zeilennummern anzeigen', cfg.lineNumbers !== false, (checked) => {
+        cfg.lineNumbers = checked;
+        notifyCfg(true, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'timeline') {
+    if (!Array.isArray(cfg.steps)) cfg.steps = [];
+    const topRow = mk('div', 'ed-two-col');
+    topRow.appendChild(
+      fieldInput('Titel', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    topRow.appendChild(
+      fieldSelect(
+        'Ausrichtung',
+        cfg.direction || 'horizontal',
+        [
+          { value: 'horizontal', label: 'Horizontal' },
+          { value: 'vertical', label: 'Vertikal' }
+        ],
+        (v) => {
+          cfg.direction = v;
+          notifyCfg(true, false);
+        }
+      )
+    );
+    parentEl.appendChild(topRow);
+    parentEl.appendChild(mk('div', 'ed-subsection-title', `Meilensteine (${cfg.steps.length})`));
+    cfg.steps.forEach((st, idx) => {
+      const box = mk('div', 'ed-subcard');
+      const hdr = mk('div', 'ed-subcard-head');
+      hdr.appendChild(mk('span', 'ed-subcard-title', `#${idx + 1} ${st.title || 'Schritt'}`));
+      const rmBtn = iconBtn('×', 'Entfernen', () => {
+        cfg.steps.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      rmBtn.classList.add('danger');
+      hdr.appendChild(rmBtn);
+      box.appendChild(hdr);
+      const r = mk('div', 'ed-two-col');
+      r.appendChild(
+        fieldInput('Datum / Phase', st.date ?? '', 'text', (v, c) => {
+          st.date = v;
+          notifyCfg(c, false);
+        })
+      );
+      r.appendChild(
+        fieldSelect(
+          'Status',
+          st.status || 'open',
+          [
+            { value: 'done', label: 'Erledigt' },
+            { value: 'active', label: 'Aktiv' },
+            { value: 'open', label: 'Geplant' }
+          ],
+          (v) => {
+            st.status = v;
+            notifyCfg(true, false);
+          }
+        )
+      );
+      box.appendChild(r);
+      box.appendChild(
+        fieldInput('Titel', st.title ?? '', 'text', (v, c) => {
+          st.title = v;
+          notifyCfg(c, false);
+        })
+      );
+      box.appendChild(
+        fieldInput('Beschreibung', st.desc ?? '', 'text', (v, c) => {
+          st.desc = v;
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(box);
+    });
+    const addStepBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Meilenstein hinzufügen');
+    addStepBtn.type = 'button';
+    addStepBtn.addEventListener('click', () => {
+      cfg.steps.push({ date: 'Neu', title: `Meilenstein ${cfg.steps.length + 1}`, desc: '', status: 'open' });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addStepBtn);
+    return;
+  }
+
+  if (kind === 'qr') {
+    parentEl.appendChild(
+      fieldInput('Ziel-URL oder Text', cfg.url ?? '', 'text', (v, commit) => {
+        cfg.url = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Beschriftung darunter', cfg.label ?? '', 'text', (v, commit) => {
+        cfg.label = v;
+        notifyCfg(commit, false);
+      })
+    );
+    const cRow = mk('div', 'ed-two-col');
+    cRow.appendChild(
+      fieldInput('Vordergrund', cfg.color || '#0f172a', 'text', (v, commit) => {
+        cfg.color = v;
+        notifyCfg(commit, false);
+      })
+    );
+    cRow.appendChild(
+      fieldInput('Hintergrund', cfg.bg || '#ffffff', 'text', (v, commit) => {
+        cfg.bg = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(cRow);
     return;
   }
 

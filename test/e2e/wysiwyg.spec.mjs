@@ -2216,6 +2216,67 @@ async function main() {
       JSON.stringify({ masterRendered, lockedXDisabled, countBeforeDel, countAfterDelWhileLocked, unlockedOk, slidesBeforeAdd, slidesAfterAdd, undoEnabled, slidesAfterUndo, slidesAfterRedo }));
   }
 
+  // 12n. Studio Speed & Content: Cmd+K Palette, Suchen/Ersetzen, Asset-Upload, QR/Code-Module & MD-Import
+  {
+    await page.goto(`${BASE}/?edit=2&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#btn-cmd-palette', { timeout: 8000 });
+
+    // 1) Command Palette (Control+K / #btn-cmd-palette) -> QR-Code Baustein einfuegen -> SVG auf Stage
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+    await page.waitForSelector('#cmd-palette-modal.open #cmd-palette-input', { timeout: 4000 });
+    await page.fill('#cmd-palette-input', 'QR-Code');
+    await page.waitForSelector('[data-cmd-id="add:qr"]', { timeout: 3000 });
+    await page.click('[data-cmd-id="add:qr"]');
+    await page.waitForSelector('.ed-live-stage .mod-qr-svg', { timeout: 4000 });
+    const hasQrSvg = (await page.locator('.ed-live-stage .mod-qr-svg path').count()) > 0;
+
+    // 2) Asset Upload API (POST /__assets/upload + GET /assets/...)
+    const assetCheck = await page.evaluate(async () => {
+      const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+      const up = await fetch('/__assets/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: 'e2e-logo.png', dataUrl: tinyPng })
+      });
+      const upJson = await up.json();
+      const getRes = await fetch('/' + upJson.src);
+      return {
+        ok: up.ok && upJson.ok,
+        src: upJson.src,
+        getStatus: getRes.status,
+        getType: getRes.headers.get('content-type') || ''
+      };
+    });
+
+    // 3) Markdown Import Modal (#btn-import-md) mit Code-Block + Notes -> auf Deck anwenden
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open #md-import-textarea', { timeout: 4000 });
+    await page.fill('#md-import-textarea', '# Alpha Topic\n\n---\n\n## Alpha Code Slide\n\n```js\nconst val = 123;\n```\n\n<!-- notes: Demo Alpha -->');
+    await page.click('#btn-md-apply-current');
+    await page.waitForTimeout(200);
+    await page.click('.ed-outline .ed-slide-item >> nth=1');
+    await page.waitForSelector('.ed-live-stage .mod-code .tok-kw', { timeout: 4000 });
+    const hasCodeTok = (await page.locator('.ed-live-stage .mod-code .tok-kw').count()) > 0;
+
+    // 4) Suchen & Ersetzen (#btn-find-replace / Cmd+Shift+F) -> "Alpha" -> "Beta" im ganzen Deck
+    await page.click('#btn-find-replace');
+    await page.waitForSelector('#find-replace-modal.open #find-query-input', { timeout: 4000 });
+    await page.fill('#find-query-input', 'Alpha');
+    await page.fill('#find-replace-input', 'Beta');
+    const hitsBefore = await page.locator('#find-hits-list .ed-find-hit').count();
+    await page.click('#btn-find-replace-all');
+    await page.waitForTimeout(150);
+    const hitsAfter = await page.locator('#find-hits-list .ed-find-hit').count();
+    await page.keyboard.press('Escape');
+
+    ok('12n: Command Palette (Cmd+K), QR/Code-Module, /__assets Upload, MD-Import & Suchen/Ersetzen',
+      hasQrSvg
+      && assetCheck.ok && assetCheck.src.startsWith('assets/e2e-logo') && assetCheck.getStatus === 200 && assetCheck.getType.includes('image/png')
+      && hasCodeTok
+      && hitsBefore >= 2 && hitsAfter === 0,
+      JSON.stringify({ hasQrSvg, assetCheck, hasCodeTok, hitsBefore, hitsAfter }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

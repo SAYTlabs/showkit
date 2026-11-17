@@ -3091,6 +3091,41 @@ export function createCanvasController(opts = {}) {
         e.preventDefault();
         e.stopPropagation();
         areaEl.classList.remove('ed-drop-active');
+        const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+        const imgFile = files.find((f) => f && (String(f.type || '').startsWith('image/') || /\.(png|jpe?g|webp|svg|gif)$/i.test(f.name || '')));
+        if (imgFile && typeof FileReader !== 'undefined') {
+          const ptr = canvas.getPointer(e);
+          const defSize = getRecommendedModuleSize('image', null);
+          const px = Math.max(0, Math.min(STAGE_WIDTH - 40, Math.round(ptr.x - defSize.w / 2)));
+          const py = Math.max(0, Math.min(STAGE_HEIGHT - 28, Math.round(ptr.y - defSize.h / 2)));
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+            if (!dataUrl) return;
+            let src = dataUrl;
+            if (typeof window !== 'undefined' && window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+              try {
+                const res = await fetch('/__assets/upload', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ filename: imgFile.name || 'bild.png', dataUrl })
+                });
+                if (res.ok) {
+                  const json = await res.json();
+                  if (json && json.ok && json.src) src = json.src;
+                }
+              } catch (_) {}
+            }
+            const cfgOverride = Object.assign(getDefaultConfig('image'), {
+              src,
+              alt: (imgFile.name || 'Bild').replace(/\.[^.]+$/, ''),
+              caption: ''
+            });
+            callbacks.onDropModule('image', px, py, cfgOverride);
+          };
+          reader.readAsDataURL(imgFile);
+          return;
+        }
         const kind = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
         if (!kind || !MODULE_SIZES[kind]) return;
         const ptr = canvas.getPointer(e);

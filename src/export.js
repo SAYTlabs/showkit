@@ -264,6 +264,72 @@ export function exportHtml(entry, titleOrOpts) {
   return outFile ? { html, code, modules, bytes, outFile } : { html, code, modules, bytes };
 }
 
+const ASSET_MIME = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.gif': 'image/gif'
+};
+
+/**
+ * Betten lokale Deck-Assets (`assets/...`) als Data-URIs in eine geklonte Spec ein,
+ * sodass HTML/PDF/PPTX vollstaendig offline/self-contained funktionieren.
+ * @param {Object} rawSpec
+ * @param {string} baseDir
+ * @returns {Object}
+ */
+export function inlineSpecAssets(rawSpec, baseDir) {
+  if (!rawSpec || typeof rawSpec !== 'object') return rawSpec;
+  const spec = JSON.parse(JSON.stringify(rawSpec));
+  if (!baseDir) return spec;
+  const assetsRoot = path.resolve(baseDir, 'assets');
+  if (!fs.existsSync(assetsRoot)) return spec;
+  let realAssets;
+  try {
+    realAssets = fs.realpathSync(assetsRoot);
+  } catch (_) {
+    return spec;
+  }
+
+  const resolveAssetUri = (src) => {
+    if (typeof src !== 'string') return src;
+    const trimmed = src.trim();
+    if (!trimmed.startsWith('assets/') && !trimmed.startsWith('./assets/')) return src;
+    const rel = trimmed.replace(/^\.\//, '');
+    const candidate = path.resolve(baseDir, rel);
+    try {
+      const real = fs.realpathSync(candidate);
+      if (!real.startsWith(realAssets + path.sep)) return src;
+      const ext = path.extname(real).toLowerCase();
+      const mime = ASSET_MIME[ext];
+      if (!mime) return src;
+      const b64 = fs.readFileSync(real).toString('base64');
+      return 'data:' + mime + ';base64,' + b64;
+    } catch (_) {
+      return src;
+    }
+  };
+
+  if (spec.master && typeof spec.master === 'object' && spec.master.logoSrc) {
+    spec.master.logoSrc = resolveAssetUri(spec.master.logoSrc);
+  }
+  const walkMods = (list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((m) => {
+      if (!m || typeof m !== 'object') return;
+      if (typeof m.src === 'string') m.src = resolveAssetUri(m.src);
+      if (Array.isArray(m.modules)) walkMods(m.modules);
+      if (Array.isArray(m.columns)) m.columns.forEach((c) => walkMods(c && c.modules));
+    });
+  };
+  (Array.isArray(spec.topics) ? spec.topics : []).forEach((t) => {
+    (Array.isArray(t && t.slides) ? t.slides : []).forEach((s) => walkMods(s && s.modules));
+  });
+  return spec;
+}
+
 /**
  * Erzeugt eine self-contained HTML-Datei aus einer Deck-Spec (deck-spec.json),
  * ganz ohne eigenes deck.js. Kopiert nur src/ in ein Temp-Verzeichnis.
@@ -280,6 +346,7 @@ export function exportSpecHtml(specPath, titleOrOpts) {
   } catch (e) {
     throw new Error('showkit-export: ungueltige Spec-JSON (' + specAbs + '): ' + e.message);
   }
+  spec = inlineSpecAssets(spec, path.dirname(specAbs));
 
   const srcDir = path.dirname(fileURLToPath(import.meta.url));
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-export-'));

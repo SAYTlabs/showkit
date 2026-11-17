@@ -14,6 +14,7 @@ import { chart, chartKinds } from './charts.js';
 import { el, nf, chip, S } from './dom.js';
 import { validateMathExpr, formatAxisTick } from './math-expr.js';
 import { resolveChartEffectiveConfig } from './chart-data.js';
+import { qrSvgString } from './qr.js';
 
 /** @type {Map<string, {category: string, schema: Object, render: Function, inspector?: Function}>} */
 const MODULES = new Map();
@@ -1070,5 +1071,183 @@ registerModule('image', {
       return [path + ': image.src muss ein String sein'];
     }
     return [];
+  }
+});
+
+function escCodeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+const CODE_KEYWORDS = new Set([
+  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'switch',
+  'case', 'break', 'continue', 'import', 'from', 'export', 'default', 'async', 'await',
+  'try', 'catch', 'finally', 'throw', 'new', 'class', 'extends', 'typeof', 'true',
+  'false', 'null', 'undefined', 'def', 'elif', 'in', 'not', 'and', 'or', 'None',
+  'True', 'False', 'with', 'as', 'interface', 'type', 'enum', 'echo', 'fi', 'then'
+]);
+
+function highlightCodeLine(rawLine, lang) {
+  const line = String(rawLine ?? '');
+  if (!line) return '&nbsp;';
+  const out = [];
+  const tokenRe = /(\/\/.*$|#.*$|\/\*.*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+  let last = 0;
+  let m;
+  while ((m = tokenRe.exec(line)) !== null) {
+    if (m.index > last) out.push(escCodeHtml(line.slice(last, m.index)));
+    const tok = m[0];
+    if (tok.startsWith('//') || tok.startsWith('/*') || (tok.startsWith('#') && lang !== 'html' && lang !== 'css')) {
+      out.push('<span class="tok-cmt">' + escCodeHtml(tok) + '</span>');
+    } else if (tok.startsWith('"') || tok.startsWith('\'') || tok.startsWith('`')) {
+      out.push('<span class="tok-str">' + escCodeHtml(tok) + '</span>');
+    } else if (/^\d/.test(tok)) {
+      out.push('<span class="tok-num">' + escCodeHtml(tok) + '</span>');
+    } else if (CODE_KEYWORDS.has(tok)) {
+      out.push('<span class="tok-kw">' + escCodeHtml(tok) + '</span>');
+    } else {
+      out.push(escCodeHtml(tok));
+    }
+    last = m.index + tok.length;
+  }
+  if (last < line.length) out.push(escCodeHtml(line.slice(last)));
+  return out.join('');
+}
+
+function parseHighlightLines(raw) {
+  const set = new Set();
+  if (Array.isArray(raw)) {
+    raw.forEach((n) => {
+      const num = Number(n);
+      if (Number.isInteger(num) && num > 0) set.add(num);
+    });
+  } else if (typeof raw === 'string') {
+    raw.split(',').forEach((part) => {
+      const p = part.trim();
+      const range = p.match(/^(\d+)\s*-\s*(\d+)$/);
+      if (range) {
+        const a = parseInt(range[1], 10);
+        const b = parseInt(range[2], 10);
+        for (let k = Math.min(a, b); k <= Math.max(a, b); k++) set.add(k);
+      } else {
+        const n = parseInt(p, 10);
+        if (Number.isInteger(n) && n > 0) set.add(n);
+      }
+    });
+  }
+  return set;
+}
+
+registerModule('code', {
+  category: 'Text',
+  schema: { code: 'textarea', lang: 'string', title: 'string', highlightLines: 'string', lineNumbers: 'bool' },
+  render(spec) {
+    const wrap = el('div', 'mod-code');
+    const lang = String(spec.lang || 'js').toLowerCase();
+    if ((spec.title && String(spec.title).trim()) || lang) {
+      const head = el('div', 'mod-code-head');
+      const titleEl = el('span', 'mod-code-title');
+      titleEl.textContent = spec.title || 'Code';
+      const langEl = el('span', 'mod-code-lang');
+      langEl.textContent = lang.toUpperCase();
+      head.append(titleEl, langEl);
+      wrap.appendChild(head);
+    }
+    const pre = el('pre', 'mod-code-pre');
+    const lines = String(spec.code ?? '').split('\n');
+    const hl = parseHighlightLines(spec.highlightLines);
+    const showNums = spec.lineNumbers !== false;
+    lines.forEach((ln, idx) => {
+      const row = el('div', 'mod-code-line' + (hl.has(idx + 1) ? ' hl' : ''));
+      if (showNums) {
+        const num = el('span', 'mod-code-ln');
+        num.textContent = String(idx + 1);
+        row.appendChild(num);
+      }
+      const codeEl = el('span', 'mod-code-src', highlightCodeLine(ln, lang));
+      row.appendChild(codeEl);
+      pre.appendChild(row);
+    });
+    wrap.appendChild(pre);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'code') {
+    return typeof spec.code === 'string' ? [] : [path + ': code erfordert Feld "code" (String)'];
+  }
+});
+
+registerModule('timeline', {
+  category: 'Data',
+  schema: { title: 'string', direction: 'select:horizontal,vertical', steps: 'json' },
+  render(spec) {
+    const dir = spec.direction === 'vertical' ? 'vertical' : 'horizontal';
+    const wrap = el('div', 'mod-timeline dir-' + dir);
+    if (spec.title) {
+      const h = el('div', 'mod-timeline-title');
+      h.textContent = String(spec.title);
+      wrap.appendChild(h);
+    }
+    const track = el('div', 'mod-timeline-track');
+    const steps = Array.isArray(spec.steps) ? spec.steps : [];
+    steps.forEach((st, idx) => {
+      const item = st && typeof st === 'object' ? st : { title: String(st ?? '') };
+      const status = item.status === 'done' || item.status === 'active' ? item.status : 'open';
+      const card = el('div', 'mod-tl-step status-' + status);
+      const dot = el('div', 'mod-tl-dot');
+      dot.textContent = status === 'done' ? '\u2713' : String(idx + 1);
+      const body = el('div', 'mod-tl-body');
+      if (item.date) {
+        const d = el('div', 'mod-tl-date');
+        d.textContent = String(item.date);
+        body.appendChild(d);
+      }
+      const t = el('div', 'mod-tl-head');
+      t.textContent = String(item.title || ('Schritt ' + (idx + 1)));
+      body.appendChild(t);
+      if (item.desc) {
+        const desc = el('div', 'mod-tl-desc');
+        desc.textContent = String(item.desc);
+        body.appendChild(desc);
+      }
+      card.append(dot, body);
+      track.appendChild(card);
+    });
+    wrap.appendChild(track);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'timeline') {
+    if (!Array.isArray(spec.steps)) return [path + ': timeline erfordert Array "steps"'];
+    if (spec.direction != null && spec.direction !== 'horizontal' && spec.direction !== 'vertical') {
+      return [path + ': timeline.direction muss "horizontal" oder "vertical" sein'];
+    }
+    return [];
+  }
+});
+
+registerModule('qr', {
+  category: 'Layout',
+  schema: { url: 'string', label: 'string', color: 'color', bg: 'color' },
+  render(spec) {
+    const wrap = el('div', 'mod-qr');
+    const url = typeof spec.url === 'string' && spec.url.trim() ? spec.url.trim() : 'https://showkit.dev';
+    const box = el('div', 'mod-qr-box', qrSvgString(url, {
+      color: spec.color || '#0f172a',
+      bg: spec.bg || '#ffffff'
+    }));
+    wrap.appendChild(box);
+    const lblText = spec.label != null ? String(spec.label).trim() : url;
+    if (lblText) {
+      const lbl = el('div', 'mod-qr-label');
+      lbl.textContent = lblText;
+      wrap.appendChild(lbl);
+    }
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'qr') {
+    return typeof spec.url === 'string' && spec.url.trim().length > 0
+      ? []
+      : [path + ': qr erfordert nicht-leeres Feld "url"'];
   }
 });

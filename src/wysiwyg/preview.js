@@ -120,6 +120,18 @@ export function specToMarkdown(spec) {
     } else if (m.type === 'paramControls') {
       const pTxt = (m.params || []).map((p) => `${p.name}=${p.value}`).join(', ');
       lines.push(`${indent}- **${m.title || 'Parameter'}:** ${pTxt}`, '');
+    } else if (m.type === 'code') {
+      const lang = m.lang || 'js';
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      lines.push(`${indent}\`\`\`${lang}`, ...(String(m.code || '').split('\n').map((l) => `${indent}${l}`)), `${indent}\`\`\``, '');
+    } else if (m.type === 'timeline') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      (m.steps || []).forEach((s) => {
+        lines.push(`${indent}- ${s?.date ? '[' + s.date + '] ' : ''}**${s?.title || ''}**${s?.desc ? ' - ' + s.desc : ''}`);
+      });
+      lines.push('');
+    } else if (m.type === 'qr') {
+      lines.push(`${indent}QR-Code: [${m.label || m.url}](${m.url || ''})`, '');
     }
   };
 

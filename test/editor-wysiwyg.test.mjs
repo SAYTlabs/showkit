@@ -30,6 +30,8 @@ import {
   DECK_TEMPLATES as DEF_DECK_TEMPLATES,
   createDeckFromTemplate as defCreateDeckFromTemplate
 } from '../src/wysiwyg/defaults.js';
+import { parseMarkdownToSpec } from '../src/wysiwyg/markdown-import.js';
+import { findInDeckSpec, replaceInDeckSpec, filterCommandActions } from '../src/wysiwyg/command-tools.js';
 
 import {
   createHistoryState as histCreate,
@@ -133,12 +135,12 @@ A('src/editor.js cleanly re-exports every symbol from src/editor-wysiwyg.js',
 console.log('\n=== Defaults & Chart Configs ===\n');
 
 const ALL_13 = [
-  'heading', 'paragraph', 'list', 'foot', 'kpiCards', 'chart', 'table',
-  'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'paramControls'
+  'heading', 'paragraph', 'list', 'foot', 'code', 'kpiCards', 'chart', 'table',
+  'timeline', 'panel', 'grid2', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'qr', 'paramControls'
 ];
 
-A('All 15 modules present in MODULE_KINDS & MODULE_SIZES',
-  MODULE_KINDS.length === 15 && ALL_13.every((k) => {
+A('All 18 modules present in MODULE_KINDS & MODULE_SIZES',
+  MODULE_KINDS.length === 18 && ALL_13.every((k) => {
     const s = MODULE_SIZES[k];
     return MODULE_KINDS.includes(k) && s && s.w > 0 && s.h > 0 && !!MODULE_ICONS[k] && !!MODULE_NAMES[k];
   }));
@@ -346,9 +348,11 @@ const modularFiles = [
   'src/wysiwyg/preview.js',
   'src/wysiwyg/startscreen.js',
   'src/wysiwyg/chart-overlay.js',
-  'src/wysiwyg/chart-gallery.js'
+  'src/wysiwyg/chart-gallery.js',
+  'src/wysiwyg/markdown-import.js',
+  'src/wysiwyg/command-tools.js'
 ];
-A('All 9 modular WYSIWYG files exist',
+A('All 11 modular WYSIWYG files exist',
   modularFiles.every((rel) => fs.existsSync(path.join(ROOT, rel))));
 
 A('CHART_CATEGORIES, CHART_KIND_META & adaptChartConfig exported cleanly for all 12 kinds',
@@ -423,6 +427,34 @@ console.log('\n=== Phase 3: Master Defaults, Lock, Equal-Spacing & Deck Undo ===
   A('createDeckUndoManager verschachtelt Folien-/Deck-Undo/Redo mit Kappenlimit cleanly',
     pop1?.kind === 'deck' && pop1.label === 'Folie++'
     && redo1?.label === 'Folie++' && undoMgr.canUndo());
+}
+
+// ============================================================================
+console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\n');
+
+{
+  const mdSample = `# Intro Deck\n\n<!-- notes: Begrüßung -->\n\n---\n\n## Code & Liste\n\n- Punkt **Eins**\n- Punkt Zwei\n\n\`\`\`js\nconst msg = "---";\nconsole.log(msg);\n\`\`\`\n\n> Hinweis im Panel\n\nNotes: Demo zeigen`;
+  const parsed = parseMarkdownToSpec(mdSample, { title: 'MD' });
+  const s1 = parsed.topics[0].slides[0];
+  const s2 = parsed.topics[0].slides[1];
+  const hasCode = s2?.modules.some((m) => m.type === 'code' && m.lang === 'js' && m.code.includes('---'));
+  const hasPanel = s2?.modules.some((m) => m.type === 'panel');
+  A('parseMarkdownToSpec parst Folien, schuetzt Code-Trenner & extrahiert Notes/Code/Panel',
+    parsed.topics.length === 1 && parsed.topics[0].slides.length === 2
+    && s1.notes === 'Begrüßung' && s2.notes === 'Demo zeigen' && hasCode && hasPanel);
+
+  const hits = findInDeckSpec(parsed, 'Punkt');
+  const rep = replaceInDeckSpec(parsed, 'Punkt', 'Aspekt');
+  const afterHits = findInDeckSpec(parsed, 'Aspekt');
+  A('findInDeckSpec & replaceInDeckSpec durchsuchen & ersetzen im gesamten Deck',
+    hits.length === 2 && rep.replacements === 2 && afterHits.length === 2);
+
+  const cmdMatches = filterCommandActions([
+    { id: '1', title: 'Export: HTML', category: 'Export', keywords: 'html' },
+    { id: '2', title: 'Einfügen: QR-Code', category: 'Baustein', keywords: 'qr' }
+  ], 'qr');
+  A('filterCommandActions filtert exakt und unscharf fuer Command Palette',
+    cmdMatches.length === 1 && cmdMatches[0].id === '2');
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

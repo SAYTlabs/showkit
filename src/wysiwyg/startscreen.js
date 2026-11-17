@@ -159,6 +159,7 @@ export function createStartScreenController({
   onCloseOtherDialogs,
   onDeckActivated,
   onLocalFallbackSpec,
+  onOpenMarkdownImport,
   showToast
 }) {
   let activeThemeId = 'midnight';
@@ -676,6 +677,17 @@ export function createStartScreenController({
       renderContent();
     });
 
+    const mdBtn = document.createElement('button');
+    mdBtn.type = 'button';
+    mdBtn.id = 'btn-start-import-md';
+    mdBtn.className = 'ed-btn';
+    mdBtn.textContent = '📄 Markdown (.md)';
+    mdBtn.title = 'Markdown-Datei als neue ShowKit-Präsentation importieren';
+    mdBtn.addEventListener('click', () => {
+      close();
+      onOpenMarkdownImport?.();
+    });
+
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.id = 'start-modal-close';
@@ -683,7 +695,7 @@ export function createStartScreenController({
     closeBtn.textContent = '✕ Zurück zum Editor';
     closeBtn.addEventListener('click', close);
 
-    headRight.append(searchInp, closeBtn);
+    headRight.append(searchInp, mdBtn, closeBtn);
     head.append(brand, headRight);
 
     bodyEl = document.createElement('div');

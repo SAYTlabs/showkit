@@ -722,6 +722,79 @@ table.tbl td.num, table.tbl th.num { text-align: right }
 ul.ed-list, ol.ed-list { margin: 0; padding-left: 22px }
 ul.ed-list li, ol.ed-list li { margin: 4px 0 }
 
+/* ===== Neue Module: Code, Timeline, QR-Code ===== */
+
+.mod-code {
+  display: flex; flex-direction: column;
+  background: rgba(7, 13, 26, .92); border: 1px solid var(--line);
+  border-radius: 12px; overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.mod-code-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 7px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
+  font-size: 12px; font-weight: 600;
+}
+.mod-code-title { color: var(--txt) }
+.mod-code-lang {
+  font-size: 10.5px; color: var(--blue); padding: 1px 7px;
+  border-radius: 999px; background: rgba(56, 189, 248, .14);
+}
+.mod-code-pre {
+  margin: 0; padding: 10px 0; overflow: auto; font-size: 13px; line-height: 1.5; color: #e2e8f0;
+}
+.mod-code-line { display: flex; padding: 0 14px }
+.mod-code-line.hl { background: rgba(56, 189, 248, .16); border-left: 3px solid var(--blue); padding-left: 11px }
+.mod-code-ln {
+  user-select: none; min-width: 28px; padding-right: 12px;
+  color: var(--mut); opacity: .65; text-align: right; font-variant-numeric: tabular-nums;
+}
+.mod-code-src { white-space: pre }
+.tok-kw { color: #c084fc; font-weight: 600 }
+.tok-str { color: #34d399 }
+.tok-num { color: #fbbf24 }
+.tok-cmt { color: #64748b; font-style: italic }
+
+.mod-timeline { display: flex; flex-direction: column; gap: 12px }
+.mod-timeline-title { font-weight: 700; font-size: 16px; color: var(--txt) }
+.mod-timeline.dir-horizontal .mod-timeline-track {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px; position: relative;
+}
+.mod-timeline.dir-vertical .mod-timeline-track {
+  display: flex; flex-direction: column; gap: 12px;
+}
+.mod-tl-step {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px; display: flex; align-items: flex-start; gap: 10px;
+}
+.mod-tl-step.status-active { border-color: var(--blue); box-shadow: 0 0 0 1px rgba(56, 189, 248, .35) }
+.mod-tl-step.status-done { border-color: rgba(52, 211, 153, .55) }
+.mod-tl-dot {
+  width: 26px; height: 26px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; background: var(--panel2); color: var(--mut); border: 1px solid var(--line);
+}
+.status-done .mod-tl-dot { background: rgba(52, 211, 153, .16); color: var(--green); border-color: var(--green) }
+.status-active .mod-tl-dot { background: rgba(56, 189, 248, .2); color: var(--blue); border-color: var(--blue) }
+.mod-tl-body { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.mod-tl-date { font-size: 11px; color: var(--blue); font-weight: 700; text-transform: uppercase; letter-spacing: .04em }
+.mod-tl-head { font-size: 14px; font-weight: 700; color: var(--txt) }
+.mod-tl-desc { font-size: 12.5px; color: var(--mut); line-height: 1.4 }
+
+.mod-qr {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  height: 100%; box-sizing: border-box;
+}
+.mod-qr-box {
+  width: min(190px, 100%); aspect-ratio: 1 / 1; background: #fff; padding: 8px;
+  border-radius: 8px; display: flex; align-items: center; justify-content: center;
+}
+.mod-qr-svg { width: 100%; height: 100%; display: block }
+.mod-qr-label {
+  font-size: 12px; color: var(--mut); text-align: center; word-break: break-all; max-width: 100%;
+}
+
 /* ===== Charts ===== */
 
 svg.chart { flex: 1 1 auto; min-height: 160px; width: 100% }
