@@ -115,16 +115,16 @@ html, body {
 }
 #topbar .brand { font-weight: 600; opacity: .9; margin-right: auto }
 #topbar .brand b { color: var(--blue) }
-#presBtn, #notesBtn, #fsBtn, #drawBtn, #menuBtn {
+#presBtn, #notesBtn, #fsBtn, #drawBtn, #remoteBtn, #menuBtn {
   pointer-events: auto;
   background: var(--panel); color: var(--txt);
   border: 1px solid var(--line); border-radius: 8px;
   padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer;
 }
-#presBtn, #notesBtn, #fsBtn, #drawBtn { margin-right: 8px; opacity: .88 }
+#presBtn, #notesBtn, #fsBtn, #drawBtn, #remoteBtn { margin-right: 8px; opacity: .88 }
 #notesBtn.has-notes { border-color: rgba(56, 189, 248, .55); color: var(--blue) }
-#presBtn.on, #notesBtn.on, #fsBtn.on, #drawBtn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600; opacity: 1 }
-#presBtn:hover, #notesBtn:hover, #fsBtn:hover, #drawBtn:hover, #menuBtn:hover { border-color: var(--blue) }
+#presBtn.on, #notesBtn.on, #fsBtn.on, #drawBtn.on, #remoteBtn.on { background: var(--blue); border-color: var(--blue); color: #04121f; font-weight: 600; opacity: 1 }
+#presBtn:hover, #notesBtn:hover, #fsBtn:hover, #drawBtn:hover, #remoteBtn:hover, #menuBtn:hover { border-color: var(--blue) }
 
 /* ===== Reiner Vollbildmodus (ohne Topbar / Taskleiste / Progress) ===== */
 
@@ -1009,13 +1009,68 @@ svg.chart path.donut-seg:hover {
   color: var(--txt);
   border-color: var(--blue);
 }
+#remoteModal {
+  position: fixed; inset: 0; z-index: 95;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(8, 12, 24, .76);
+  backdrop-filter: blur(12px);
+  padding: 20px;
+}
+#remoteModal.open { display: flex }
+.remote-card {
+  width: min(420px, 100%);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  color: var(--txt);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.remote-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.remote-head h3 { margin: 0; font-size: 16px; font-weight: 700 }
+.remote-close {
+  border: 1px solid var(--line); background: transparent; color: var(--mut);
+  border-radius: 8px; padding: 4px 10px; font-size: 13px; cursor: pointer;
+}
+.remote-close:hover { color: var(--txt); border-color: var(--blue) }
+.remote-qr-wrap {
+  width: 184px; height: 184px; margin: 0 auto; padding: 10px;
+  background: #ffffff; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+}
+.remote-pin-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: rgba(15, 23, 42, .45); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 14px;
+}
+.remote-pin-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 22px; font-weight: 800; letter-spacing: .24em; color: var(--blue);
+}
+.remote-url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px; color: var(--mut); word-break: break-all;
+  background: rgba(15, 23, 42, .35); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px;
+}
+.remote-meta {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; color: var(--mut);
+}
+
 @media print {
   .ed-chart-tooltip,
   .ed-param-reset,
   #presBlackout,
   #presLaserDot,
   #presAnnotBar,
-  #presAnnotLayer {
+  #presAnnotLayer,
+  #remoteModal {
     display: none !important;
   }
   .slide [data-step] {

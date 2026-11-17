@@ -101,7 +101,8 @@ export function createShow(o = {}) {
     theme: o.theme || null,
     master: o.master || null,
     fitDelay: typeof o.fitDelay === 'number' ? o.fitDelay : 1800,
-    onEdit: typeof o.onEdit === 'function' ? o.onEdit : null
+    onEdit: typeof o.onEdit === 'function' ? o.onEdit : null,
+    remote: Boolean(o.remote)
   };
 
   /** @type {Array<{name: string, slides: Array}>} */
@@ -143,7 +144,22 @@ export function createShow(o = {}) {
   let curStep = 0;
   let maxStep = 0;
   let bc = null;
+  let remoteEs = null;
+  let remoteModalOpen = false;
+  let remoteConnectedPhones = 0;
+  let remoteTimerTickId = null;
   const syncId = 'sk-' + Math.random().toString(36).slice(2, 8);
+
+  function isRemoteEnabled() {
+    if (opts && opts.remote) return true;
+    return typeof window !== 'undefined' && Boolean(window.__SHOWKIT_REMOTE && window.__SHOWKIT_REMOTE.enabled);
+  }
+
+  function isSyncAudienceWindow() {
+    return typeof window !== 'undefined' && Boolean(
+      window.location && typeof window.location.search === 'string' && window.location.search.includes('sync=1')
+    );
+  }
 
   function on(target, type, fn, options) {
     if (!target || typeof target.addEventListener !== 'function') return;
@@ -344,6 +360,15 @@ export function createShow(o = {}) {
     topbar.appendChild(notesBtn);
     topbar.appendChild(fsBtn);
     topbar.appendChild(drawBtn);
+    let remoteBtn = null;
+    if (isRemoteEnabled()) {
+      remoteBtn = document.createElement('button');
+      remoteBtn.id = 'remoteBtn';
+      remoteBtn.type = 'button';
+      remoteBtn.textContent = '\uD83D\uDCF1 Remote';
+      remoteBtn.title = 'Smartphone-Fernbedienung (QR-Code & Session-PIN)';
+      topbar.appendChild(remoteBtn);
+    }
     topbar.appendChild(menuBtn);
     rootEl.appendChild(topbar);
 
@@ -651,7 +676,47 @@ export function createShow(o = {}) {
       presAudienceBtn.parentNode.insertBefore(pmBlackoutBtn, presAudienceBtn);
     }
 
-    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmBlackoutBtn };
+    let pmRemoteBtn = null;
+    let remoteModal = null;
+    let remoteQrWrap = null;
+    let remotePinVal = null;
+    let remoteUrlVal = null;
+    let remotePhonesVal = null;
+    let remoteCloseBtn = null;
+    if (isRemoteEnabled()) {
+      pmRemoteBtn = mkNavBtn('pmRemoteBtn', '\uD83D\uDCF1 Remote', 'QR-Code & PIN f\u00FCr Smartphone-Fernbedienung');
+      pmRemoteBtn.classList.add('pm-btn');
+      if (presAudienceBtn && presAudienceBtn.parentNode) {
+        presAudienceBtn.parentNode.insertBefore(pmRemoteBtn, presAudienceBtn);
+      }
+      remoteModal = document.createElement('div');
+      remoteModal.id = 'remoteModal';
+      remoteModal.innerHTML =
+        '<div class="remote-card">' +
+          '<div class="remote-head">' +
+            '<h3>\uD83D\uDCF1 Smartphone-Fernbedienung</h3>' +
+            '<button id="remoteCloseBtn" class="remote-close" type="button">Schlie\u00DFen</button>' +
+          '</div>' +
+          '<div id="remoteQrWrap" class="remote-qr-wrap">Lade QR...</div>' +
+          '<div class="remote-pin-box">' +
+            '<span>Session-PIN</span>' +
+            '<span id="remotePinVal" class="remote-pin-val">------</span>' +
+          '</div>' +
+          '<div id="remoteUrlVal" class="remote-url"></div>' +
+          '<div class="remote-meta">' +
+            '<span>QR scannen oder URL im Browser \u00F6ffnen</span>' +
+            '<span id="remotePhonesVal">0 Ger\u00E4te</span>' +
+          '</div>' +
+        '</div>';
+      rootEl.appendChild(remoteModal);
+      remoteQrWrap = remoteModal.querySelector ? remoteModal.querySelector('#remoteQrWrap') : null;
+      remotePinVal = remoteModal.querySelector ? remoteModal.querySelector('#remotePinVal') : null;
+      remoteUrlVal = remoteModal.querySelector ? remoteModal.querySelector('#remoteUrlVal') : null;
+      remotePhonesVal = remoteModal.querySelector ? remoteModal.querySelector('#remotePhonesVal') : null;
+      remoteCloseBtn = remoteModal.querySelector ? remoteModal.querySelector('#remoteCloseBtn') : null;
+    }
+
+    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmBlackoutBtn, remoteBtn, pmRemoteBtn, remoteModal, remoteQrWrap, remotePinVal, remoteUrlVal, remotePhonesVal, remoteCloseBtn };
   }
 
   function createEditButton() {
@@ -756,6 +821,7 @@ export function createShow(o = {}) {
     if (!skipBroadcast && bc) {
       try { bc.postMessage({ type: 'step', t: curT, r: curR, step: curStep, sender: syncId }); } catch (_) {}
     }
+    pushRemoteState();
     return curStep;
   }
 
@@ -871,6 +937,7 @@ export function createShow(o = {}) {
     if (!skipBroadcast && bc) {
       try { bc.postMessage({ type: 'go', t: curT, r: curR, step: curStep, sender: syncId }); } catch (_) {}
     }
+    pushRemoteState();
     setManagedTimeout(() => {
       if (TOPICS[curT] && TOPICS[curT].slides[curR] === sl) fitSlide(sl);
     }, opts.fitDelay);
@@ -1130,6 +1197,7 @@ export function createShow(o = {}) {
         presTimerId = setInterval(() => {
           if (presTimerRunning) presSeconds += 1;
           if (presModeOpen) updatePresenterTimerDom();
+          if (presTimerRunning) pushRemoteState();
         }, 1000);
       }
       renderPresenterMode();
@@ -1263,6 +1331,153 @@ export function createShow(o = {}) {
     }
   }
 
+  function buildRemoteStatePayload() {
+    const flat = getFlatSlides();
+    const curTopic = TOPICS[curT] || null;
+    const curSlide = curTopic && curTopic.slides ? curTopic.slides[curR] : null;
+    const rawNotes = curSlide && typeof curSlide.notes === 'string' ? curSlide.notes.trim() : '';
+    return {
+      t: curT,
+      r: curR,
+      step: curStep,
+      maxStep,
+      slideNumber: globalIdx() + 1,
+      totalSlides: Math.max(1, flat.length),
+      slideTitle: curSlide && curSlide.title ? curSlide.title : '',
+      topicTitle: curTopic && curTopic.title ? curTopic.title : '',
+      notes: rawNotes,
+      blackout: blackoutMode,
+      timerSeconds: presSeconds,
+      timerRunning: presTimerRunning
+    };
+  }
+
+  function pushRemoteState() {
+    if (!mounted || !isRemoteEnabled() || isSyncAudienceWindow() || typeof fetch !== 'function') return;
+    try {
+      fetch('/__remote-state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildRemoteStatePayload())
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function updateRemotePhonesBadge() {
+    if (!chrome.remotePhonesVal) return;
+    chrome.remotePhonesVal.textContent = remoteConnectedPhones === 1
+      ? '1 Ger\u00E4t verbunden'
+      : remoteConnectedPhones + ' Ger\u00E4te verbunden';
+  }
+
+  function openRemoteModal() {
+    if (!chrome.remoteModal) return false;
+    remoteModalOpen = true;
+    chrome.remoteModal.classList.add('open');
+    if (chrome.remoteBtn && chrome.remoteBtn.classList) chrome.remoteBtn.classList.add('on');
+    if (chrome.pmRemoteBtn && chrome.pmRemoteBtn.classList) chrome.pmRemoteBtn.classList.add('on');
+    if (typeof fetch === 'function') {
+      fetch('/__remote-info')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((info) => {
+          if (!info || !mounted) return;
+          if (chrome.remoteQrWrap && info.qrSvg) chrome.remoteQrWrap.innerHTML = info.qrSvg;
+          if (chrome.remotePinVal && info.pin) chrome.remotePinVal.textContent = info.pin;
+          if (chrome.remoteUrlVal && info.url) chrome.remoteUrlVal.textContent = info.url;
+          if (typeof info.connectedPhones === 'number') {
+            remoteConnectedPhones = info.connectedPhones;
+            updateRemotePhonesBadge();
+          }
+        })
+        .catch(() => {});
+    }
+    return true;
+  }
+
+  function closeRemoteModal() {
+    if (!chrome.remoteModal) return;
+    remoteModalOpen = false;
+    chrome.remoteModal.classList.remove('open');
+    if (chrome.remoteBtn && chrome.remoteBtn.classList) chrome.remoteBtn.classList.remove('on');
+    if (chrome.pmRemoteBtn && chrome.pmRemoteBtn.classList) chrome.pmRemoteBtn.classList.remove('on');
+  }
+
+  function toggleRemoteModal() {
+    if (!chrome.remoteModal) return false;
+    if (remoteModalOpen) closeRemoteModal(); else openRemoteModal();
+    return remoteModalOpen;
+  }
+
+  function syncRemoteTimerLoop() {
+    if (presTimerRunning && !presTimerId && !remoteTimerTickId) {
+      remoteTimerTickId = setInterval(() => {
+        if (!presTimerRunning || !mounted) return;
+        if (!presTimerId) {
+          presSeconds += 1;
+          updatePresenterTimerDom();
+          pushRemoteState();
+        }
+      }, 1000);
+    } else if (!presTimerRunning && remoteTimerTickId) {
+      clearInterval(remoteTimerTickId);
+      remoteTimerTickId = null;
+    }
+  }
+
+  function handleRemoteCommand(cmd) {
+    if (!mounted || !cmd || typeof cmd !== 'object') return false;
+    switch (cmd.type) {
+      case 'next':
+        stepGlobal(1);
+        return true;
+      case 'prev':
+        stepGlobal(-1);
+        return true;
+      case 'stepNext':
+        detailDown();
+        return true;
+      case 'stepPrev':
+        detailUp();
+        return true;
+      case 'blackout':
+        setBlackout(!blackoutMode);
+        return true;
+      case 'blackout-on':
+        setBlackout(true);
+        return true;
+      case 'blackout-off':
+        setBlackout(false);
+        return true;
+      case 'laser':
+        updateLaserPosition(Number(cmd.xPct) || 0, Number(cmd.yPct) || 0, cmd.active !== false);
+        return true;
+      case 'laser-off':
+        updateLaserPosition(0, 0, false);
+        return true;
+      case 'timer-toggle':
+        presTimerRunning = !presTimerRunning;
+        updatePresenterTimerDom();
+        syncRemoteTimerLoop();
+        pushRemoteState();
+        return true;
+      case 'timer-reset':
+        presSeconds = 0;
+        presTimerRunning = false;
+        updatePresenterTimerDom();
+        syncRemoteTimerLoop();
+        pushRemoteState();
+        return true;
+      case 'go':
+        go(Number(cmd.t) || 0, Number(cmd.r) || 0, undefined, false, Number(cmd.step) || 0);
+        return true;
+      case 'ping':
+        pushRemoteState();
+        return true;
+      default:
+        return false;
+    }
+  }
+
   function setBlackout(on, skipBroadcast = false) {
     blackoutMode = Boolean(on);
     if (chrome.presBlackout && chrome.presBlackout.classList) chrome.presBlackout.classList.toggle('active', blackoutMode);
@@ -1271,6 +1486,7 @@ export function createShow(o = {}) {
     if (!skipBroadcast && bc) {
       try { bc.postMessage({ type: 'blackout', active: blackoutMode, sender: syncId }); } catch (_) {}
     }
+    pushRemoteState();
     return blackoutMode;
   }
 
@@ -1441,6 +1657,7 @@ export function createShow(o = {}) {
     // Tastatur
     on(document, 'keydown', (e) => {
       if (e.key === 'Escape') {
+        if (remoteModalOpen) { closeRemoteModal(); return; }
         if (blackoutMode) { setBlackout(false); return; }
         if (drawMode) { setDrawMode(false); return; }
         if (laserMode) { setLaserMode(false); return; }
@@ -1578,12 +1795,14 @@ export function createShow(o = {}) {
       on(chrome.presTimerToggle, 'click', () => {
         presTimerRunning = !presTimerRunning;
         updatePresenterTimerDom();
+        pushRemoteState();
       });
     }
     if (chrome.presTimerReset) {
       on(chrome.presTimerReset, 'click', () => {
         presSeconds = 0;
         updatePresenterTimerDom();
+        pushRemoteState();
       });
     }
     if (chrome.presModeFontDown) {
@@ -1619,6 +1838,14 @@ export function createShow(o = {}) {
     on(chrome.next, 'click', nextTopic);
     on(chrome.menuBtn, 'click', toggleMenu);
     if (chrome.drawBtn) on(chrome.drawBtn, 'click', () => setDrawMode(!drawMode));
+    if (chrome.remoteBtn) on(chrome.remoteBtn, 'click', toggleRemoteModal);
+    if (chrome.pmRemoteBtn) on(chrome.pmRemoteBtn, 'click', toggleRemoteModal);
+    if (chrome.remoteCloseBtn) on(chrome.remoteCloseBtn, 'click', closeRemoteModal);
+    if (chrome.remoteModal) {
+      on(chrome.remoteModal, 'click', (e) => {
+        if (e.target === chrome.remoteModal) closeRemoteModal();
+      });
+    }
     if (chrome.pmLaserBtn) on(chrome.pmLaserBtn, 'click', () => setLaserMode(!laserMode));
     if (chrome.pmDrawBtn) on(chrome.pmDrawBtn, 'click', () => setDrawMode(!drawMode));
     if (chrome.pmBlackoutBtn) on(chrome.pmBlackoutBtn, 'click', () => setBlackout(!blackoutMode));
@@ -1649,7 +1876,7 @@ export function createShow(o = {}) {
       if (!drawMode) return;
       const t = e && e.target;
       if (t && typeof t.closest === 'function') {
-        if (t.closest('#presAnnotBar, #topbar, #nav, .pm-topbar, #menu, #presBlackout')) return;
+        if (t.closest('#presAnnotBar, #topbar, #nav, .pm-topbar, #menu, #presBlackout, #remoteModal')) return;
       }
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
       const pt = pointerToStage(e);
@@ -1781,6 +2008,25 @@ export function createShow(o = {}) {
         }
       } catch (_) { bc = null; }
     }
+
+    if (isRemoteEnabled() && !isSyncAudienceWindow()) {
+      pushRemoteState();
+      if (typeof EventSource === 'function') {
+        try {
+          remoteEs = new EventSource('/__remote-stream?role=deck');
+          remoteEs.addEventListener('remote', (ev) => {
+            try { handleRemoteCommand(JSON.parse(ev.data)); } catch (_) {}
+          });
+          remoteEs.addEventListener('phones', (ev) => {
+            try {
+              const d = JSON.parse(ev.data);
+              remoteConnectedPhones = Number(d && d.count) || 0;
+              updateRemotePhonesBadge();
+            } catch (_) {}
+          });
+        } catch (_) { remoteEs = null; }
+      }
+    }
   }
 
   /**
@@ -1796,6 +2042,16 @@ export function createShow(o = {}) {
       clearInterval(presTimerId);
       presTimerId = null;
     }
+    if (remoteTimerTickId) {
+      clearInterval(remoteTimerTickId);
+      remoteTimerTickId = null;
+    }
+    if (remoteEs && typeof remoteEs.close === 'function') {
+      try { remoteEs.close(); } catch (_) {}
+      remoteEs = null;
+    }
+    remoteModalOpen = false;
+    remoteConnectedPhones = 0;
     if (bc && typeof bc.close === 'function') {
       try { bc.close(); } catch (_) {}
       bc = null;
@@ -1949,6 +2205,7 @@ export function createShow(o = {}) {
     setStep,
     getStep: () => curStep,
     getMaxStep: () => maxStep,
+    remoteCommand: handleRemoteCommand,
     globalIdx,
     get topics() { return TOPICS; }
   };

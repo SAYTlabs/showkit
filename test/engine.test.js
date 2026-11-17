@@ -16,9 +16,9 @@ import path from 'node:path';
 
 let passCount = 0, failCount = 0;
 
-function A(name, cond) {
+function A(name, cond, detail = '') {
   if (cond) { passCount++; console.log('PASS  ' + name); }
-  else { failCount++; console.log('FAIL  ' + name); process.exitCode = 1; }
+  else { failCount++; console.log('FAIL  ' + name + (detail ? ' :: ' + detail : '')); process.exitCode = 1; }
 }
 const has = (el, c) => !!(el && el._class && el._class.has(c));
 
@@ -842,6 +842,38 @@ setTimeout(() => {
         A('16 Klick-Schritte (step) schalten vor Folienwechsel vor/zurueck inkl. stepDimPast & dispose',
           initState && afterStep1 && afterStep2 && advancedSlide && backAtMaxStep && backToStep1
           && (docListeners.get('keydown')?.size || 0) === 0);
+
+        // 17) Smartphone-Remote UI-Schalter & remoteCommand (nur bei opts.remote active)
+        const showRem = createShow({ brand: 'RemoteTest', fitDelay: 1800, remote: true });
+        const rt1 = showRem.topic('Deck');
+        rt1.slide('Eins', (b) => { const d = document.createElement('div'); d.textContent = 'S1'; b.append(d); }, { notes: 'Notiz Eins' });
+        rt1.slide('Zwei', (b) => { const d = document.createElement('div'); d.textContent = 'S2'; b.append(d); });
+        const rootRem = enhanceEl(document.createElement('div'));
+        showRem.mount(rootRem);
+        showRem.go(0, 0, 'R');
+        const pmParent = byId.get('presAudienceBtn')?.parentNode;
+        const hasRemoteBtns = Boolean(byId.get('remoteBtn'))
+          && Boolean(pmParent && pmParent.children.some((c) => c.id === 'pmRemoteBtn'))
+          && Boolean(byId.get('remoteModal'));
+        const nextOk = showRem.remoteCommand({ type: 'next' }) && showRem.globalIdx() === 1;
+        const prevOk = showRem.remoteCommand({ type: 'prev' }) && showRem.globalIdx() === 0;
+        const blackOk = showRem.remoteCommand({ type: 'blackout' }) && showRem.isBlackout() === true
+          && showRem.remoteCommand({ type: 'blackout-off' }) && showRem.isBlackout() === false;
+        const laserOk = showRem.remoteCommand({ type: 'laser', xPct: 45, yPct: 30, active: true })
+          && has(byId.get('presLaserDot'), 'active')
+          && showRem.remoteCommand({ type: 'laser-off' })
+          && !has(byId.get('presLaserDot'), 'active');
+        const badCmdRejected = showRem.remoteCommand({ type: 'unknown-cmd' }) === false;
+        showRem.dispose();
+        const kdSizeAfter = docListeners.get('keydown')?.size || 0;
+        A('17 Smartphone-Remote UI, remoteCommand (next/prev/blackout/laser) & dispose-Cleanup',
+          hasRemoteBtns && nextOk && prevOk && blackOk && laserOk && badCmdRejected && kdSizeAfter === 0,
+          JSON.stringify({
+            remoteBtn: Boolean(byId.get('remoteBtn')),
+            pmRemoteBtn: Boolean(pmParent && pmParent.children.some((c) => c.id === 'pmRemoteBtn')),
+            remoteModal: Boolean(byId.get('remoteModal')),
+            nextOk, prevOk, blackOk, laserOk, badCmdRejected, kdSizeAfter
+          }));
       } finally {
         document.createElementNS = origCreateNS;
       }

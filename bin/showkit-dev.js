@@ -28,6 +28,13 @@ import {
   exportSpecPdf,
   exportSpecPptx
 } from '../src/export.js';
+import {
+  createRemoteSession,
+  buildRemoteHtml,
+  renderQrTerminal,
+  sanitizeRemoteEvent,
+  isLoopbackRequest
+} from '../src/remote.js';
 
 function die(msg) {
   console.error('showkit dev: Fehler: ' + msg);
@@ -43,10 +50,12 @@ const pos = [];
 for (const a of args) {
   if (a === '--open' || a === '-o') flags.add('open');
   else if (a === '--home') flags.add('home');
+  else if (a === '--remote') flags.add('remote');
   else if (a === '--help' || a === '-h') {
-    console.log('Usage: node bin/showkit-dev.js [deck-ordner] [port] [--open|-o] [--home]');
+    console.log('Usage: node bin/showkit-dev.js [deck-ordner] [port] [--open|-o] [--home] [--remote]');
     console.log('       Startbildschirm: http://127.0.0.1:<port>/?home=1');
     console.log('       Studio-Editor:   http://127.0.0.1:<port>/?edit');
+    console.log('       Remote-Modus:    node bin/showkit-dev.js --remote');
     process.exit(0);
   } else pos.push(a);
 }
@@ -62,6 +71,139 @@ if (pos.length === 1) {
 }
 
 const port = parseInt(portArg || '4173', 10) || 4173;
+const remoteSession = flags.has('remote') ? createRemoteSession(port) : null;
+const remoteDeckClients = new Set();
+const remotePhoneClients = new Set();
+
+function broadcastRemoteClients(clients, eventName, data) {
+  const frame = 'event: ' + eventName + '\ndata: ' + JSON.stringify(data) + '\n\n';
+  for (const client of clients) {
+    try { client.write(frame); } catch (_) { clients.delete(client); }
+  }
+}
+
+function handleRemoteRoute(req, res, u, p) {
+  if (!remoteSession) {
+    sendJson(res, 403, { ok: false, error: 'Smartphone-Remote nicht aktiviert (--remote verwenden)' });
+    return;
+  }
+
+  if (p === '/remote') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(buildRemoteHtml({ title: path.basename(deckDir) }));
+    return;
+  }
+
+  if (p === '/__remote-info') {
+    const tok = remoteSession.extractToken(req, u, null);
+    if (!remoteSession.isValidToken(tok) && !isLoopbackRequest(req)) {
+      sendJson(res, 403, { ok: false, error: 'Session-PIN oder lokaler Desktop-Zugriff erforderlich' });
+      return;
+    }
+    const addr = server.address();
+    const activePort = (addr && typeof addr === 'object' && addr.port) ? addr.port : currentPort;
+    sendJson(res, 200, remoteSession.getInfo(activePort, remotePhoneClients.size));
+    return;
+  }
+
+  if (p === '/__remote-state') {
+    if (req.method === 'GET') {
+      const tok = remoteSession.extractToken(req, u, null);
+      if (!remoteSession.isValidToken(tok) && !isLoopbackRequest(req)) {
+        sendJson(res, 403, { ok: false, error: 'Ungueltiger oder fehlender Session-PIN' });
+        return;
+      }
+      sendJson(res, 200, { ok: true, state: remoteSession.getState() });
+      return;
+    }
+    if (req.method === 'POST') {
+      readJsonBody(req, 256 * 1024).then((body) => {
+        const tok = remoteSession.extractToken(req, u, body);
+        if (!remoteSession.isValidToken(tok) && !isLoopbackRequest(req)) {
+          sendJson(res, 403, { ok: false, error: 'Ungueltiger oder fehlender Session-PIN' });
+          return;
+        }
+        const st = remoteSession.updateState(body);
+        broadcastRemoteClients(remotePhoneClients, 'state', st);
+        sendJson(res, 200, { ok: true });
+      }).catch((err) => {
+        sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err ? err.message : 'Ungueltiges JSON' });
+      });
+      return;
+    }
+    sendJson(res, 405, { ok: false, error: '405 nur GET oder POST erlaubt' });
+    return;
+  }
+
+  if (p === '/__remote-event') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: '405 nur POST erlaubt' });
+      return;
+    }
+    const earlyTok = remoteSession.extractToken(req, u, null);
+    readJsonBody(req, 64 * 1024).then((body) => {
+      const tok = remoteSession.extractToken(req, u, body);
+      if (!remoteSession.isValidToken(tok)) {
+        sendJson(res, 403, { ok: false, error: 'Ungueltiger oder fehlender Session-PIN' });
+        return;
+      }
+      const parsed = sanitizeRemoteEvent(body);
+      if (!parsed.ok) {
+        sendJson(res, 400, { ok: false, error: parsed.error });
+        return;
+      }
+      const payload = { ...parsed.event, id: remoteSession.nextEventId() };
+      broadcastRemoteClients(remoteDeckClients, 'remote', payload);
+      sendJson(res, 200, { ok: true, id: payload.id, clients: remoteDeckClients.size });
+    }).catch((err) => {
+      if (!remoteSession.isValidToken(earlyTok)) {
+        sendJson(res, 403, { ok: false, error: 'Ungueltiger oder fehlender Session-PIN' });
+        return;
+      }
+      sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err ? err.message : 'Ungueltiges JSON' });
+    });
+    return;
+  }
+
+  if (p === '/__remote-stream') {
+    const role = u.searchParams.get('role') === 'deck' ? 'deck' : 'phone';
+    const tok = remoteSession.extractToken(req, u, null);
+    const allowed = role === 'deck'
+      ? (remoteSession.isValidToken(tok) || isLoopbackRequest(req))
+      : remoteSession.isValidToken(tok);
+    if (!allowed) {
+      sendJson(res, 403, { ok: false, error: 'Ungueltiger oder fehlender Session-PIN' });
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+      'Connection': 'keep-alive'
+    });
+    res.write(': ok\n\n');
+    const set = role === 'deck' ? remoteDeckClients : remotePhoneClients;
+    set.add(res);
+    if (role === 'phone') {
+      try {
+        res.write('event: state\ndata: ' + JSON.stringify(remoteSession.getState()) + '\n\n');
+      } catch (_) {}
+      broadcastRemoteClients(remoteDeckClients, 'phones', { count: remotePhoneClients.size });
+    } else {
+      try {
+        res.write('event: phones\ndata: ' + JSON.stringify({ count: remotePhoneClients.size }) + '\n\n');
+      } catch (_) {}
+    }
+    req.on('close', () => {
+      set.delete(res);
+      if (role === 'phone') {
+        broadcastRemoteClients(remoteDeckClients, 'phones', { count: remotePhoneClients.size });
+      }
+    });
+    return;
+  }
+
+  sendJson(res, 404, { ok: false, error: 'Unbekannter Remote-Endpunkt' });
+}
 
 /* Repo-Root finden (fuer die statische Auslieferung von src/ usw.) */
 function findRoot(start) {
@@ -202,18 +344,19 @@ function indexHtml(isEdit, isHome = false) {
   const currentHasSpec = fs.existsSync(specFile);
   const deckMetaJson = JSON.stringify(buildActiveDeckMeta()).replace(/<\//g, '<\\/');
   const homeFlag = isHome ? 'window.__SHOWKIT_HOME = true;\n' : '';
+  const remoteFlag = remoteSession ? 'window.__SHOWKIT_REMOTE = { enabled: true };\n' : '';
   let boot;
   if (currentHasSpec) {
     // Spec-Deck: Spec inline, Erboot ohne Module-Loader-Abhaengigkeit vom Ordner
     const specJson = fs.readFileSync(specFile, 'utf8').replace(/<\//g, '<\\/');
-    boot = '<script>window.SHOWKIT_SPEC = ' + specJson + '; window.SHOWKIT_DECK_META = ' + deckMetaJson + '; ' + homeFlag + '</script>\n' +
+    boot = '<script>window.SHOWKIT_SPEC = ' + specJson + '; window.SHOWKIT_DECK_META = ' + deckMetaJson + '; ' + homeFlag + remoteFlag + '</script>\n' +
       (isEdit
         ? '<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
         : '<script type="module">import { bootSpec } from \'/src/spec-deck.js\'; bootSpec();</script>\n');
   } else {
     boot = isEdit
-      ? '<script>window.SHOWKIT_SPEC = null; window.SHOWKIT_DECK_META = ' + deckMetaJson + '; ' + homeFlag + '</script>\n<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
-      : '<script type="module" src="' + deckUrl + '"></script>\n';
+      ? '<script>window.SHOWKIT_SPEC = null; window.SHOWKIT_DECK_META = ' + deckMetaJson + '; ' + homeFlag + remoteFlag + '</script>\n<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
+      : (remoteFlag ? '<script>' + remoteFlag + '</script>\n' : '') + '<script type="module" src="' + deckUrl + '"></script>\n';
   }
   return '<!DOCTYPE html>\n' +
     '<html lang="de">\n<head>\n<meta charset="utf-8">\n' +
@@ -1392,6 +1535,11 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (p === '/remote' || p.startsWith('/__remote-')) {
+    handleRemoteRoute(req, res, u, p);
+    return;
+  }
+
   if (p === '/__sse') {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -1524,6 +1672,7 @@ function handleAssetGet(res, urlPath) {
 }
 
 const MAX_PORT_ATTEMPTS = 15;
+const listenHost = remoteSession ? '0.0.0.0' : '127.0.0.1';
 let currentPort = port;
 let listenAttempts = 0;
 let isListening = false;
@@ -1534,7 +1683,7 @@ server.on('error', (err) => {
     currentPort += 1;
     listenAttempts += 1;
     console.log('showkit dev: Port ' + occupied + ' belegt, weiche aus auf Port ' + currentPort);
-    server.listen(currentPort, '127.0.0.1');
+    server.listen(currentPort, listenHost);
     return;
   }
   die('Serverfehler: ' + (err && err.message ? err.message : String(err)));
@@ -1549,6 +1698,14 @@ server.once('listening', () => {
   console.log('showkit dev: ' + url);
   console.log('showkit dev: Startbildschirm: ' + url + '/?home=1 | Editor: ' + url + '/?edit');
   console.log('showkit dev: Deck ' + (hasSpec ? 'deck-spec.json (' + deckDir + ')' : relDeck + ' (Repo-Root: ' + ROOT + ')'));
+  if (remoteSession) {
+    remoteSession.port = boundPort;
+    const remoteInfo = remoteSession.getInfo(boundPort, remotePhoneClients.size);
+    console.log('showkit remote: Smartphone-Fernbedienung aktiv (' + listenHost + ':' + boundPort + ')');
+    console.log('showkit remote: LAN-URL: ' + remoteInfo.url);
+    console.log('showkit remote: Session-PIN: ' + remoteInfo.pin);
+    console.log(renderQrTerminal(remoteInfo.url));
+  }
   if (listenAttempts > 0) {
     console.log('showkit dev: Hinweis: Port ' + port + ' war bereits belegt. Neue URL im Browser oeffnen: ' + startUrl + ' (alte Server ggf. mit "pkill -f showkit-dev.js" beenden).');
   }
@@ -1569,4 +1726,4 @@ server.once('listening', () => {
   startWatch();
 });
 
-server.listen(currentPort, '127.0.0.1');
+server.listen(currentPort, listenHost);

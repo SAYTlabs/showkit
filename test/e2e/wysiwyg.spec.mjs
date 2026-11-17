@@ -2277,6 +2277,140 @@ async function main() {
       JSON.stringify({ hasQrSvg, assetCheck, hasCodeTok, hitsBefore, hitsAfter }));
   }
 
+  // 12o. Phase 5: Smartphone-Remote (--remote), 403-Auth ohne Token, QR-Modal & Live-Steuerung
+  {
+    const noRemoteRes = await fetch(`${BASE}/__remote-event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'next' })
+    });
+    const noRemoteStatus = noRemoteRes.status;
+
+    const remotePort = await new Promise((resolve, reject) => {
+      const s = net.createServer();
+      s.once('error', reject);
+      s.listen(0, '0.0.0.0', () => {
+        const p = s.address().port;
+        s.close(() => resolve(p));
+      });
+    });
+
+    let remoteProc = null;
+    let remoteDesktopPage = null;
+    let remotePhonePage = null;
+    try {
+      const started = await new Promise((resolve, reject) => {
+        const proc = spawn(process.execPath, [path.join(ROOT, 'bin/showkit-dev.js'), tmpDeckDir, String(remotePort), '--remote'], {
+          cwd: ROOT,
+          stdio: ['ignore', 'pipe', 'pipe']
+        });
+        remoteProc = proc;
+        let out = '';
+        let settled = false;
+        const done = (err, val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (err) reject(err);
+          else resolve(val);
+        };
+        const timer = setTimeout(() => done(new Error(`--remote Startup Timeout: ${out}`)), 8000);
+        const checkReady = () => {
+          const pinMatch = out.match(/showkit remote: Session-PIN:\s*([A-Z0-9]{4,12})/);
+          const urlMatch = out.match(/showkit remote: LAN-URL:\s*(\S+)/);
+          if (pinMatch && urlMatch) done(null, { out, pin: pinMatch[1], lanUrl: urlMatch[1] });
+        };
+        proc.stdout.on('data', (c) => { out += c.toString(); checkReady(); });
+        proc.stderr.on('data', (c) => { out += c.toString(); });
+        proc.on('exit', (code) => done(new Error(`Remote-Server vorzeitig beendet (${code}): ${out}`)));
+      });
+
+      const pin = started.pin;
+      const unauthEmpty = await fetch(`http://127.0.0.1:${remotePort}/__remote-event`, { method: 'POST' });
+      const unauthJson = await fetch(`http://127.0.0.1:${remotePort}/__remote-event`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'next' })
+      });
+      const wrongTok = await fetch(`http://127.0.0.1:${remotePort}/__remote-event?token=BADPIN`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'next' })
+      });
+      const remotePageHtml = await (await fetch(`http://127.0.0.1:${remotePort}/remote`)).text();
+      const infoRes = await (await fetch(`http://127.0.0.1:${remotePort}/__remote-info`)).json();
+
+      remoteDesktopPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      remoteDesktopPage.on('pageerror', (err) => pageErrors.push(err.message));
+      await remoteDesktopPage.goto(`http://127.0.0.1:${remotePort}/?present=1&s=0`, { waitUntil: 'load' });
+      await remoteDesktopPage.waitForSelector('#remoteBtn', { timeout: 5000 });
+      await remoteDesktopPage.click('#remoteBtn');
+      await remoteDesktopPage.waitForSelector('#remoteModal.open #remoteQrWrap svg path', { timeout: 4000 });
+      const modalPinText = await remoteDesktopPage.textContent('#remotePinVal');
+      const modalQrPaths = await remoteDesktopPage.locator('#remoteQrWrap svg path').count();
+      await remoteDesktopPage.click('#remoteCloseBtn');
+
+      remotePhonePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      remotePhonePage.on('pageerror', (err) => pageErrors.push(err.message));
+      await remotePhonePage.goto(`http://127.0.0.1:${remotePort}/remote`, { waitUntil: 'load' });
+      await remotePhonePage.waitForSelector('#pinGate #pinInput', { timeout: 4000 });
+      await remotePhonePage.fill('#pinInput', 'BAD999');
+      await remotePhonePage.click('#pinSubmit');
+      await remotePhonePage.waitForSelector('#pinErr:not(:empty)', { timeout: 3000 });
+      const errText = await remotePhonePage.textContent('#pinErr');
+
+      await remotePhonePage.fill('#pinInput', pin);
+      await remotePhonePage.click('#pinSubmit');
+      await remotePhonePage.waitForSelector('#remoteApp:not(.hidden)', { timeout: 4000 });
+
+      const initialDesktopCnt = await remoteDesktopPage.textContent('#cnt');
+      await remotePhonePage.click('#rNext');
+      await remoteDesktopPage.waitForFunction(
+        (prev) => (document.querySelector('#cnt')?.textContent || '') !== prev,
+        initialDesktopCnt,
+        { timeout: 4000 }
+      );
+      const afterPhoneNextCnt = await remoteDesktopPage.textContent('#cnt');
+
+      await remotePhonePage.click('#rBlackout');
+      await remoteDesktopPage.waitForSelector('#presBlackout.active', { timeout: 4000 });
+      const blackoutActive = await remoteDesktopPage.locator('#presBlackout.active').count();
+      await remotePhonePage.click('#rBlackout');
+      await remoteDesktopPage.waitForFunction(
+        () => !document.querySelector('#presBlackout')?.classList.contains('active'),
+        null,
+        { timeout: 4000 }
+      );
+
+      await remotePhonePage.click('#rLaserToggle');
+      await remotePhonePage.waitForSelector('#rTouchpad.open', { timeout: 3000 });
+      const tpBox = await remotePhonePage.locator('#rTouchpad').boundingBox();
+      await remotePhonePage.mouse.move(tpBox.x + tpBox.width * 0.5, tpBox.y + tpBox.height * 0.5);
+      await remotePhonePage.mouse.down();
+      await remotePhonePage.mouse.move(tpBox.x + tpBox.width * 0.7, tpBox.y + tpBox.height * 0.35);
+      await remoteDesktopPage.waitForSelector('#presLaserDot.active', { timeout: 4000 });
+      const remoteLaserVisible = await remoteDesktopPage.locator('#presLaserDot.active').count();
+      await remotePhonePage.mouse.up();
+
+      ok('12o: Smartphone-Remote (--remote), 403-Auth ohne/mit falschem PIN, QR-Modal & Live-Steuerung',
+        noRemoteStatus === 403
+        && unauthEmpty.status === 403 && unauthJson.status === 403 && wrongTok.status === 403
+        && !remotePageHtml.includes(pin)
+        && infoRes.enabled === true && infoRes.pin === pin && infoRes.qrSvg.includes('<svg')
+        && modalPinText.trim() === pin && modalQrPaths > 0
+        && errText.includes('ungueltig')
+        && afterPhoneNextCnt !== initialDesktopCnt
+        && blackoutActive === 1
+        && remoteLaserVisible === 1
+        && started.out.includes('LAN-URL:'),
+        JSON.stringify({ noRemoteStatus, u1: unauthEmpty.status, u2: unauthJson.status, w: wrongTok.status, modalPinText, modalQrPaths, afterPhoneNextCnt, blackoutActive, remoteLaserVisible }));
+    } finally {
+      if (remotePhonePage) { try { await remotePhonePage.close(); } catch (_) {} }
+      if (remoteDesktopPage) { try { await remoteDesktopPage.close(); } catch (_) {} }
+      if (remoteProc) { try { remoteProc.kill('SIGTERM'); } catch (_) {} }
+    }
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

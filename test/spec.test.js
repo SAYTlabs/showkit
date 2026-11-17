@@ -10,6 +10,14 @@ import { bootSpec, mapGlobalSlideIndex } from '../src/spec-deck.js';
 import { renderModule, registerModule, getModule, moduleKinds } from '../src/modules.js';
 import { exportSpecHtml, exportDeckHtml, exportDeckPdf, exportSpecPdf, exportDeckPptx, exportSpecPptx, buildPptxBuffer, inlineSpecAssets } from '../src/export.js';
 import { encodeQrMatrix, qrSvgString } from '../src/qr.js';
+import {
+  generateRemotePin,
+  discoverLanIp,
+  renderQrTerminal,
+  sanitizeRemoteEvent,
+  createRemoteSession,
+  buildRemoteHtml
+} from '../src/remote.js';
 import { parseExportArgs } from '../bin/showkit-export.js';
 import { el } from '../src/dom.js';
 import fs from 'node:fs';
@@ -690,6 +698,55 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
   } finally {
     fs.rmSync(tmpAssetDeck, { recursive: true, force: true });
   }
+}
+
+/* ------------------------------------------- Smartphone-Remote (Phase 5) */
+
+{
+  const pin = generateRemotePin(6);
+  A('generateRemotePin liefert 6-stelligen eindeutigen PIN ohne 0/O/1/I',
+    /^[A-HJ-NP-Z2-9]{6}$/.test(pin));
+
+  const lanIp = discoverLanIp({
+    lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+    en0: [{ address: '192.168.178.42', family: 'IPv4', internal: false }],
+    utun3: [{ address: '10.8.0.5', family: 'IPv4', internal: false }]
+  });
+  A('discoverLanIp bevorzugt nicht-VPN private IPv4 vor utun/Loopback', lanIp === '192.168.178.42');
+  A('discoverLanIp faellt offline auf 127.0.0.1 zurueck', discoverLanIp({}) === '127.0.0.1');
+
+  const session = createRemoteSession(4199, { pin: 'AB7K9P', ip: '192.168.1.20' });
+  A('isValidToken akzeptiert exakten & kleingeschriebenen PIN',
+    session.isValidToken('AB7K9P') && session.isValidToken(' ab7k9p '));
+  A('isValidToken lehnt fehlenden, zu kurzen oder falschen Token strikt ab',
+    !session.isValidToken('') && !session.isValidToken('AB7K9') && !session.isValidToken('WRONG1') && !session.isValidToken(null));
+
+  const mockReqHeader = { headers: { 'x-showkit-token': 'HDR123' } };
+  const mockUrl = new URL('http://127.0.0.1:4199/remote?token=QRY456');
+  A('extractToken liest Token aus Query, Header oder JSON-Body',
+    session.extractToken({}, mockUrl, null) === 'QRY456'
+    && session.extractToken(mockReqHeader, new URL('http://127.0.0.1:4199/remote'), null) === 'HDR123'
+    && session.extractToken({}, new URL('http://127.0.0.1:4199/remote'), { token: 'BDY789' }) === 'BDY789');
+
+  const okLaser = sanitizeRemoteEvent({ type: 'laser', xPct: 145, yPct: -12, active: true });
+  const badEv = sanitizeRemoteEvent({ type: 'exec-shell' });
+  A('sanitizeRemoteEvent klemmt Laser-Koordinaten [0..100] & weist unbekannte Typen ab',
+    okLaser.ok && okLaser.event.xPct === 100 && okLaser.event.yPct === 0 && !badEv.ok);
+
+  const info = session.getInfo(4199, 2);
+  A('getInfo liefert QR-SVG, LAN-URL mit PIN & Geraetezaehler',
+    info.enabled === true
+    && info.url === 'http://192.168.1.20:4199/remote?token=AB7K9P'
+    && info.connectedPhones === 2
+    && info.qrSvg.includes('<svg') && info.qrSvg.includes('<path'));
+
+  const termQr = renderQrTerminal(info.url);
+  A('renderQrTerminal erzeugt kompakte mehrzeilige UTF-8-Bloecke',
+    termQr.split('\n').length >= 10 && /[\u2580\u2584\u2588]/.test(termQr));
+
+  const mobileHtml = buildRemoteHtml({ title: 'SecretDeck' });
+  A('buildRemoteHtml enthaelt Controller-UI & leakt keinen Session-PIN im HTML',
+    mobileHtml.includes('pinGate') && mobileHtml.includes('rTouchpad') && !mobileHtml.includes('AB7K9P'));
 }
 
 /* ------------------------------------------------ Zusammenfassung */
