@@ -93,6 +93,7 @@ let engineActiveMounts = 0;
  * @param {Object<string,string>} [o.theme] Theme-Overrides (CSS-Custom-Props)
  * @param {number} [o.fitDelay] ms: Nachmessung nach dem Einblenden (default 1800)
  * @param {(globalSlideIdx: number) => void} [o.onEdit] Optionaler Callback fuer Bearbeiten-Button/Taste E
+ * @param {boolean} [o.detailHint] Optionales "im Detail"-Pill auf Themen-Startfolien (default false)
  */
 export function createShow(o = {}) {
   const opts = {
@@ -102,7 +103,8 @@ export function createShow(o = {}) {
     master: o.master || null,
     fitDelay: typeof o.fitDelay === 'number' ? o.fitDelay : 1800,
     onEdit: typeof o.onEdit === 'function' ? o.onEdit : null,
-    remote: Boolean(o.remote)
+    remote: Boolean(o.remote),
+    detailHint: Boolean(o.detailHint)
   };
 
   /** @type {Array<{name: string, slides: Array}>} */
@@ -254,10 +256,11 @@ export function createShow(o = {}) {
         fit.appendChild(body);
         sec.appendChild(fit);
 
-        if (ri === 0 && t.slides.length > 1) {
+        if (opts.detailHint && ri === 0 && t.slides.length > 1) {
+          const rem = t.slides.length - 1;
           const hint = document.createElement('div');
           hint.classList.add('detail-hint');
-          hint.textContent = '\u2193 ' + t.name + ' im Detail (' + (t.slides.length - 1) + ' weitere Folien)';
+          hint.textContent = '\u2193 ' + t.name + ' im Detail (' + rem + ' weitere ' + (rem === 1 ? 'Folie' : 'Folien') + ')';
           sec.appendChild(hint);
         }
 
@@ -1131,6 +1134,9 @@ export function createShow(o = {}) {
     FROM_CLASSES.forEach((c) => clone.classList.remove(c));
     clone.classList.remove('anim');
     clone.classList.add('active');
+    if (typeof clone.querySelectorAll === 'function') {
+      clone.querySelectorAll('.detail-hint').forEach((n) => n.remove?.());
+    }
     wrap.appendChild(clone);
     stageEl.appendChild(wrap);
     fitStagePreviewWrap(stageEl);

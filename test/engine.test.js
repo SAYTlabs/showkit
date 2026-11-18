@@ -6,6 +6,7 @@
 import './mock.js';                     // MUSS zuerst importiert werden
 import { mkEl } from './mock.js';
 import { createShow, fitSlide } from '../src/engine.js';
+import { BASE_CSS } from '../src/style.js';
 import { chart, registerChart, chartKinds } from '../src/charts.js';
 import { nf, pct } from '../src/dom.js';
 import { countUp, cardsRow } from '../src/components.js';
@@ -902,6 +903,37 @@ setTimeout(() => {
             modeSet && snapWhileEntering && snapReleased && (docListeners.get('keydown')?.size || 0) === 0);
         } finally {
           globalThis.requestAnimationFrame = origRaf;
+        }
+
+        // 19) Keine stoerende ".detail-hint"-Pill im Standard/Referentenmodus (opt-in mit korrektem Singular/Plural)
+        {
+          const showNoHint = createShow({ brand: 'Clean', fitDelay: 1800 });
+          const nhT = showNoHint.topic('Überblick');
+          nhT.slide('Intro', () => {});
+          nhT.slide('Detail 1', () => {});
+          showNoHint.mount(enhanceEl(document.createElement('div')));
+          const noHintDefault = !showNoHint.topics[0].slides[0].sec.children.some((c) => has(c, 'detail-hint'));
+          showNoHint.dispose();
+
+          const showOptHint = createShow({ brand: 'OptHint', fitDelay: 1800, detailHint: true });
+          const ohT1 = showOptHint.topic('Überblick');
+          ohT1.slide('Intro', () => {});
+          ohT1.slide('D1', () => {});
+          const ohT2 = showOptHint.topic('Analyse');
+          ohT2.slide('Start', () => {});
+          ohT2.slide('A1', () => {});
+          ohT2.slide('A2', () => {});
+          showOptHint.mount(enhanceEl(document.createElement('div')));
+          const h1 = showOptHint.topics[0].slides[0].sec.children.find((c) => has(c, 'detail-hint'));
+          const h2 = showOptHint.topics[1].slides[0].sec.children.find((c) => has(c, 'detail-hint'));
+          showOptHint.dispose();
+
+          A('19 .detail-hint im Standard/Referentenmodus ausgeblendet & Opt-in mit Singular/Plural',
+            noHintDefault
+            && h1 && h1.textContent.includes('1 weitere Folie') && !h1.textContent.includes('Folien')
+            && h2 && h2.textContent.includes('2 weitere Folien')
+            && BASE_CSS.includes('#presMode .detail-hint')
+            && BASE_CSS.includes('.show-fullscreen .detail-hint'));
         }
       } finally {
         document.createElementNS = origCreateNS;

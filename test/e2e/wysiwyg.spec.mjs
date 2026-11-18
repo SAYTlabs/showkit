@@ -1914,7 +1914,8 @@ async function main() {
       hasNextSlide: Boolean(document.querySelector('#presNextStage .pm-scale-wrap .slide')),
       hasTimer: Boolean(document.querySelector('#presTimer')?.textContent?.match(/\d{2}:\d{2}/)),
       hasAudienceBtn: Boolean(document.querySelector('#presAudienceBtn')),
-      posText: document.querySelector('#presPos')?.textContent || ''
+      posText: document.querySelector('#presPos')?.textContent || '',
+      detailHintCount: document.querySelectorAll('.detail-hint').length
     }));
     await page.click('#presNext');
     await page.waitForTimeout(150);
@@ -1928,7 +1929,7 @@ async function main() {
       && studioFsClosedAfterEsc
       && Boolean(presCleanFs.hasClass && presCleanFs.topbarHidden && presCleanFs.navHidden && presCleanFs.progressHidden)
       && Boolean(!presFsExited.hasClass && presFsExited.topbarVisible && presFsExited.navVisible)
-      && Boolean(presModeBefore.open && presModeBefore.hasCurSlide && presModeBefore.hasNextSlide && presModeBefore.hasTimer && presModeBefore.hasAudienceBtn)
+      && Boolean(presModeBefore.open && presModeBefore.hasCurSlide && presModeBefore.hasNextSlide && presModeBefore.hasTimer && presModeBefore.hasAudienceBtn && presModeBefore.detailHintCount === 0)
       && posAfterNext !== presModeBefore.posText
       && presClosed,
       JSON.stringify({ studioFsInfo, studioFsClosedAfterEsc, presCleanFs, presFsExited, presModeBefore, posAfterNext, presClosed }));

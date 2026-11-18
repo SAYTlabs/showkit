@@ -209,8 +209,9 @@ html, body {
 .show-fullscreen #presAnnotBar {
   bottom: 22px;
 }
-.show-fullscreen .detail-hint {
-  bottom: 24px;
+.show-fullscreen .detail-hint,
+#presMode .detail-hint {
+  display: none !important;
 }
 .show-fullscreen #presNotes {
   bottom: 24px;

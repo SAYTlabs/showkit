@@ -208,7 +208,8 @@ export function renderSpec(spec) {
     menuTitle: spec.menuTitle || 'Inhalt',
     theme: spec.theme || null,
     master: spec.master || null,
-    fitDelay: spec.fitDelay
+    fitDelay: spec.fitDelay,
+    detailHint: Boolean(spec.detailHint)
   });
   spec.topics.forEach((td, ti) => {
     const t = show.topic(td.name);
