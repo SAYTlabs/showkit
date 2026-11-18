@@ -975,6 +975,57 @@ setTimeout(() => {
               && barVlabs.every((t) => t.attrs['paint-order'] === 'stroke' && Number(t.attrs['font-size']) >= 17)
               && BASE_CSS.includes('.slide:not(.active) .vlab')
               && BASE_CSS.includes('.slide .vlab'));
+
+            // 21) Modularer Layer-Kombi-Chart (combo) + 4 neue Typen (area, radar, bubble, bullet)
+            const all17 = chartKinds();
+            const has5New = ['combo', 'area', 'radar', 'bubble', 'bullet'].every((k) => all17.includes(k));
+            const layeredSvg = chart('combo', {
+              labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+              unitLeft: 'EUR',
+              unitRight: '%',
+              series: [
+                { name: 'Basis', type: 'stackedBar', axis: 'left', color: '#38bdf8', values: [40, 50, 45, 60] },
+                { name: 'Addon', type: 'stackedBar', axis: 'left', color: '#818cf8', values: [20, 25, 30, 40] },
+                { name: 'Balken B', type: 'bar', axis: 'left', color: '#34d399', values: [50, 65, 60, 85] },
+                { name: 'Marge', type: 'line', axis: 'right', color: '#fbbf24', values: [12, 15, 14, 18] },
+                { name: 'Ziel', type: 'step', axis: 'right', dashed: true, color: '#f87171', values: [14, 14, 16, 16] }
+              ]
+            });
+            const layeredBars = collect(layeredSvg, (n) => n.tag === 'rect' && n.attrs?.class === 'cbar');
+            const layeredPts = collect(layeredSvg, (n) => n.tag === 'circle' && String(n.attrs?.class || '').includes('xy-pt'));
+            const layeredPaths = collect(layeredSvg, (n) => n.tag === 'path');
+
+            const areaSvg = chart('area', {
+              labels: ['A', 'B', 'C'],
+              stacked: true,
+              smooth: true,
+              series: [{ name: 'S1', values: [10, 20, 30] }, { name: 'S2', values: [5, 10, 15] }]
+            });
+            const radarSvg = chart('radar', {
+              axes: ['Tempo', 'UX', 'Sicherheit', 'Kosten'],
+              max: 100,
+              series: [{ name: 'A', values: [80, 90, 85, 70] }, { name: 'B', values: [60, 75, 70, 80] }]
+            });
+            const bubbleSvg = chart('bubble', {
+              quadrants: true,
+              items: [{ label: 'X', x: 20, y: 80, size: 50 }, { label: 'Y', x: 70, y: 40, size: 90 }]
+            });
+            const bulletSvg = chart('bullet', {
+              unit: '%',
+              rows: [{ label: 'OKR 1', value: 88, target: 80, max: 100 }]
+            });
+
+            // Degenerierte Konfigs werfen bei keinen der 5 neuen Typen
+            ['combo', 'area', 'radar', 'bubble', 'bullet'].forEach((k) => chart(k, {}));
+
+            A('21 Modulares Kombi-Chart (combo: Balken+Linie+Linie+Stapel) & 4 neue Diagrammtypen (area, radar, bubble, bullet)',
+              all17.length >= 17 && has5New
+              && layeredBars.length === 12 && layeredPts.length === 8 && layeredPaths.length >= 2
+              && Boolean(layeredSvg.__plotMeta?.hasRight)
+              && collect(areaSvg, (n) => n.tag === 'path').length >= 4
+              && collect(radarSvg, (n) => n.tag === 'polygon').length >= 6
+              && collect(bubbleSvg, (n) => n.tag === 'circle').length === 2
+              && collect(bulletSvg, (n) => n.tag === 'rect' && n.attrs?.class === 'hrect').length === 1);
           } finally {
             document.createElementNS = origCreateNS2;
           }

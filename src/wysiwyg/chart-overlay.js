@@ -205,7 +205,7 @@ function invertPlotCoords(meta, vx, vy) {
 }
 
 function isPointDraggableKind(kind) {
-  return ['xyPlot', 'line', 'lineMulti', 'bar', 'stackedBar', 'groupedBars', 'comboBarLine'].includes(kind);
+  return ['xyPlot', 'line', 'lineMulti', 'bar', 'stackedBar', 'groupedBars', 'comboBarLine', 'combo', 'area', 'bubble'].includes(kind);
 }
 
 /**
@@ -250,8 +250,8 @@ export function openChartStudioOverlay({
   const switchKindBtn = document.createElement('button');
   switchKindBtn.type = 'button';
   switchKindBtn.className = 'ed-chart-btn ed-chart-switch-kind-btn';
-  switchKindBtn.title = 'Diagrammtyp visuell wechseln (alle 12 Typen)';
-  switchKindBtn.textContent = 'Diagrammtyp (12)';
+  switchKindBtn.title = 'Diagrammtyp visuell wechseln (alle 17 Typen)';
+  switchKindBtn.textContent = 'Diagrammtyp (17)';
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
   cancelBtn.className = 'ed-chart-btn';
@@ -748,8 +748,19 @@ export function openChartStudioOverlay({
   // --- Interaktives Punkte- & Balken-Ziehen auf dem SVG ---
   let dragState = null;
 
-  function applyDraggedPointToDraft(seriesIdx, ptIdx, newX, newY) {
-    if (draftKind === 'xyPlot') {
+  function applyDraggedPointToDraft(seriesIdx, ptIdx, newX, newY, tY = null) {
+    if (draftKind === 'bubble') {
+      const list = Array.isArray(draftCfg.items) ? draftCfg.items : (Array.isArray(draftCfg.points) ? draftCfg.points : []);
+      const it = list[ptIdx];
+      if (!it) return;
+      it.x = newX;
+      it.y = newY;
+      gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+      const cellX = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="1"]`);
+      const cellY = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="2"]`);
+      if (cellX) cellX.value = String(newX);
+      if (cellY) cellY.value = String(newY);
+    } else if (draftKind === 'xyPlot') {
       const ser = draftCfg.series && draftCfg.series[seriesIdx];
       if (!ser || !Array.isArray(ser.points) || !ser.points[ptIdx]) return;
       ser.points[ptIdx].x = newX;
@@ -760,17 +771,23 @@ export function openChartStudioOverlay({
       const cellY = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="${dataSeriesIdx}"]`);
       if (cellX) cellX.value = String(newX);
       if (cellY) cellY.value = String(newY);
-    } else if ((draftKind === 'bar' || draftKind === 'line') && Array.isArray(draftCfg.data) && draftCfg.data[ptIdx]) {
+    } else if ((draftKind === 'bar' || draftKind === 'line' || draftKind === 'area') && Array.isArray(draftCfg.data) && draftCfg.data[ptIdx]) {
       const clampedY = draftKind === 'bar' ? Math.max(0, newY) : newY;
       draftCfg.data[ptIdx].value = clampedY;
       if (gridState.rows[ptIdx]) gridState.rows[ptIdx][1] = String(clampedY);
       const cell = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="1"]`);
       if (cell) cell.value = String(clampedY);
     } else if (Array.isArray(draftCfg.series) && draftCfg.series[seriesIdx] && Array.isArray(draftCfg.series[seriesIdx].values)) {
-      draftCfg.series[seriesIdx].values[ptIdx] = newY;
-      if (gridState.rows[ptIdx]) gridState.rows[ptIdx][seriesIdx + 1] = String(newY);
+      const ser = draftCfg.series[seriesIdx];
+      let valY = newY;
+      if (draftKind === 'combo' && ser.axis === 'right' && tY != null && svgHost.querySelector('svg')?.__plotMeta?.hasRight) {
+        const pm = svgHost.querySelector('svg').__plotMeta;
+        valY = roundNiceDataVal((pm.yRightMin ?? 0) + tY * ((pm.yRightMax ?? 10) - (pm.yRightMin ?? 0)));
+      }
+      ser.values[ptIdx] = valY;
+      if (gridState.rows[ptIdx]) gridState.rows[ptIdx][seriesIdx + 1] = String(valY);
       const cell = gridWrap.querySelector(`input[data-row="${ptIdx}"][data-col="${seriesIdx + 1}"]`);
-      if (cell) cell.value = String(newY);
+      if (cell) cell.value = String(valY);
     }
   }
 
@@ -840,7 +857,8 @@ export function openChartStudioOverlay({
 
     if (!dragState || dragState.type !== 'drag') return;
     const coords = invertPlotCoords(meta, loc.x, loc.y);
-    applyDraggedPointToDraft(dragState.seriesIdx, dragState.ptIdx, coords.x, coords.y);
+    const tY = (meta.y1 - loc.y) / Math.max(1, meta.y1 - meta.y0);
+    applyDraggedPointToDraft(dragState.seriesIdx, dragState.ptIdx, coords.x, coords.y, tY);
     renderPreviewSvg();
   };
 

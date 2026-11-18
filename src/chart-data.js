@@ -224,10 +224,11 @@ export function applyTabularDataToChartCfg(kind, rawCfg, headers, rows, opts = {
     return cfg;
   }
 
-  if (kind === 'stackedBar' || kind === 'lineMulti' || kind === 'groupedBars') {
+  if (kind === 'stackedBar' || kind === 'lineMulti' || kind === 'groupedBars' || kind === 'combo' || kind === 'area' || kind === 'radar') {
     const existing = Array.isArray(cfg.series) ? cfg.series : [];
     const cats = cleanRows.map((r) => String(r[0] ?? ''));
     if (kind === 'stackedBar') cfg.categories = cats;
+    else if (kind === 'radar') cfg.axes = cats;
     else cfg.labels = cats;
 
     const allNums = [];
@@ -237,15 +238,28 @@ export function applyTabularDataToChartCfg(kind, rawCfg, headers, rows, opts = {
         allNums.push(v);
         return v;
       });
-      return {
-        name: hdrs[idx + 1] || existing[idx]?.name || `Serie ${idx + 1}`,
-        color: existing[idx]?.color || DATA_SERIES_PALETTE[idx % DATA_SERIES_PALETTE.length],
-        ...(kind === 'lineMulti' ? { showVals: existing[idx]?.showVals !== false } : {}),
+      const prev = existing[idx] || {};
+      const nextSer = {
+        name: hdrs[idx + 1] || prev.name || `Serie ${idx + 1}`,
+        color: prev.color || DATA_SERIES_PALETTE[idx % DATA_SERIES_PALETTE.length],
         values: vals
       };
+      if (kind === 'lineMulti') nextSer.showVals = prev.showVals !== false;
+      if (kind === 'combo') {
+        nextSer.type = prev.type || (idx === 0 ? 'bar' : 'line');
+        nextSer.axis = prev.axis || (idx > 0 && idx === valColCount - 1 ? 'right' : 'left');
+        if (prev.dashed) nextSer.dashed = true;
+        if (prev.smooth) nextSer.smooth = true;
+        if (prev.showVals !== undefined) nextSer.showVals = prev.showVals;
+      }
+      if (kind === 'area') {
+        nextSer.showVals = prev.showVals !== false;
+        if (prev.smooth) nextSer.smooth = true;
+      }
+      return nextSer;
     });
 
-    if (kind === 'lineMulti' && allNums.length) {
+    if ((kind === 'lineMulti' || kind === 'area') && allNums.length) {
       const lo = Math.min(0, ...allNums);
       const hi = Math.max(...allNums);
       cfg.min = lo < 0 ? Math.floor(lo * 1.1) : 0;
@@ -253,7 +267,44 @@ export function applyTabularDataToChartCfg(kind, rawCfg, headers, rows, opts = {
     } else if (kind === 'groupedBars' && allNums.length) {
       const hi = Math.max(...allNums);
       if (hi > 0) cfg.max = Math.ceil(hi * 1.15);
+    } else if (kind === 'radar' && allNums.length) {
+      const hi = Math.max(...allNums);
+      if (hi > 0) cfg.max = Math.ceil(hi * 1.1);
     }
+    return cfg;
+  }
+
+  if (kind === 'bubble') {
+    const existing = Array.isArray(cfg.items) ? cfg.items : [];
+    cfg.items = cleanRows.map((r, ri) => ({
+      label: String(r[0] ?? `P${ri + 1}`),
+      x: numOrZero(r[1]),
+      y: valColCount >= 2 ? numOrZero(r[2]) : numOrZero(r[1]),
+      size: valColCount >= 3 ? Math.max(1, numOrZero(r[3])) : (existing[ri]?.size || 30),
+      color: existing[ri]?.color || DATA_SERIES_PALETTE[ri % DATA_SERIES_PALETTE.length]
+    }));
+    if (opts.setAxisLabels) {
+      if (hdrs[1]) cfg.xLabel = hdrs[1];
+      if (hdrs[2]) cfg.yLabel = hdrs[2];
+    }
+    return cfg;
+  }
+
+  if (kind === 'bullet') {
+    const oldRows = Array.isArray(cfg.rows) ? cfg.rows : [];
+    cfg.rows = cleanRows.map((r, ri) => {
+      const val = numOrZero(r[1]);
+      const target = valColCount >= 2 ? numOrZero(r[2]) : (oldRows[ri]?.target ?? Math.round(val * 1.1));
+      const max = valColCount >= 3 ? Math.max(1, numOrZero(r[3])) : Math.max(val, target, oldRows[ri]?.max || 100);
+      return {
+        label: String(r[0] ?? `KPI ${ri + 1}`),
+        sub: oldRows[ri]?.sub || '',
+        value: val,
+        target,
+        max: Math.ceil(max * 1.1),
+        color: oldRows[ri]?.color || DATA_SERIES_PALETTE[ri % DATA_SERIES_PALETTE.length]
+      };
+    });
     return cfg;
   }
 
@@ -361,15 +412,30 @@ export function chartCfgToTabularGrid(kind, cfg) {
     };
   }
 
-  if (kind === 'stackedBar' || kind === 'lineMulti' || kind === 'groupedBars' || ((kind === 'bar' || kind === 'line') && Array.isArray(cfg.series))) {
-    const cats = cfg.categories || cfg.labels || [];
+  if (kind === 'stackedBar' || kind === 'lineMulti' || kind === 'groupedBars' || kind === 'combo' || kind === 'area' || kind === 'radar' || ((kind === 'bar' || kind === 'line') && Array.isArray(cfg.series))) {
+    const cats = cfg.axes || cfg.categories || cfg.labels || [];
     const series = Array.isArray(cfg.series) ? cfg.series : [];
-    const headers = ['Kategorie', ...series.map((s, i) => s?.name || `Serie ${i + 1}`)];
+    const headers = [kind === 'radar' ? 'Achse' : 'Kategorie', ...series.map((s, i) => s?.name || `Serie ${i + 1}`)];
     const rows = cats.map((cat, ci) => [
       String(cat ?? ''),
       ...series.map((s) => String((s?.values && s.values[ci]) ?? 0))
     ]);
     return { headers, rows };
+  }
+
+  if (kind === 'bubble') {
+    const items = Array.isArray(cfg.items) ? cfg.items : (Array.isArray(cfg.points) ? cfg.points : []);
+    return {
+      headers: ['Name', cfg.xLabel || 'X', cfg.yLabel || 'Y', 'Größe'],
+      rows: items.map((it) => [String(it?.label ?? ''), String(it?.x ?? 0), String(it?.y ?? 0), String(it?.size ?? it?.r ?? 20)])
+    };
+  }
+
+  if (kind === 'bullet') {
+    return {
+      headers: ['KPI', 'Ist', 'Ziel', 'Max'],
+      rows: (cfg.rows || []).map((r) => [String(r?.label ?? ''), String(r?.value ?? r?.v ?? 0), String(r?.target ?? 0), String(r?.max ?? 100)])
+    };
   }
 
   if (kind === 'comboBarLine') {
@@ -476,7 +542,13 @@ function applyParamScalingToChartCfg(kind, cfg, params) {
     cfg.line = Object.assign({}, cfg.line, { values: cfg.line.values.map((v, i) => tx(v, i)) });
   }
   if (Array.isArray(cfg.rows)) {
-    cfg.rows = cfg.rows.map((r, i) => (r && typeof r === 'object' ? Object.assign({}, r, { v: tx(r.v, i) }) : r));
+    cfg.rows = cfg.rows.map((r, i) => {
+      if (!r || typeof r !== 'object') return r;
+      const patch = {};
+      if (r.v != null) patch.v = tx(r.v, i);
+      if (r.value != null) patch.value = tx(r.value, i);
+      return Object.assign({}, r, patch);
+    });
   }
   if (Array.isArray(cfg.steps)) {
     cfg.steps = cfg.steps.map((st, i) => (st && typeof st === 'object' ? Object.assign({}, st, { v: tx(st.v, i) }) : st));

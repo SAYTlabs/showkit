@@ -619,7 +619,7 @@ registerModule('chart', {
       legEl = cmpLegend(spec.legend);
       wrap.appendChild(legEl);
       syncLegendAttrs();
-    } else if (!ctx?.staticOnly && (spec.kind === 'lineMulti' || spec.kind === 'groupedBars' || spec.kind === 'stackedBar') && Array.isArray(curEffCfg.series) && curEffCfg.series.length > 1) {
+    } else if (!ctx?.staticOnly && (spec.kind === 'lineMulti' || spec.kind === 'groupedBars' || spec.kind === 'stackedBar' || spec.kind === 'combo' || spec.kind === 'area') && Array.isArray(curEffCfg.series) && curEffCfg.series.length > 1) {
       const autoLeg = curEffCfg.series.map((s, idx) => ({
         c: (s && s.color) || '#38bdf8',
         label: (s && s.name) || `Serie ${idx + 1}`
@@ -704,6 +704,31 @@ registerModule('chart', {
       case 'comboBarLine':
         if (!Array.isArray(cfg.labels) || (!cfg.bars && !cfg.line)) {
           errs.push(path + '.cfg: comboBarLine erfordert "labels" sowie "bars"/"line"');
+        }
+        break;
+      case 'combo':
+        if (!Array.isArray(cfg.series) && (!cfg.bars && !cfg.line)) {
+          errs.push(path + '.cfg: combo erfordert Array "series" (Layer)');
+        }
+        break;
+      case 'area':
+        if (!Array.isArray(cfg.data) && !Array.isArray(cfg.series) && !(hasCats && Array.isArray(cfg.values))) {
+          errs.push(path + '.cfg: area erfordert "data", "series" oder "categories" mit "values"');
+        }
+        break;
+      case 'radar':
+        if (!Array.isArray(cfg.series) && !Array.isArray(cfg.values)) {
+          errs.push(path + '.cfg: radar erfordert "series" oder "values"');
+        }
+        break;
+      case 'bubble':
+        if (!Array.isArray(cfg.items) && !Array.isArray(cfg.points) && !Array.isArray(cfg.data)) {
+          errs.push(path + '.cfg: bubble erfordert "items" oder "points"');
+        }
+        break;
+      case 'bullet':
+        if (!Array.isArray(cfg.rows)) {
+          errs.push(path + '.cfg: bullet erfordert Array "rows"');
         }
         break;
       case 'lineMulti':

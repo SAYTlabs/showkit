@@ -3199,7 +3199,7 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
   const previewBtn = document.createElement('button');
   previewBtn.type = 'button';
   previewBtn.className = 'ed-chart-type-preview-btn';
-  previewBtn.title = 'Visuelle Übersicht aller 12 Diagrammtypen öffnen';
+  previewBtn.title = 'Visuelle Übersicht aller 17 Diagrammtypen öffnen';
   const miniThumb = createChartMiniThumb(curKind, cfg.cfg || getDefaultChartConfig(curKind));
   if (miniThumb) previewBtn.appendChild(miniThumb);
   const foot = document.createElement('div');
@@ -3209,7 +3209,7 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
   footTitle.textContent = typeMeta.title + (typeMeta.badge ? ` · ${typeMeta.badge}` : '');
   const footCta = document.createElement('span');
   footCta.className = 'ed-chart-type-preview-cta';
-  footCta.textContent = 'Alle 12 Typen...';
+  footCta.textContent = 'Alle 17 Typen...';
   foot.appendChild(footTitle);
   foot.appendChild(footCta);
   previewBtn.appendChild(foot);
@@ -3458,10 +3458,10 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
       notifyCfg(true, true);
     });
     parentEl.appendChild(addPt);
-  } else if (curKind === 'stackedBar' || curKind === 'lineMulti' || curKind === 'groupedBars') {
-    const catKey = curKind === 'stackedBar' ? 'categories' : 'labels';
+  } else if (curKind === 'stackedBar' || curKind === 'lineMulti' || curKind === 'groupedBars' || curKind === 'combo' || curKind === 'area' || curKind === 'radar') {
+    const catKey = curKind === 'stackedBar' ? 'categories' : (curKind === 'radar' ? 'axes' : 'labels');
     if (!Array.isArray(cc[catKey])) {
-      cc[catKey] = cc.categories || cc.labels || ['Q1', 'Q2', 'Q3', 'Q4'];
+      cc[catKey] = cc.axes || cc.categories || cc.labels || ['Q1', 'Q2', 'Q3', 'Q4'];
     }
     if (!Array.isArray(cc.series)) cc.series = [];
 
@@ -3486,6 +3486,69 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
           if (v === '') delete cc.max;
           else cc.max = Number(v) || 100;
           notifyCfg(c, false);
+        })
+      );
+    } else if (curKind === 'combo') {
+      const uRow = mk('div', 'ed-two-col');
+      uRow.appendChild(
+        fieldInput('Einheit Links', cc.unitLeft ?? '', 'text', (v, c) => {
+          cc.unitLeft = v;
+          notifyCfg(c, false);
+        })
+      );
+      uRow.appendChild(
+        fieldInput('Einheit Rechts', cc.unitRight ?? '', 'text', (v, c) => {
+          cc.unitRight = v;
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(uRow);
+      const mRow = mk('div', 'ed-two-col');
+      mRow.appendChild(
+        fieldInput('Max Links (Auto = leer)', cc.maxLeft ?? '', 'number', (v, c) => {
+          if (v === '') delete cc.maxLeft;
+          else cc.maxLeft = Number(v) || 0;
+          notifyCfg(c, false);
+        })
+      );
+      mRow.appendChild(
+        fieldInput('Max Rechts (Auto = leer)', cc.maxRight ?? '', 'number', (v, c) => {
+          if (v === '') delete cc.maxRight;
+          else cc.maxRight = Number(v) || 0;
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(mRow);
+    } else if (curKind === 'area') {
+      parentEl.appendChild(
+        fieldInput('Einheit', cc.unit ?? '', 'text', (v, c) => {
+          cc.unit = v;
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(
+        fieldCheckbox('Flächen gestapelt (stacked)', !!cc.stacked, (checked) => {
+          cc.stacked = checked;
+          notifyCfg(true, false);
+        })
+      );
+      parentEl.appendChild(
+        fieldCheckbox('Kurven glätten (smooth)', cc.smooth !== false, (checked) => {
+          cc.smooth = checked;
+          notifyCfg(true, false);
+        })
+      );
+    } else if (curKind === 'radar') {
+      parentEl.appendChild(
+        fieldInput('Maximalwert (max)', cc.max ?? 100, 'number', (v, c) => {
+          cc.max = Number(v) || 100;
+          notifyCfg(c, false);
+        })
+      );
+      parentEl.appendChild(
+        fieldCheckbox('Werte an Eckpunkten anzeigen', !!cc.showVals, (checked) => {
+          cc.showVals = checked;
+          notifyCfg(true, false);
         })
       );
     }
@@ -3573,6 +3636,58 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
       head.append(cp, nameInp, delS);
       box.appendChild(head);
 
+      if (curKind === 'combo') {
+        const layerCfgRow = mk('div', 'ed-two-col');
+        layerCfgRow.appendChild(
+          fieldSelect('Darstellung', s.type || 'line', [
+            { value: 'bar', label: 'Balken' },
+            { value: 'stackedBar', label: 'Gestapelte Säule' },
+            { value: 'line', label: 'Linie' },
+            { value: 'area', label: 'Fläche' },
+            { value: 'step', label: 'Stufenlinie' },
+            { value: 'scatter', label: 'Punkte' }
+          ], (v) => {
+            s.type = v;
+            notifyCfg(true, true);
+          })
+        );
+        layerCfgRow.appendChild(
+          fieldSelect('Y-Achse', s.axis || 'left', [
+            { value: 'left', label: 'Links (Haupt)' },
+            { value: 'right', label: 'Rechts (Zweit)' }
+          ], (v) => {
+            s.axis = v;
+            notifyCfg(true, false);
+          })
+        );
+        box.appendChild(layerCfgRow);
+
+        const flagsRow = mk('div', 'ed-two-col');
+        flagsRow.appendChild(
+          fieldCheckbox('Werte anzeigen', s.showVals !== false, (checked) => {
+            s.showVals = checked;
+            notifyCfg(true, false);
+          })
+        );
+        if (s.type === 'line' || s.type === 'area' || s.type === 'step') {
+          flagsRow.appendChild(
+            fieldCheckbox('Gestrichelt', !!s.dashed, (checked) => {
+              s.dashed = checked;
+              notifyCfg(true, false);
+            })
+          );
+        }
+        box.appendChild(flagsRow);
+        if (s.type === 'line' || s.type === 'area') {
+          box.appendChild(
+            fieldCheckbox('Kurve glätten (smooth)', !!s.smooth, (checked) => {
+              s.smooth = checked;
+              notifyCfg(true, false);
+            })
+          );
+        }
+      }
+
       const valsGrid = mk('div', 'ed-series-vals');
       cats.forEach((cName, ci) => {
         const cell = mk('div', 'ed-series-cell');
@@ -3596,17 +3711,134 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
       parentEl.appendChild(box);
     });
 
-    const addSeries = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Datenreihe');
-    addSeries.type = 'button';
-    addSeries.addEventListener('click', () => {
-      cc.series.push({
-        name: `Serie ${cc.series.length + 1}`,
-        values: cats.map(() => 25),
-        color: '#c084fc'
+    if (curKind === 'combo') {
+      const layerBtns = mk('div', 'ed-dist-row');
+      layerBtns.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-top: 4px;';
+      [
+        { label: '+ Balken', type: 'bar', axis: 'left', color: '#38bdf8' },
+        { label: '+ Linie', type: 'line', axis: 'right', color: '#fbbf24' },
+        { label: '+ Fläche', type: 'area', axis: 'left', color: '#34d399' }
+      ].forEach((preset) => {
+        const b = mk('button', 'ed-btn ed-btn-xs ed-combo-add-layer', preset.label);
+        b.type = 'button';
+        b.dataset.layerType = preset.type;
+        b.addEventListener('click', () => {
+          cc.series.push({
+            name: `Layer ${cc.series.length + 1}`,
+            type: preset.type,
+            axis: preset.axis,
+            color: preset.color,
+            showVals: true,
+            values: cats.map((_, ci) => 15 + ci * 4)
+          });
+          notifyCfg(true, true);
+        });
+        layerBtns.appendChild(b);
       });
+      parentEl.appendChild(layerBtns);
+    } else {
+      const addSeries = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Datenreihe');
+      addSeries.type = 'button';
+      addSeries.addEventListener('click', () => {
+        cc.series.push({
+          name: `Serie ${cc.series.length + 1}`,
+          values: cats.map(() => 25),
+          color: '#c084fc'
+        });
+        notifyCfg(true, true);
+      });
+      parentEl.appendChild(addSeries);
+    }
+  } else if (curKind === 'bubble') {
+    if (!Array.isArray(cc.items)) cc.items = cc.points || [];
+    const axRow = mk('div', 'ed-two-col');
+    axRow.appendChild(fieldInput('X-Achse', cc.xLabel ?? '', 'text', (v, c) => { cc.xLabel = v; notifyCfg(c, false); }));
+    axRow.appendChild(fieldInput('Y-Achse', cc.yLabel ?? '', 'text', (v, c) => { cc.yLabel = v; notifyCfg(c, false); }));
+    parentEl.appendChild(axRow);
+    parentEl.appendChild(
+      fieldCheckbox('Quadranten-Linien anzeigen', !!cc.quadrants, (checked) => {
+        cc.quadrants = checked;
+        notifyCfg(true, false);
+      })
+    );
+    cc.items.forEach((it, idx) => {
+      const box = mk('div', 'ed-subcard');
+      const r1 = mk('div', 'ed-rep-row');
+      const cp = document.createElement('input');
+      cp.type = 'color';
+      cp.className = 'ed-color-picker ed-cp-sm';
+      cp.value = toHexColor(it.color, '#38bdf8');
+      cp.addEventListener('input', () => { it.color = cp.value; notifyCfg(false, false); });
+      cp.addEventListener('change', () => { it.color = cp.value; notifyCfg(true, false); });
+      const lInp = document.createElement('input');
+      lInp.type = 'text';
+      lInp.className = 'ed-input';
+      lInp.value = String(it.label ?? '');
+      lInp.addEventListener('input', () => { it.label = lInp.value; notifyCfg(false, false); });
+      lInp.addEventListener('change', () => { it.label = lInp.value; notifyCfg(true, false); });
+      const del = iconBtn('×', 'Blase löschen', () => {
+        cc.items.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      r1.append(cp, lInp, del);
+      box.appendChild(r1);
+      const r2 = mk('div', 'ed-two-col');
+      r2.appendChild(fieldInput('X', it.x ?? 0, 'number', (v, c) => { it.x = Number(v) || 0; notifyCfg(c, false); }));
+      r2.appendChild(fieldInput('Y', it.y ?? 0, 'number', (v, c) => { it.y = Number(v) || 0; notifyCfg(c, false); }));
+      box.appendChild(r2);
+      box.appendChild(fieldInput('Größe (size)', it.size ?? 40, 'number', (v, c) => { it.size = Math.max(1, Number(v) || 1); notifyCfg(c, false); }));
+      parentEl.appendChild(box);
+    });
+    const addBubble = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Blase hinzufügen');
+    addBubble.type = 'button';
+    addBubble.addEventListener('click', () => {
+      cc.items.push({ label: `Punkt ${cc.items.length + 1}`, x: 50, y: 50, size: 50, color: '#38bdf8' });
       notifyCfg(true, true);
     });
-    parentEl.appendChild(addSeries);
+    parentEl.appendChild(addBubble);
+  } else if (curKind === 'bullet') {
+    if (!Array.isArray(cc.rows)) cc.rows = [];
+    parentEl.appendChild(fieldInput('Einheit (unit)', cc.unit ?? '%', 'text', (v, c) => { cc.unit = v; notifyCfg(c, false); }));
+    cc.rows.forEach((r, idx) => {
+      const box = mk('div', 'ed-subcard');
+      const r1 = mk('div', 'ed-rep-row');
+      const cp = document.createElement('input');
+      cp.type = 'color';
+      cp.className = 'ed-color-picker ed-cp-sm';
+      cp.value = toHexColor(r.color, '#38bdf8');
+      cp.addEventListener('input', () => { r.color = cp.value; notifyCfg(false, false); });
+      cp.addEventListener('change', () => { r.color = cp.value; notifyCfg(true, false); });
+      const lInp = document.createElement('input');
+      lInp.type = 'text';
+      lInp.className = 'ed-input';
+      lInp.value = String(r.label ?? '');
+      lInp.addEventListener('input', () => { r.label = lInp.value; notifyCfg(false, false); });
+      lInp.addEventListener('change', () => { r.label = lInp.value; notifyCfg(true, false); });
+      const del = iconBtn('×', 'KPI löschen', () => {
+        cc.rows.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      del.classList.add('danger');
+      r1.append(cp, lInp, del);
+      box.appendChild(r1);
+      const r2 = mk('div', 'ed-two-col');
+      r2.appendChild(fieldInput('Ist-Wert', r.value ?? 0, 'number', (v, c) => { r.value = Number(v) || 0; notifyCfg(c, false); }));
+      r2.appendChild(fieldInput('Zielwert', r.target ?? 80, 'number', (v, c) => { r.target = Number(v) || 0; notifyCfg(c, false); }));
+      box.appendChild(r2);
+      const r3 = mk('div', 'ed-two-col');
+      r3.appendChild(fieldInput('Maximum', r.max ?? 100, 'number', (v, c) => { r.max = Math.max(1, Number(v) || 100); notifyCfg(c, false); }));
+      r3.appendChild(fieldInput('Untertitel', r.sub ?? '', 'text', (v, c) => { r.sub = v; notifyCfg(c, false); }));
+      box.appendChild(r3);
+      parentEl.appendChild(box);
+    });
+    const addBullet = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Zielwert-Zeile');
+    addBullet.type = 'button';
+    addBullet.addEventListener('click', () => {
+      cc.rows.push({ label: `KPI ${cc.rows.length + 1}`, sub: '', value: 70, target: 85, max: 100, color: '#38bdf8' });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addBullet);
   } else if (curKind === 'comboBarLine') {
     if (!Array.isArray(cc.labels)) cc.labels = ['Q1', 'Q2', 'Q3', 'Q4'];
     if (!cc.bars) cc.bars = { name: 'Balken', values: [100, 120, 110, 140], color: '#38bdf8' };
@@ -4017,6 +4249,58 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
       delS.classList.add('danger');
       head.append(cp, nameInp, delS);
       box.appendChild(head);
+
+      if (curKind === 'combo') {
+        const layerCfgRow = mk('div', 'ed-two-col');
+        layerCfgRow.appendChild(
+          fieldSelect('Darstellung', s.type || 'line', [
+            { value: 'bar', label: 'Balken' },
+            { value: 'stackedBar', label: 'Gestapelte Säule' },
+            { value: 'line', label: 'Linie' },
+            { value: 'area', label: 'Fläche' },
+            { value: 'step', label: 'Stufenlinie' },
+            { value: 'scatter', label: 'Punkte' }
+          ], (v) => {
+            s.type = v;
+            notifyCfg(true, true);
+          })
+        );
+        layerCfgRow.appendChild(
+          fieldSelect('Y-Achse', s.axis || 'left', [
+            { value: 'left', label: 'Links (Haupt)' },
+            { value: 'right', label: 'Rechts (Zweit)' }
+          ], (v) => {
+            s.axis = v;
+            notifyCfg(true, false);
+          })
+        );
+        box.appendChild(layerCfgRow);
+
+        const flagsRow = mk('div', 'ed-two-col');
+        flagsRow.appendChild(
+          fieldCheckbox('Werte anzeigen', s.showVals !== false, (checked) => {
+            s.showVals = checked;
+            notifyCfg(true, false);
+          })
+        );
+        if (s.type === 'line' || s.type === 'area' || s.type === 'step') {
+          flagsRow.appendChild(
+            fieldCheckbox('Gestrichelt', !!s.dashed, (checked) => {
+              s.dashed = checked;
+              notifyCfg(true, false);
+            })
+          );
+        }
+        box.appendChild(flagsRow);
+        if (s.type === 'line' || s.type === 'area') {
+          box.appendChild(
+            fieldCheckbox('Kurve glätten (smooth)', !!s.smooth, (checked) => {
+              s.smooth = checked;
+              notifyCfg(true, false);
+            })
+          );
+        }
+      }
 
       box.appendChild(
         fieldSelect('Darstellung', mode, [

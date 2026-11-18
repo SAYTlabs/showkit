@@ -1590,15 +1590,798 @@ function xyPlot(cfg) {
   return svg;
 }
 
+/* ------------------------------------------------- Modularer Layer-Baukasten & neue Diagrammtypen */
+
+function normalizeCartesianSeries(cfg, defaultType = 'line') {
+  cfg = cfg || {};
+  let labels = Array.isArray(cfg.labels) ? cfg.labels.slice()
+    : (Array.isArray(cfg.categories) ? cfg.categories.slice() : null);
+
+  let rawSeries = [];
+  if (Array.isArray(cfg.series) && cfg.series.length) {
+    rawSeries = cfg.series;
+    if (!labels) {
+      const mx = rawSeries.reduce((m, s) => Math.max(m, Array.isArray(s?.values) ? s.values.length : 0), 0);
+      labels = Array.from({ length: mx }, (_, i) => `K${i + 1}`);
+    }
+  } else if (cfg.bars || cfg.line) {
+    if (!labels) labels = [];
+    if (cfg.bars) {
+      rawSeries.push({
+        name: cfg.bars.name || 'Balken',
+        type: 'bar',
+        axis: 'left',
+        values: cfg.bars.values || [],
+        color: cfg.bars.color || CHART_PALETTE[0],
+        showVals: true
+      });
+    }
+    if (cfg.line) {
+      rawSeries.push({
+        name: cfg.line.name || 'Linie',
+        type: 'line',
+        axis: 'right',
+        values: cfg.line.values || [],
+        color: cfg.line.color || CHART_PALETTE[3],
+        showVals: true
+      });
+    }
+  } else if (Array.isArray(cfg.data)) {
+    labels = cfg.data.map((d, i) => (d && d.label != null ? String(d.label) : `Punkt ${i + 1}`));
+    rawSeries = [{
+      name: cfg.name || cfg.title || 'Wert',
+      type: defaultType,
+      axis: 'left',
+      values: cfg.data.map((d) => Number(d && (d.value != null ? d.value : d.v)) || 0),
+      color: cfg.color || CHART_PALETTE[0],
+      showVals: cfg.showVals !== false,
+      smooth: Boolean(cfg.smooth)
+    }];
+  } else if (Array.isArray(cfg.values)) {
+    if (!labels) labels = cfg.values.map((_, i) => `Punkt ${i + 1}`);
+    rawSeries = [{
+      name: cfg.name || cfg.title || 'Wert',
+      type: defaultType,
+      axis: 'left',
+      values: cfg.values,
+      color: cfg.color || CHART_PALETTE[0],
+      showVals: cfg.showVals !== false,
+      smooth: Boolean(cfg.smooth)
+    }];
+  } else {
+    labels = labels || [];
+  }
+
+  const validTypes = new Set(['bar', 'stackedBar', 'line', 'area', 'step', 'scatter']);
+  const series = rawSeries.map((s, idx) => {
+    s = s || {};
+    const t = validTypes.has(s.type) ? s.type : defaultType;
+    return {
+      idx,
+      name: s.name || `Layer ${idx + 1}`,
+      type: t,
+      axis: s.axis === 'right' ? 'right' : 'left',
+      values: Array.isArray(s.values) ? s.values : (Array.isArray(s.data) ? s.data : []),
+      color: s.color || CHART_PALETTE[idx % CHART_PALETTE.length],
+      dashed: Boolean(s.dashed),
+      smooth: s.smooth != null ? Boolean(s.smooth) : Boolean(cfg.smooth),
+      showVals: s.showVals !== undefined ? Boolean(s.showVals) : (t === 'line' || t === 'area' || t === 'bar' || t === 'step'),
+      hidden: Boolean(s.hidden),
+      w: Number(s.w) > 0 ? Number(s.w) : 3.2
+    };
+  });
+  return { labels, series };
+}
+
+function computeAxisDomain(seriesList, catCount, minOverride, maxOverride, opts = {}) {
+  const stackedSum = Boolean(opts.stackedSum);
+  const stackedArea = Boolean(opts.stackedArea);
+  const hasMin = minOverride != null && minOverride !== '' && isFinite(Number(minOverride));
+  const hasMax = maxOverride != null && maxOverride !== '' && isFinite(Number(maxOverride));
+  const vals = [];
+
+  for (let i = 0; i < catCount; i++) {
+    let stackBarSum = 0;
+    let stackAreaSum = 0;
+    let hasStackBar = false;
+    let hasStackArea = false;
+    seriesList.forEach((s) => {
+      if (s.hidden) return;
+      const num = Number(s.values && s.values[i]);
+      if (!isFinite(num)) return;
+      if (s.type === 'stackedBar' || (stackedSum && s.type === 'bar')) {
+        stackBarSum += Math.max(0, num);
+        hasStackBar = true;
+      } else if (stackedArea && s.type === 'area') {
+        stackAreaSum += Math.max(0, num);
+        hasStackArea = true;
+      } else {
+        vals.push(num);
+      }
+    });
+    if (hasStackBar) vals.push(stackBarSum);
+    if (hasStackArea) vals.push(stackAreaSum);
+  }
+
+  let lo = hasMin ? Number(minOverride) : (vals.length ? Math.min(0, ...vals) : 0);
+  let hi = hasMax ? Number(maxOverride) : (vals.length ? Math.max(...vals) : 10);
+  if (hi <= lo) hi = lo + (Math.abs(lo) * 0.2 || 1);
+  if (!hasMax && vals.length) {
+    const pad = (hi - lo) * 0.14 || 1;
+    hi += pad;
+    if (!hasMin && lo < 0) lo -= pad * 0.6;
+  }
+  const ticksInfo = computeNiceTicks(lo, hi, 5, { lockBounds: hasMin || hasMax || !vals.length });
+  return { min: ticksInfo.min, max: ticksInfo.max, ticksInfo };
+}
+
+function buildStepPath(pts) {
+  if (!pts.length) return '';
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const midX = ((pts[i - 1][0] + pts[i][0]) / 2).toFixed(1);
+    d += ` H ${midX} V ${pts[i][1].toFixed(1)} H ${pts[i][0].toFixed(1)}`;
+  }
+  return d;
+}
+
+function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
+  const n = Math.max(labels.length, 1);
+  const visible = series.filter((s) => !s.hidden);
+  const leftList = visible.filter((s) => s.axis !== 'right');
+  const rightList = visible.filter((s) => s.axis === 'right');
+  const hasRight = rightList.length > 0;
+  const title = cfg.title || '';
+  const showHeader = Boolean(opts.showAxisHeader && (title || visible.length > 0));
+
+  const x0 = PLOT.x0;
+  const x1 = PLOT.x1;
+  const y0 = showHeader ? 54 : PLOT.y0;
+  const y1 = PLOT.y1;
+
+  if (showHeader) {
+    if (title) {
+      chartTxt(svg, x0, 26, title, 'start', VLAB, 18, 700);
+    } else {
+      let lx = x0;
+      leftList.slice(0, 3).forEach((s) => {
+        svg.appendChild(S('rect', { x: lx, y: 13, width: 12, height: 12, rx: 3, fill: s.color }));
+        const lbl = s.name + (cfg.unitLeft ? ` (${cfg.unitLeft})` : '');
+        chartTxt(svg, lx + 18, 24, lbl, 'start', VLAB, 14, 600);
+        lx += Math.min(230, Math.max(84, lbl.length * 8 + 30));
+      });
+    }
+    if (hasRight) {
+      let rx = x1;
+      rightList.slice(0, 2).reverse().forEach((s) => {
+        const lbl = s.name + (cfg.unitRight ? ` (${cfg.unitRight})` : '');
+        chartTxt(svg, rx - 18, 24, lbl, 'end', VLAB, 14, 600);
+        svg.appendChild(S('circle', { cx: rx - 7, cy: 19, r: 5, fill: s.color }));
+        rx -= Math.min(230, Math.max(84, lbl.length * 8 + 34));
+      });
+    }
+  }
+
+  const leftDom = computeAxisDomain(
+    leftList.length ? leftList : visible,
+    labels.length,
+    cfg.minLeft ?? cfg.min,
+    cfg.maxLeft ?? cfg.max,
+    { stackedArea: opts.stackedArea }
+  );
+  const rightDom = hasRight
+    ? computeAxisDomain(rightList, labels.length, cfg.minRight, cfg.maxRight, { stackedArea: false })
+    : leftDom;
+
+  const spanL = (leftDom.max - leftDom.min) || 1;
+  const spanR = (rightDom.max - rightDom.min) || 1;
+  const mapLeftY = (v) => y1 - (y1 - y0) * ((v - leftDom.min) / spanL);
+  const mapRightY = (v) => y1 - (y1 - y0) * ((v - rightDom.min) / spanR);
+  const mapY = (s, v) => (s.axis === 'right' && hasRight ? mapRightY(v) : mapLeftY(v));
+
+  leftDom.ticksInfo.ticks.forEach((tv) => {
+    const py = mapLeftY(tv);
+    if (py < y0 - 2 || py > y1 + 2) return;
+    const isZero = Math.abs(tv) < spanL * 1e-6 && leftDom.min < 0 && leftDom.max > 0;
+    svg.appendChild(S('line', {
+      x1: x0, y1: py, x2: x1, y2: py,
+      stroke: isZero ? AXTXT : GRID,
+      'stroke-width': isZero ? 1.5 : 1,
+      opacity: isZero ? 0.7 : 1
+    }));
+    chartTxt(svg, x0 - 12, py + 6, formatAxisTick(tv, leftDom.ticksInfo.decimals), 'end', isZero ? VLAB : AXTXT, 16, 600);
+  });
+
+  if (hasRight) {
+    rightDom.ticksInfo.ticks.forEach((tv, ri) => {
+      const py = mapRightY(tv);
+      if (py < y0 - 2 || py > y1 + 2) return;
+      const u = cfg.unitRight && ri === rightDom.ticksInfo.ticks.length - 1 ? ' ' + cfg.unitRight : '';
+      chartTxt(svg, x1 + 14, py + 6, formatAxisTick(tv, rightDom.ticksInfo.decimals) + u, 'start', AXTXT, 16, 600);
+    });
+  }
+
+  svg.appendChild(S('line', { x1: x0, y1, x2: x1, y2: y1, stroke: AXTXT, 'stroke-width': 1.5 }));
+  const slot = (x1 - x0) / n;
+  labels.forEach((lb, i) => {
+    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
+  });
+
+  // 1) Stacked Bar Layer
+  const stackedBars = visible.filter((s) => s.type === 'stackedBar');
+  const groupedBarsList = visible.filter((s) => s.type === 'bar');
+  const barGroupCount = groupedBarsList.length + (stackedBars.length ? 1 : 0);
+
+  if (stackedBars.length) {
+    const bw = Math.min((slot * 0.72) / Math.max(barGroupCount, 1), 104);
+    const groupOffset = stackedBars.length && !groupedBarsList.length ? (slot - bw) / 2 : slot * 0.14;
+    for (let i = 0; i < labels.length; i++) {
+      let cum = 0;
+      let lastTop = y1;
+      const bx = x0 + slot * i + groupOffset;
+      stackedBars.forEach((s) => {
+        const v = Math.max(0, Number(s.values[i]) || 0);
+        if (v <= 0) return;
+        const yBot = mapY(s, cum);
+        cum += v;
+        const yTop = mapY(s, cum);
+        const h = Math.max(yBot - yTop, 2);
+        lastTop = yTop;
+        svg.appendChild(S('rect', {
+          class: 'cbar', x: bx + 1, y: yTop, width: Math.max(bw - 2, 2), height: h,
+          rx: 3, fill: s.color, style: '--i:' + (i * stackedBars.length + s.idx),
+          'data-series-idx': String(s.idx), 'data-pt-idx': String(i),
+          'data-label': String(labels[i] ?? ''), 'data-y': String(v)
+        }));
+      });
+      if (cum > 0 && stackedBars.some((s) => s.showVals !== false)) {
+        const u = cfg.unitLeft ? ' ' + cfg.unitLeft : '';
+        chartVlab(svg, bx + bw / 2, lastTop - 10, formatAxisTick(cum, 0) + u, i, {
+          fontSize: n >= 8 ? 14 : 16,
+          minY: y0 + 18
+        });
+      }
+    }
+  }
+
+  // 2) Grouped Bar Layer
+  const barTopsPerSlot = Array.from({ length: labels.length }, () => []);
+  if (groupedBarsList.length) {
+    const startIdx = stackedBars.length ? 1 : 0;
+    const bw = Math.min((slot * 0.74) / Math.max(barGroupCount, 1), 98);
+    const totalW = bw * barGroupCount;
+    const basePad = (slot - totalW) / 2;
+    groupedBarsList.forEach((s, gi) => {
+      const posIdx = startIdx + gi;
+      const zeroPx = Math.max(y0, Math.min(y1, mapY(s, 0)));
+      for (let i = 0; i < labels.length; i++) {
+        const v = Number(s.values[i]) || 0;
+        const vy = mapY(s, v);
+        const yTop = Math.min(vy, zeroPx);
+        const h = Math.max(Math.abs(zeroPx - vy), v !== 0 ? 2 : 0);
+        const bx = x0 + slot * i + basePad + posIdx * bw;
+        svg.appendChild(S('rect', {
+          class: 'cbar', x: bx + 1, y: yTop, width: Math.max(bw - 2, 2), height: h,
+          rx: 4, fill: s.color, style: '--i:' + (i * groupedBarsList.length + gi),
+          'data-series-idx': String(s.idx), 'data-pt-idx': String(i),
+          'data-label': String(labels[i] ?? ''), 'data-y': String(v)
+        }));
+        barTopsPerSlot[i].push({ cx: bx + bw / 2, yTop, h, v, s });
+      }
+    });
+  }
+
+  // 3) Area / Line / Step / Scatter Layers
+  const lineLike = visible.filter((s) => s.type === 'area' || s.type === 'line' || s.type === 'step' || s.type === 'scatter');
+  const computedLinePts = [];
+  const cumArea = labels.map(() => 0);
+
+  lineLike.forEach((s) => {
+    const pts = [];
+    const basePts = [];
+    for (let i = 0; i < labels.length; i++) {
+      const rawV = Number(s.values[i]) || 0;
+      const effV = (opts.stackedArea && s.type === 'area') ? cumArea[i] + Math.max(0, rawV) : rawV;
+      const py = Math.max(y0 - 4, Math.min(y1 + 4, mapY(s, effV)));
+      const px = x0 + slot * i + slot / 2;
+      pts.push([px, py, rawV]);
+      if (opts.stackedArea && s.type === 'area') {
+        basePts.push([px, Math.max(y0 - 4, Math.min(y1 + 4, mapY(s, cumArea[i])))]);
+        cumArea[i] = effV;
+      }
+    }
+    computedLinePts.push({ s, pts, basePts });
+  });
+
+  // Bar labels with collision avoidance against line points
+  if (groupedBarsList.length) {
+    barTopsPerSlot.forEach((barEntries, i) => {
+      barEntries.forEach((be) => {
+        if (!be.s.showVals || be.h < 2) return;
+        const unit = be.s.axis === 'right' ? (cfg.unitRight || '') : (cfg.unitLeft || cfg.unit || '');
+        const dec = Math.abs(be.v % 1) > 1e-6 ? 1 : 0;
+        const txt = nf(be.v, dec) + (unit && labels.length <= 5 ? ' ' + unit : '');
+        const lineNearby = computedLinePts.some((lp) => lp.pts[i] && Math.abs(lp.pts[i][1] - (be.yTop - 13)) < 32);
+        let ly = be.yTop - 12;
+        let usePill = false;
+        if (lineNearby || ly < y0 + 20) {
+          if (be.h >= 50) {
+            ly = y1 - 20;
+            usePill = true;
+          } else {
+            return;
+          }
+        }
+        chartVlab(svg, be.cx, ly, txt, i, {
+          pill: usePill,
+          pillColor: be.s.color,
+          fontSize: barGroupCount > 1 ? 14 : (n >= 7 ? 14 : 16),
+          minY: y0 + 18,
+          maxY: y1 - 10
+        });
+      });
+    });
+  }
+
+  // Draw area polygons first, then line strokes, then markers & labels
+  computedLinePts.forEach(({ s, pts, basePts }) => {
+    if (!pts.length) return;
+    if (s.type === 'area' && pts.length >= 2) {
+      const topPath = s.smooth
+        ? computeSmoothSplinePath(pts, 0.35)
+        : ('M ' + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L '));
+      let dArea;
+      if (basePts.length === pts.length) {
+        const rev = [...basePts].reverse().map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L ');
+        dArea = `${topPath} L ${rev} Z`;
+      } else {
+        const zeroY = Math.max(y0, Math.min(y1, mapY(s, 0)));
+        dArea = `${topPath} L ${pts[pts.length - 1][0].toFixed(1)} ${zeroY.toFixed(1)} L ${pts[0][0].toFixed(1)} ${zeroY.toFixed(1)} Z`;
+      }
+      svg.appendChild(S('path', {
+        d: dArea,
+        fill: s.color,
+        'fill-opacity': opts.stackedArea ? 0.38 : 0.22,
+        'pointer-events': 'none'
+      }));
+    }
+
+    if ((s.type === 'line' || s.type === 'area' || s.type === 'step') && pts.length >= 2) {
+      const d = s.type === 'step'
+        ? buildStepPath(pts)
+        : (s.smooth ? computeSmoothSplinePath(pts, 0.35) : ('M ' + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L ')));
+      svg.appendChild(S('path', {
+        d,
+        fill: 'none',
+        stroke: s.color,
+        'stroke-width': s.w,
+        ...(s.dashed ? { 'stroke-dasharray': '8 6' } : {}),
+        'stroke-linejoin': 'round',
+        'stroke-linecap': 'round',
+        'pointer-events': 'none'
+      }));
+    }
+  });
+
+  computedLinePts.forEach(({ s, pts }, lIdx) => {
+    const unit = s.axis === 'right' ? (cfg.unitRight || '') : (cfg.unitLeft || cfg.unit || '');
+    pts.forEach((p, i) => {
+      const v = p[2];
+      const markerShape = s.type === 'scatter' ? 'diamond' : 'circle';
+      xyDrawMarker(svg, p[0], p[1], s.type === 'scatter' ? 6.5 : 5.5, markerShape, s.color, {
+        class: 'xy-pt',
+        'data-series-idx': String(s.idx),
+        'data-pt-idx': String(i),
+        'data-label': String(labels[i] ?? ''),
+        'data-y': String(v)
+      });
+      if (s.showVals) {
+        const dec = Math.abs(v % 1) > 1e-6 ? 1 : 0;
+        let below = p[1] < y0 + 36;
+        if (!below && computedLinePts.length > 1) {
+          const closeOther = computedLinePts.some((o, oi) => oi < lIdx && o.pts[i] && Math.abs(o.pts[i][1] - p[1]) < 28);
+          if (closeOther) below = true;
+        }
+        const ly = below ? p[1] + 28 : p[1] - 18;
+        chartVlab(svg, p[0], ly, nf(v, dec) + (unit ? ' ' + unit : ''), i + s.idx * 8, {
+          pill: true,
+          pillColor: s.color,
+          fontSize: n >= 8 ? 14 : 16,
+          minY: y0 + 22,
+          maxY: y1 - 12
+        });
+      }
+    });
+  });
+
+  svg.__plotMeta = {
+    kind: opts.kind || 'combo',
+    x0, x1, y0, y1,
+    yMin: leftDom.min,
+    yMax: leftDom.max,
+    hasRight,
+    yRightMin: rightDom.min,
+    yRightMax: rightDom.max,
+    n
+  };
+  return svg;
+}
+
+/**
+ * combo: Modularer Layer-Kombi-Chart (beliebige Kombination aus Balken, Stapel, Linie, Flaeche, Stufe, Punkten).
+ */
+function combo(cfg) {
+  const { labels, series } = normalizeCartesianSeries(cfg, 'line');
+  const svg = chartBase(480);
+  return renderCartesianLayers(svg, labels, series, cfg || {}, { kind: 'combo', showAxisHeader: true });
+}
+
+/**
+ * area: Flaechendiagramm (ueberlagert oder gestapelt, optional geglaettet).
+ */
+function area(cfg) {
+  const { labels, series } = normalizeCartesianSeries(cfg, 'area');
+  const svg = chartBase(480);
+  return renderCartesianLayers(svg, labels, series, cfg || {}, {
+    kind: 'area',
+    stackedArea: Boolean(cfg && cfg.stacked),
+    showAxisHeader: Boolean(cfg && cfg.title)
+  });
+}
+
+/**
+ * radar: Netz- / Polardiagramm fuer mehrdimensionale Vergleiche.
+ */
+function radar(cfg) {
+  cfg = cfg || {};
+  const svg = chartBase(480);
+  const title = cfg.title || '';
+  if (title) chartTxt(svg, 40, 30, title, 'start', VLAB, 19, 700);
+
+  const axes = Array.isArray(cfg.axes) ? cfg.axes
+    : (Array.isArray(cfg.labels) ? cfg.labels
+      : (Array.isArray(cfg.categories) ? cfg.categories : ['Achse 1', 'Achse 2', 'Achse 3', 'Achse 4', 'Achse 5']));
+  const n = Math.max(axes.length, 3);
+  const rawSeries = Array.isArray(cfg.series) && cfg.series.length
+    ? cfg.series
+    : (Array.isArray(cfg.values) ? [{ name: cfg.name || 'Wert', values: cfg.values, color: cfg.color }]
+      : [{ name: 'Ist', values: axes.map(() => 60), color: CHART_PALETTE[0] }]);
+
+  const allVals = [];
+  rawSeries.forEach((s) => {
+    if (s && !s.hidden && Array.isArray(s.values)) {
+      s.values.forEach((v) => {
+        const num = Number(v);
+        if (isFinite(num) && num > 0) allVals.push(num);
+      });
+    }
+  });
+  const max = (typeof cfg.max === 'number' && cfg.max > 0)
+    ? cfg.max
+    : (allVals.length ? Math.ceil(Math.max(...allVals) * 1.1) : 100);
+
+  const cx = rawSeries.length > 1 ? 430 : 620;
+  const cy = title ? 256 : 244;
+  const r = title ? 156 : 168;
+  const rings = 4;
+
+  // Konzentrische Ringe + Achsenstrahlen
+  for (let ring = 1; ring <= rings; ring++) {
+    const rr = (r * ring) / rings;
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI * 2) / n;
+      pts.push(`${(cx + rr * Math.cos(ang)).toFixed(1)},${(cy + rr * Math.sin(ang)).toFixed(1)}`);
+    }
+    svg.appendChild(S('polygon', {
+      points: pts.join(' '),
+      fill: ring === rings ? 'var(--panel, #0f182b)' : 'none',
+      'fill-opacity': ring === rings ? 0.25 : 0,
+      stroke: GRID,
+      'stroke-width': ring === rings ? 1.5 : 1
+    }));
+    const ringVal = (max * ring) / rings;
+    const tTick = S('text', {
+      x: cx + 6,
+      y: (cy - rr + 5).toFixed(1),
+      'text-anchor': 'start',
+      fill: AXTXT,
+      stroke: BGCOL,
+      'stroke-width': 3.5,
+      'paint-order': 'stroke',
+      'font-size': 13,
+      'font-weight': 600
+    });
+    tTick.textContent = formatAxisTick(ringVal, max <= 5 ? 1 : 0);
+    svg.appendChild(tTick);
+  }
+
+  for (let i = 0; i < n; i++) {
+    const ang = -Math.PI / 2 + (i * Math.PI * 2) / n;
+    const axX = cx + r * Math.cos(ang);
+    const axY = cy + r * Math.sin(ang);
+    svg.appendChild(S('line', { x1: cx, y1: cy, x2: axX.toFixed(1), y2: axY.toFixed(1), stroke: GRID, 'stroke-width': 1 }));
+
+    const lx = cx + (r + 22) * Math.cos(ang);
+    const ly = cy + (r + 22) * Math.sin(ang);
+    const cosA = Math.cos(ang);
+    const anchor = Math.abs(cosA) < 0.2 ? 'middle' : (cosA > 0 ? 'start' : 'end');
+    chartTxt(svg, lx, ly + 5, String(axes[i] ?? `A${i + 1}`), anchor, VLAB, 16, 600);
+  }
+
+  rawSeries.forEach((s, si) => {
+    if (!s || s.hidden) return;
+    const color = s.color || CHART_PALETTE[si % CHART_PALETTE.length];
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const val = Math.max(0, Number(s.values && s.values[i]) || 0);
+      const frac = Math.min(1, val / max);
+      const ang = -Math.PI / 2 + (i * Math.PI * 2) / n;
+      pts.push([cx + r * frac * Math.cos(ang), cy + r * frac * Math.sin(ang), val]);
+    }
+    svg.appendChild(S('polygon', {
+      points: pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' '),
+      fill: color,
+      'fill-opacity': 0.22,
+      stroke: color,
+      'stroke-width': 3,
+      'stroke-linejoin': 'round'
+    }));
+    pts.forEach((p, i) => {
+      svg.appendChild(S('circle', {
+        class: 'xy-pt',
+        cx: p[0].toFixed(1),
+        cy: p[1].toFixed(1),
+        r: 5.5,
+        fill: color,
+        stroke: BGCOL,
+        'stroke-width': 2,
+        'data-series-idx': String(si),
+        'data-pt-idx': String(i),
+        'data-label': String(axes[i] ?? ''),
+        'data-y': String(p[2])
+      }));
+      if (cfg.showVals || s.showVals) {
+        chartVlab(svg, p[0], p[1] - 14, formatAxisTick(p[2], 0), i + si * 8, {
+          pill: true,
+          pillColor: color,
+          fontSize: 14,
+          minY: 22,
+          maxY: 460
+        });
+      }
+    });
+  });
+
+  if (rawSeries.length > 1) {
+    const legX = 760;
+    const startY = Math.max(90, cy - (rawSeries.length * 42) / 2 + 16);
+    rawSeries.forEach((s, si) => {
+      const ly = startY + si * 44;
+      const color = s?.color || CHART_PALETTE[si % CHART_PALETTE.length];
+      const g = S('g', {
+        class: 'chart-leg-item',
+        'data-series-toggle': String(si),
+        opacity: s?.hidden ? 0.38 : 1
+      });
+      g.appendChild(S('rect', { x: legX, y: ly - 12, width: 16, height: 16, rx: 4, fill: color }));
+      g.appendChild(chartTxt(svg, legX + 26, ly + 2, s?.name || `Serie ${si + 1}`, 'start', VLAB, 17, 600));
+      const avg = Array.isArray(s?.values) && s.values.length
+        ? s.values.reduce((a, b) => a + (Number(b) || 0), 0) / s.values.length
+        : 0;
+      g.appendChild(chartTxt(svg, 1185, ly + 2, `Ø ${formatAxisTick(avg, 1)}`, 'end', AXTXT, 15, 600));
+      svg.appendChild(g);
+    });
+  }
+  return svg;
+}
+
+/**
+ * bubble: Portfolio- & Blasenmatrix (X, Y, Groesse + optionale Quadranten).
+ */
+function bubble(cfg) {
+  cfg = cfg || {};
+  const svg = chartBase(480);
+  const title = cfg.title || '';
+  const xLabel = cfg.xLabel || cfg.xAxis?.label || '';
+  const yLabel = cfg.yLabel || cfg.yAxis?.label || '';
+  const x0 = yLabel ? 98 : PLOT.x0;
+  const x1 = PLOT.x1;
+  const y0 = title ? 56 : 36;
+  const y1 = xLabel ? 378 : 404;
+
+  if (title) chartTxt(svg, x0, 28, title, 'start', VLAB, 19, 700);
+
+  const rawItems = Array.isArray(cfg.items) ? cfg.items
+    : (Array.isArray(cfg.points) ? cfg.points
+      : (Array.isArray(cfg.data) ? cfg.data : []));
+  const items = rawItems.map((it, idx) => {
+    it = it || {};
+    return {
+      label: it.label != null ? String(it.label) : (it.name != null ? String(it.name) : `P${idx + 1}`),
+      x: Number(it.x) || 0,
+      y: Number(it.y != null ? it.y : it.value) || 0,
+      size: Math.max(1, Number(it.size != null ? it.size : (it.r != null ? it.r : (it.z != null ? it.z : 20))) || 20),
+      color: it.color || CHART_PALETTE[idx % CHART_PALETTE.length]
+    };
+  });
+
+  const xs = items.map((i) => i.x);
+  const ys = items.map((i) => i.y);
+  const xLo = cfg.xMin != null && isFinite(Number(cfg.xMin)) ? Number(cfg.xMin) : (xs.length ? Math.min(0, ...xs) : 0);
+  const xHi = cfg.xMax != null && isFinite(Number(cfg.xMax)) ? Number(cfg.xMax) : (xs.length ? Math.max(...xs) * 1.15 || 10 : 100);
+  const yLo = cfg.yMin != null && isFinite(Number(cfg.yMin)) ? Number(cfg.yMin) : (ys.length ? Math.min(0, ...ys) : 0);
+  const yHi = cfg.yMax != null && isFinite(Number(cfg.yMax)) ? Number(cfg.yMax) : (ys.length ? Math.max(...ys) * 1.15 || 10 : 100);
+
+  const xTicks = computeNiceTicks(xLo, xHi <= xLo ? xLo + 10 : xHi, 5, { lockBounds: cfg.xMin != null || cfg.xMax != null });
+  const yTicks = computeNiceTicks(yLo, yHi <= yLo ? yLo + 10 : yHi, 5, { lockBounds: cfg.yMin != null || cfg.yMax != null });
+  const xSpan = (xTicks.max - xTicks.min) || 1;
+  const ySpan = (yTicks.max - yTicks.min) || 1;
+  const mapX = (xv) => x0 + ((x1 - x0) * (xv - xTicks.min)) / xSpan;
+  const mapY = (yv) => y1 - ((y1 - y0) * (yv - yTicks.min)) / ySpan;
+
+  yTicks.ticks.forEach((tv) => {
+    const py = mapY(tv);
+    svg.appendChild(S('line', { x1: x0, y1: py, x2: x1, y2: py, stroke: GRID, 'stroke-width': 1 }));
+    chartTxt(svg, x0 - 12, py + 5, formatAxisTick(tv, yTicks.decimals), 'end', AXTXT, 15, 600);
+  });
+  xTicks.ticks.forEach((tv) => {
+    const px = mapX(tv);
+    svg.appendChild(S('line', { x1: px, y1: y0, x2: px, y2: y1, stroke: GRID, 'stroke-width': 1, opacity: 0.7 }));
+    chartTxt(svg, px, y1 + 24, formatAxisTick(tv, xTicks.decimals), 'middle', AXTXT, 15, 600);
+  });
+
+  if (cfg.quadrants) {
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2;
+    svg.appendChild(S('line', { x1: mx, y1: y0, x2: mx, y2: y1, stroke: AXTXT, 'stroke-width': 1.5, 'stroke-dasharray': '6 5', opacity: 0.7 }));
+    svg.appendChild(S('line', { x1: x0, y1: my, x2: x1, y2: my, stroke: AXTXT, 'stroke-width': 1.5, 'stroke-dasharray': '6 5', opacity: 0.7 }));
+  }
+
+  if (xLabel) chartTxt(svg, (x0 + x1) / 2, y1 + 48, xLabel, 'middle', AXTXT, 16, 600);
+  if (yLabel) {
+    const yl = S('text', {
+      x: 24, y: (y0 + y1) / 2, 'text-anchor': 'middle', fill: AXTXT, 'font-size': 16, 'font-weight': 600,
+      transform: `rotate(-90 24 ${(y0 + y1) / 2})`
+    });
+    yl.textContent = yLabel;
+    svg.appendChild(yl);
+  }
+
+  const maxSize = Math.max(...items.map((it) => it.size), 1);
+  items.forEach((it, idx) => {
+    const px = Math.max(x0 + 18, Math.min(x1 - 18, mapX(it.x)));
+    const py = Math.max(y0 + 18, Math.min(y1 - 18, mapY(it.y)));
+    const rad = Math.round(16 + Math.sqrt(it.size / maxSize) * 36);
+    svg.appendChild(S('circle', {
+      class: 'xy-pt',
+      cx: px.toFixed(1),
+      cy: py.toFixed(1),
+      r: rad,
+      fill: it.color,
+      'fill-opacity': 0.34,
+      stroke: it.color,
+      'stroke-width': 2.5,
+      'data-pt-idx': String(idx),
+      'data-label': it.label,
+      'data-x': String(it.x),
+      'data-y': String(it.y)
+    }));
+    const ly = py - rad - 10 < y0 + 22 ? py + 5 : py - rad - 10;
+    chartVlab(svg, px, ly, `${it.label} (${nf(it.size, 0)})`, idx, {
+      pill: true,
+      pillColor: it.color,
+      fontSize: 15,
+      minY: y0 + 20,
+      maxY: y1 - 10
+    });
+  });
+
+  svg.__plotMeta = { kind: 'bubble', x0, x1, y0, y1, xMin: xTicks.min, xMax: xTicks.max, yMin: yTicks.min, yMax: yTicks.max, n: items.length };
+  return svg;
+}
+
+/**
+ * bullet: Zielwert-Bullet (Ist-Balken + Zielmarkierung + Qualitative Leistungszonen).
+ */
+function bullet(cfg) {
+  cfg = cfg || {};
+  const rows = Array.isArray(cfg.rows) ? cfg.rows : [];
+  const unit = cfg.unit ? ' ' + cfg.unit : '';
+  const title = cfg.title || '';
+  const svg = chartBase(rows.length > 5 ? 480 : 460);
+  if (title) chartTxt(svg, 20, 28, title, 'start', VLAB, 19, 700);
+
+  const x0 = 20;
+  const labelW = 220;
+  const bx0 = x0 + labelW + 20;
+  const bx1 = CW - 230;
+  const wMax = bx1 - bx0;
+  const topPad = title ? 56 : 42;
+  const rh = Math.min(82, Math.floor((420 - topPad) / Math.max(rows.length, 1)));
+
+  rows.forEach((r, i) => {
+    r = r || {};
+    const val = Number(r.value != null ? r.value : r.v) || 0;
+    const target = Number(r.target ?? 0);
+    const rowMax = Math.max(1, Number(r.max) || Math.max(val, target, 100) * 1.15);
+    const y = topPad + i * rh;
+    const barH = Math.max(22, Math.round(rh * 0.44));
+    const color = r.color || CHART_PALETTE[i % CHART_PALETTE.length];
+
+    chartTxt(svg, bx0 - 18, y + barH / 2 - 2, r.label || `KPI ${i + 1}`, 'end', VLAB, 17, 600);
+    if (r.sub) chartTxt(svg, bx0 - 18, y + barH / 2 + 18, r.sub, 'end', AXTXT, 14);
+
+    // Qualitative Zonen (schwach / mittel / stark)
+    const ranges = Array.isArray(r.ranges) && r.ranges.length >= 2
+      ? r.ranges
+      : [rowMax * 0.55, rowMax * 0.82, rowMax];
+    const opacities = [0.55, 0.34, 0.18];
+    const sortedR = ranges.slice(0, 3).map((rv) => Math.max(0, Math.min(rowMax, Number(rv) || 0))).sort((a, b) => a - b);
+    for (let z = sortedR.length - 1; z >= 0; z--) {
+      const zw = wMax * (sortedR[z] / rowMax);
+      svg.appendChild(S('rect', {
+        x: bx0, y, width: zw, height: barH, rx: 4,
+        fill: GRID, opacity: opacities[z] ?? 0.25
+      }));
+    }
+
+    // Ist-Wert Balken
+    const vw = Math.max(4, wMax * Math.min(1, Math.max(0, val / rowMax)));
+    const innerH = Math.round(barH * 0.54);
+    const innerY = y + Math.round((barH - innerH) / 2);
+    svg.appendChild(S('rect', {
+      class: 'hrect',
+      x: bx0,
+      y: innerY,
+      width: vw,
+      height: innerH,
+      rx: 3,
+      fill: color,
+      style: '--i:' + i,
+      'data-pt-idx': String(i),
+      'data-label': String(r.label ?? ''),
+      'data-y': String(val)
+    }));
+
+    // Ziel-Markierung (vertikale Marker-Linie)
+    if (isFinite(target) && target > 0) {
+      const tx = bx0 + wMax * Math.min(1, target / rowMax);
+      svg.appendChild(S('line', {
+        x1: tx.toFixed(1), x2: tx.toFixed(1),
+        y1: y - 4, y2: y + barH + 4,
+        stroke: VLAB, 'stroke-width': 4, 'stroke-linecap': 'round'
+      }));
+    }
+
+    const diff = val - target;
+    const hasTarget = isFinite(target) && target > 0;
+    const diffStr = hasTarget
+      ? `Ziel: ${nf(target, 0)}${unit} (${diff >= 0 ? '+' : ''}${nf(diff, Math.abs(diff % 1) > 1e-6 ? 1 : 0)})`
+      : '';
+    const diffColor = diff >= 0 ? 'var(--green, #34d399)' : 'var(--red, #f87171)';
+    chartTxt(svg, bx1 + 14, hasTarget ? y + barH / 2 : y + barH / 2 + 6, `${nf(val, 0)}${unit}`, 'start', VLAB, 18, 700);
+    if (diffStr) {
+      chartTxt(svg, bx1 + 14, y + barH / 2 + 19, diffStr, 'start', diffColor, 14, 700);
+    }
+  });
+  return svg;
+}
+
 registerChart('comboBarLine', comboBarLine);
+registerChart('combo', combo);
 registerChart('lineMulti', lineMulti);
 registerChart('groupedBars', groupedBars);
 registerChart('hbars', hbars);
 registerChart('gauge', gauge);
 registerChart('waterfall', waterfall);
 registerChart('bar', bar);
+registerChart('area', area);
 registerChart('donut', donut);
 registerChart('pie', pie);
 registerChart('line', line);
 registerChart('stackedBar', stackedBar);
+registerChart('radar', radar);
+registerChart('bubble', bubble);
+registerChart('bullet', bullet);
 registerChart('xyPlot', xyPlot);

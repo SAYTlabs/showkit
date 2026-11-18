@@ -455,8 +455,8 @@ export function openChartGalleryModal(options = {}) {
   titleEl.textContent =
     options.title ||
     (mode === 'switch'
-      ? 'Diagrammtyp wechseln (alle 12 Typen)'
-      : 'Diagrammtyp waehlen & einfuegen (12 Typen)');
+      ? 'Diagrammtyp wechseln (alle 17 Typen)'
+      : 'Diagrammtyp waehlen & einfuegen (17 Typen)');
   const subEl = document.createElement('div');
   subEl.className = 'ed-cg-sub';
   subEl.textContent =

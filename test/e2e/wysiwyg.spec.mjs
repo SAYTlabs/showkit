@@ -1842,24 +1842,43 @@ async function main() {
     await page.waitForSelector('.ed-chart-studio-overlay', { state: 'detached', timeout: 3000 });
     const kindAfterStudioApply = await getInspectorChartKind();
 
-    ok('12h: Visuelle 12-Typen Diagramm-Galerie mit Live-SVGs (Palette, Inspector & Plot-Studio)',
-      paletteGalStats.cardCount === 12
-      && paletteGalStats.svgCount === 12
+    // 4) Modularer Kombi-Baukasten (combo): Typ wechseln -> Layer (+ Linie) hinzufuegen -> Live-SVG pruefen
+    await page.evaluate(() => {
+      const sel = [...document.querySelectorAll('.ed-inspector .ed-field')]
+        .find((f) => f.querySelector('.ed-field-label')?.textContent?.includes('Diagrammtyp'))
+        ?.querySelector('select');
+      if (sel) {
+        sel.value = 'combo';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await page.waitForSelector('.ed-combo-add-layer[data-layer-type="line"]', { timeout: 5000 });
+    const comboPtsBefore = await page.evaluate(() => document.querySelectorAll('.ed-live-stage svg.chart .xy-pt').length);
+    await page.click('.ed-combo-add-layer[data-layer-type="line"]');
+    await page.waitForTimeout(150);
+    const comboPtsAfter = await page.evaluate(() => document.querySelectorAll('.ed-live-stage svg.chart .xy-pt').length);
+    const comboBarsCount = await page.evaluate(() => document.querySelectorAll('.ed-live-stage svg.chart rect.cbar').length);
+    const comboLayerOk = comboBarsCount >= 4 && comboPtsAfter > comboPtsBefore;
+
+    ok('12h: Visuelle 17-Typen Diagramm-Galerie mit Live-SVGs (Palette, Inspector & Plot-Studio) + Kombi-Baukasten',
+      paletteGalStats.cardCount === 17
+      && paletteGalStats.svgCount === 17
       && paletteGalStats.comboPills >= 4
       && paletteGalStats.comboVlabOpacity === '1'
-      && analysisCount === 2
+      && analysisCount === 4
       && searchCount === 1
       && kindAfterInsert === 'waterfall'
       && hasInspectorPreviewSvg
       && switchInitial.activeKind === 'waterfall'
       && switchInitial.hasActivePill
       && switchInitial.hasPreviewToggle
-      && ownDataSvgCount === 12
+      && ownDataSvgCount === 17
       && kindAfterInspectorSwitch === 'gauge'
       && studioSurvivedEsc
       && String(studioTitleAfterSwitch || '').includes('Säulendiagramm')
-      && kindAfterStudioApply === 'bar',
-      JSON.stringify({ paletteGalStats, analysisCount, searchCount, kindAfterInsert, hasInspectorPreviewSvg, switchInitial, ownDataSvgCount, kindAfterInspectorSwitch, studioSurvivedEsc, studioTitleAfterSwitch, kindAfterStudioApply }));
+      && kindAfterStudioApply === 'bar'
+      && comboLayerOk,
+      JSON.stringify({ paletteGalStats, analysisCount, searchCount, kindAfterInsert, hasInspectorPreviewSvg, switchInitial, ownDataSvgCount, kindAfterInspectorSwitch, studioSurvivedEsc, studioTitleAfterSwitch, kindAfterStudioApply, comboLayerOk }));
   }
 
   // 12i. Reiner Vollbildmodus (keine Leisten/Taskbar) & Referentenansicht (Studio + Praesentationsmodus)

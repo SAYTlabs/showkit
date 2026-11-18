@@ -1725,7 +1725,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         const galBtn = document.createElement('button');
         galBtn.type = 'button';
         galBtn.className = 'ed-palette-chart-gallery-btn';
-        galBtn.title = 'Visuelle Übersicht aller 12 Diagrammtypen öffnen';
+        galBtn.title = 'Visuelle Übersicht aller 17 Diagrammtypen öffnen';
         galBtn.innerHTML =
           '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
           '<rect x="3" y="3" width="7" height="7" rx="1"/>' +
@@ -1733,7 +1733,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           '<rect x="3" y="14" width="7" height="7" rx="1"/>' +
           '<path d="M14 20l2-3 2 2 3-4"/>' +
           '</svg>' +
-          '<span>Diagramm-Galerie (12)</span>';
+          '<span>Diagramm-Galerie (17)</span>';
         galBtn.addEventListener('click', () => {
           openChartGalleryModal({
             mode: 'insert',
@@ -4220,7 +4220,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       {
         id: 'act:gallery',
         category: 'Aktion',
-        title: 'Diagramm-Galerie öffnen (12 Typen)',
+        title: 'Diagramm-Galerie öffnen (17 Typen)',
         keywords: 'chart diagramm plot galerie',
         run: () => openChartGalleryModal({
           mode: 'insert',

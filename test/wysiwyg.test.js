@@ -174,8 +174,8 @@ A('def  MODULE_CATEGORIES enthaelt alle 25 Module ohne Luecke',
 // Alle 12 Chart-Typen
 {
   const engineCharts = chartKinds();
-  A('def  CHART_KINDS deckt alle 12 Chart-Typen aus src/charts.js ab',
-    CHART_KINDS.length === 12 && engineCharts.every((k) => CHART_KINDS.includes(k) && !!CHART_KIND_NAMES[k]));
+  A('def  CHART_KINDS deckt alle 17 Chart-Typen aus src/charts.js ab',
+    CHART_KINDS.length === 17 && engineCharts.every((k) => CHART_KINDS.includes(k) && !!CHART_KIND_NAMES[k]));
 
   let chartsValid = true;
   let chartsRender = true;
@@ -195,8 +195,8 @@ A('def  MODULE_CATEGORIES enthaelt alle 25 Module ohne Luecke',
       console.error('Chart-Render-Fehler fuer', ck, e);
     }
   }
-  A('def  alle 11 getDefaultChartConfig(ck) bestehen validateSpec()', chartsValid);
-  A('def  alle 11 getDefaultChartConfig(ck) rendern ein SVG', chartsRender);
+  A('def  alle 17 getDefaultChartConfig(ck) bestehen validateSpec()', chartsValid);
+  A('def  alle 17 getDefaultChartConfig(ck) rendern ein SVG', chartsRender);
 }
 
 // ============================================================================
@@ -929,7 +929,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 25 Module ohne Luecke',
 
 {
   const validCatIds = new Set(CHART_CATEGORIES.map((c) => c.id));
-  const allMetaOk = CHART_KINDS.length === 12
+  const allMetaOk = CHART_KINDS.length === 17
     && CHART_KINDS.every((k) => {
       const m = CHART_KIND_META[k];
       return m
@@ -940,7 +940,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 25 Module ohne Luecke',
         && typeof m.hint === 'string' && m.hint.length > 0
         && !`${m.title}${m.badge}${m.hint}`.includes('\u2014');
     });
-  A('gal  CHART_KIND_META & CHART_CATEGORIES decken alle 12 Typen vollstaendig und ohne Em-Dash ab', allMetaOk);
+  A('gal  CHART_KIND_META & CHART_CATEGORIES decken alle 17 Typen vollstaendig und ohne Em-Dash ab', allMetaOk);
 
   const allThumbsOk = CHART_KINDS.every((k) => {
     const svg = chart(k, getDefaultChartConfig(k));
@@ -949,7 +949,17 @@ A('def  MODULE_CATEGORIES enthaelt alle 25 Module ohne Luecke',
       && thumb
       && thumb.children?.[0]?.tag === 'svg';
   });
-  A('gal  Alle 12 Diagrammtypen rendern live Mini-SVGs via chart() und createChartMiniThumb()', allThumbsOk);
+  A('gal  Alle 17 Diagrammtypen rendern live Mini-SVGs via chart() und createChartMiniThumb()', allThumbsOk);
+
+  const comboAdapted = adaptChartConfig('comboBarLine', getDefaultChartConfig('comboBarLine'), 'combo');
+  const comboRoundtripGrid = chartCfgToTabularGrid('combo', comboAdapted);
+  const comboReapplied = applyTabularDataToChartCfg('combo', comboAdapted, ['Kat', 'Balken', 'Linie 1', 'Linie 2'], [['Q1', '10', '5', '6'], ['Q2', '20', '7', '8']]);
+  A('gal  adaptChartConfig(comboBarLine -> combo) & CSV/Tabellen-Layer-Erhalt funktionieren',
+    comboAdapted.series.length === 2
+    && comboAdapted.series[0].type === 'bar' && comboAdapted.series[1].type === 'line'
+    && comboRoundtripGrid.headers.length === 3
+    && comboReapplied.series.length === 3
+    && comboReapplied.series[0].type === 'bar' && comboReapplied.series[2].type === 'line');
 
   const barSrc = { title: 'Umsatz', data: [{ label: 'Q1', value: 120 }, { label: 'Q2', value: 180 }] };
   const asDonut = adaptChartConfig('bar', barSrc, 'donut');

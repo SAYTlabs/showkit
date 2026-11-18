@@ -178,7 +178,8 @@ A('All 25 modules present in MODULE_KINDS & MODULE_SIZES',
 
   const expectedChartKinds = [
     'bar', 'donut', 'pie', 'line', 'stackedBar',
-    'comboBarLine', 'lineMulti', 'groupedBars', 'hbars', 'gauge', 'waterfall', 'xyPlot'
+    'comboBarLine', 'combo', 'area', 'lineMulti', 'groupedBars',
+    'hbars', 'gauge', 'bullet', 'waterfall', 'radar', 'bubble', 'xyPlot'
   ];
   const chartChecks = expectedChartKinds.every((ck) => {
     const c = getDefaultChartConfig(ck);
@@ -186,13 +187,15 @@ A('All 25 modules present in MODULE_KINDS & MODULE_SIZES',
     if (ck === 'bar' || ck === 'donut' || ck === 'pie' || ck === 'line') return Array.isArray(c.data) && c.data.length > 0;
     if (ck === 'stackedBar') return Array.isArray(c.categories) && Array.isArray(c.series);
     if (ck === 'comboBarLine') return Array.isArray(c.labels) && !!c.bars && !!c.line;
-    if (ck === 'lineMulti' || ck === 'groupedBars' || ck === 'xyPlot') return Array.isArray(c.series) && c.series.length > 0;
-    if (ck === 'hbars') return Array.isArray(c.rows) && c.rows.length > 0;
+    if (ck === 'combo') return Array.isArray(c.labels) && Array.isArray(c.series) && c.series.length === 3 && c.series[0].type === 'bar' && c.series[1].type === 'line' && c.series[2].type === 'line';
+    if (ck === 'area' || ck === 'lineMulti' || ck === 'groupedBars' || ck === 'radar' || ck === 'xyPlot') return Array.isArray(c.series) && c.series.length > 0;
+    if (ck === 'bubble') return Array.isArray(c.items) && c.items.length > 0;
+    if (ck === 'hbars' || ck === 'bullet') return Array.isArray(c.rows) && c.rows.length > 0;
     if (ck === 'gauge') return typeof c.value === 'number' && typeof c.max === 'number';
     if (ck === 'waterfall') return Array.isArray(c.steps) && c.steps.length > 0;
     return false;
   });
-  A('All 12 chart kinds have valid default configs via getDefaultChartConfig', chartChecks);
+  A('All 17 chart kinds have valid default configs via getDefaultChartConfig', chartChecks);
 }
 
 // ============================================================================
@@ -369,7 +372,7 @@ const modularFiles = [
 A('All 11 modular WYSIWYG files exist',
   modularFiles.every((rel) => fs.existsSync(path.join(ROOT, rel))));
 
-A('CHART_CATEGORIES, CHART_KIND_META & adaptChartConfig exported cleanly for all 12 kinds',
+A('CHART_CATEGORIES, CHART_KIND_META & adaptChartConfig exported cleanly for all 17 kinds',
   Array.isArray(DEF_CHART_CATEGORIES) && DEF_CHART_CATEGORIES.length === 4
   && DEF_CHART_KINDS.every((k) => DEF_CHART_KIND_META[k]?.title && DEF_CHART_KIND_META[k]?.hint)
   && defAdaptChartConfig('bar', { title: 'T', data: [{ label: 'A', value: 12 }] }, 'xyPlot').series[0].points[0].y === 12);

@@ -131,8 +131,15 @@ function extractChartSeriesValues(cfg) {
       color: cfg.bars.color || '#38bdf8'
     }));
   }
+  if (Array.isArray(cfg.items)) {
+    return cfg.items.map((it, i) => ({
+      label: String(it?.label ?? it?.name ?? i + 1),
+      value: Number(it?.y ?? it?.value ?? it?.size ?? 0),
+      color: it?.color || PALETTE_ACCENTS[i % PALETTE_ACCENTS.length]
+    }));
+  }
   if (Array.isArray(cfg.series) && cfg.series[0]?.values) {
-    const labels = cfg.categories || cfg.labels || [];
+    const labels = cfg.axes || cfg.categories || cfg.labels || [];
     return cfg.series[0].values.map((v, i) => ({
       label: String(labels[i] ?? i + 1),
       value: Number(v ?? 0),
@@ -646,7 +653,7 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
         fill: c.txt,
         fontFamily: 'system-ui, sans-serif'
       }));
-    } else if (chartKind === 'line' || chartKind === 'lineMulti' || chartKind === 'xyPlot') {
+    } else if (chartKind === 'line' || chartKind === 'lineMulti' || chartKind === 'area' || chartKind === 'xyPlot') {
       const pts = extractChartSeriesValues(chartCfg);
       const vals = pts.length ? pts.map((d) => d.value) : [25, 50, 42, 78];
       const maxV = Math.max(...vals, 1);
@@ -666,7 +673,7 @@ export function createModuleVisual(fabricLib, kind, cfg, w, h, colors, pos = {})
       coords.forEach((pt) => {
         parts.push(new fabricLib.Circle({ left: pt.x - 3.5, top: pt.y - 3.5, radius: 3.5, fill: PALETTE_ACCENTS[0] }));
       });
-    } else if (chartKind === 'hbars') {
+    } else if (chartKind === 'hbars' || chartKind === 'bullet') {
       const pts = extractChartSeriesValues(chartCfg);
       const rows = pts.length ? pts : [{ label: 'A', value: 70, color: '#38bdf8' }, { label: 'B', value: 45, color: '#34d399' }];
       const maxV = Number(chartCfg.max) || Math.max(...rows.map((r) => r.value), 1);

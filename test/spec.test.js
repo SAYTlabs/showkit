@@ -797,6 +797,54 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
     && ag0.children[0]._class.has('is-active')
     && ag1.children[0]._class.has('is-past') && ag1.children[1]._class.has('is-active')
     && synced.length === 2 && synced[0].meta === '5 Min.');
+
+  const modularChartsValid = validateSpec({
+    topics: [{
+      name: 'Charts',
+      slides: [{
+        title: 'Neue Charts',
+        modules: [
+          { type: 'chart', kind: 'combo', cfg: { labels: ['A', 'B'], series: [{ name: 'B', type: 'bar', values: [10, 20] }, { name: 'L', type: 'line', axis: 'right', values: [5, 8] }] } },
+          { type: 'chart', kind: 'area', cfg: { labels: ['A', 'B'], series: [{ name: 'F', values: [12, 18] }] } },
+          { type: 'chart', kind: 'radar', cfg: { axes: ['X', 'Y', 'Z'], series: [{ name: 'R', values: [70, 80, 90] }] } },
+          { type: 'chart', kind: 'bubble', cfg: { items: [{ label: 'P1', x: 10, y: 20, size: 30 }] } },
+          { type: 'chart', kind: 'bullet', cfg: { rows: [{ label: 'K1', value: 85, target: 80, max: 100 }] } }
+        ]
+      }]
+    }]
+  });
+  const modularChartsInvalid = validateSpec({
+    topics: [{
+      name: 'BadCharts',
+      slides: [{
+        title: 'Bad',
+        modules: [
+          { type: 'chart', kind: 'combo', cfg: {} },
+          { type: 'chart', kind: 'area', cfg: {} },
+          { type: 'chart', kind: 'radar', cfg: {} },
+          { type: 'chart', kind: 'bubble', cfg: {} },
+          { type: 'chart', kind: 'bullet', cfg: {} }
+        ]
+      }]
+    }]
+  });
+  const comboNode = renderModule({
+    type: 'chart',
+    kind: 'combo',
+    cfg: {
+      labels: ['Q1', 'Q2'],
+      series: [
+        { name: 'Umsatz', type: 'bar', values: [10, 20] },
+        { name: 'Marge', type: 'line', axis: 'right', values: [15, 18] },
+        { name: 'Ziel', type: 'line', axis: 'right', dashed: true, values: [16, 17] }
+      ]
+    }
+  });
+  A('chartsV combo/area/radar/bubble/bullet bestehen validateSpec() & erzeugen Auto-Legende',
+    modularChartsValid.length === 0
+    && modularChartsInvalid.length === 5
+    && comboNode.children[0].tag === 'svg'
+    && comboNode.children.some((c) => c._class && c._class.has('chart-auto-legend')));
 }
 
 /* ------------------------------------------- Smartphone-Remote (Phase 5) */

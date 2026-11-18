@@ -166,11 +166,16 @@ export const CHART_KINDS = [
   'line',
   'stackedBar',
   'comboBarLine',
+  'combo',
+  'area',
   'lineMulti',
   'groupedBars',
   'hbars',
   'gauge',
+  'bullet',
   'waterfall',
+  'radar',
+  'bubble',
   'xyPlot'
 ];
 
@@ -181,16 +186,21 @@ export const CHART_KIND_NAMES = {
   line: 'Liniendiagramm (line)',
   stackedBar: 'Gestapelte Säulen (stackedBar)',
   comboBarLine: 'Kombi Balken + Linie (comboBarLine)',
+  combo: 'Kombi-Baukasten / Layer (combo)',
+  area: 'Flächendiagramm (area)',
   lineMulti: 'Mehrlinien (lineMulti)',
   groupedBars: 'Gruppierte Säulen (groupedBars)',
   hbars: 'Horizontale Balken (hbars)',
   gauge: 'Tacho / Gauge (gauge)',
+  bullet: 'Zielwert-Bullet (bullet)',
   waterfall: 'Wasserfall (waterfall)',
+  radar: 'Netz- / Radar-Chart (radar)',
+  bubble: 'Blasen-Matrix (bubble)',
   xyPlot: 'XY- & Funktionsplot (xyPlot)'
 };
 
 export const CHART_CATEGORIES = [
-  { id: 'all', label: 'Alle (12)' },
+  { id: 'all', label: 'Alle (17)' },
   { id: 'compare', label: 'Vergleich & Trend' },
   { id: 'part', label: 'Anteile & KPI' },
   { id: 'analysis', label: 'XY, Formeln & Analyse' }
@@ -246,6 +256,20 @@ export const CHART_KIND_META = {
     badge: 'Dual-Achse',
     hint: 'Absolute Mengen (Balken) und Quote/Marge (Linie) auf zwei Skalen'
   },
+  combo: {
+    kind: 'combo',
+    title: 'Kombi-Baukasten (Layer)',
+    category: 'compare',
+    badge: 'Frei kombinierbar',
+    hint: 'Balken, gestapelte Säulen, mehrere Linien, Flächen & Stufen beliebig mischen'
+  },
+  area: {
+    kind: 'area',
+    title: 'Flächendiagramm',
+    category: 'compare',
+    badge: 'Trend + Volumen',
+    hint: 'Gefüllte Kurvenverläufe über die Zeit, überlagert oder gestapelt'
+  },
   donut: {
     kind: 'donut',
     title: 'Ringdiagramm',
@@ -267,12 +291,33 @@ export const CHART_KIND_META = {
     badge: 'Zielgrad',
     hint: 'Einzelner Kennwert im Verhältnis zu Ziel- und Maximalwert'
   },
+  bullet: {
+    kind: 'bullet',
+    title: 'Zielwert-Bullet',
+    category: 'part',
+    badge: 'Ist vs. Ziel',
+    hint: 'KPI-Istwert gegen Zielmarkierung und qualitative Leistungszonen'
+  },
   waterfall: {
     kind: 'waterfall',
     title: 'Wasserfall',
     category: 'analysis',
     badge: 'Brücke',
     hint: 'Weg vom Basiswert über Zu- und Abgänge bis zum Endergebnis'
+  },
+  radar: {
+    kind: 'radar',
+    title: 'Radar- / Netzdiagramm',
+    category: 'analysis',
+    badge: 'Mehrdimensional',
+    hint: 'Fähigkeiten, Reifegrade oder Produktprofile über mehrere Achsen vergleichen'
+  },
+  bubble: {
+    kind: 'bubble',
+    title: 'Blasen- & Portfolio-Matrix',
+    category: 'analysis',
+    badge: '3D + Quadranten',
+    hint: 'Positionierung anhand von X, Y und Blasengröße mit optionalen Quadranten'
   },
   xyPlot: {
     kind: 'xyPlot',
@@ -331,6 +376,57 @@ const CHART_DEFAULTS = {
     maxLine: 30,
     unitBar: 'EUR',
     unitLine: '%'
+  },
+  combo: {
+    labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+    unitLeft: 'k EUR',
+    unitRight: '%',
+    series: [
+      { name: 'Umsatz', type: 'bar', axis: 'left', color: '#38bdf8', showVals: true, values: [120, 155, 145, 195] },
+      { name: 'Marge Ist', type: 'line', axis: 'right', color: '#fbbf24', showVals: true, values: [14, 17, 16, 21] },
+      { name: 'Ziel-Marge', type: 'line', axis: 'right', color: '#34d399', dashed: true, showVals: false, values: [15, 16, 18, 20] }
+    ]
+  },
+  area: {
+    labels: ['Jan', 'Feb', 'Mär', 'Apr', 'Mai'],
+    stacked: false,
+    smooth: true,
+    unit: 'k',
+    series: [
+      { name: 'Wiederkehrend (ARR)', values: [42, 54, 66, 82, 98], color: '#38bdf8', showVals: true },
+      { name: 'Services', values: [18, 22, 24, 28, 34], color: '#34d399', showVals: true }
+    ]
+  },
+  radar: {
+    title: 'Plattform-Reifegrad',
+    axes: ['Tempo', 'UX', 'Skalierung', 'Sicherheit', 'Kosten'],
+    max: 100,
+    showVals: false,
+    series: [
+      { name: 'Unsere Lösung', values: [88, 92, 85, 90, 82], color: '#38bdf8' },
+      { name: 'Marktdurchschnitt', values: [64, 58, 70, 74, 62], color: '#c084fc' }
+    ]
+  },
+  bubble: {
+    title: 'Projekt-Portfolio (Aufwand vs. Wirkung)',
+    xLabel: 'Aufwand (Tage)',
+    yLabel: 'Wertbeitrag (%)',
+    quadrants: true,
+    items: [
+      { label: 'Core-API', x: 25, y: 82, size: 65, color: '#38bdf8' },
+      { label: 'Self-Service', x: 55, y: 74, size: 90, color: '#34d399' },
+      { label: 'Legacy-Sync', x: 78, y: 34, size: 40, color: '#f87171' },
+      { label: 'KI-Assistent', x: 42, y: 58, size: 55, color: '#c084fc' }
+    ]
+  },
+  bullet: {
+    title: 'Quartals-Ziele (Ist vs. Soll)',
+    unit: '%',
+    rows: [
+      { label: 'Umsatz-Ziel', sub: 'Q4', value: 92, target: 85, max: 100, color: '#38bdf8' },
+      { label: 'Net Retention', sub: 'SaaS', value: 108, target: 105, max: 120, color: '#34d399' },
+      { label: 'Onboarding < 14d', sub: 'Rollout', value: 68, target: 80, max: 100, color: '#fbbf24' }
+    ]
   },
   lineMulti: {
     labels: ['Jan', 'Feb', 'Mär', 'Apr'],
@@ -717,16 +813,127 @@ export function adaptChartConfig(oldKind, oldCfg, newKind) {
     }
   }
 
-  const multiSeriesKinds = new Set(['stackedBar', 'lineMulti', 'groupedBars']);
+  const multiSeriesKinds = new Set(['stackedBar', 'lineMulti', 'groupedBars', 'combo', 'area', 'radar']);
+  if (oldKind === 'comboBarLine' && multiSeriesKinds.has(newKind)) {
+    const labels = Array.isArray(oldCfg?.labels) ? deepClone(oldCfg.labels) : ['Q1', 'Q2', 'Q3', 'Q4'];
+    if (newKind === 'stackedBar') next.categories = labels;
+    else if (newKind === 'radar') next.axes = labels;
+    else next.labels = labels;
+    const sList = [];
+    if (oldCfg?.bars) {
+      sList.push({
+        name: oldCfg.bars.name || 'Balken',
+        type: newKind === 'combo' ? 'bar' : undefined,
+        axis: newKind === 'combo' ? 'left' : undefined,
+        color: oldCfg.bars.color || '#38bdf8',
+        showVals: true,
+        values: deepClone(oldCfg.bars.values || [])
+      });
+    }
+    if (oldCfg?.line) {
+      sList.push({
+        name: oldCfg.line.name || 'Linie',
+        type: newKind === 'combo' ? 'line' : undefined,
+        axis: newKind === 'combo' ? 'right' : undefined,
+        color: oldCfg.line.color || '#fbbf24',
+        showVals: true,
+        values: deepClone(oldCfg.line.values || [])
+      });
+    }
+    if (sList.length) next.series = sList.map((x) => {
+      Object.keys(x).forEach((k) => { if (x[k] === undefined) delete x[k]; });
+      return x;
+    });
+    if (newKind === 'combo') {
+      if (oldCfg?.unitBar) next.unitLeft = oldCfg.unitBar;
+      if (oldCfg?.unitLine) next.unitRight = oldCfg.unitLine;
+    }
+    return next;
+  }
+
+  if (newKind === 'comboBarLine' && Array.isArray(oldCfg?.series) && oldCfg.series.length) {
+    const oldCats = oldCfg?.labels || oldCfg?.categories || oldCfg?.axes;
+    if (Array.isArray(oldCats)) next.labels = deepClone(oldCats);
+    const barSer = oldCfg.series.find((s) => s?.type === 'bar' || s?.type === 'stackedBar') || oldCfg.series[0];
+    const lineSer = oldCfg.series.find((s) => s !== barSer && (s?.type === 'line' || s?.type === 'area' || s?.type === 'step')) || oldCfg.series[1] || barSer;
+    next.bars = { name: barSer.name || 'Balken', color: barSer.color || '#38bdf8', values: deepClone(barSer.values || []) };
+    next.line = { name: lineSer.name || 'Linie', color: lineSer.color || '#fbbf24', values: deepClone(lineSer.values || []) };
+    next.maxBar = Math.ceil(Math.max(...(next.bars.values || [1]).map(Number), 1) * 1.15);
+    next.maxLine = Math.ceil(Math.max(...(next.line.values || [1]).map(Number), 1) * 1.2);
+    return next;
+  }
+
   if (multiSeriesKinds.has(oldKind) && multiSeriesKinds.has(newKind)) {
-    const oldCats = oldCfg?.categories || oldCfg?.labels;
+    const oldCats = oldCfg?.categories || oldCfg?.labels || oldCfg?.axes;
     if (Array.isArray(oldCats)) {
       if (newKind === 'stackedBar') next.categories = deepClone(oldCats);
+      else if (newKind === 'radar') next.axes = deepClone(oldCats);
       else next.labels = deepClone(oldCats);
     }
     if (Array.isArray(oldCfg?.series)) {
-      next.series = deepClone(oldCfg.series);
+      next.series = deepClone(oldCfg.series).map((s) => {
+        if (newKind === 'combo' && !s.type) {
+          s.type = oldKind === 'stackedBar' ? 'stackedBar' : ((oldKind === 'groupedBars' || oldKind === 'bar') ? 'bar' : (oldKind === 'area' ? 'area' : 'line'));
+          if (!s.axis) s.axis = 'left';
+        }
+        return s;
+      });
     }
+    if (oldKind === 'lineMulti' && newKind === 'area' && oldCfg?.max != null) next.max = oldCfg.max;
+    return next;
+  }
+
+  if (singlePointKinds.has(oldKind) && newKind === 'combo' && Array.isArray(oldCfg?.data)) {
+    next.labels = oldCfg.data.map((d, i) => String(d?.label ?? `K${i + 1}`));
+    next.series = [{
+      name: oldCfg.title || 'Werte',
+      type: oldKind === 'line' ? 'line' : 'bar',
+      axis: 'left',
+      color: '#38bdf8',
+      showVals: true,
+      values: oldCfg.data.map((d) => Number(d?.value ?? d?.v) || 0)
+    }];
+    return next;
+  }
+
+  if (singlePointKinds.has(oldKind) && newKind === 'area' && Array.isArray(oldCfg?.data)) {
+    next.labels = oldCfg.data.map((d, i) => String(d?.label ?? `P${i + 1}`));
+    next.series = [{
+      name: oldCfg.title || 'Verlauf',
+      color: '#38bdf8',
+      showVals: true,
+      values: oldCfg.data.map((d) => Number(d?.value ?? d?.v) || 0)
+    }];
+    return next;
+  }
+
+  if ((oldKind === 'hbars' && newKind === 'bullet') || (oldKind === 'bullet' && newKind === 'hbars')) {
+    if (Array.isArray(oldCfg?.rows)) {
+      next.rows = deepClone(oldCfg.rows).map((r) => {
+        if (newKind === 'bullet') {
+          const val = Number(r.v ?? r.value ?? 0);
+          return {
+            label: r.label || 'KPI',
+            sub: r.sub || '',
+            value: val,
+            target: r.target ?? Math.round(val * 1.1),
+            max: r.max ?? oldCfg.max ?? Math.ceil(Math.max(val, 10) * 1.25),
+            color: r.color || '#38bdf8'
+          };
+        }
+        return {
+          label: r.label || 'Zeile',
+          sub: r.sub || '',
+          v: Number(r.value ?? r.v ?? 0),
+          color: r.color || '#38bdf8'
+        };
+      });
+    }
+    return next;
+  }
+
+  if (oldKind === 'hbars' && singlePointKinds.has(newKind)) {
+    // fallback handled above or below
   }
   return next;
 }
