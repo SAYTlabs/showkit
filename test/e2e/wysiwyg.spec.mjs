@@ -1794,7 +1794,11 @@ async function main() {
     const paletteGalStats = await page.evaluate(() => {
       const cards = [...document.querySelectorAll('.ed-chart-gallery-overlay .ed-chart-gallery-card')];
       const svgCount = cards.filter((c) => c.querySelector('.ed-chart-gallery-thumb svg.chart')).length;
-      return { cardCount: cards.length, svgCount };
+      const comboCard = document.querySelector('.ed-chart-gallery-overlay .ed-chart-gallery-card[data-chart-kind="comboBarLine"]');
+      const comboPills = comboCard ? comboCard.querySelectorAll('rect.vlab-bg').length : 0;
+      const comboFirstVlab = comboCard ? comboCard.querySelector('text.vlab') : null;
+      const comboVlabOpacity = comboFirstVlab ? getComputedStyle(comboFirstVlab).opacity : '';
+      return { cardCount: cards.length, svgCount, comboPills, comboVlabOpacity };
     });
 
     await page.click('.ed-chart-gallery-overlay .ed-cg-cat-btn[data-category="analysis"]');
@@ -1841,6 +1845,8 @@ async function main() {
     ok('12h: Visuelle 12-Typen Diagramm-Galerie mit Live-SVGs (Palette, Inspector & Plot-Studio)',
       paletteGalStats.cardCount === 12
       && paletteGalStats.svgCount === 12
+      && paletteGalStats.comboPills >= 4
+      && paletteGalStats.comboVlabOpacity === '1'
       && analysisCount === 2
       && searchCount === 1
       && kindAfterInsert === 'waterfall'

@@ -935,6 +935,50 @@ setTimeout(() => {
             && BASE_CSS.includes('#presMode .detail-hint')
             && BASE_CSS.includes('.show-fullscreen .detail-hint'));
         }
+
+        // 20) Diagramm-Lesbarkeit: Kontrast-Pills (.vlab-bg), paint-order Halo & scoped .vlab CSS
+        {
+          const origCreateNS2 = document.createElementNS;
+          const wrapNS = (orig) => function (...args) {
+            const el = orig.apply(this, args);
+            el.attrs = {};
+            el.setAttribute = (k, v) => { el.attrs[k] = String(v); };
+            return el;
+          };
+          document.createElementNS = wrapNS(origCreateNS2);
+          try {
+            const collect = (node, pred, out = []) => {
+              if (!node) return out;
+              if (pred(node)) out.push(node);
+              if (Array.isArray(node.children)) node.children.forEach((c) => collect(c, pred, out));
+              return out;
+            };
+            const comboSvg = chart('comboBarLine', {
+              labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+              bars: { name: 'Umsatz', values: [14500, 17500, 19500, 26000], color: '#38bdf8' },
+              line: { name: 'Marge', values: [15, 17, 18, 19], color: '#fbbf24' },
+              maxBar: 28000,
+              maxLine: 25,
+              unitBar: 'EUR',
+              unitLine: '%'
+            });
+            const barHaloSvg = chart('bar', { data: [{ label: 'A', value: 10 }, { label: 'B', value: 25 }] });
+            const pills = collect(comboSvg, (n) => n.tag === 'rect' && String(n.attrs?.class || '').includes('vlab-bg'));
+            const comboTexts = collect(comboSvg, (n) => n.tag === 'text' && String(n.attrs?.class || '').includes('vlab'));
+            const barVlabs = collect(barHaloSvg, (n) => n.tag === 'text' && String(n.attrs?.class || '').includes('vlab'));
+
+            A('20 Diagramm-Zahlen mit Kontrast-Pills (comboBarLine), Halo (paint-order) & Print-Sichtbarkeit',
+              pills.length >= 4
+              && comboTexts.length >= 4
+              && comboTexts.every((t) => Number(t.attrs['font-size']) >= 14 && String(t.attrs['font-weight']) === '700')
+              && barVlabs.length === 2
+              && barVlabs.every((t) => t.attrs['paint-order'] === 'stroke' && Number(t.attrs['font-size']) >= 17)
+              && BASE_CSS.includes('.slide:not(.active) .vlab')
+              && BASE_CSS.includes('.slide .vlab'));
+          } finally {
+            document.createElementNS = origCreateNS2;
+          }
+        }
       } finally {
         document.createElementNS = origCreateNS;
       }

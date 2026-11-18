@@ -75,6 +75,9 @@ html, body {
   transition-duration: 0s !important;
   transition-delay: 0s !important;
 }
+.slide .vlab {
+  opacity: 1 !important;
+}
 `;
 
 const CHROME_HIDE_CSS = `

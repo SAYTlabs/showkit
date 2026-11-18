@@ -46,7 +46,8 @@ const CW = 1240;                              // viewBox-Breite
 const GRID = 'var(--line, #22304d)';          // Gridlinien
 const AXTXT = 'var(--mut, #93a4bf)';          // Achsentexte
 const VLAB = 'var(--txt, #e6edf7)';           // Werte-Labels
-const PLOT = { x0: 70, x1: 1170, y0: 28, y1: 392 };
+const BGCOL = 'var(--bg, #070d1a)';           // Theme-Hintergrund fuer Kontrast-Halos/Pills
+const PLOT = { x0: 84, x1: 1156, y0: 36, y1: 394 };
 const CHART_PALETTE = [
   'var(--blue, #38bdf8)',
   'var(--purple, #c084fc)',
@@ -83,32 +84,93 @@ function chartGrid(svg, myMax, y0, y1, x0, x1, dec) {
     const y = y0 + ((y1 - y0) * j) / 4;
     svg.appendChild(S('line', { x1: x0, y1: y, x2: x1, y2: y, stroke: GRID, 'stroke-width': 1 }));
     const val = myMax * (1 - j / 4);
-    const t = S('text', { x: x0 - 10, y: y + 5, 'text-anchor': 'end', fill: AXTXT, 'font-size': 14 });
+    const t = S('text', {
+      x: x0 - 12, y: y + 6, 'text-anchor': 'end', fill: AXTXT,
+      'font-size': 16, 'font-weight': 600, 'font-variant-numeric': 'tabular-nums'
+    });
     t.textContent = formatAxisTick(val, autoDec);
     svg.appendChild(t);
   }
 }
 
 /** Rechter Achsentext (zweiter Massstab, z. B. fuer Linien). */
-function chartGridRight(svg, myMax, y0, y1, xRight, dec) {
+function chartGridRight(svg, myMax, y0, y1, xRight, dec, unit = '') {
+  const u = unit ? ' ' + unit : '';
   for (let j = 0; j <= 4; j++) {
     const y = y0 + ((y1 - y0) * j) / 4;
-    const t = S('text', { x: xRight, y: y + 5, 'text-anchor': 'start', fill: AXTXT, 'font-size': 14 });
-    t.textContent = nf(myMax * (1 - j / 4), dec);
+    const t = S('text', {
+      x: xRight, y: y + 6, 'text-anchor': 'start', fill: AXTXT,
+      'font-size': 16, 'font-weight': 600, 'font-variant-numeric': 'tabular-nums'
+    });
+    t.textContent = nf(myMax * (1 - j / 4), dec) + (j === 0 && u ? u : '');
     svg.appendChild(t);
   }
 }
 
-function chartTxt(svg, x, y, str, anchor, fill, fs) {
-  const t = S('text', { x, y, 'text-anchor': anchor || 'start', fill: fill || AXTXT, 'font-size': fs || 15 });
+function chartTxt(svg, x, y, str, anchor, fill, fs, weight) {
+  const attrs = {
+    x, y,
+    'text-anchor': anchor || 'start',
+    fill: fill || AXTXT,
+    'font-size': fs || 16
+  };
+  if (weight) attrs['font-weight'] = weight;
+  const t = S('text', attrs);
   t.textContent = str == null ? '' : str;
   svg.appendChild(t);
   return t;
 }
 
-function chartVlab(svg, x, y, str, i) {
-  const t = S('text', { x, y, 'text-anchor': 'middle', class: 'vlab', fill: VLAB, 'font-size': 14, style: '--i:' + i });
-  t.textContent = str == null ? '' : str;
+function chartVlab(svg, x, y, str, i, opts = {}) {
+  const txt = str == null ? '' : String(str);
+  const fs = opts.fontSize || 17;
+  const minY = opts.minY != null ? opts.minY : 24;
+  const maxY = opts.maxY != null ? opts.maxY : 444;
+  const safeY = Math.max(minY, Math.min(maxY, y));
+  const safeX = Math.max(36, Math.min(CW - 36, x));
+
+  let textX = safeX;
+  if (opts.pill && txt) {
+    const padX = Math.round(fs * 0.52);
+    const w = Math.max(38, Math.round(txt.length * fs * 0.62 + padX * 2));
+    const h = Math.round(fs + 10);
+    const rx = Math.max(6, Math.min(CW - w - 6, Math.round(safeX - w / 2)));
+    const ry = Math.round(safeY - fs * 0.86 - 4);
+    textX = rx + w / 2;
+    svg.appendChild(S('rect', {
+      class: 'vlab vlab-bg',
+      x: rx,
+      y: ry,
+      width: w,
+      height: h,
+      rx: 6,
+      fill: BGCOL,
+      'fill-opacity': 0.92,
+      stroke: opts.pillColor || GRID,
+      'stroke-width': 1.5,
+      style: '--i:' + i
+    }));
+  }
+
+  const textAttrs = {
+    x: textX,
+    y: safeY,
+    'text-anchor': 'middle',
+    class: 'vlab',
+    fill: opts.color || VLAB,
+    'font-size': fs,
+    'font-weight': 700,
+    'font-variant-numeric': 'tabular-nums',
+    style: '--i:' + i
+  };
+  if (!opts.pill) {
+    textAttrs.stroke = BGCOL;
+    textAttrs['stroke-width'] = Math.max(3, Math.round(fs * 0.28));
+    textAttrs['stroke-linejoin'] = 'round';
+    textAttrs['paint-order'] = 'stroke';
+  }
+  const t = S('text', textAttrs);
+  t.textContent = txt;
   svg.appendChild(t);
   return t;
 }
@@ -126,23 +188,40 @@ function comboBarLine(cfg) {
   const line = cfg.line || {};
   const maxBar = cfg.maxBar || 1;
   const maxLine = cfg.maxLine || 1;
+  const barColor = bars.color || 'var(--blue, #38bdf8)';
+  const lineColor = line.color || 'var(--amber, #fbbf24)';
+  const hasHeader = Boolean(bars.name || line.name);
   const svg = chartBase(480);
-  const { x0, x1, y0, y1 } = PLOT;
+  const x0 = PLOT.x0, x1 = PLOT.x1, y0 = hasHeader ? 48 : PLOT.y0, y1 = PLOT.y1;
+
+  if (bars.name) {
+    svg.appendChild(S('rect', { x: x0, y: 12, width: 13, height: 13, rx: 3, fill: barColor }));
+    chartTxt(svg, x0 + 20, 24, bars.name + (cfg.unitBar ? ' (' + cfg.unitBar + ')' : ''), 'start', VLAB, 15, 600);
+  }
+  if (line.name) {
+    const lineLbl = line.name + (cfg.unitLine ? ' (' + cfg.unitLine + ')' : '');
+    chartTxt(svg, x1 - 20, 24, lineLbl, 'end', VLAB, 15, 600);
+    svg.appendChild(S('circle', { cx: x1 - 7, cy: 18, r: 5.5, fill: lineColor }));
+  }
 
   chartGrid(svg, maxBar, y0, y1, x0, x1, 0);
-  chartGridRight(svg, maxLine, y0, y1, x1 + 12, 0);
+  chartGridRight(svg, maxLine, y0, y1, x1 + 14, 0, cfg.unitLine || '');
 
   const slot = (x1 - x0) / n;
-  const bw = Math.min(slot * 0.5, 90);
+  const bw = Math.min(slot * 0.5, 96);
+  const barGeom = [];
   labels.forEach((lb, i) => {
-    const v = (bars.values && bars.values[i]) || 0;
+    const rawV = bars.values && bars.values[i];
+    const v = rawV || 0;
     const h = Math.max((y1 - y0) * (v / maxBar), v ? 2 : 0);
     const x = x0 + slot * i + (slot - bw) / 2;
+    const yTop = y1 - h;
     svg.appendChild(S('rect', {
-      class: 'cbar', x, y: y1 - h, width: bw, height: h, rx: 5,
-      fill: bars.color || 'var(--blue, #38bdf8)', style: '--i:' + i
+      class: 'cbar', x, y: yTop, width: bw, height: h, rx: 5,
+      fill: barColor, style: '--i:' + i
     }));
-    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 26, lb, 'middle');
+    barGeom.push({ rawV, v, h, cx: x0 + slot * i + slot / 2, yTop });
+    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
   });
 
   const pts = [];
@@ -152,16 +231,56 @@ function comboBarLine(cfg) {
   }
   svg.appendChild(S('polyline', {
     points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '),
-    fill: 'none', stroke: line.color || 'var(--amber, #fbbf24)', 'stroke-width': 3.5,
+    fill: 'none', stroke: lineColor, 'stroke-width': 3.5,
     'stroke-linejoin': 'round', 'stroke-linecap': 'round'
   }));
+
+  const lineLabelYs = pts.map((p) => (p[1] - 18 < y0 + 22 ? p[1] + 28 : p[1] - 18));
+
+  if (cfg.showBarVals !== false && n <= 8) {
+    barGeom.forEach((bg, i) => {
+      if (bg.rawV == null || !isFinite(Number(bg.rawV))) return;
+      const numV = Number(bg.rawV);
+      const decBar = Math.abs(numV % 1) > 1e-6 ? 1 : 0;
+      const barTxt = nf(numV, decBar) + (cfg.unitBar && n <= 5 ? ' ' + cfg.unitBar : '');
+      const lineP = pts[i] || [bg.cx, y1];
+      const lineLy = lineLabelYs[i] ?? y0;
+      let by = bg.yTop - 13;
+      const hitsLine = Math.abs(by - lineLy) < 34 || Math.abs(by - lineP[1]) < 26 || by < y0 + 22;
+      if (hitsLine) {
+        if (bg.h >= 54 && Math.abs((y1 - 20) - lineP[1]) >= 28 && Math.abs((y1 - 20) - lineLy) >= 34) {
+          by = y1 - 20;
+        } else if (bg.yTop >= y0 + 50 && Math.abs((bg.yTop - 36) - lineLy) >= 30) {
+          by = bg.yTop - 14;
+        } else {
+          return;
+        }
+      }
+      chartVlab(svg, bg.cx, by, barTxt, i, {
+        pill: true,
+        pillColor: barColor,
+        fontSize: n >= 6 ? 14 : 16,
+        minY: y0 + 20,
+        maxY: y1 - 12
+      });
+    });
+  }
+
   pts.forEach((p, i) => {
     const v = (line.values && line.values[i]) || 0;
+    const decLine = Math.abs(Number(v) % 1) > 1e-6 ? 1 : 0;
     svg.appendChild(S('circle', {
-      class: 'xy-pt', cx: p[0], cy: p[1], r: 5, fill: line.color || 'var(--amber, #fbbf24)',
+      class: 'xy-pt', cx: p[0], cy: p[1], r: 6, fill: lineColor,
+      stroke: BGCOL, 'stroke-width': 2.5,
       'data-series-idx': '1', 'data-pt-idx': String(i), 'data-label': String(labels[i] ?? ''), 'data-y': String(v)
     }));
-    chartVlab(svg, p[0], p[1] - 14, nf(v, 0) + (cfg.unitLine ? ' ' + cfg.unitLine : ''), i);
+    chartVlab(svg, p[0], lineLabelYs[i], nf(v, decLine) + (cfg.unitLine ? ' ' + cfg.unitLine : ''), i, {
+      pill: true,
+      pillColor: lineColor,
+      fontSize: n >= 7 ? 15 : 17,
+      minY: y0 + 22,
+      maxY: y1 - 12
+    });
   });
   return svg;
 }
@@ -192,12 +311,28 @@ function lineMulti(cfg) {
       'stroke-width': isZero ? 1.5 : 1,
       opacity: isZero ? 0.65 : 1
     }));
-    chartTxt(svg, x0 - 10, y + 5, formatAxisTick(tv, yInfo.decimals), 'end');
+    chartTxt(svg, x0 - 12, y + 6, formatAxisTick(tv, yInfo.decimals), 'end', AXTXT, 16, 600);
   });
 
   const slot = (x1 - x0) / n;
   labels.forEach((lb, i) => {
-    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 26, lb, 'middle');
+    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
+  });
+
+  const seriesPts = [];
+  series.forEach((s, k) => {
+    s = s || {};
+    if (s.hidden) {
+      seriesPts.push([]);
+      return;
+    }
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const v = (s.values && s.values[i]) || 0;
+      const y = y1 - (y1 - y0) * ((v - myMin) / span);
+      pts.push([x0 + slot * i + slot / 2, Math.max(y0 - 8, Math.min(y1 + 4, y))]);
+    }
+    seriesPts.push(pts);
   });
 
   const m = Math.max(series.length, 1);
@@ -205,12 +340,7 @@ function lineMulti(cfg) {
     s = s || {};
     if (s.hidden) return;
     const color = s.color || 'var(--blue, #38bdf8)';
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const v = (s.values && s.values[i]) || 0;
-      const y = y1 - (y1 - y0) * ((v - myMin) / span);
-      pts.push([x0 + slot * i + slot / 2, Math.max(y0 - 8, Math.min(y1 + 4, y))]);
-    }
+    const pts = seriesPts[k] || [];
     svg.appendChild(S('polyline', {
       points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '),
       fill: 'none', stroke: color, 'stroke-width': s.w || 3,
@@ -220,13 +350,26 @@ function lineMulti(cfg) {
       const v = (s.values && s.values[i]) || 0;
       svg.appendChild(S('circle', {
         class: 'xy-pt',
-        cx: p[0], cy: p[1], r: 4.5, fill: color,
+        cx: p[0], cy: p[1], r: 5.5, fill: color,
+        stroke: BGCOL, 'stroke-width': 2,
         'data-series-idx': k, 'data-pt-idx': i,
         'data-label': String(labels[i] ?? ''), 'data-y': String(v)
       }));
       if (s.showVals) {
         const valDec = Math.abs(v % 1) > 1e-6 ? Math.max(1, yInfo.decimals) : 0;
-        chartVlab(svg, p[0], p[1] - 12, formatAxisTick(v, valDec) + (cfg.suffix || ''), i + k * 10);
+        let preferBelow = p[1] < y0 + 36;
+        if (!preferBelow && m > 1) {
+          const nearbyOther = seriesPts.some((oPts, ok) => ok !== k && oPts[i] && Math.abs(oPts[i][1] - p[1]) < 28 && ok < k);
+          if (nearbyOther) preferBelow = true;
+        }
+        const ly = preferBelow ? p[1] + 28 : p[1] - 18;
+        chartVlab(svg, p[0], ly, formatAxisTick(v, valDec) + (cfg.suffix || ''), i + k * 10, {
+          pill: true,
+          pillColor: color,
+          fontSize: n >= 8 ? 14 : 16,
+          minY: y0 + 22,
+          maxY: y1 - 12
+        });
       }
     });
   });
@@ -266,9 +409,14 @@ function groupedBars(cfg) {
         'data-series-idx': String(k), 'data-pt-idx': String(i),
         'data-label': String(lb ?? ''), 'data-y': String(v)
       }));
-      if (m <= 2) chartVlab(svg, x + bw / 2, y1 - h - 10, fmt(v), i * m + k);
+      if (m <= 3 && bw >= 26) {
+        chartVlab(svg, x + bw / 2, y1 - h - 10, fmt(v), i * m + k, {
+          fontSize: m >= 3 ? 14 : (n >= 6 ? 14 : 16),
+          minY: y0 + 18
+        });
+      }
     }
-    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 26, lb, 'middle');
+    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
   });
   return svg;
 }
@@ -286,9 +434,9 @@ function hbars(cfg) {
   const H = rows.length > 5 ? 480 : 460;
   const svg = chartBase(H);
 
-  const x0 = 20, labelW = 210;
+  const x0 = 20, labelW = 220;
   const bx0 = x0 + labelW + 24;
-  const bx1 = CW - 170;
+  const bx1 = CW - 190;
   rows.forEach((r, i) => {
     r = r || {};
     const y = 42 + i * rh;
@@ -297,8 +445,8 @@ function hbars(cfg) {
     const w = Math.max(wMax * (v / max), v ? 3 : 0);
     const barH = Math.round(rh * 0.4);
 
-    chartTxt(svg, bx0 - 24, y + barH / 2 - 3, r.label, 'end', VLAB, 16);
-    if (r.sub) chartTxt(svg, bx0 - 24, y + barH / 2 + 17, r.sub, 'end', AXTXT, 13);
+    chartTxt(svg, bx0 - 20, y + barH / 2 - 2, r.label, 'end', VLAB, 17, 600);
+    if (r.sub) chartTxt(svg, bx0 - 20, y + barH / 2 + 18, r.sub, 'end', AXTXT, 14);
 
     svg.appendChild(S('rect', { x: bx0, y, width: wMax, height: barH, rx: barH / 2, fill: GRID, opacity: .45 }));
     svg.appendChild(S('rect', {
@@ -306,7 +454,11 @@ function hbars(cfg) {
       fill: r.color || 'var(--blue, #38bdf8)', style: '--i:' + i,
       'data-pt-idx': String(i), 'data-label': String(r.label ?? ''), 'data-y': String(v)
     }));
-    const t = S('text', { x: bx1 + 12, y: y + barH / 2 + 6, 'text-anchor': 'start', class: 'vlab', fill: VLAB, 'font-size': 16, style: '--i:' + i });
+    const t = S('text', {
+      x: bx1 + 14, y: y + barH / 2 + 6, 'text-anchor': 'start',
+      class: 'vlab', fill: VLAB, stroke: BGCOL, 'stroke-width': 4, 'paint-order': 'stroke',
+      'font-size': 18, 'font-weight': 700, 'font-variant-numeric': 'tabular-nums', style: '--i:' + i
+    });
     t.textContent = nf(v, 0) + (unit ? ' ' + unit : '');
     svg.appendChild(t);
   });
@@ -336,8 +488,8 @@ function gauge(cfg) {
     style: '--len:' + len.toFixed(2) + ';--off:' + (len * (1 - frac)).toFixed(2)
   }));
 
-  chartTxt(svg, cx, cy - 60, nf(cfg.value, cfg.dec == null ? 0 : cfg.dec) + (cfg.unit ? ' ' + cfg.unit : ''), 'middle', VLAB, 64);
-  chartTxt(svg, cx, cy + 14, cfg.label, 'middle', AXTXT, 18);
+  chartTxt(svg, cx, cy - 60, nf(cfg.value, cfg.dec == null ? 0 : cfg.dec) + (cfg.unit ? ' ' + cfg.unit : ''), 'middle', VLAB, 68, 800);
+  chartTxt(svg, cx, cy + 16, cfg.label, 'middle', AXTXT, 20, 600);
   return svg;
 }
 
@@ -407,11 +559,12 @@ function waterfall(cfg) {
       }));
     }
 
-    chartVlab(svg, x + bw / 2, yTop - 10,
+    const wfValY = (type === 'down' && yBot + 24 <= y1 + 4) ? yBot + 24 : yTop - 12;
+    chartVlab(svg, x + bw / 2, wfValY,
       type === 'down' ? '\u2212' + nf(Math.abs(v), 0)
         : type === 'up' ? '+' + nf(Math.abs(v), 0)
-        : nf(Math.abs(v), 0), i);
-    chartTxt(svg, x + bw / 2, y1 + 26, s.label, 'middle');
+        : nf(Math.abs(v), 0), i, { fontSize: n >= 7 ? 15 : 17, minY: y0 + 18 });
+    chartTxt(svg, x + bw / 2, y1 + 28, s.label, 'middle', AXTXT, 16, 600);
   });
   return svg;
 }
@@ -428,9 +581,9 @@ function bar(cfg) {
   const dec = cfg.dec == null ? 0 : cfg.dec;
   const fmtVal = resolveFmt(cfg, dec, unit);
   const svg = chartBase(480);
-  const x0 = PLOT.x0, x1 = PLOT.x1, y0 = title ? 48 : PLOT.y0, y1 = PLOT.y1;
+  const x0 = PLOT.x0, x1 = PLOT.x1, y0 = title ? 56 : PLOT.y0, y1 = PLOT.y1;
 
-  if (title) chartTxt(svg, x0, 26, title, 'start', VLAB, 18);
+  if (title) chartTxt(svg, x0, 28, title, 'start', VLAB, 19, 700);
 
   const hasMultiSeries = Array.isArray(cfg.series) && cfg.series.length > 1;
   if (hasMultiSeries) {
@@ -467,9 +620,14 @@ function bar(cfg) {
           rx: 4, fill: s.color || CHART_PALETTE[k % CHART_PALETTE.length], style: '--i:' + (i * m + k),
           'data-series-idx': k, 'data-pt-idx': i, 'data-label': String(lb ?? ''), 'data-y': String(Number(vals[i]) || 0)
         }));
-        if (m <= 2) chartVlab(svg, x + bw / 2, y - 10, fmtVal(Number(vals[i]) || 0), i * m + k);
+        if (m <= 3 && bw >= 26) {
+          chartVlab(svg, x + bw / 2, y - 10, fmtVal(Number(vals[i]) || 0), i * m + k, {
+            fontSize: m >= 3 ? 14 : (n >= 6 ? 14 : 16),
+            minY: title ? 56 : 24
+          });
+        }
       }
-      chartTxt(svg, x0 + slot * i + slot / 2, y1 + 26, lb, 'middle');
+      chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
     });
     svg.__plotMeta = { kind: 'bar', x0, x1, y0, y1, yMin: 0, yMax: max, n };
     return svg;
@@ -530,8 +688,11 @@ function bar(cfg) {
       fill: it.color, style: '--i:' + i,
       'data-series-idx': 0, 'data-pt-idx': i, 'data-label': String(it.label ?? ''), 'data-y': String(it.value)
     }));
-    chartVlab(svg, x + bw / 2, y - 10, fmtVal(it.value), i);
-    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 26, it.label, 'middle');
+    chartVlab(svg, x + bw / 2, y - 10, fmtVal(it.value), i, {
+      fontSize: n >= 8 ? 15 : 17,
+      minY: title ? 56 : 24
+    });
+    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, it.label, 'middle', AXTXT, 16, 600);
   });
   svg.__plotMeta = { kind: 'bar', x0, x1, y0, y1, yMin: 0, yMax: max, n };
   return svg;
@@ -655,7 +816,7 @@ function circularChart(cfg, isPie) {
       'data-pct': String(Math.round(frac * 100))
     }));
 
-    if (frac >= 0.06) {
+    if (frac >= 0.05) {
       const mid = (a0 + a1) / 2;
       const lr = ir > 0 ? (r + ir) / 2 : r * 0.64;
       labelPos.push({
@@ -675,11 +836,13 @@ function circularChart(cfg, isPie) {
       'dominant-baseline': 'central',
       class: 'vlab',
       fill: '#ffffff',
-      stroke: 'rgba(7,13,26,0.75)',
-      'stroke-width': 3,
+      stroke: 'rgba(7,13,26,0.86)',
+      'stroke-width': 4,
+      'stroke-linejoin': 'round',
       'paint-order': 'stroke',
-      'font-size': 14,
-      'font-weight': 600,
+      'font-size': 17,
+      'font-weight': 700,
+      'font-variant-numeric': 'tabular-nums',
       style: '--i:' + lp.i
     });
     t.textContent = lp.txt;
@@ -695,19 +858,19 @@ function circularChart(cfg, isPie) {
         y: cSub ? cy - 8 : cy + 10,
         'text-anchor': 'middle',
         fill: VLAB,
-        'font-size': 32,
-        'font-weight': 700
+        'font-size': 36,
+        'font-weight': 800
       });
       t.textContent = String(cLabel);
       svg.appendChild(t);
     }
     if (cSub != null && cSub !== '') {
-      chartTxt(svg, cx, cLabel ? cy + 22 : cy + 6, String(cSub), 'middle', AXTXT, 16);
+      chartTxt(svg, cx, cLabel ? cy + 24 : cy + 6, String(cSub), 'middle', AXTXT, 16, 600);
     }
   }
 
   const lx = 630;
-  const rowH = Math.min(40, Math.floor(380 / Math.max(segs.length, 1)));
+  const rowH = Math.min(42, Math.floor(380 / Math.max(segs.length, 1)));
   const startY = Math.max(70, cy - (segs.length * rowH) / 2 + rowH / 2);
   const dec = cfg.dec == null ? 0 : cfg.dec;
   const unit = cfg.unit ? ' ' + cfg.unit : '';
@@ -715,11 +878,11 @@ function circularChart(cfg, isPie) {
     const ly = startY + i * rowH;
     if (ly > 460) return;
     svg.appendChild(S('rect', {
-      x: lx, y: ly - 11, width: 14, height: 14, rx: 4, fill: s.color
+      x: lx, y: ly - 11, width: 15, height: 15, rx: 4, fill: s.color
     }));
-    chartTxt(svg, lx + 24, ly + 1, s.label || ('Segment ' + (i + 1)), 'start', VLAB, 16);
+    chartTxt(svg, lx + 24, ly + 2, s.label || ('Segment ' + (i + 1)), 'start', VLAB, 17, 600);
     const pctNum = Math.round((s.value / total) * 100);
-    chartTxt(svg, 1180, ly + 1, nf(s.value, dec) + unit + ' (' + pctNum + ' %)', 'end', AXTXT, 15);
+    chartTxt(svg, 1190, ly + 2, nf(s.value, dec) + unit + ' (' + pctNum + ' %)', 'end', VLAB, 16, 700);
   });
 
   return svg;
@@ -881,8 +1044,11 @@ function stackedBar(cfg) {
         'data-label': String(lb ?? ''), 'data-y': String(v)
       }));
     });
-    chartVlab(svg, x + bw / 2, lastTop - 10, fmtVal(totals[i]), i);
-    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 26, lb, 'middle');
+    chartVlab(svg, x + bw / 2, lastTop - 10, fmtVal(totals[i]), i, {
+      fontSize: n >= 8 ? 15 : 17,
+      minY: title ? 56 : 24
+    });
+    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
   });
 
   return svg;
@@ -1018,7 +1184,7 @@ function xyDrawMarker(svgParent, px, py, r, shape, color, attrs) {
     const el = S('rect', Object.assign({
       x: (px - r).toFixed(1), y: (py - r).toFixed(1),
       width: (r * 2).toFixed(1), height: (r * 2).toFixed(1),
-      rx: 1.5, fill: color
+      rx: 1.5, fill: color, stroke: BGCOL, 'stroke-width': 2
     }, attrs));
     svgParent.appendChild(el);
     return el;
@@ -1027,13 +1193,13 @@ function xyDrawMarker(svgParent, px, py, r, shape, color, attrs) {
     const d = r * 1.25;
     const el = S('polygon', Object.assign({
       points: `${px.toFixed(1)},${(py - d).toFixed(1)} ${(px + d).toFixed(1)},${py.toFixed(1)} ${px.toFixed(1)},${(py + d).toFixed(1)} ${(px - d).toFixed(1)},${py.toFixed(1)}`,
-      fill: color
+      fill: color, stroke: BGCOL, 'stroke-width': 2
     }, attrs));
     svgParent.appendChild(el);
     return el;
   }
   const el = S('circle', Object.assign({
-    cx: px.toFixed(1), cy: py.toFixed(1), r: r.toFixed(1), fill: color
+    cx: px.toFixed(1), cy: py.toFixed(1), r: r.toFixed(1), fill: color, stroke: BGCOL, 'stroke-width': 2
   }, attrs));
   svgParent.appendChild(el);
   return el;
@@ -1056,12 +1222,12 @@ function xyPlot(cfg) {
   const yLabel = yAxis.label ? (yAxis.unit ? `${yAxis.label} (${yAxis.unit})` : yAxis.label) : '';
 
   const svg = chartBase(480);
-  const x0 = yLabel ? 92 : 76;
-  const x1 = 1175;
-  const y0 = title ? 54 : 32;
-  const y1 = xLabel ? 378 : 404;
+  const x0 = yLabel ? 98 : 84;
+  const x1 = 1166;
+  const y0 = title ? 56 : 34;
+  const y1 = xLabel ? 374 : 400;
 
-  if (title) chartTxt(svg, x0, 26, title, 'start', VLAB, 18);
+  if (title) chartTxt(svg, x0, 28, title, 'start', VLAB, 19, 700);
 
   // X-Domain bestimmen
   const allPtsX = [];
@@ -1187,7 +1353,7 @@ function xyPlot(cfg) {
       opacity: isZero ? 0.7 : 1,
       'pointer-events': 'none'
     }));
-    chartTxt(svg, x0 - 10, py + 5, formatAxisTick(tv, yTicks.decimals), 'end', isZero ? VLAB : AXTXT, 13);
+    chartTxt(svg, x0 - 12, py + 5, formatAxisTick(tv, yTicks.decimals), 'end', isZero ? VLAB : AXTXT, 15, 600);
   });
 
   // Rasterlinien & Achsenbeschriftung X
@@ -1203,7 +1369,7 @@ function xyPlot(cfg) {
       opacity: isZero ? 0.7 : 0.65,
       'pointer-events': 'none'
     }));
-    chartTxt(svg, px, y1 + 22, formatAxisTick(tv, xTicks.decimals), 'middle', isZero ? VLAB : AXTXT, 13);
+    chartTxt(svg, px, y1 + 24, formatAxisTick(tv, xTicks.decimals), 'middle', isZero ? VLAB : AXTXT, 15, 600);
   });
 
   // Plot-Rahmen (unten + links)
@@ -1214,7 +1380,7 @@ function xyPlot(cfg) {
   }));
 
   if (xLabel) {
-    chartTxt(svg, (x0 + x1) / 2, y1 + 46, xLabel, 'middle', AXTXT, 14);
+    chartTxt(svg, (x0 + x1) / 2, y1 + 48, xLabel, 'middle', AXTXT, 16, 600);
   }
   if (yLabel) {
     const yl = S('text', {
@@ -1222,7 +1388,8 @@ function xyPlot(cfg) {
       y: (y0 + y1) / 2,
       'text-anchor': 'middle',
       fill: AXTXT,
-      'font-size': 14,
+      'font-size': 16,
+      'font-weight': 600,
       transform: `rotate(-90 24 ${(y0 + y1) / 2})`
     });
     yl.textContent = yLabel;
@@ -1362,7 +1529,14 @@ function xyPlot(cfg) {
           });
           if (s.showVals) {
             const lbl = p.label || `(${formatAxisTick(p.x, xTicks.decimals)} | ${formatAxisTick(p.y, yTicks.decimals)})`;
-            chartVlab(svg, px, py - 11, lbl, pi + s.idx * 10);
+            const xyLy = py < y0 + 36 ? py + 26 : py - 15;
+            chartVlab(svg, px, xyLy, lbl, pi + s.idx * 10, {
+              pill: true,
+              pillColor: s.color,
+              fontSize: 15,
+              minY: y0 + 22,
+              maxY: y1 - 12
+            });
           }
         });
       }
@@ -1389,11 +1563,11 @@ function xyPlot(cfg) {
         'data-series-toggle': String(li.idx),
         opacity: li.hidden ? 0.38 : 1
       });
-      gLeg.appendChild(S('rect', { x: curLx, y: ly - 10, width: 12, height: 12, rx: 3, fill: li.color }));
-      const txt = chartTxt(svg, curLx + 18, ly, li.name, 'start', VLAB, 13);
+      gLeg.appendChild(S('rect', { x: curLx, y: ly - 11, width: 13, height: 13, rx: 3, fill: li.color }));
+      const txt = chartTxt(svg, curLx + 19, ly, li.name, 'start', VLAB, 15, 600);
       gLeg.appendChild(txt);
       svg.appendChild(gLeg);
-      curLx += Math.min(280, Math.max(100, li.name.length * 7.6 + 34));
+      curLx += Math.min(300, Math.max(115, li.name.length * 8.4 + 36));
     });
   }
 

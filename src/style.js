@@ -644,7 +644,7 @@ html, body {
 .slide .foot, .slide .notes { opacity: 0 }
 .slide.active .foot, .slide.active .notes { animation: fadeUp .6s ease .3s forwards }
 
-.vlab { opacity: 0 }
+.slide:not(.active) .vlab { opacity: 0 }
 .slide.active .vlab { animation: fadeIn .5s ease both; animation-delay: calc(var(--i,0) * 55ms) }
 
 .hbar { width: 0; transition: width .8s cubic-bezier(.2,.8,.25,1) }
@@ -1750,6 +1750,10 @@ svg.chart path.donut-seg:hover {
   .slide [data-step] {
     opacity: 1 !important;
     transform: none !important;
+  }
+  .slide .vlab {
+    opacity: 1 !important;
+    animation: none !important;
   }
 }
 
