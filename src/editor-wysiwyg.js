@@ -1404,7 +1404,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   exportMenu.className = 'ed-export-menu';
   exportMenu.innerHTML = `
     <button type="button" class="ed-export-item" data-fmt="html">HTML Export (.html)</button>
-    <button type="button" class="ed-export-item" data-fmt="pdf">PDF Export (.pdf)</button>
+    <button type="button" class="ed-export-item" data-fmt="pdf">PDF Export (16:9 Folien)</button>
+    <button type="button" class="ed-export-item" data-fmt="pdf-notes">PDF Handout (Folien + Notizen)</button>
+    <button type="button" class="ed-export-item" data-fmt="pdf-grid4">PDF Handout (4er-Übersicht)</button>
     <button type="button" class="ed-export-item" data-fmt="pptx">PowerPoint Export (.pptx)</button>
     <button type="button" class="ed-export-item" data-fmt="json">Deck-Spec JSON (.json)</button>
   `;
@@ -2301,8 +2303,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             if (patch.anim) nextCfg.anim = patch.anim;
             else delete nextCfg.anim;
           }
-          canvasCtrl.updateModuleConfig(target.id, nextCfg);
-          syncCanvasToSpec();
+          target.cfg = nextCfg;
+          canvasCtrl.updateModuleVisual(target.id, null, { cfgChanged: true });
+          syncCanvasToSlide(slideHasEditor);
           const key = slideKey();
           historyBySlide.set(key, pushHistorySnapshot(historyBySlide.get(key) || createHistoryState(), canvasCtrl.exportSnapshots()));
           setDirty(true);
@@ -2324,9 +2327,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           stepped.forEach((entry, i) => {
             const nextCfg = deepClone(entry.o.cfg || {});
             nextCfg.step = i + 1;
-            canvasCtrl.updateModuleConfig(entry.o.id, nextCfg);
+            entry.o.cfg = nextCfg;
+            canvasCtrl.updateModuleVisual(entry.o.id, null, { cfgChanged: true });
           });
-          syncCanvasToSpec();
+          syncCanvasToSlide(slideHasEditor);
           const key = slideKey();
           historyBySlide.set(key, pushHistorySnapshot(historyBySlide.get(key) || createHistoryState(), canvasCtrl.exportSnapshots()));
           setDirty(true);
@@ -2790,19 +2794,28 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     }
 
     try {
-      showToast(`Exportiere ${fmt.toUpperCase()}...`);
-      const res = await fetch(`/__export?format=${encodeURIComponent(fmt)}`);
+      const isHandoutNotes = fmt === 'pdf-notes';
+      const isHandoutGrid4 = fmt === 'pdf-grid4';
+      const label = isHandoutNotes
+        ? 'PDF-Handout (Notizen)'
+        : (isHandoutGrid4 ? 'PDF-Handout (4er-Übersicht)' : fmt.toUpperCase());
+      const query = isHandoutNotes
+        ? 'format=pdf&layout=handout-notes'
+        : (isHandoutGrid4 ? 'format=pdf&layout=handout-grid4' : `format=${encodeURIComponent(fmt)}`);
+      showToast(`Exportiere ${label}...`);
+      const res = await fetch(`/__export?${query}`);
       if (!res.ok) {
         const msg = await res.text().catch(() => res.statusText);
-        showToast(`${fmt.toUpperCase()}-Export fehlgeschlagen: ${msg || res.status}`, 3500);
+        showToast(`${label}-Export fehlgeschlagen: ${msg || res.status}`, 3500);
         return;
       }
       const blob = await res.blob();
       const disp = res.headers.get('content-disposition') || '';
       const match = /filename="?([^";]+)"?/i.exec(disp);
-      const filename = match ? match[1] : `presentation.${fmt}`;
+      const fallbackExt = (isHandoutNotes || isHandoutGrid4) ? 'pdf' : fmt;
+      const filename = match ? match[1] : `presentation.${fallbackExt}`;
       triggerBlobDownload(blob, filename);
-      showToast(`${fmt.toUpperCase()} exportiert ✓`);
+      showToast(`${label} exportiert ✓`);
     } catch (err) {
       showToast(`${fmt.toUpperCase()}-Export nicht verfügbar: ${err.message}`, 3500);
     }
@@ -4541,6 +4554,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:save', category: 'Aktion', title: 'Deck speichern (Cmd+S)', keywords: 'save speichern', run: () => saveDeck() },
       { id: 'act:export-html', category: 'Export', title: 'Export: HTML (Single-File)', keywords: 'export html', run: () => root.querySelector('[data-fmt="html"]')?.click() },
       { id: 'act:export-pdf', category: 'Export', title: 'Export: 16:9 PDF', keywords: 'export pdf drucken', run: () => root.querySelector('[data-fmt="pdf"]')?.click() },
+      { id: 'act:export-pdf-notes', category: 'Export', title: 'Export: PDF Handout (Folien + Sprechernotizen, A4)', keywords: 'export pdf handout notizen drucken a4', run: () => root.querySelector('[data-fmt="pdf-notes"]')?.click() },
+      { id: 'act:export-pdf-grid4', category: 'Export', title: 'Export: PDF Handout (4er-Übersicht, A4 Querformat)', keywords: 'export pdf handout 4er uebersicht grid drucken', run: () => root.querySelector('[data-fmt="pdf-grid4"]')?.click() },
       { id: 'act:group-sel', category: 'Bearbeiten', title: 'Auswahl gruppieren / Gruppe aufheben', keywords: 'gruppe gruppieren entgruppieren group cmd+g', run: () => toggleGroupSelection('auto') },
       { id: 'act:save-snippet', category: 'Bearbeiten', title: 'Auswahl als wiederverwendbares Snippet speichern', keywords: 'snippet block vorlage speichern wiederverwenden', run: () => promptSaveSelectionAsSnippet() },
       { id: 'act:merge-charts', category: 'Diagramme', title: '2 Diagramme auf Folie zu Kombi-Chart zusammenführen', keywords: 'chart diagramm combo kombinieren zusammenfuehren merge', run: () => mergeChartsOnSlide() },
@@ -5116,7 +5131,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (!deckLintModalEl) return;
     closePopups();
     closeAllDialogs();
-    syncCanvasToSpec();
+    syncCanvasToSlide(slideHasEditor);
 
     let activeFilter = 'all';
     const modal = document.createElement('div');
@@ -5159,7 +5174,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     listEl.style.cssText = 'display:flex; flex-direction:column; gap:7px; overflow-y:auto; padding-right:2px;';
 
     const renderLint = () => {
-      syncCanvasToSpec();
+      syncCanvasToSlide(slideHasEditor);
       const report = lintDeckSpec(spec, {
         defaultBg: THEME_DEFAULTS.bg,
         defaultTxt: THEME_DEFAULTS.txt

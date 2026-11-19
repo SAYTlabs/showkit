@@ -14,6 +14,7 @@ import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { renderNotesMarkdown } from './dom.js';
 
 const NAMED_IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]\s*;?\s*$/;
 
@@ -425,7 +426,143 @@ async function waitTwoFrames(page) {
   }));
 }
 
+function escHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Normalisiert die Handout-Layout-Option fuer den PDF-Export.
+ * @param {string|null|undefined} raw
+ * @returns {'slides'|'handout-notes'|'handout-grid4'}
+ */
+export function normalizeHandoutLayout(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'notes' || v === 'handout-notes' || v === '2up-notes') return 'handout-notes';
+  if (v === 'grid4' || v === 'handout-grid4' || v === '4up' || v === 'grid') return 'handout-grid4';
+  return 'slides';
+}
+
+/**
+ * Baut druckfertiges A4-Handout-HTML fuer 2 Folien + Sprechernotizen (Hochformat)
+ * oder 4er-Uebersicht (Querformat). Rein deterministisch, ohne DOM-Abhaengigkeit.
+ * @param {Array<{ index: number, total: number, topic?: string, title?: string, notes?: string, notesHtml?: string, imageDataUrl: string }>} slideCards
+ * @param {{ layout?: string, title?: string }} [opts]
+ * @returns {{ html: string, sheets: number, layout: 'handout-notes'|'handout-grid4' }}
+ */
+export function buildHandoutHtml(slideCards, opts = {}) {
+  const layout = normalizeHandoutLayout(opts.layout) === 'handout-grid4' ? 'handout-grid4' : 'handout-notes';
+  const docTitle = String(opts.title || 'ShowKit Handout');
+  const cards = Array.isArray(slideCards) ? slideCards : [];
+  const perPage = layout === 'handout-grid4' ? 4 : 2;
+  const sheets = [];
+  for (let i = 0; i < cards.length; i += perPage) {
+    sheets.push(cards.slice(i, i + perPage));
+  }
+  if (!sheets.length) sheets.push([]);
+
+  const css = layout === 'handout-grid4'
+    ? `
+      @page { size: A4 landscape; margin: 10mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #fff; }
+      .ho-sheet { width: 100%; height: 188mm; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
+      .ho-sheet:last-child { page-break-after: auto; break-after: auto; }
+      .ho-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 4mm; margin-bottom: 4mm; border-bottom: 1px solid #cbd5e1; font-size: 11px; color: #475569; }
+      .ho-head strong { font-size: 12.5px; color: #0f172a; }
+      .ho-grid4 { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6mm; min-height: 0; }
+      .ho-tile { display: flex; flex-direction: column; gap: 2mm; min-height: 0; }
+      .ho-frame { flex: 1; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; background: #0f172a; display: flex; align-items: center; justify-content: center; }
+      .ho-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+      .ho-cap { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; color: #334155; }
+      .ho-cap-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .ho-cap-num { color: #64748b; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+    `
+    : `
+      @page { size: A4 portrait; margin: 11mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #fff; }
+      .ho-sheet { width: 100%; height: 273mm; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
+      .ho-sheet:last-child { page-break-after: auto; break-after: auto; }
+      .ho-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 4mm; margin-bottom: 5mm; border-bottom: 1px solid #cbd5e1; font-size: 11px; color: #475569; }
+      .ho-head strong { font-size: 13px; color: #0f172a; }
+      .ho-rows { flex: 1; display: flex; flex-direction: column; gap: 7mm; min-height: 0; }
+      .ho-row { flex: 1; display: grid; grid-template-columns: 54% 1fr; gap: 5mm; padding-bottom: 5mm; border-bottom: 1px dashed #e2e8f0; min-height: 0; }
+      .ho-row:last-child { border-bottom: none; padding-bottom: 0; }
+      .ho-slide-col { display: flex; flex-direction: column; gap: 2.5mm; }
+      .ho-frame { width: 100%; aspect-ratio: 16 / 9; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; background: #0f172a; }
+      .ho-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .ho-meta { font-size: 10.5px; color: #475569; display: flex; justify-content: space-between; gap: 6px; }
+      .ho-meta b { color: #0f172a; }
+      .ho-notes-col { display: flex; flex-direction: column; gap: 2mm; min-height: 0; overflow: hidden; }
+      .ho-notes-title { font-size: 12px; font-weight: 700; color: #0f172a; margin: 0; }
+      .ho-notes-body { font-size: 10.5px; line-height: 1.5; color: #1e293b; overflow: hidden; }
+      .ho-notes-body h1, .ho-notes-body h2, .ho-notes-body h3, .ho-notes-body h4 { margin: 4px 0 2px; font-size: 11px; color: #0f172a; }
+      .ho-notes-body p { margin: 0 0 4px; }
+      .ho-notes-body ul, .ho-notes-body ol { margin: 2px 0 4px; padding-left: 16px; }
+      .ho-notes-body blockquote { margin: 3px 0; padding: 2px 6px; border-left: 2px solid #0284c7; background: #f8fafc; color: #334155; }
+      .ho-notes-lines { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; margin-top: 3mm; }
+      .ho-notes-line { border-bottom: 1px solid #cbd5e1; height: 7mm; }
+    `;
+
+  const sheetsHtml = sheets.map((group, sIdx) => {
+    const header = `<div class="ho-head"><strong>${escHtml(docTitle)}</strong><span>Handout · Seite ${sIdx + 1} / ${sheets.length}</span></div>`;
+    if (layout === 'handout-grid4') {
+      const tiles = group.map((c) => `
+        <div class="ho-tile">
+          <div class="ho-frame"><img src="${c.imageDataUrl}" alt="Folie ${c.index}" /></div>
+          <div class="ho-cap">
+            <span class="ho-cap-title">${escHtml(c.title || `Folie ${c.index}`)}</span>
+            <span class="ho-cap-num">${c.topic ? escHtml(c.topic) + ' · ' : ''}#${c.index}</span>
+          </div>
+        </div>
+      `).join('');
+      return `<section class="ho-sheet">${header}<div class="ho-grid4">${tiles}</div></section>`;
+    }
+
+    const rows = group.map((c) => {
+      const notesRendered = typeof c.notesHtml === 'string' && c.notesHtml.trim()
+        ? c.notesHtml
+        : (typeof c.notes === 'string' && c.notes.trim() ? renderNotesMarkdown(c.notes) : '');
+      const notesBlock = notesRendered
+        ? `<div class="ho-notes-body">${notesRendered}</div>`
+        : `<div class="ho-notes-lines"><div class="ho-notes-line"></div><div class="ho-notes-line"></div><div class="ho-notes-line"></div><div class="ho-notes-line"></div><div class="ho-notes-line"></div><div class="ho-notes-line"></div></div>`;
+      return `
+        <div class="ho-row">
+          <div class="ho-slide-col">
+            <div class="ho-frame"><img src="${c.imageDataUrl}" alt="Folie ${c.index}" /></div>
+            <div class="ho-meta">
+              <b>Folie ${c.index} / ${c.total}</b>
+              <span>${escHtml(c.topic || '')}</span>
+            </div>
+          </div>
+          <div class="ho-notes-col">
+            <h4 class="ho-notes-title">${escHtml(c.title || `Folie ${c.index}`)}</h4>
+            ${notesBlock}
+          </div>
+        </div>
+      `;
+    }).join('');
+    return `<section class="ho-sheet">${header}<div class="ho-rows">${rows}</div></section>`;
+  }).join('\n');
+
+  const html = `<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>${escHtml(docTitle)}</title>
+<style>${css}</style>
+</head>
+<body>${sheetsHtml}</body>
+</html>`;
+  return { html, sheets: sheets.length, layout };
+}
+
 async function renderHtmlToPdf(html, opts = {}) {
+  const layout = normalizeHandoutLayout(opts.layout || opts.handout);
   const browser = await launchExportBrowser();
   try {
     const page = await browser.newPage({
@@ -434,6 +571,72 @@ async function renderHtmlToPdf(html, opts = {}) {
     });
     await page.setContent(html, { waitUntil: 'networkidle' });
     await waitForPageReady(page);
+
+    if (layout === 'handout-notes' || layout === 'handout-grid4') {
+      await page.addStyleTag({ content: CHROME_HIDE_CSS + STEP_REVEAL_ALL_CSS });
+      const metaList = await page.evaluate(() => {
+        const items = Array.from(document.querySelectorAll('#menuList li.detail'));
+        const specTopics = Array.isArray(window.SHOWKIT_SPEC?.topics) ? window.SHOWKIT_SPEC.topics : [];
+        const flatMeta = [];
+        specTopics.forEach((t) => {
+          (t?.slides || []).forEach((s) => {
+            flatMeta.push({
+              topic: t?.name || '',
+              title: s?.title || '',
+              notes: typeof s?.notes === 'string' ? s.notes : ''
+            });
+          });
+        });
+        const count = items.length || document.querySelectorAll('.slide').length || 1;
+        return { count, hasMenu: items.length > 0, flatMeta };
+      });
+
+      const waitSlideMs = typeof opts.slideWaitMs === 'number' ? opts.slideWaitMs : 950;
+      const cards = [];
+      for (let i = 0; i < metaList.count; i++) {
+        if (metaList.hasMenu) {
+          await page.evaluate((idx) => {
+            const items = document.querySelectorAll('#menuList li.detail');
+            if (items[idx]) items[idx].click();
+          }, i);
+        } else if (i > 0) {
+          await page.keyboard.press('ArrowRight');
+        }
+        await page.waitForTimeout(waitSlideMs);
+        await waitTwoFrames(page);
+
+        const domMeta = await page.evaluate(() => {
+          const active = document.querySelector('.slide.active');
+          const h1 = active?.querySelector('h1')?.textContent?.trim() || '';
+          const tag = active?.querySelector('.topic-tag')?.textContent?.trim() || '';
+          return { title: h1, topic: tag };
+        });
+        const pngBuf = Buffer.from(await page.screenshot({ type: 'png' }));
+        const sm = metaList.flatMeta[i] || {};
+        cards.push({
+          index: i + 1,
+          total: metaList.count,
+          topic: sm.topic || domMeta.topic || '',
+          title: sm.title || domMeta.title || `Folie ${i + 1}`,
+          notes: sm.notes || '',
+          imageDataUrl: 'data:image/png;base64,' + pngBuf.toString('base64')
+        });
+      }
+
+      const built = buildHandoutHtml(cards, { layout, title: opts.title || 'ShowKit Handout' });
+      const hoPage = await browser.newPage({
+        viewport: layout === 'handout-grid4' ? { width: 1123, height: 794 } : { width: 794, height: 1123 }
+      });
+      await hoPage.setContent(built.html, { waitUntil: 'load' });
+      await waitTwoFrames(hoPage);
+      const rawPdf = await hoPage.pdf({
+        format: 'A4',
+        landscape: layout === 'handout-grid4',
+        printBackground: true,
+        margin: { top: '10mm', right: '10mm', bottom: '10mm', left: '10mm' }
+      });
+      return { buffer: Buffer.from(rawPdf), pages: built.sheets, slides: cards.length, layout };
+    }
 
     // Alle Folien ueber #menuList durchklicken, damit Lazy-Build, fitSlide und countUp laufen.
     const slideCount = await page.evaluate(() => {

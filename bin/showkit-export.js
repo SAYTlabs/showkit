@@ -33,6 +33,7 @@ export function printHelp() {
   console.log('Optionen:');
   console.log('  --out <datei>    Ausgabepfad (.html, .pdf oder .pptx wird automatisch erkannt)');
   console.log('  --pdf <datei>    Exportiert als 16:9 Multi-Page-PDF (via Playwright Chromium)');
+  console.log('  --handout <typ>  PDF-Handout-Layout: "notes" (2 Folien + Notizen, A4) oder "grid4" (4er-Uebersicht, A4 quer)');
   console.log('  --pptx <datei>   Exportiert als 16:9 OpenXML-PPTX (via Playwright Chromium)');
   console.log('  --step-slides    Exportiert Klick-Schritte (step) jeweils als eigene PDF/PPTX-Folie');
   console.log('  --spec           Erzwingt Spec-Modus (deck-spec.json)');
@@ -46,6 +47,7 @@ export function parseExportArgs(argv) {
   let pdf = null;
   let pptx = null;
   let title = null;
+  let handout = null;
   let specMode = false;
   let stepSlides = false;
   let help = false;
@@ -86,6 +88,10 @@ export function parseExportArgs(argv) {
       const r = takeValue(flag, inlineVal, i);
       pdf = r.val;
       i = r.nextIdx;
+    } else if (flag === '--handout') {
+      const r = takeValue(flag, inlineVal, i);
+      handout = r.val;
+      i = r.nextIdx;
     } else if (flag === '--pptx') {
       const r = takeValue(flag, inlineVal, i);
       pptx = r.val;
@@ -101,7 +107,7 @@ export function parseExportArgs(argv) {
     }
   }
 
-  return { deck, out, pdf, pptx, title, specMode, stepSlides, help };
+  return { deck, out, pdf, pptx, title, handout, specMode, stepSlides, help };
 }
 
 function classifyOutTarget(outPath) {
@@ -134,7 +140,13 @@ async function runCli(argv) {
   const useSpecFn = opts.specMode && (!fs.existsSync(deckResolved) || !fs.statSync(deckResolved).isDirectory());
 
   for (const t of targets) {
-    const expOpts = { title: opts.title || undefined, outFile: t.outFile, spec: opts.specMode, stepSlides: opts.stepSlides };
+    const expOpts = {
+      title: opts.title || undefined,
+      outFile: t.outFile,
+      spec: opts.specMode,
+      stepSlides: opts.stepSlides,
+      layout: opts.handout || undefined
+    };
     if (t.format === 'html') {
       const ok = useSpecFn
         ? exportSpecHtml(opts.deck, expOpts)

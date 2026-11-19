@@ -4930,6 +4930,13 @@ function section(titleText) {
   return sec;
 }
 
+function field(labelText, controlEl) {
+  const wrap = mk('div', 'ed-field');
+  wrap.appendChild(mk('label', 'ed-field-label', labelText));
+  if (controlEl) wrap.appendChild(controlEl);
+  return wrap;
+}
+
 function fieldInput(labelText, value, type, onChange, opts = null) {
   const wrap = mk('div', 'ed-field');
   wrap.appendChild(mk('label', 'ed-field-label', labelText));

@@ -2802,6 +2802,102 @@ async function main() {
       JSON.stringify({ expectedTopicCount, autoAgendaInfo, semiSubcardsBefore, semiSubcardsAfter, autoAfterAdd, paletteQuoteOk, runtimeDom }));
   }
 
+  // 12t. ShowKit v2.1 Upgrade-Paket (Typografie, Uebergaenge/Steps, Inline-Edit+Gruppen+Snippets, Plot-Studio Combo+Merge, Deck-Check & Handout-Export)
+  {
+    await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.ed-live-stage', { timeout: 8000 });
+
+    // 1) Typografie im Deck-Inspector umschalten -> CSS-Variable --font-heading pruefen
+    await page.click('.ed-insp-tab[data-insp-tab="deck"]');
+    await page.waitForSelector('#inp-theme-font-preset', { timeout: 5000 });
+    await page.selectOption('#inp-theme-font-preset', 'editorial');
+    await page.waitForTimeout(150);
+    const fontAfterEditorial = await page.evaluate(() => {
+      const stage = document.querySelector('.ed-live-stage');
+      return stage ? getComputedStyle(stage).getPropertyValue('--font-heading').trim() : '';
+    });
+
+    // 2) Folien-Uebergang & Step-Timeline im Slide-Inspector
+    await page.click('#btn-add-slide');
+    await page.waitForTimeout(200);
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.click('.ed-palette-item[data-kind="quote"]');
+    await page.waitForTimeout(150);
+    await page.selectOption('select[data-mod-step="1"]', '1');
+    await page.selectOption('select[data-mod-step-anim="1"]', 'slide-up');
+    await page.click('.ed-insp-tab[data-insp-tab="slide"]');
+    await page.waitForSelector('#inp-slide-transition', { timeout: 5000 });
+    await page.selectOption('#inp-slide-transition', 'zoom');
+    const stepTimelineCount = await page.locator('.ed-step-timeline .ed-step-row').count();
+
+    // 3) Inline-Edit auf Quote-Modul per Doppelklick auf der Buehne
+    const quoteBox = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const obj = c?.getObjects?.().find((o) => o.type === 'group' && o.selectable !== false);
+      if (!c || !obj) return null;
+      const rect = c.upperCanvasEl.getBoundingClientRect();
+      const z = rect.width / 960;
+      return {
+        x: rect.left + (obj.left + (obj.width * (obj.scaleX || 1)) / 2) * z,
+        y: rect.top + (obj.top + (obj.height * (obj.scaleY || 1)) / 2) * z
+      };
+    });
+    let quoteInlineOk = false;
+    if (quoteBox) {
+      await page.mouse.dblclick(quoteBox.x, quoteBox.y);
+      await page.waitForSelector('.ed-inline-edit-overlay[data-kind="quote"] textarea', { timeout: 4000 });
+      await page.fill('.ed-inline-edit-overlay[data-kind="quote"] textarea', 'E2E Inline Zitat');
+      await page.click('.ed-inline-edit-overlay .ed-inline-actions button');
+      await page.waitForSelector('.ed-inline-edit-overlay', { state: 'detached', timeout: 3000 });
+      quoteInlineOk = await page.evaluate(() => (document.querySelector('.ed-live-stage .mod-quote')?.textContent || '').includes('E2E Inline Zitat'));
+    }
+
+    // 4) 2 Charts einfuegen -> Im Plot-Studio Combo-Layer pruefen -> 1-Klick Chart-Merge
+    await page.click('#btn-add-slide');
+    await page.waitForTimeout(200);
+    await page.click('.ed-palette-item[data-kind="chart"]');
+    await page.waitForTimeout(150);
+    await page.click('.ed-palette-item[data-kind="chart"]');
+    await page.waitForTimeout(150);
+    await page.waitForSelector('#btn-merge-chart-combo', { timeout: 5000 });
+    await page.click('#btn-merge-chart-combo');
+    await page.waitForTimeout(200);
+    const mergedChartCount = await page.evaluate(() => document.querySelectorAll('.ed-live-stage svg.chart').length);
+    await page.click('.ed-chart-open-studio-btn');
+    await page.waitForSelector('.ed-chart-studio-overlay [data-overlay-add-layer="line"]', { timeout: 5000 });
+    const layersBefore = await page.locator('.ed-chart-studio-overlay [data-overlay-combo-layer]').count();
+    await page.click('.ed-chart-studio-overlay [data-overlay-add-layer="line"]');
+    await page.waitForTimeout(150);
+    const layersAfter = await page.locator('.ed-chart-studio-overlay [data-overlay-combo-layer]').count();
+    await page.click('.ed-chart-studio-apply');
+    await page.waitForSelector('.ed-chart-studio-overlay', { state: 'detached', timeout: 3000 });
+
+    // 5) Pre-Flight Deck-Check Modal oeffnen & pruefen
+    await page.click('#btn-deck-lint');
+    await page.waitForSelector('#deck-lint-modal.open #ed-lint-score', { timeout: 5000 });
+    const lintScoreText = await page.textContent('#ed-lint-score');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+
+    // 6) Handout-PDF Menuepunkte vorhanden
+    await page.click('#btn-export-more');
+    const handoutItems = await page.evaluate(() => ({
+      notes: Boolean(document.querySelector('.ed-export-menu [data-fmt="pdf-notes"]')),
+      grid4: Boolean(document.querySelector('.ed-export-menu [data-fmt="pdf-grid4"]'))
+    }));
+    await page.keyboard.press('Escape');
+
+    ok('12t: ShowKit v2.1 Komplettpaket (Typografie, Uebergaenge/Steps, Pitch-Inline-Edit, Chart-Merge+Plot-Studio, Deck-Check & Handout-Menue)',
+      fontAfterEditorial.includes('Georgia')
+      && stepTimelineCount >= 1
+      && quoteInlineOk
+      && mergedChartCount === 1
+      && layersAfter === layersBefore + 1
+      && Boolean(lintScoreText && lintScoreText.includes('/ 100'))
+      && handoutItems.notes && handoutItems.grid4,
+      JSON.stringify({ fontAfterEditorial, stepTimelineCount, quoteInlineOk, mergedChartCount, layersBefore, layersAfter, lintScoreText, handoutItems }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

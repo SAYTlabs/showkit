@@ -55,6 +55,8 @@ import {
   lintDeckSpec,
   applyLintAutoFix
 } from '../src/wysiwyg/command-tools.js';
+import { normalizeHandoutLayout, buildHandoutHtml } from '../src/export.js';
+import { parseExportArgs } from '../bin/showkit-export.js';
 
 import {
   createHistoryState as histCreate,
@@ -655,6 +657,26 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && !codesAfter.has('stage-overflow')
     && !codesAfter.has('small-font')
     && lintAfter.summary.score > lintBefore.summary.score);
+
+  // Phase 6: Handout-PDF Layouts (2 Folien + Notizen & 4er-Uebersicht) + CLI-Flag --handout
+  const sampleCards = [1, 2, 3, 4, 5].map((n) => ({
+    index: n,
+    total: 5,
+    topic: 'Pitch',
+    title: `Folie ${n}`,
+    notes: n === 1 ? '**Kernpunkt**: Wichtiges Detail' : '',
+    imageDataUrl: 'data:image/png;base64,AAAA'
+  }));
+  const hoNotes = buildHandoutHtml(sampleCards, { layout: 'notes', title: 'Pitch Deck' });
+  const hoGrid4 = buildHandoutHtml(sampleCards, { layout: 'grid4', title: 'Pitch Deck' });
+  const cliArgs = parseExportArgs(['decks/demo', '--pdf', 'out.pdf', '--handout=notes']);
+  A('Handout-PDF Layouts (notes: 3 A4-Seiten inkl. Markdown-Notizen & Schreiblinien, grid4: 2 A4-Quer-Seiten) + CLI --handout',
+    normalizeHandoutLayout('notes') === 'handout-notes'
+    && normalizeHandoutLayout('grid4') === 'handout-grid4'
+    && normalizeHandoutLayout('') === 'slides'
+    && hoNotes.sheets === 3 && hoNotes.html.includes('<strong>Kernpunkt</strong>') && hoNotes.html.includes('ho-notes-lines')
+    && hoGrid4.sheets === 2 && hoGrid4.html.includes('A4 landscape') && hoGrid4.html.includes('ho-grid4')
+    && cliArgs.handout === 'notes');
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

@@ -518,12 +518,16 @@ async function handleExport(req, res, urlObj) {
       return;
     }
     if (format === 'pdf') {
+      const layout = urlObj.searchParams.get('layout') || urlObj.searchParams.get('handout') || 'slides';
       const out = isSpec
-        ? await exportSpecPdf(entryFile, { title, stepSlides })
-        : await exportDeckPdf(entryFile, { title, stepSlides });
+        ? await exportSpecPdf(entryFile, { title, stepSlides, layout })
+        : await exportDeckPdf(entryFile, { title, stepSlides, layout });
+      const suffix = layout === 'handout-notes' || layout === 'notes'
+        ? '-handout-notizen'
+        : (layout === 'handout-grid4' || layout === 'grid4' ? '-handout-4er' : '');
       res.writeHead(200, {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': 'attachment; filename="' + baseName + '.pdf"',
+        'Content-Disposition': 'attachment; filename="' + baseName + suffix + '.pdf"',
         'Content-Length': String(out.buffer.length),
         'Cache-Control': 'no-store'
       });
