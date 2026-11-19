@@ -3589,11 +3589,17 @@ export function createCanvasController(opts = {}) {
     if (!canvas || objects.length < 2) return [];
     let targets;
     if (Array.isArray(targetIds) && targetIds.length >= 2) {
-      targets = objects.filter((o) => targetIds.includes(o.id));
+      targets = objects.filter((o) => !o.locked && targetIds.includes(o.id));
     } else if (selectedIds.size >= 2) {
-      targets = objects.filter((o) => selectedIds.has(o.id));
+      targets = objects.filter((o) => !o.locked && selectedIds.has(o.id));
     } else {
-      targets = objects.slice();
+      const unlocked = objects.filter((o) => !o.locked);
+      if (axis !== 'vertical') {
+        const nonFullFoot = unlocked.filter((o) => !(o.kind === 'foot' && calcScaledDimensions(o.fabricObj).w >= STAGE_WIDTH - 120));
+        targets = nonFullFoot.length >= 2 ? nonFullFoot : unlocked;
+      } else {
+        targets = unlocked;
+      }
     }
     if (targets.length < 2) return [];
 

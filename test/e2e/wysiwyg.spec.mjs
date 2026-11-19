@@ -987,9 +987,17 @@ async function main() {
     await page.waitForTimeout(100);
     const hasImageRendered = await page.evaluate(() => Boolean(document.querySelector('.ed-live-stage .mod-image .mod-image-badge')));
 
-    // Verteilen ueber Inspector-Button testen
+    // Verteilen ueber Inspector-Button testen & pruefen, dass kein Modul rechts ueber die Buehne (960px) hinausragt
     await page.click('.ed-inspector [data-distribute="horizontal"]');
     await page.waitForTimeout(100);
+    const distInBounds = await page.evaluate(() => {
+      const objs = window.__showkitCanvas.getObjects().filter((o) => o && o.type === 'group' && o.selectable !== false);
+      return objs.length >= 2 && objs.every((o) => {
+        const w = Math.round((o.width || 0) * (o.scaleX || 1));
+        const x = Math.round(o.left || 0);
+        return x >= 0 && (x + w) <= 960;
+      });
+    });
     const floatHasDistBtn = await page.evaluate(() => Boolean(document.querySelector('.ed-float-toolbar [data-action="dist:horizontal"]')));
 
     // Sprechernotizen im PowerPoint-Notiz-Dock (#ed-notes-dock) & Markdown-Formatierung pruefen
@@ -1078,6 +1086,7 @@ async function main() {
     ok('Bild/Badge-Modul, Verteilen, Sprechernotizen (PowerPoint-Dock + Markdown + Praesentationsmodus), Referentenansicht & Git-Branches mit SVG-Graph funktionieren',
       hasImageRendered
       && floatHasDistBtn
+      && distInBounds
       && dockModePreview === 'preview'
       && dockModeSplit === 'split'
       && isNotesExpanded === true

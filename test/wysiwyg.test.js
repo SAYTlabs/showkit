@@ -602,8 +602,20 @@ A('def  MODULE_CATEGORIES enthaelt alle 25 Module ohne Luecke',
     { id: 'm2', x: 90, y: 100, w: 200, h: 100 },
     { id: 'm3', x: 720, y: 100, w: 200, h: 100 }
   ], 'horizontal');
-  A('dist distributeModuleBounds verteilt 3 Module horizontal gleichmaessig',
-    distH[0].x === 40 && distH[1].x === 380 && distH[2].x === 720);
+  const distWide2 = distributeModuleBounds([
+    { id: 'w1', x: 40, y: 100, w: 620, h: 120 },
+    { id: 'w2', x: 100, y: 200, w: 880, h: 120 }
+  ], 'horizontal');
+  const distTallV = distributeModuleBounds([
+    { id: 'v1', x: 40, y: 68, w: 400, h: 300 },
+    { id: 'v2', x: 40, y: 200, w: 400, h: 280 }
+  ], 'vertical');
+  A('dist distributeModuleBounds verteilt 3 Module horizontal gleichmaessig & klemmt breite/hohe Module sauber in die Buehne',
+    distH[0].x === 40 && distH[1].x === 380 && distH[2].x === 720
+    && distWide2.every((b) => b.x >= 40 && b.x + b.w <= 920)
+    && distWide2[0].x + distWide2[0].w < distWide2[1].x
+    && distTallV.every((b) => b.y >= 68 && b.y + b.h <= 500)
+    && distTallV[0].y + distTallV[0].h < distTallV[1].y);
 
   const imgMod = renderModule({
     type: 'image',

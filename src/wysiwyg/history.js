@@ -300,44 +300,105 @@ export function distributeModuleBounds(items, axis = 'horizontal', stageW = 960,
   const isHoriz = axis !== 'vertical';
   const sorted = normalized.slice().sort((a, b) => (isHoriz ? a.x - b.x : a.y - b.y) || (a._idx - b._idx));
 
-  if (sorted.length === 2) {
-    if (isHoriz) {
-      const usableW = stageW - 80;
-      const gap = Math.max(16, Math.round((usableW - sorted[0].w - sorted[1].w) / 3));
-      sorted[0].x = 40 + gap;
-      sorted[1].x = Math.max(sorted[0].x + sorted[0].w + 12, stageW - 40 - gap - sorted[1].w);
-    } else {
-      const topPad = 68;
-      const botPad = 40;
-      const usableH = stageH - topPad - botPad;
-      const gap = Math.max(12, Math.round((usableH - sorted[0].h - sorted[1].h) / 3));
-      sorted[0].y = topPad + gap;
-      sorted[1].y = Math.max(sorted[0].y + sorted[0].h + 10, stageH - botPad - gap - sorted[1].h);
-    }
-  } else {
-    if (isHoriz) {
-      let minStart = Math.min(...sorted.map((s) => s.x));
-      let maxEnd = Math.max(...sorted.map((s) => s.x + s.w));
-      const totalSize = sorted.reduce((acc, s) => acc + s.w, 0);
-      if (maxEnd - minStart < totalSize + (sorted.length - 1) * 8) {
-        minStart = 40;
-        maxEnd = stageW - 40;
+  if (isHoriz) {
+    const margin = 40;
+    const usableW = Math.max(120, stageW - margin * 2);
+    const minGap = 16;
+    const totalW = sorted.reduce((acc, s) => acc + s.w, 0);
+    const neededMin = totalW + (sorted.length - 1) * minGap;
+
+    if (neededMin > usableW) {
+      const gap = Math.max(8, Math.min(minGap, Math.floor((usableW - sorted.length * 60) / Math.max(1, sorted.length - 1))));
+      const availW = Math.max(sorted.length * 40, usableW - (sorted.length - 1) * gap);
+      const minW = Math.min(80, Math.floor(availW / sorted.length));
+      const scale = availW / Math.max(1, totalW);
+      let assignedW = 0;
+      sorted.forEach((s, idx) => {
+        const nextW = idx === sorted.length - 1
+          ? Math.max(minW, availW - assignedW)
+          : Math.max(minW, Math.round(s.w * scale));
+        s.w = nextW;
+        assignedW += nextW;
+      });
+      if (assignedW > availW) {
+        let excess = assignedW - availW;
+        for (let i = sorted.length - 1; i >= 0 && excess > 0; i--) {
+          const canTrim = Math.max(0, sorted[i].w - minW);
+          const trim = Math.min(canTrim, excess);
+          sorted[i].w -= trim;
+          excess -= trim;
+        }
       }
-      const gap = (maxEnd - minStart - totalSize) / (sorted.length - 1);
+      let cursor = margin;
+      sorted.forEach((s) => {
+        s.x = Math.round(cursor);
+        cursor += s.w + gap;
+      });
+    } else if (sorted.length === 2) {
+      const gap = Math.max(minGap, Math.round((usableW - totalW) / 3));
+      sorted[0].x = margin + gap;
+      sorted[1].x = stageW - margin - gap - sorted[1].w;
+    } else {
+      let minStart = Math.max(margin, Math.min(...sorted.map((s) => s.x)));
+      let maxEnd = Math.min(stageW - margin, Math.max(...sorted.map((s) => s.x + s.w)));
+      if (maxEnd - minStart < totalW + (sorted.length - 1) * 8) {
+        minStart = margin;
+        maxEnd = stageW - margin;
+      }
+      const gap = (maxEnd - minStart - totalW) / (sorted.length - 1);
       let cursor = minStart;
       sorted.forEach((s) => {
         s.x = Math.round(cursor);
         cursor += s.w + gap;
       });
-    } else {
-      let minStart = Math.min(...sorted.map((s) => s.y));
-      let maxEnd = Math.max(...sorted.map((s) => s.y + s.h));
-      const totalSize = sorted.reduce((acc, s) => acc + s.h, 0);
-      if (maxEnd - minStart < totalSize + (sorted.length - 1) * 8) {
-        minStart = 68;
-        maxEnd = stageH - 40;
+    }
+  } else {
+    const topPad = 68;
+    const botPad = 40;
+    const usableH = Math.max(100, stageH - topPad - botPad);
+    const minGap = 12;
+    const totalH = sorted.reduce((acc, s) => acc + s.h, 0);
+    const neededMin = totalH + (sorted.length - 1) * minGap;
+
+    if (neededMin > usableH) {
+      const gap = Math.max(6, Math.min(minGap, Math.floor((usableH - sorted.length * 36) / Math.max(1, sorted.length - 1))));
+      const availH = Math.max(sorted.length * 28, usableH - (sorted.length - 1) * gap);
+      const minH = Math.min(44, Math.floor(availH / sorted.length));
+      const scale = availH / Math.max(1, totalH);
+      let assignedH = 0;
+      sorted.forEach((s, idx) => {
+        const nextH = idx === sorted.length - 1
+          ? Math.max(minH, availH - assignedH)
+          : Math.max(minH, Math.round(s.h * scale));
+        s.h = nextH;
+        assignedH += nextH;
+      });
+      if (assignedH > availH) {
+        let excess = assignedH - availH;
+        for (let i = sorted.length - 1; i >= 0 && excess > 0; i--) {
+          const canTrim = Math.max(0, sorted[i].h - minH);
+          const trim = Math.min(canTrim, excess);
+          sorted[i].h -= trim;
+          excess -= trim;
+        }
       }
-      const gap = (maxEnd - minStart - totalSize) / (sorted.length - 1);
+      let cursor = topPad;
+      sorted.forEach((s) => {
+        s.y = Math.round(cursor);
+        cursor += s.h + gap;
+      });
+    } else if (sorted.length === 2) {
+      const gap = Math.max(minGap, Math.round((usableH - totalH) / 3));
+      sorted[0].y = topPad + gap;
+      sorted[1].y = stageH - botPad - gap - sorted[1].h;
+    } else {
+      let minStart = Math.max(topPad, Math.min(...sorted.map((s) => s.y)));
+      let maxEnd = Math.min(stageH - botPad, Math.max(...sorted.map((s) => s.y + s.h)));
+      if (maxEnd - minStart < totalH + (sorted.length - 1) * 8) {
+        minStart = topPad;
+        maxEnd = stageH - botPad;
+      }
+      const gap = (maxEnd - minStart - totalH) / (sorted.length - 1);
       let cursor = minStart;
       sorted.forEach((s) => {
         s.y = Math.round(cursor);
@@ -345,6 +406,11 @@ export function distributeModuleBounds(items, axis = 'horizontal', stageW = 960,
       });
     }
   }
+
+  sorted.forEach((s) => {
+    s.x = Math.max(0, Math.min(stageW - s.w, s.x));
+    s.y = Math.max(0, Math.min(stageH - s.h, s.y));
+  });
 
   const byIdx = new Array(normalized.length);
   sorted.forEach((s) => {
