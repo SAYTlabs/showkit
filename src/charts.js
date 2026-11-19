@@ -23,6 +23,52 @@ export function registerChart(kind, factory) {
   REGISTRY.set(kind, factory);
 }
 
+export const CHART_LINE_STYLES = [
+  { id: 'solid', name: 'Durchgezogen', short: '───', dash: '' },
+  { id: 'dashed', name: 'Gestrichelt', short: '- - -', dash: '10 6' },
+  { id: 'shortDash', name: 'Kurz gestrichelt', short: '-- --', dash: '5 4' },
+  { id: 'dotted', name: 'Gepunktet', short: '· · ·', dash: '0.5 7.5' },
+  { id: 'dashDot', name: 'Strich-Punkt', short: '-·-·', dash: '12 5 2 5' },
+  { id: 'longDash', name: 'Lang gestrichelt', short: '── ──', dash: '18 7' }
+];
+
+const CHART_LINE_STYLE_MAP = new Map(CHART_LINE_STYLES.map((s) => [s.id, s]));
+
+/**
+ * Loest den effektiven Linienstil einer Serie/Chart-Config auf (rueckwaertskompatibel zu `dashed: true`).
+ * @param {Record<string, any>|null|undefined} obj
+ * @returns {string}
+ */
+export function resolveLineStyle(obj) {
+  if (obj && typeof obj.lineStyle === 'string' && CHART_LINE_STYLE_MAP.has(obj.lineStyle)) {
+    return obj.lineStyle;
+  }
+  if (obj && obj.dashed) return 'dashed';
+  return 'solid';
+}
+
+/**
+ * Liefert das SVG `stroke-dasharray` fuer eine Serie/Chart-Config (oder '' fuer durchgezogen).
+ * @param {Record<string, any>|null|undefined} obj
+ * @returns {string}
+ */
+export function resolveLineDasharray(obj) {
+  const styleId = resolveLineStyle(obj);
+  return CHART_LINE_STYLE_MAP.get(styleId)?.dash || '';
+}
+
+function lineStrokeAttrs(obj, defaultWidth = 3.2) {
+  const w = Number(obj?.w ?? obj?.strokeWidth);
+  const strokeWidth = Number.isFinite(w) && w > 0 ? Math.max(1, Math.min(12, w)) : defaultWidth;
+  const dash = resolveLineDasharray(obj);
+  return {
+    'stroke-width': strokeWidth,
+    'stroke-linejoin': 'round',
+    'stroke-linecap': 'round',
+    ...(dash ? { 'stroke-dasharray': dash } : {})
+  };
+}
+
 /** @returns {string[]} alle registrierten Chart-Typen (fuer den Editor) */
 export function chartKinds() {
   return Array.from(REGISTRY.keys());
@@ -200,8 +246,13 @@ function comboBarLine(cfg) {
   }
   if (line.name) {
     const lineLbl = line.name + (cfg.unitLine ? ' (' + cfg.unitLine + ')' : '');
-    chartTxt(svg, x1 - 20, 24, lineLbl, 'end', VLAB, 15, 600);
-    svg.appendChild(S('circle', { cx: x1 - 7, cy: 18, r: 5.5, fill: lineColor }));
+    const lDash = resolveLineDasharray(line);
+    chartTxt(svg, x1 - 30, 24, lineLbl, 'end', VLAB, 15, 600);
+    svg.appendChild(S('line', {
+      x1: x1 - 24, y1: 18, x2: x1 - 2, y2: 18,
+      stroke: lineColor, 'stroke-width': 3, 'stroke-linecap': 'round',
+      ...(lDash ? { 'stroke-dasharray': lDash } : {})
+    }));
   }
 
   chartGrid(svg, maxBar, y0, y1, x0, x1, 0);
@@ -229,11 +280,20 @@ function comboBarLine(cfg) {
     const v = (line.values && line.values[i]) || 0;
     pts.push([x0 + slot * i + slot / 2, y1 - (y1 - y0) * (v / maxLine)]);
   }
-  svg.appendChild(S('polyline', {
-    points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '),
-    fill: 'none', stroke: lineColor, 'stroke-width': 3.5,
-    'stroke-linejoin': 'round', 'stroke-linecap': 'round'
-  }));
+  const lineAttrs = lineStrokeAttrs(line, 3.5);
+  if (line.smooth && pts.length >= 2) {
+    svg.appendChild(S('path', {
+      d: computeSmoothSplinePath(pts, 0.35),
+      fill: 'none', stroke: lineColor,
+      ...lineAttrs
+    }));
+  } else {
+    svg.appendChild(S('polyline', {
+      points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '),
+      fill: 'none', stroke: lineColor,
+      ...lineAttrs
+    }));
+  }
 
   const lineLabelYs = pts.map((p) => (p[1] - 18 < y0 + 22 ? p[1] + 28 : p[1] - 18));
 
@@ -341,11 +401,20 @@ function lineMulti(cfg) {
     if (s.hidden) return;
     const color = s.color || 'var(--blue, #38bdf8)';
     const pts = seriesPts[k] || [];
-    svg.appendChild(S('polyline', {
-      points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '),
-      fill: 'none', stroke: color, 'stroke-width': s.w || 3,
-      'stroke-linejoin': 'round', 'stroke-linecap': 'round'
-    }));
+    const sAttrs = lineStrokeAttrs(s, 3);
+    if (s.smooth && pts.length >= 2) {
+      svg.appendChild(S('path', {
+        d: computeSmoothSplinePath(pts, 0.35),
+        fill: 'none', stroke: color,
+        ...sAttrs
+      }));
+    } else {
+      svg.appendChild(S('polyline', {
+        points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '),
+        fill: 'none', stroke: color,
+        ...sAttrs
+      }));
+    }
     pts.forEach((p, i) => {
       const v = (s.values && s.values[i]) || 0;
       svg.appendChild(S('circle', {
@@ -916,7 +985,9 @@ function line(cfg) {
         values: Array.isArray(s.values) ? s.values : (Array.isArray(s.data) ? s.data : []),
         color: s.color || CHART_PALETTE[i % CHART_PALETTE.length],
         showVals: s.showVals,
-        w: s.w
+        lineStyle: resolveLineStyle(s.lineStyle || s.dashed ? s : cfg),
+        smooth: s.smooth != null ? Boolean(s.smooth) : Boolean(cfg.smooth),
+        w: s.w || cfg.w || 3
       };
     });
   } else if (Array.isArray(cfg.data)) {
@@ -925,6 +996,8 @@ function line(cfg) {
       values: cfg.data.map((d) => Number(d && (d.value != null ? d.value : d.v)) || 0),
       color: cfg.color || CHART_PALETTE[0],
       showVals: cfg.showVals !== false,
+      lineStyle: resolveLineStyle(cfg),
+      smooth: Boolean(cfg.smooth),
       w: cfg.w || 3
     }];
   } else if (Array.isArray(cfg.values)) {
@@ -933,6 +1006,8 @@ function line(cfg) {
       values: cfg.values,
       color: cfg.color || CHART_PALETTE[0],
       showVals: cfg.showVals !== false,
+      lineStyle: resolveLineStyle(cfg),
+      smooth: Boolean(cfg.smooth),
       w: cfg.w || 3
     }];
   } else {
@@ -1104,6 +1179,7 @@ function normalizeXySeriesList(cfg) {
         showPoints: s.showPoints !== undefined ? Boolean(s.showPoints) : (mode === 'scatter' || mode === 'line' || mode === 'area'),
         pointRadius: Number(s.pointRadius) > 0 ? Number(s.pointRadius) : (mode === 'scatter' ? 5.5 : 4),
         pointShape: s.pointShape || 'circle',
+        lineStyle: resolveLineStyle(s),
         dashed: Boolean(s.dashed),
         w: Number(s.w) > 0 ? Number(s.w) : 3,
         color: s.color || CHART_PALETTE[idx % CHART_PALETTE.length],
@@ -1128,7 +1204,8 @@ function normalizeXySeriesList(cfg) {
       showPoints: false,
       pointRadius: 4,
       pointShape: 'circle',
-      dashed: false,
+      lineStyle: resolveLineStyle(cfg),
+      dashed: Boolean(cfg.dashed),
       w: Number(cfg.w) > 0 ? Number(cfg.w) : 3,
       color: cfg.color || CHART_PALETTE[0],
       hidden: false,
@@ -1460,10 +1537,7 @@ function xyPlot(cfg) {
           d: dLine,
           fill: 'none',
           stroke: s.color,
-          'stroke-width': s.w,
-          ...(s.dashed ? { 'stroke-dasharray': '7 5' } : {}),
-          'stroke-linejoin': 'round',
-          'stroke-linecap': 'round',
+          ...lineStrokeAttrs(s, 3),
           'pointer-events': 'none'
         }));
       });
@@ -1486,10 +1560,7 @@ function xyPlot(cfg) {
           d: dLine,
           fill: 'none',
           stroke: s.color,
-          'stroke-width': s.w,
-          ...(s.dashed ? { 'stroke-dasharray': '7 5' } : {}),
-          'stroke-linejoin': 'round',
-          'stroke-linecap': 'round',
+          ...lineStrokeAttrs(s, 3),
           'pointer-events': 'none'
         }));
       }
@@ -1663,11 +1734,12 @@ function normalizeCartesianSeries(cfg, defaultType = 'line') {
       axis: s.axis === 'right' ? 'right' : 'left',
       values: Array.isArray(s.values) ? s.values : (Array.isArray(s.data) ? s.data : []),
       color: s.color || CHART_PALETTE[idx % CHART_PALETTE.length],
+      lineStyle: resolveLineStyle(s.lineStyle || s.dashed ? s : cfg),
       dashed: Boolean(s.dashed),
       smooth: s.smooth != null ? Boolean(s.smooth) : Boolean(cfg.smooth),
       showVals: s.showVals !== undefined ? Boolean(s.showVals) : (t === 'line' || t === 'area' || t === 'bar' || t === 'step'),
       hidden: Boolean(s.hidden),
-      w: Number(s.w) > 0 ? Number(s.w) : 3.2
+      w: Number(s.w) > 0 ? Number(s.w) : (Number(cfg.w) > 0 ? Number(cfg.w) : 3.2)
     };
   });
   return { labels, series };
@@ -1745,19 +1817,34 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
     } else {
       let lx = x0;
       leftList.slice(0, 3).forEach((s) => {
-        svg.appendChild(S('rect', { x: lx, y: 13, width: 12, height: 12, rx: 3, fill: s.color }));
+        const isLineT = s.type === 'line' || s.type === 'area' || s.type === 'step';
+        if (isLineT) {
+          const ld = resolveLineDasharray(s);
+          svg.appendChild(S('line', {
+            x1: lx, y1: 19, x2: lx + 18, y2: 19,
+            stroke: s.color, 'stroke-width': 3, 'stroke-linecap': 'round',
+            ...(ld ? { 'stroke-dasharray': ld } : {})
+          }));
+        } else {
+          svg.appendChild(S('rect', { x: lx, y: 13, width: 12, height: 12, rx: 3, fill: s.color }));
+        }
         const lbl = s.name + (cfg.unitLeft ? ` (${cfg.unitLeft})` : '');
-        chartTxt(svg, lx + 18, 24, lbl, 'start', VLAB, 14, 600);
-        lx += Math.min(230, Math.max(84, lbl.length * 8 + 30));
+        chartTxt(svg, lx + (isLineT ? 24 : 18), 24, lbl, 'start', VLAB, 14, 600);
+        lx += Math.min(235, Math.max(88, lbl.length * 8 + 34));
       });
     }
     if (hasRight) {
       let rx = x1;
       rightList.slice(0, 2).reverse().forEach((s) => {
         const lbl = s.name + (cfg.unitRight ? ` (${cfg.unitRight})` : '');
-        chartTxt(svg, rx - 18, 24, lbl, 'end', VLAB, 14, 600);
-        svg.appendChild(S('circle', { cx: rx - 7, cy: 19, r: 5, fill: s.color }));
-        rx -= Math.min(230, Math.max(84, lbl.length * 8 + 34));
+        const ld = resolveLineDasharray(s);
+        chartTxt(svg, rx - 26, 24, lbl, 'end', VLAB, 14, 600);
+        svg.appendChild(S('line', {
+          x1: rx - 20, y1: 19, x2: rx - 2, y2: 19,
+          stroke: s.color, 'stroke-width': 3, 'stroke-linecap': 'round',
+          ...(ld ? { 'stroke-dasharray': ld } : {})
+        }));
+        rx -= Math.min(235, Math.max(88, lbl.length * 8 + 38));
       });
     }
   }
@@ -1954,10 +2041,7 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
         d,
         fill: 'none',
         stroke: s.color,
-        'stroke-width': s.w,
-        ...(s.dashed ? { 'stroke-dasharray': '8 6' } : {}),
-        'stroke-linejoin': 'round',
-        'stroke-linecap': 'round',
+        ...lineStrokeAttrs(s, 3.2),
         'pointer-events': 'none'
       }));
     }
@@ -2124,8 +2208,7 @@ function radar(cfg) {
       fill: color,
       'fill-opacity': 0.22,
       stroke: color,
-      'stroke-width': 3,
-      'stroke-linejoin': 'round'
+      ...lineStrokeAttrs(s, 3)
     }));
     pts.forEach((p, i) => {
       svg.appendChild(S('circle', {

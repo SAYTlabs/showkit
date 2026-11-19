@@ -7,7 +7,7 @@ import './mock.js';                     // MUSS zuerst importiert werden
 import { mkEl } from './mock.js';
 import { createShow, fitSlide } from '../src/engine.js';
 import { BASE_CSS, THEME_FONT_PRESETS, SLIDE_TRANSITIONS, STEP_ANIMATIONS, applyTheme } from '../src/style.js';
-import { chart, registerChart, chartKinds } from '../src/charts.js';
+import { chart, registerChart, chartKinds, CHART_LINE_STYLES, resolveLineStyle, resolveLineDasharray } from '../src/charts.js';
 import { nf, pct } from '../src/dom.js';
 import { countUp, cardsRow } from '../src/components.js';
 import { bundleDeck } from '../src/export.js';
@@ -1091,6 +1091,69 @@ setTimeout(() => {
       && fadeOk && zoomOk && noneOk
       && BASE_CSS.includes('[data-transition="fade"]')
       && BASE_CSS.includes('[data-step-anim="slide-up"]'));
+  }
+
+  // 24) Linien-Stile (solid, dashed, shortDash, dotted, dashDot, longDash) + Staerke ueber alle Linien-Charts
+  {
+    const origNS = document.createElementNS;
+    const mkSvgMock = (ns, tag) => {
+      const node = mkEl(tag);
+      node.attrs = {};
+      node.setAttribute = (k, v) => { node.attrs[k] = String(v); };
+      node.getAttribute = (k) => node.attrs[k];
+      return node;
+    };
+    const walk = (n, pred, out = []) => {
+      if (!n) return out;
+      if (pred(n)) out.push(n);
+      (n.children || []).forEach((c) => walk(c, pred, out));
+      return out;
+    };
+    document.createElementNS = mkSvgMock;
+    try {
+      const dotSvg = chart('line', {
+        data: [{ label: 'Q1', value: 10 }, { label: 'Q2', value: 25 }],
+        lineStyle: 'dotted',
+        w: 5
+      });
+      const dotPoly = walk(dotSvg, (n) => n.tag === 'polyline')[0];
+
+      const comboSvg = chart('combo', {
+        labels: ['Q1', 'Q2', 'Q3'],
+        series: [
+          { name: 'Ist', type: 'line', values: [10, 20, 30], lineStyle: 'dashDot', w: 5 },
+          { name: 'Alt', type: 'line', values: [8, 15, 22], dashed: true }
+        ]
+      });
+      const comboPaths = walk(comboSvg, (n) => n.tag === 'path' && n.attrs?.fill === 'none');
+
+      const cblSvg = chart('comboBarLine', {
+        labels: ['A', 'B'],
+        bars: { values: [100, 120] },
+        line: { values: [10, 18], lineStyle: 'longDash', w: 5 },
+        maxBar: 150,
+        maxLine: 25
+      });
+      const cblPoly = walk(cblSvg, (n) => n.tag === 'polyline')[0];
+
+      const radSvg = chart('radar', {
+        axes: ['A', 'B', 'C'],
+        series: [{ name: 'Ziel', values: [70, 80, 90], lineStyle: 'shortDash', w: 4 }]
+      });
+      const radPolys = walk(radSvg, (n) => n.tag === 'polygon' && n.attrs?.['stroke-dasharray']);
+
+      A('24 Diagramm-Linienstile (6 Stile: solid/dashed/shortDash/dotted/dashDot/longDash) & Staerke ueber alle Linien-Charts',
+        CHART_LINE_STYLES.length === 6
+        && resolveLineStyle({ dashed: true }) === 'dashed'
+        && resolveLineDasharray({ lineStyle: 'dotted' }) === '0.5 7.5'
+        && dotPoly?.attrs?.['stroke-dasharray'] === '0.5 7.5' && dotPoly?.attrs?.['stroke-width'] === '5'
+        && comboPaths.some((p) => p.attrs?.['stroke-dasharray'] === '12 5 2 5' && p.attrs?.['stroke-width'] === '5')
+        && comboPaths.some((p) => p.attrs?.['stroke-dasharray'] === '10 6')
+        && cblPoly?.attrs?.['stroke-dasharray'] === '18 7' && cblPoly?.attrs?.['stroke-width'] === '5'
+        && radPolys.length === 1 && radPolys[0].attrs['stroke-dasharray'] === '5 4');
+    } finally {
+      document.createElementNS = origNS;
+    }
   }
 
   console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');

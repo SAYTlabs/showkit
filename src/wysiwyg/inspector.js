@@ -18,6 +18,8 @@ import {
   CHART_KINDS,
   CHART_KIND_NAMES,
   CHART_KIND_META,
+  CHART_LINE_STYLES,
+  resolveLineStyle,
   getDefaultChartConfig,
   adaptChartConfig,
   getDefaultConfig,
@@ -3364,6 +3366,68 @@ function renderParamListEditor(parentEl, listRef, notifyCfg) {
   parentEl.appendChild(addBtn);
 }
 
+const LINE_WIDTH_OPTIONS = [
+  { value: '2', label: 'Fein (2 px)' },
+  { value: '3.2', label: 'Standard (3,2 px)' },
+  { value: '5', label: 'Kräftig (5 px)' },
+  { value: '7', label: 'Extra (7 px)' }
+];
+
+function appendLineStyleControls(parentEl, targetObj, notifyCfg, opts = {}) {
+  if (!targetObj || typeof targetObj !== 'object') return;
+  const curStyle = resolveLineStyle(targetObj);
+  const curWNum = Number(targetObj.w ?? targetObj.strokeWidth);
+  const curWStr = Number.isFinite(curWNum) && curWNum > 0
+    ? (LINE_WIDTH_OPTIONS.find((o) => Math.abs(Number(o.value) - curWNum) < 0.45)?.value || String(curWNum))
+    : '3.2';
+
+  const row = mk('div', 'ed-two-col');
+  const styleField = fieldSelect(
+    opts.styleLabel || 'Linienstil',
+    curStyle,
+    CHART_LINE_STYLES.map((st) => ({ value: st.id, label: `${st.short} ${st.name}` })),
+    (val) => {
+      if (val === 'solid') {
+        delete targetObj.lineStyle;
+        delete targetObj.dashed;
+      } else {
+        targetObj.lineStyle = val;
+        if (val === 'dashed') targetObj.dashed = true;
+        else delete targetObj.dashed;
+      }
+      notifyCfg(true, false);
+    }
+  );
+  styleField.querySelector('select')?.setAttribute('data-line-style', '1');
+
+  const wOpts = LINE_WIDTH_OPTIONS.some((o) => o.value === curWStr)
+    ? LINE_WIDTH_OPTIONS
+    : [...LINE_WIDTH_OPTIONS, { value: curWStr, label: `${curWStr} px` }];
+  const widthField = fieldSelect(
+    'Linienstärke',
+    curWStr,
+    wOpts,
+    (val) => {
+      const n = Number(val);
+      if (Number.isFinite(n) && n > 0) targetObj.w = n;
+      notifyCfg(true, false);
+    }
+  );
+  widthField.querySelector('select')?.setAttribute('data-line-width', '1');
+
+  row.append(styleField, widthField);
+  parentEl.appendChild(row);
+
+  if (opts.showSmooth) {
+    parentEl.appendChild(
+      fieldCheckbox('Kurve glätten (smooth)', !!targetObj.smooth, (checked) => {
+        targetObj.smooth = checked;
+        notifyCfg(true, false);
+      })
+    );
+  }
+}
+
 function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
   const curKind = cfg.kind || 'bar';
   if (!cfg.cfg || typeof cfg.cfg !== 'object') cfg.cfg = getDefaultChartConfig(curKind);
@@ -3623,6 +3687,10 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
         })
       );
       parentEl.appendChild(cRow);
+    }
+
+    if (curKind === 'line') {
+      appendLineStyleControls(parentEl, cc, notifyCfg, { showSmooth: true });
     }
 
     const useColor = curKind === 'donut' || curKind === 'pie' || cc.data.some((d) => d.color);
@@ -3902,23 +3970,16 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
             notifyCfg(true, false);
           })
         );
-        if (s.type === 'line' || s.type === 'area' || s.type === 'step') {
-          flagsRow.appendChild(
-            fieldCheckbox('Gestrichelt', !!s.dashed, (checked) => {
-              s.dashed = checked;
-              notifyCfg(true, false);
-            })
-          );
-        }
         box.appendChild(flagsRow);
-        if (s.type === 'line' || s.type === 'area') {
-          box.appendChild(
-            fieldCheckbox('Kurve glätten (smooth)', !!s.smooth, (checked) => {
-              s.smooth = checked;
-              notifyCfg(true, false);
-            })
-          );
+        if (s.type === 'line' || s.type === 'area' || s.type === 'step') {
+          appendLineStyleControls(box, s, notifyCfg, {
+            showSmooth: s.type === 'line' || s.type === 'area'
+          });
         }
+      } else if (curKind === 'lineMulti' || curKind === 'area' || curKind === 'radar') {
+        appendLineStyleControls(box, s, notifyCfg, {
+          showSmooth: curKind === 'lineMulti' || curKind === 'area'
+        });
       }
 
       const valsGrid = mk('div', 'ed-series-vals');
@@ -4106,6 +4167,8 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
       })
     );
     parentEl.appendChild(meta2);
+
+    appendLineStyleControls(parentEl, cc.line, notifyCfg, { styleLabel: 'Linienstil (Linie)', showSmooth: true });
 
     const listWrap = mk('div', 'ed-rep-list');
     cc.labels.forEach((lbl, idx) => {
@@ -4516,23 +4579,16 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
             notifyCfg(true, false);
           })
         );
-        if (s.type === 'line' || s.type === 'area' || s.type === 'step') {
-          flagsRow.appendChild(
-            fieldCheckbox('Gestrichelt', !!s.dashed, (checked) => {
-              s.dashed = checked;
-              notifyCfg(true, false);
-            })
-          );
-        }
         box.appendChild(flagsRow);
-        if (s.type === 'line' || s.type === 'area') {
-          box.appendChild(
-            fieldCheckbox('Kurve glätten (smooth)', !!s.smooth, (checked) => {
-              s.smooth = checked;
-              notifyCfg(true, false);
-            })
-          );
+        if (s.type === 'line' || s.type === 'area' || s.type === 'step') {
+          appendLineStyleControls(box, s, notifyCfg, {
+            showSmooth: s.type === 'line' || s.type === 'area'
+          });
         }
+      } else if (curKind === 'lineMulti' || curKind === 'area' || curKind === 'radar') {
+        appendLineStyleControls(box, s, notifyCfg, {
+          showSmooth: curKind === 'lineMulti' || curKind === 'area'
+        });
       }
 
       box.appendChild(
@@ -4595,6 +4651,7 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
             notifyCfg(true, false);
           })
         );
+        appendLineStyleControls(box, s, notifyCfg, { showSmooth: false });
       } else {
         if (!Array.isArray(s.points)) s.points = [];
         const optRow = mk('div', 'ed-two-col');
@@ -4611,6 +4668,9 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
           })
         );
         box.appendChild(optRow);
+        if (mode === 'line' || mode === 'area') {
+          appendLineStyleControls(box, s, notifyCfg, { showSmooth: false });
+        }
 
         const ptList = mk('div', 'ed-rep-list');
         s.points.forEach((pt, pi) => {

@@ -2921,8 +2921,17 @@ async function main() {
     await page.click('.ed-chart-studio-overlay [data-overlay-add-layer="line"]');
     await page.waitForTimeout(150);
     const layersAfter = await page.locator('.ed-chart-studio-overlay [data-overlay-combo-layer]').count();
+    // Neu hinzugefuegte Linie im Plot-Studio auf "gepunktet" (dotted) stellen und SVG pruefen
+    const lastLineStyleSel = `.ed-chart-studio-overlay select[data-overlay-line-style="${layersAfter - 1}"]`;
+    await page.selectOption(lastLineStyleSel, 'dotted');
+    await page.waitForTimeout(120);
     await page.click('.ed-chart-studio-apply');
     await page.waitForSelector('.ed-chart-studio-overlay', { state: 'detached', timeout: 3000 });
+    const hasDottedLineInStage = await page.evaluate(() =>
+      [...document.querySelectorAll('.ed-live-stage svg.chart path[stroke-dasharray]')].some(
+        (p) => p.getAttribute('stroke-dasharray') === '0.5 7.5'
+      )
+    );
 
     // 5) Pre-Flight Deck-Check Modal oeffnen & pruefen
     await page.click('#btn-deck-lint');
@@ -2946,9 +2955,10 @@ async function main() {
       && panelInlineOk
       && mergedChartCount === 1
       && layersAfter === layersBefore + 1
+      && hasDottedLineInStage
       && Boolean(lintScoreText && lintScoreText.includes('/ 100'))
       && handoutItems.notes && handoutItems.grid4,
-      JSON.stringify({ fontAfterEditorial, stepTimelineCount, quoteInlineOk, panelInlineOk, mergedChartCount, layersBefore, layersAfter, lintScoreText, handoutItems }));
+      JSON.stringify({ fontAfterEditorial, stepTimelineCount, quoteInlineOk, panelInlineOk, mergedChartCount, layersBefore, layersAfter, hasDottedLineInStage, lintScoreText, handoutItems }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js

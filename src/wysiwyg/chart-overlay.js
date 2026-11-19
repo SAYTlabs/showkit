@@ -14,7 +14,7 @@ import {
   parseChartNumber,
   stripTableCellText
 } from '../chart-data.js';
-import { CHART_KIND_NAMES, getDefaultChartConfig, adaptChartConfig } from './defaults.js';
+import { CHART_KIND_NAMES, CHART_LINE_STYLES, resolveLineStyle, getDefaultChartConfig, adaptChartConfig } from './defaults.js';
 import { deepClone } from './history.js';
 import { openChartGalleryModal } from './chart-gallery.js';
 
@@ -554,7 +554,32 @@ export function openChartStudioOverlay({
         renderPreviewSvg();
       });
       smLbl.append(smChk, 'Spline glätten');
-      actRow.append(regLbl, smLbl);
+
+      const xyStyleSel = document.createElement('select');
+      xyStyleSel.className = 'ed-chart-sel';
+      xyStyleSel.dataset.overlayLineStyle = '1';
+      xyStyleSel.title = 'Linienstil der Hauptserie';
+      xyStyleSel.style.cssText = 'width:auto; padding:2px 5px; font-size:11px;';
+      CHART_LINE_STYLES.forEach((st) => {
+        const o = document.createElement('option');
+        o.value = st.id;
+        o.textContent = `${st.short} ${st.name}`;
+        xyStyleSel.appendChild(o);
+      });
+      xyStyleSel.value = resolveLineStyle(dataSeriesFirst);
+      xyStyleSel.addEventListener('change', () => {
+        if (xyStyleSel.value === 'solid') {
+          delete dataSeriesFirst.lineStyle;
+          delete dataSeriesFirst.dashed;
+        } else {
+          dataSeriesFirst.lineStyle = xyStyleSel.value;
+          if (xyStyleSel.value === 'dashed') dataSeriesFirst.dashed = true;
+          else delete dataSeriesFirst.dashed;
+        }
+        renderPreviewSvg();
+      });
+
+      actRow.append(regLbl, smLbl, xyStyleSel);
     }
 
     formulaBox.appendChild(actRow);
@@ -606,6 +631,84 @@ export function openChartStudioOverlay({
     if (draftKind !== 'combo') {
       if (COMBO_UPGRADEABLE_KINDS.has(draftKind)) {
         comboLayerBox.style.display = 'flex';
+        if (['line', 'comboBarLine', 'lineMulti', 'area'].includes(draftKind)) {
+          const styleLbl = document.createElement('div');
+          styleLbl.className = 'ed-chart-section-lbl';
+          styleLbl.textContent = 'Linienstil & Stärke';
+          comboLayerBox.appendChild(styleLbl);
+
+          const targets = draftKind === 'comboBarLine'
+            ? [draftCfg.line || (draftCfg.line = { name: 'Linie', values: [] })]
+            : ((draftKind === 'lineMulti' || draftKind === 'area') && Array.isArray(draftCfg.series) && draftCfg.series.length
+              ? draftCfg.series
+              : [draftCfg]);
+
+          targets.forEach((tObj, ti) => {
+            const sRow = document.createElement('div');
+            sRow.className = 'ed-chart-toolbar-row';
+            if (targets.length > 1) {
+              const nm = document.createElement('span');
+              nm.style.cssText = 'font-size:11px; color:#cbd5e1; min-width:68px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+              nm.textContent = tObj.name || `Linie ${ti + 1}`;
+              sRow.appendChild(nm);
+            }
+            const stSel = document.createElement('select');
+            stSel.className = 'ed-chart-sel';
+            stSel.dataset.overlayLineStyle = String(ti);
+            stSel.style.cssText = 'width:auto; padding:2px 5px; font-size:11px;';
+            CHART_LINE_STYLES.forEach((st) => {
+              const o = document.createElement('option');
+              o.value = st.id;
+              o.textContent = `${st.short} ${st.name}`;
+              stSel.appendChild(o);
+            });
+            stSel.value = resolveLineStyle(tObj);
+            stSel.addEventListener('change', () => {
+              if (stSel.value === 'solid') {
+                delete tObj.lineStyle;
+                delete tObj.dashed;
+              } else {
+                tObj.lineStyle = stSel.value;
+                if (stSel.value === 'dashed') tObj.dashed = true;
+                else delete tObj.dashed;
+              }
+              renderPreviewSvg();
+            });
+
+            const wSel = document.createElement('select');
+            wSel.className = 'ed-chart-sel';
+            wSel.style.cssText = 'width:auto; padding:2px 4px; font-size:11px;';
+            [['2', '2px'], ['3.2', '3px'], ['5', '5px'], ['7', '7px']].forEach(([v, t]) => {
+              const o = document.createElement('option');
+              o.value = v;
+              o.textContent = t;
+              wSel.appendChild(o);
+            });
+            const curW = Number(tObj.w);
+            wSel.value = Number.isFinite(curW) && curW > 0
+              ? (['2', '3.2', '5', '7'].find((v) => Math.abs(Number(v) - curW) < 0.5) || '3.2')
+              : '3.2';
+            wSel.addEventListener('change', () => {
+              tObj.w = Number(wSel.value) || 3.2;
+              renderPreviewSvg();
+            });
+
+            const smBtn = document.createElement('button');
+            smBtn.type = 'button';
+            smBtn.className = 'ed-chart-btn' + (tObj.smooth ? ' active' : '');
+            smBtn.style.cssText = 'padding:2px 6px; font-size:11px;';
+            smBtn.textContent = '∿ Glatt';
+            smBtn.addEventListener('click', () => {
+              tObj.smooth = !tObj.smooth;
+              smBtn.classList.toggle('active', Boolean(tObj.smooth));
+              renderPreviewSvg();
+            });
+
+            sRow.append(stSel, wSel, smBtn);
+            comboLayerBox.appendChild(sRow);
+          });
+        }
+
         const lbl = document.createElement('div');
         lbl.className = 'ed-chart-section-lbl';
         lbl.textContent = 'Modulare Kombi-Layer';
@@ -748,15 +851,47 @@ export function openChartStudioOverlay({
       });
 
       const isLineLike = ['line', 'area', 'step'].includes(ser.type || 'bar');
-      const dashBtn = document.createElement('button');
-      dashBtn.type = 'button';
-      dashBtn.className = 'ed-chart-btn' + (ser.dashed ? ' active' : '');
-      dashBtn.style.cssText = 'padding:2px 6px; font-size:11px; display:' + (isLineLike ? 'inline-flex' : 'none');
-      dashBtn.textContent = '---';
-      dashBtn.title = 'Gestrichelte Linie';
-      dashBtn.addEventListener('click', () => {
-        ser.dashed = !ser.dashed;
-        dashBtn.classList.toggle('active', Boolean(ser.dashed));
+      const styleSel = document.createElement('select');
+      styleSel.className = 'ed-chart-sel';
+      styleSel.dataset.overlayLineStyle = String(sIdx);
+      styleSel.title = 'Linienstil (durchgezogen, gestrichelt, gepunktet, Strich-Punkt...)';
+      styleSel.style.cssText = 'width:auto; padding:2px 5px; font-size:11px; display:' + (isLineLike ? 'inline-flex' : 'none');
+      CHART_LINE_STYLES.forEach((st) => {
+        const o = document.createElement('option');
+        o.value = st.id;
+        o.textContent = `${st.short} ${st.name}`;
+        styleSel.appendChild(o);
+      });
+      styleSel.value = resolveLineStyle(ser);
+      styleSel.addEventListener('change', () => {
+        if (styleSel.value === 'solid') {
+          delete ser.lineStyle;
+          delete ser.dashed;
+        } else {
+          ser.lineStyle = styleSel.value;
+          if (styleSel.value === 'dashed') ser.dashed = true;
+          else delete ser.dashed;
+        }
+        renderPreviewSvg();
+      });
+
+      const widthSel = document.createElement('select');
+      widthSel.className = 'ed-chart-sel';
+      widthSel.dataset.overlayLineWidth = String(sIdx);
+      widthSel.title = 'Linienstärke';
+      widthSel.style.cssText = 'width:auto; padding:2px 4px; font-size:11px; display:' + (isLineLike ? 'inline-flex' : 'none');
+      [['2', '2px'], ['3.2', '3px'], ['5', '5px'], ['7', '7px']].forEach(([v, t]) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = t;
+        widthSel.appendChild(o);
+      });
+      const curW = Number(ser.w);
+      widthSel.value = Number.isFinite(curW) && curW > 0
+        ? (['2', '3.2', '5', '7'].find((v) => Math.abs(Number(v) - curW) < 0.5) || '3.2')
+        : '3.2';
+      widthSel.addEventListener('change', () => {
+        ser.w = Number(widthSel.value) || 3.2;
         renderPreviewSvg();
       });
 
@@ -788,7 +923,7 @@ export function openChartStudioOverlay({
         renderPreviewSvg();
       });
 
-      card.append(nameInp, typeSel, axisSel, colSel, dashBtn, smoothBtn, rmBtn);
+      card.append(nameInp, typeSel, axisSel, colSel, styleSel, widthSel, smoothBtn, rmBtn);
       listEl.appendChild(card);
     });
     comboLayerBox.appendChild(listEl);

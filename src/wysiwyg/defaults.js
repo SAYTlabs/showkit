@@ -7,8 +7,9 @@
 import { deepClone } from './history.js';
 import { resolveCardsColumns } from '../components.js';
 import { THEME_PATTERNS, THEME_FONT_PRESETS, THEME_DEFAULTS } from '../style.js';
+import { CHART_LINE_STYLES, resolveLineStyle } from '../charts.js';
 
-export { THEME_PATTERNS, THEME_FONT_PRESETS };
+export { THEME_PATTERNS, THEME_FONT_PRESETS, CHART_LINE_STYLES, resolveLineStyle };
 
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 540;
@@ -836,6 +837,10 @@ export function adaptChartConfig(oldKind, oldCfg, newKind) {
         type: newKind === 'combo' ? 'line' : undefined,
         axis: newKind === 'combo' ? 'right' : undefined,
         color: oldCfg.line.color || '#fbbf24',
+        lineStyle: oldCfg.line.lineStyle,
+        dashed: oldCfg.line.dashed,
+        smooth: oldCfg.line.smooth,
+        w: oldCfg.line.w,
         showVals: true,
         values: deepClone(oldCfg.line.values || [])
       });
