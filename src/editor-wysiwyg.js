@@ -67,7 +67,14 @@ import {
 import { createPreviewController, getGlobalSlideIndex, renderSlideMiniPreview } from './wysiwyg/preview.js';
 import { START_SCREEN_CSS, createStartScreenController } from './wysiwyg/startscreen.js';
 import { parseMarkdownToSpec, parseImportSource, detectImportFormat } from './wysiwyg/markdown-import.js';
-import { findInDeckSpec, replaceInDeckSpec, filterCommandActions } from './wysiwyg/command-tools.js';
+import {
+  findInDeckSpec,
+  replaceInDeckSpec,
+  filterCommandActions,
+  computeContrastRatio,
+  lintDeckSpec,
+  applyLintAutoFix
+} from './wysiwyg/command-tools.js';
 
 export {
   STAGE_WIDTH,
@@ -114,7 +121,10 @@ export {
   createPastedModule,
   alignModuleBounds,
   computeEqualSpacingSnap,
-  reorderModuleZ
+  reorderModuleZ,
+  computeContrastRatio,
+  lintDeckSpec,
+  applyLintAutoFix
 };
 
 const EDITOR_CSS = `
@@ -1306,6 +1316,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <button type="button" id="btn-cmd-palette" class="ed-btn" title="Befehlspalette öffnen (Ctrl/Cmd+K)">⌘K Befehle</button>
         <button type="button" id="btn-find-replace" class="ed-btn" title="Suchen &amp; Ersetzen im gesamten Deck (Ctrl/Cmd+Shift+F)">🔍 Suchen</button>
         <button type="button" id="btn-import-md" class="ed-btn" title="JSON, Markdown (.md), CSV/TSV oder ShowKit HTML importieren">📥 Import</button>
+        <button type="button" id="btn-deck-lint" class="ed-btn" title="Pre-Flight Deck-Check (Layout, Kontrast, Lesbarkeit, Platzhalter)">✓ Deck-Check</button>
         <div class="ed-spacer"></div>
         <button type="button" id="btn-grid" class="ed-btn active" title="Raster anzeigen (G)">Raster</button>
         <button type="button" id="btn-snap" class="ed-btn active" title="Einrasten (S)">Snap</button>
@@ -1379,6 +1390,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     <div id="cmd-palette-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="find-replace-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="md-import-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
+    <div id="deck-lint-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
   `;
 
   document.body.innerHTML = '';
@@ -1434,6 +1446,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const cmdPaletteModalEl = root.querySelector('#cmd-palette-modal');
   const findReplaceModalEl = root.querySelector('#find-replace-modal');
   const mdImportModalEl = root.querySelector('#md-import-modal');
+  const deckLintModalEl = root.querySelector('#deck-lint-modal');
   const btnAutoSave = root.querySelector('#btn-autosave');
 
   function updateDeckBadge(meta = deckMeta) {
@@ -3437,6 +3450,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     closeCommandPaletteModal();
     closeFindReplaceModal();
     closeMdImportModal();
+    closeDeckLintModal();
   }
 
   function isAnyDialogOpen() {
@@ -3447,7 +3461,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       helpModalEl?.classList.contains('open') ||
       cmdPaletteModalEl?.classList.contains('open') ||
       findReplaceModalEl?.classList.contains('open') ||
-      mdImportModalEl?.classList.contains('open')
+      mdImportModalEl?.classList.contains('open') ||
+      deckLintModalEl?.classList.contains('open')
     );
   }
 
@@ -3455,6 +3470,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   root.querySelector('#btn-cmd-palette')?.addEventListener('click', () => openCommandPaletteModal());
   root.querySelector('#btn-find-replace')?.addEventListener('click', () => openFindReplaceModal());
   root.querySelector('#btn-import-md')?.addEventListener('click', () => openMdImportModal());
+  root.querySelector('#btn-deck-lint')?.addEventListener('click', () => openDeckLintModal());
 
   function applyLoadedSpec(nextRawSpec, opts = {}) {
     const resetPosition = !!(opts && opts.resetPosition);
@@ -4515,6 +4531,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         run: () => { inspectorTab = 'deck'; refreshInspectorPanel(); }
       },
       { id: 'act:find', category: 'Aktion', title: 'Suchen & Ersetzen im gesamten Deck (Cmd+Shift+F)', keywords: 'find replace suchen ersetzen', run: () => openFindReplaceModal() },
+      { id: 'act:deck-lint', category: 'Qualität', title: 'Deck-Check starten (Layout, Kontrast, Lesbarkeit, Platzhalter)', keywords: 'lint check pruefen kontrast overflow qualitaet preflight', run: () => openDeckLintModal() },
       { id: 'act:md-import', category: 'Import', title: 'Importieren: JSON, Markdown, CSV oder HTML (Auto-Erkennung)', keywords: 'import json markdown md csv tsv html deck', run: () => openMdImportModal('auto') },
       { id: 'act:json-import', category: 'Import', title: 'JSON importieren (Deck-Spec, Thema, Folien oder Daten)', keywords: 'json spec deck folie daten import', run: () => openMdImportModal('json') },
       { id: 'act:csv-import', category: 'Import', title: 'CSV / Excel-Tabelle als Daten-Folie importieren', keywords: 'csv tsv excel tabelle diagramm import', run: () => openMdImportModal('csv') },
@@ -5086,6 +5103,232 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     mdImportModalEl.setAttribute('aria-hidden', 'false');
     updateSummary();
     textarea.focus();
+  }
+
+  function closeDeckLintModal() {
+    if (!deckLintModalEl) return;
+    deckLintModalEl.classList.remove('open');
+    deckLintModalEl.setAttribute('aria-hidden', 'true');
+    deckLintModalEl.innerHTML = '';
+  }
+
+  function openDeckLintModal() {
+    if (!deckLintModalEl) return;
+    closePopups();
+    closeAllDialogs();
+    syncCanvasToSpec();
+
+    let activeFilter = 'all';
+    const modal = document.createElement('div');
+    modal.className = 'ed-dialog-modal ed-lint-modal';
+    modal.style.maxWidth = '720px';
+    modal.style.width = '92vw';
+
+    const head = document.createElement('div');
+    head.className = 'ed-dialog-head';
+    const titleEl = document.createElement('h3');
+    titleEl.textContent = 'Pre-Flight Deck-Check';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'ed-btn ed-btn-xs';
+    closeBtn.textContent = '× Schließen';
+    closeBtn.addEventListener('click', closeDeckLintModal);
+    head.append(titleEl, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'ed-dialog-body';
+    body.style.cssText = 'display:flex; flex-direction:column; gap:10px; max-height:72vh; overflow:hidden;';
+
+    const topBar = document.createElement('div');
+    topBar.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;';
+    const scorePill = document.createElement('span');
+    scorePill.id = 'ed-lint-score';
+    scorePill.style.cssText = 'font-weight:700; font-size:13px; padding:4px 10px; border-radius:999px; background:#0f172a; border:1px solid #334155;';
+
+    const filterRow = document.createElement('div');
+    filterRow.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:5px;';
+    const fixAllBtn = document.createElement('button');
+    fixAllBtn.type = 'button';
+    fixAllBtn.id = 'btn-lint-fix-all';
+    fixAllBtn.className = 'ed-btn ed-btn-xs ed-primary';
+
+    topBar.append(scorePill, filterRow, fixAllBtn);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'ed-lint-list';
+    listEl.style.cssText = 'display:flex; flex-direction:column; gap:7px; overflow-y:auto; padding-right:2px;';
+
+    const renderLint = () => {
+      syncCanvasToSpec();
+      const report = lintDeckSpec(spec, {
+        defaultBg: THEME_DEFAULTS.bg,
+        defaultTxt: THEME_DEFAULTS.txt
+      });
+      const { issues, summary } = report;
+      const scoreColor = summary.score >= 90 ? '#34d399' : (summary.score >= 70 ? '#fbbf24' : '#f87171');
+      scorePill.style.color = scoreColor;
+      scorePill.style.borderColor = scoreColor;
+      scorePill.textContent = summary.total === 0
+        ? '100 / 100 · Bereit für den Vortrag ✓'
+        : `Score: ${summary.score} / 100 (${summary.errors} Fehler · ${summary.warnings} Warnungen · ${summary.infos} Hinweise)`;
+
+      filterRow.innerHTML = '';
+      [
+        ['all', `Alle (${summary.total})`],
+        ['error', `Fehler (${summary.errors})`],
+        ['warn', `Warnungen (${summary.warnings})`],
+        ['info', `Hinweise (${summary.infos})`]
+      ].forEach(([fid, flbl]) => {
+        const fb = document.createElement('button');
+        fb.type = 'button';
+        fb.className = 'ed-btn ed-btn-xs' + (activeFilter === fid ? ' active' : '');
+        fb.dataset.lintFilter = fid;
+        fb.textContent = flbl;
+        fb.addEventListener('click', () => {
+          activeFilter = fid;
+          renderLint();
+        });
+        filterRow.appendChild(fb);
+      });
+
+      if (summary.fixable > 0) {
+        fixAllBtn.style.display = '';
+        fixAllBtn.textContent = `Alle Auto-Fixes (${summary.fixable})`;
+        fixAllBtn.onclick = () => {
+          let fixedCount = 0;
+          runDeckUndoable('Deck-Check Auto-Fixes', () => {
+            issues.filter((it) => it.fixable).forEach((it) => {
+              if (applyLintAutoFix(spec, it)) fixedCount++;
+            });
+          });
+          if (fixedCount > 0) {
+            selectSlide(curTopic, curSlide);
+            setDirty(true);
+            refreshOutlinePanel();
+            refreshInspectorPanel();
+            previewCtrl.refresh();
+            showToast(`${fixedCount} Problem(e) automatisch behoben ✓`);
+            renderLint();
+          }
+        };
+      } else {
+        fixAllBtn.style.display = 'none';
+      }
+
+      listEl.innerHTML = '';
+      const visible = activeFilter === 'all' ? issues : issues.filter((it) => it.severity === activeFilter);
+      if (!visible.length) {
+        const okBox = document.createElement('div');
+        okBox.style.cssText = 'padding:20px; text-align:center; border-radius:8px; background:#0b1222; border:1px solid #1e293b; color:#34d399; font-size:13px;';
+        okBox.textContent = summary.total === 0
+          ? 'Keine Auffälligkeiten gefunden. Alle Folien, Kontraste und Positionen sehen sauber aus!'
+          : 'Keine Einträge in dieser Kategorie.';
+        listEl.appendChild(okBox);
+        return;
+      }
+
+      const sevMeta = {
+        error: { label: 'FEHLER', bg: 'rgba(248,113,113,0.16)', fg: '#f87171', border: '#f87171' },
+        warn: { label: 'WARNUNG', bg: 'rgba(251,191,36,0.14)', fg: '#fbbf24', border: '#fbbf24' },
+        info: { label: 'HINWEIS', bg: 'rgba(56,189,248,0.14)', fg: '#38bdf8', border: '#38bdf8' }
+      };
+
+      visible.forEach((it) => {
+        const sm = sevMeta[it.severity] || sevMeta.info;
+        const card = document.createElement('div');
+        card.className = 'ed-lint-item';
+        card.dataset.lintCode = it.code;
+        card.style.cssText = 'display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding:9px 11px; border-radius:8px; background:#0b1222; border:1px solid #22304d;';
+
+        const leftCol = document.createElement('div');
+        leftCol.style.cssText = 'display:flex; flex-direction:column; gap:4px; min-width:0; flex:1;';
+        const metaRow = document.createElement('div');
+        metaRow.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+        const badge = document.createElement('span');
+        badge.style.cssText = `font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px; background:${sm.bg}; color:${sm.fg}; border:1px solid ${sm.border};`;
+        badge.textContent = sm.label;
+        const loc = document.createElement('span');
+        loc.style.cssText = 'font-size:12px; font-weight:600; color:#e2e8f0;';
+        loc.textContent = it.topicIdx >= 0 ? `Folie "${it.slideTitle}"` : it.slideTitle;
+        metaRow.append(badge, loc);
+
+        const msg = document.createElement('div');
+        msg.style.cssText = 'font-size:12px; color:#cbd5e1; line-height:1.4;';
+        msg.textContent = it.message;
+        leftCol.append(metaRow, msg);
+
+        const btnCol = document.createElement('div');
+        btnCol.style.cssText = 'display:flex; align-items:center; gap:5px; flex-shrink:0;';
+
+        if (it.fixable) {
+          const fixBtn = document.createElement('button');
+          fixBtn.type = 'button';
+          fixBtn.className = 'ed-btn ed-btn-xs ed-primary';
+          fixBtn.textContent = 'Auto-Fix';
+          fixBtn.addEventListener('click', () => {
+            let ok = false;
+            runDeckUndoable('Deck-Check Auto-Fix', () => {
+              ok = applyLintAutoFix(spec, it);
+            });
+            if (ok) {
+              selectSlide(curTopic, curSlide);
+              setDirty(true);
+              refreshOutlinePanel();
+              refreshInspectorPanel();
+              previewCtrl.refresh();
+              showToast('Problem behoben ✓');
+              renderLint();
+            }
+          });
+          btnCol.appendChild(fixBtn);
+        }
+
+        if (it.topicIdx >= 0 && it.slideIdx >= 0) {
+          const jumpBtn = document.createElement('button');
+          jumpBtn.type = 'button';
+          jumpBtn.className = 'ed-btn ed-btn-xs';
+          jumpBtn.textContent = 'Zur Folie →';
+          jumpBtn.addEventListener('click', () => {
+            closeDeckLintModal();
+            selectSlide(it.topicIdx, it.slideIdx);
+            if (it.modIdx >= 0) {
+              const objs = canvasCtrl.getObjects();
+              if (objs[it.modIdx]) {
+                inspectorTab = 'module';
+                canvasCtrl.selectModuleById(objs[it.modIdx].id);
+              }
+            }
+          });
+          btnCol.appendChild(jumpBtn);
+        } else if (it.code === 'theme-contrast') {
+          const thBtn = document.createElement('button');
+          thBtn.type = 'button';
+          thBtn.className = 'ed-btn ed-btn-xs';
+          thBtn.textContent = 'Theme prüfen →';
+          thBtn.addEventListener('click', () => {
+            closeDeckLintModal();
+            inspectorTab = 'deck';
+            refreshInspectorPanel();
+          });
+          btnCol.appendChild(thBtn);
+        }
+
+        card.append(leftCol, btnCol);
+        listEl.appendChild(card);
+      });
+    };
+
+    body.append(topBar, listEl);
+    modal.append(head, body);
+    modal.addEventListener('click', (e) => e.stopPropagation());
+    deckLintModalEl.innerHTML = '';
+    deckLintModalEl.appendChild(modal);
+    deckLintModalEl.onclick = (e) => {
+      if (e.target === deckLintModalEl) closeDeckLintModal();
+    };
+    deckLintModalEl.classList.add('open');
+    deckLintModalEl.setAttribute('aria-hidden', 'false');
+    renderLint();
   }
 
   document.addEventListener('click', (e) => {

@@ -47,7 +47,14 @@ import {
   detectImportFormat,
   parseImportSource
 } from '../src/wysiwyg/markdown-import.js';
-import { findInDeckSpec, replaceInDeckSpec, filterCommandActions } from '../src/wysiwyg/command-tools.js';
+import {
+  findInDeckSpec,
+  replaceInDeckSpec,
+  filterCommandActions,
+  computeContrastRatio,
+  lintDeckSpec,
+  applyLintAutoFix
+} from '../src/wysiwyg/command-tools.js';
 
 import {
   createHistoryState as histCreate,
@@ -612,6 +619,42 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && merged.cfg.series[0].color !== merged.cfg.series[1].color
     && overlaySrc.includes('renderComboLayerSection')
     && overlaySrc.includes('overlayAddLayer'));
+
+  // Phase 5: Pre-Flight Deck-Check / Linter (Kontrast, Overflow, Overlap, Small-Font, Platzhalter & Auto-Fix)
+  const bwRatio = computeContrastRatio('#000000', '#ffffff');
+  const lowRatio = computeContrastRatio('#222222', '#111111');
+  const testLintSpec = {
+    theme: { bg: '#070d1a', txt: '#e6edf7' },
+    topics: [{
+      name: 'Audit',
+      slides: [{
+        title: 'Problematische Folie',
+        modules: [
+          { type: 'paragraph', text: 'TODO Text hier', fontSize: 11, color: '#111827', _editor: { x: 800, y: 100, w: 300, h: 120 } },
+          { type: 'heading', text: 'Ueberlappt', _editor: { x: 820, y: 110, w: 200, h: 100 } },
+          { type: 'image', src: '', _editor: { x: 40, y: 300, w: 200, h: 120 } }
+        ]
+      }]
+    }]
+  };
+  const lintBefore = lintDeckSpec(testLintSpec);
+  const codesBefore = new Set(lintBefore.issues.map((i) => i.code));
+  const fixableBefore = lintBefore.issues.filter((i) => i.fixable);
+  fixableBefore.forEach((it) => applyLintAutoFix(testLintSpec, it));
+  const lintAfter = lintDeckSpec(testLintSpec);
+  const codesAfter = new Set(lintAfter.issues.map((i) => i.code));
+  A('Pre-Flight Deck-Check erkennt Kontrast, Overflow, Overlap, kleine Schrift, leeres Bild & Platzhalter und fixt Auto-Fixes',
+    bwRatio === 21 && lowRatio !== null && lowRatio < 1.5
+    && codesBefore.has('stage-overflow')
+    && codesBefore.has('module-overlap')
+    && codesBefore.has('low-contrast')
+    && codesBefore.has('small-font')
+    && codesBefore.has('missing-media')
+    && codesBefore.has('placeholder-text')
+    && fixableBefore.length >= 2
+    && !codesAfter.has('stage-overflow')
+    && !codesAfter.has('small-font')
+    && lintAfter.summary.score > lintBefore.summary.score);
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

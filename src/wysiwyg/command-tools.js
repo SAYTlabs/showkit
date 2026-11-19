@@ -209,3 +209,335 @@ export function filterCommandActions(items, query) {
   scored.sort((a, b) => b.score - a.score);
   return scored.map((s) => s.item);
 }
+
+/* =========================================================================
+ * Pre-Flight Deck-Check / Linter (Layout, Kontrast, Lesbarkeit, Inhalte)
+ * ========================================================================= */
+
+const STAGE_W = 960;
+const STAGE_H = 540;
+const OVERLAP_IGNORE_KINDS = new Set(['divider', 'spacer', 'shape']);
+const LARGE_TEXT_KINDS = new Set(['heading', 'kpiCards', 'quote']);
+const PLACEHOLDER_RE = /\b(lorem\s+ipsum|todo|tbd|fixme|platzhalter|dummy|xxx)\b/i;
+
+function parseHexToRgb(raw) {
+  if (typeof raw !== 'string') return null;
+  let hex = raw.trim();
+  if (!hex.startsWith('#')) return null;
+  hex = hex.slice(1);
+  if (hex.length === 3) {
+    hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
+  return {
+    r: parseInt(hex.slice(0, 2), 16),
+    g: parseInt(hex.slice(2, 4), 16),
+    b: parseInt(hex.slice(4, 6), 16)
+  };
+}
+
+function relativeLuminance(rgb) {
+  const ch = [rgb.r, rgb.g, rgb.b].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+/**
+ * Berechnet die WCAG-2.1-Kontrastrate (1..21) zwischen zwei Hex-Farben.
+ * Gibt null zurueck, wenn eine Farbe kein gueltiger Hex-Wert ist.
+ * @param {string} fg
+ * @param {string} bg
+ * @returns {number|null}
+ */
+export function computeContrastRatio(fg, bg) {
+  const c1 = parseHexToRgb(fg);
+  const c2 = parseHexToRgb(bg);
+  if (!c1 || !c2) return null;
+  const l1 = relativeLuminance(c1);
+  const l2 = relativeLuminance(c2);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+}
+
+function extractModulePlainText(m) {
+  if (!m || typeof m !== 'object') return '';
+  const parts = [];
+  ['title', 'text', 'html', 'author', 'role', 'leftTitle', 'rightTitle', 'caption', 'alt'].forEach((k) => {
+    if (typeof m[k] === 'string' && m[k]) parts.push(m[k]);
+  });
+  if (Array.isArray(m.items)) {
+    m.items.forEach((it) => {
+      if (typeof it === 'string') parts.push(it);
+      else if (it && typeof it === 'object') {
+        if (it.label) parts.push(String(it.label));
+        if (it.title) parts.push(String(it.title));
+        if (it.sub) parts.push(String(it.sub));
+      }
+    });
+  }
+  if (Array.isArray(m.leftItems)) parts.push(...m.leftItems.map(String));
+  if (Array.isArray(m.rightItems)) parts.push(...m.rightItems.map(String));
+  return parts.join(' ').replace(/<[^>]+>/g, ' ').trim();
+}
+
+/**
+ * Fuehrt einen Pre-Flight Qualitaets-Check fuer das gesamte Deck aus.
+ * @param {Object} spec
+ * @param {{ defaultBg?: string, defaultTxt?: string }} [opts]
+ * @returns {{ issues: Array<Object>, summary: { errors: number, warnings: number, infos: number, total: number, fixable: number, score: number } }}
+ */
+export function lintDeckSpec(spec, opts = {}) {
+  const issues = [];
+  let seq = 0;
+  const pushIssue = (entry) => {
+    seq += 1;
+    issues.push({ id: `lint-${seq}`, ...entry });
+  };
+
+  const theme = spec?.theme || {};
+  const bgHex = theme.bg || opts.defaultBg || '#070d1a';
+  const txtHex = theme.txt || theme.ink || opts.defaultTxt || '#e6edf7';
+  const themeRatio = computeContrastRatio(txtHex, bgHex);
+  if (themeRatio !== null && themeRatio < 4.5) {
+    pushIssue({
+      severity: themeRatio < 3 ? 'error' : 'warn',
+      code: 'theme-contrast',
+      topicIdx: -1,
+      slideIdx: -1,
+      slideTitle: 'Deck-Theme',
+      modIdx: -1,
+      modType: 'theme',
+      fixable: false,
+      message: `Geringer Theme-Kontrast (${themeRatio}:1 zwischen Text ${txtHex} und Hintergrund ${bgHex}, empfohlen >= 4.5:1).`
+    });
+  }
+
+  const topics = Array.isArray(spec?.topics) ? spec.topics : [];
+  topics.forEach((t, ti) => {
+    const slides = Array.isArray(t?.slides) ? t.slides : [];
+    slides.forEach((sl, si) => {
+      const slideTitle = sl?.title || `Folie ${si + 1}`;
+      const mods = Array.isArray(sl?.modules) ? sl.modules : [];
+
+      if (PLACEHOLDER_RE.test(String(sl?.title || ''))) {
+        pushIssue({
+          severity: 'warn',
+          code: 'placeholder-text',
+          topicIdx: ti,
+          slideIdx: si,
+          slideTitle,
+          modIdx: -1,
+          modType: 'slide',
+          fixable: false,
+          message: `Folientitel enthält Platzhalter-Begriff ("${slideTitle}").`
+        });
+      }
+
+      if (mods.length === 0 && !sl?.centered) {
+        pushIssue({
+          severity: 'info',
+          code: 'empty-slide',
+          topicIdx: ti,
+          slideIdx: si,
+          slideTitle,
+          modIdx: -1,
+          modType: 'slide',
+          fixable: false,
+          message: 'Folie enthält noch keine Module.'
+        });
+      }
+
+      const positioned = [];
+      mods.forEach((m, mi) => {
+        if (!m || typeof m !== 'object') return;
+        const mType = m.type || 'modul';
+        const ed = m._editor;
+        if (ed && typeof ed.x === 'number' && typeof ed.y === 'number') {
+          const w = typeof ed.w === 'number' && ed.w > 0 ? ed.w : 240;
+          const h = typeof ed.h === 'number' && ed.h > 0 ? ed.h : 100;
+          const overLeft = ed.x < 0;
+          const overTop = ed.y < 0;
+          const overRight = ed.x + w > STAGE_W + 4;
+          const overBottom = ed.y + h > STAGE_H + 4;
+          if (overLeft || overTop || overRight || overBottom) {
+            pushIssue({
+              severity: 'error',
+              code: 'stage-overflow',
+              topicIdx: ti,
+              slideIdx: si,
+              slideTitle,
+              modIdx: mi,
+              modType: mType,
+              fixable: true,
+              message: `Modul #${mi + 1} (${mType}) ragt über die 960×540-Bühne hinaus (x=${Math.round(ed.x)}, y=${Math.round(ed.y)}, ${Math.round(w)}×${Math.round(h)}).`
+            });
+          }
+          if (!OVERLAP_IGNORE_KINDS.has(mType)) {
+            positioned.push({ mi, mType, x: ed.x, y: ed.y, w, h });
+          }
+        }
+
+        if (typeof m.color === 'string' && m.color.trim().startsWith('#')) {
+          const ratio = computeContrastRatio(m.color, bgHex);
+          const minReq = LARGE_TEXT_KINDS.has(mType) ? 3.0 : 4.5;
+          if (ratio !== null && ratio < minReq) {
+            pushIssue({
+              severity: ratio < 2.2 ? 'error' : 'warn',
+              code: 'low-contrast',
+              topicIdx: ti,
+              slideIdx: si,
+              slideTitle,
+              modIdx: mi,
+              modType: mType,
+              fixable: false,
+              message: `Niedriger Kontrast bei Modul #${mi + 1} (${mType}): ${ratio}:1 gegen Hintergrund ${bgHex} (empfohlen >= ${minReq}:1).`
+            });
+          }
+        }
+
+        if (typeof m.fontSize === 'number' && isFinite(m.fontSize) && m.fontSize > 0 && m.fontSize < 14) {
+          pushIssue({
+            severity: 'warn',
+            code: 'small-font',
+            topicIdx: ti,
+            slideIdx: si,
+            slideTitle,
+            modIdx: mi,
+            modType: mType,
+            fixable: true,
+            message: `Kleine Schriftgröße (${m.fontSize} px) in Modul #${mi + 1} (${mType}) - für Beamer werden >= 14 px empfohlen.`
+          });
+        }
+
+        if (mType === 'list' && Array.isArray(m.items) && m.items.length > 7) {
+          pushIssue({
+            severity: 'info',
+            code: 'dense-list',
+            topicIdx: ti,
+            slideIdx: si,
+            slideTitle,
+            modIdx: mi,
+            modType: mType,
+            fixable: false,
+            message: `Liste in Modul #${mi + 1} hat ${m.items.length} Punkte (empfohlen max. 7 für schnelle Lesbarkeit).`
+          });
+        }
+
+        if (mType === 'image') {
+          if (!m.src || !String(m.src).trim()) {
+            pushIssue({
+              severity: 'error',
+              code: 'missing-media',
+              topicIdx: ti,
+              slideIdx: si,
+              slideTitle,
+              modIdx: mi,
+              modType: mType,
+              fixable: false,
+              message: `Bild-Modul #${mi + 1} hat noch keine Bildquelle (src).`
+            });
+          } else if (!m.alt || !String(m.alt).trim()) {
+            pushIssue({
+              severity: 'info',
+              code: 'missing-alt',
+              topicIdx: ti,
+              slideIdx: si,
+              slideTitle,
+              modIdx: mi,
+              modType: mType,
+              fixable: false,
+              message: `Bild-Modul #${mi + 1} hat keinen Alternativtext (alt).`
+            });
+          }
+        }
+
+        const plain = extractModulePlainText(m);
+        if (plain && PLACEHOLDER_RE.test(plain)) {
+          const match = PLACEHOLDER_RE.exec(plain);
+          pushIssue({
+            severity: 'warn',
+            code: 'placeholder-text',
+            topicIdx: ti,
+            slideIdx: si,
+            slideTitle,
+            modIdx: mi,
+            modType: mType,
+            fixable: false,
+            message: `Möglicher Platzhalter ("${match ? match[0] : 'TODO'}") in Modul #${mi + 1} (${mType}).`
+          });
+        }
+      });
+
+      // Ueberlappungs-Check zwischen positionierten Modulen derselben Folie
+      for (let i = 0; i < positioned.length; i++) {
+        for (let j = i + 1; j < positioned.length; j++) {
+          const a = positioned[i];
+          const b = positioned[j];
+          const ox = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+          const oy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+          const interArea = ox * oy;
+          if (interArea <= 0) continue;
+          const minArea = Math.min(a.w * a.h, b.w * b.h);
+          const ratio = minArea > 0 ? interArea / minArea : 0;
+          if (ratio > 0.18) {
+            pushIssue({
+              severity: 'warn',
+              code: 'module-overlap',
+              topicIdx: ti,
+              slideIdx: si,
+              slideTitle,
+              modIdx: b.mi,
+              modType: b.mType,
+              fixable: false,
+              message: `Modul #${a.mi + 1} (${a.mType}) und #${b.mi + 1} (${b.mType}) überlappen sich zu ${Math.round(ratio * 100)} %.`
+            });
+          }
+        }
+      }
+    });
+  });
+
+  const errors = issues.filter((i) => i.severity === 'error').length;
+  const warnings = issues.filter((i) => i.severity === 'warn').length;
+  const infos = issues.filter((i) => i.severity === 'info').length;
+  const fixable = issues.filter((i) => i.fixable).length;
+  const penalty = errors * 15 + warnings * 6 + infos * 2;
+  const score = Math.max(0, 100 - penalty);
+  return {
+    issues,
+    summary: { errors, warnings, infos, total: issues.length, fixable, score }
+  };
+}
+
+/**
+ * Wendet einen sicheren Auto-Fix fuer ein Linter-Problem direkt auf `spec` an.
+ * @param {Object} spec
+ * @param {Object} issue
+ * @returns {boolean} true wenn eine Aenderung durchgefuehrt wurde
+ */
+export function applyLintAutoFix(spec, issue) {
+  if (!spec || !issue || !issue.fixable) return false;
+  const mod = spec.topics?.[issue.topicIdx]?.slides?.[issue.slideIdx]?.modules?.[issue.modIdx];
+  if (!mod || typeof mod !== 'object') return false;
+
+  if (issue.code === 'stage-overflow' && mod._editor) {
+    const ed = mod._editor;
+    const w = Math.min(STAGE_W - 40, Math.max(40, Math.round(ed.w ?? 240)));
+    const h = Math.min(STAGE_H - 72, Math.max(28, Math.round(ed.h ?? 100)));
+    ed.w = w;
+    ed.h = h;
+    ed.x = Math.max(20, Math.min(STAGE_W - w - 20, Math.round(ed.x ?? 20)));
+    ed.y = Math.max(54, Math.min(STAGE_H - h - 18, Math.round(ed.y ?? 54)));
+    return true;
+  }
+
+  if (issue.code === 'small-font') {
+    mod.fontSize = 14;
+    return true;
+  }
+
+  return false;
+}
