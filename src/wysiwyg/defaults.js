@@ -6,9 +6,9 @@
 
 import { deepClone } from './history.js';
 import { resolveCardsColumns } from '../components.js';
-import { THEME_PATTERNS, THEME_DEFAULTS } from '../style.js';
+import { THEME_PATTERNS, THEME_FONT_PRESETS, THEME_DEFAULTS } from '../style.js';
 
-export { THEME_PATTERNS };
+export { THEME_PATTERNS, THEME_FONT_PRESETS };
 
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 540;

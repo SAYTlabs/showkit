@@ -34,6 +34,57 @@ export const THEME_PATTERNS = [
   { id: 'glow', name: 'Soft-Glow', description: 'Weicher radialer Schein in Akzentfarbe' }
 ];
 
+export const THEME_FONT_PRESETS = [
+  {
+    id: 'modern',
+    name: 'Modern Sans',
+    description: 'Klare System-Grotesk fuer moderne Business- und Tech-Decks',
+    heading: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    body: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+  },
+  {
+    id: 'editorial',
+    name: 'Editorial (Serif + Sans)',
+    description: 'Ausdrucksstarke Serif-Ueberschriften kombiniert mit ruhigem Sans-Fliesstext',
+    heading: 'Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, serif',
+    body: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+  },
+  {
+    id: 'geometric',
+    name: 'Geometric',
+    description: 'Geometrische Agentur-Typografie mit klaren Proportionen',
+    heading: '"Avenir Next", Avenir, "Century Gothic", Futura, system-ui, sans-serif',
+    body: '"Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+  },
+  {
+    id: 'tech',
+    name: 'Tech & Mono',
+    description: 'Technische Monospace-Headlines fuer Engineering- und Produkt-Pitches',
+    heading: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    body: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+  },
+  {
+    id: 'humanist',
+    name: 'Humanist',
+    description: 'Warme, sehr gut lesbare Praesentations-Typografie',
+    heading: '"Gill Sans", Optima, "Segoe UI", system-ui, sans-serif',
+    body: '"Segoe UI", Optima, "Helvetica Neue", Arial, sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+  },
+  {
+    id: 'classic',
+    name: 'Classic Serif',
+    description: 'Zeitlose Buch- und Keynote-Typografie fuer Vortraege und Essays',
+    heading: '"Palatino Linotype", Palatino, Georgia, serif',
+    body: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+  }
+];
+
 const rootVars = Object.keys(THEME_DEFAULTS)
   .map((k) => '--' + k + ': ' + THEME_DEFAULTS[k] + ';')
   .join('\n  ');
@@ -47,6 +98,9 @@ const rootVars = Object.keys(THEME_DEFAULTS)
 export const BASE_CSS = `
 :root {
   ${rootVars}
+  --font-heading: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 * { box-sizing: border-box }
@@ -57,7 +111,9 @@ html, body {
   overflow: hidden;
   background: var(--bg);
   color: var(--txt);
-  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -73,6 +129,7 @@ html, body {
   visibility: hidden; opacity: 0;
   transform: translateX(60px);
   contain: layout paint;
+  font-family: var(--font-body);
 }
 .slide::before {
   content: '';
@@ -141,7 +198,8 @@ html, body {
 .title-slide .topic-tag { opacity: .45; font-size: 10.5px; letter-spacing: .14em }
 .slide[data-topic-tag-mode="titleOnly"] .topic-prefix { display: none }
 .slide[data-topic-tag-mode="hidden"] .topic-tag { display: none }
-.slide h1 { font-size: 30px; line-height: 1.2; margin: 0 0 18px; font-weight: 650 }
+.slide h1 { font-family: var(--font-heading); font-size: 30px; line-height: 1.2; margin: 0 0 18px; font-weight: 650 }
+.slide h2, .slide h3, .slide .mod-heading, .slide .quote-text, .slide .kpi-val { font-family: var(--font-heading) }
 
 .title-slide { justify-content: center; text-align: center }
 .title-slide .slide-fit { align-items: center; justify-content: center }
@@ -1786,9 +1844,19 @@ const THEME_ALIASES = {
 };
 
 const THEME_PATTERN_IDS = new Set(THEME_PATTERNS.map((p) => p.id));
+const THEME_FONT_PRESET_MAP = new Map(THEME_FONT_PRESETS.map((f) => [f.id, f]));
+
+function normalizeFontStack(raw, fallback) {
+  const s = String(raw || '').trim();
+  if (!s) return fallback;
+  if (s.includes(',')) return s;
+  const quoted = /\s/.test(s) && !/^["'].*["']$/.test(s) ? `"${s.replace(/"/g, '')}"` : s;
+  return `${quoted}, ${fallback}`;
+}
 
 /**
- * Wendet Theme-Overrides als CSS-Custom-Properties sowie Hintergrund-Struktur (Pattern) auf ein Element an.
+ * Wendet Theme-Overrides als CSS-Custom-Properties sowie Hintergrund-Struktur (Pattern)
+ * und Typografie (Font-Preset / Custom-Fonts) auf ein Element an.
  * @param {HTMLElement} root Ziel-Element (.Show-Root)
  * @param {Record<string, any>|null|undefined} theme Mapping Custom-Prop-Name -> Wert
  */
@@ -1816,5 +1884,21 @@ export function applyTheme(root, theme) {
     root.style.setProperty('--pattern-size', clampedSize + 'px');
   } else if (typeof root.style.removeProperty === 'function') {
     root.style.removeProperty('--pattern-size');
+  }
+  const preset = (typeof theme.fontPreset === 'string' && THEME_FONT_PRESET_MAP.get(theme.fontPreset))
+    || THEME_FONT_PRESET_MAP.get('modern');
+  const hasCustomHeading = typeof theme.fontHeading === 'string' && theme.fontHeading.trim().length > 0;
+  const hasCustomBody = typeof theme.fontBody === 'string' && theme.fontBody.trim().length > 0;
+  if (preset || hasCustomHeading || hasCustomBody) {
+    const headingStack = hasCustomHeading
+      ? normalizeFontStack(theme.fontHeading, preset.heading)
+      : preset.heading;
+    const bodyStack = hasCustomBody
+      ? normalizeFontStack(theme.fontBody, preset.body)
+      : preset.body;
+    root.style.setProperty('--font-heading', headingStack);
+    root.style.setProperty('--font-body', bodyStack);
+    root.style.setProperty('--font-mono', preset.mono);
+    if (root.dataset) root.dataset.fontPreset = preset.id;
   }
 }

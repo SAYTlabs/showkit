@@ -27,6 +27,7 @@ import {
   createSlideFromTemplate,
   DECK_THEMES,
   THEME_PATTERNS,
+  THEME_FONT_PRESETS,
   getAllDeckThemes,
   findDeckThemeById,
   addCustomTheme,
@@ -84,6 +85,7 @@ export {
   createSlideFromTemplate,
   DECK_THEMES,
   THEME_PATTERNS,
+  THEME_FONT_PRESETS,
   getAllDeckThemes,
   findDeckThemeById,
   addCustomTheme,
@@ -501,6 +503,12 @@ const EDITOR_CSS = `
     display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
   }
   .ed-color-controls { display: flex; align-items: center; gap: 5px; }
+  .ed-font-preview {
+    background: #0b1222; border: 1px solid #22304d; border-radius: 8px;
+    padding: 9px 11px; margin: 6px 0 8px; display: flex; flex-direction: column; gap: 3px;
+  }
+  .ed-font-preview-h { font-size: 15px; font-weight: 700; color: #f1f5f9; line-height: 1.25; }
+  .ed-font-preview-b { font-size: 12px; color: #94a3b8; line-height: 1.4; }
   .ed-color-picker {
     width: 30px; height: 26px; padding: 1px; border: 1px solid #334155;
     border-radius: 4px; background: #070d1a; cursor: pointer;
@@ -1127,7 +1135,10 @@ function resolveCanvasColors(theme = {}) {
     accentInk: theme.accentInk || THEME_DEFAULTS.accentInk,
     pattern: theme.pattern || 'none',
     patternOpacity: theme.patternOpacity,
-    patternScale: theme.patternScale
+    patternScale: theme.patternScale,
+    fontPreset: theme.fontPreset || 'modern',
+    fontHeading: theme.fontHeading || '',
+    fontBody: theme.fontBody || ''
   };
 }
 
@@ -2084,12 +2095,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         onUpdateThemeMeta: (patch, commit = true) => {
           const applyMeta = () => {
             if (!spec.theme || typeof spec.theme !== 'object') spec.theme = {};
-            Object.assign(spec.theme, patch || {});
+            for (const [k, v] of Object.entries(patch || {})) {
+              if (v === undefined || v === '') delete spec.theme[k];
+              else spec.theme[k] = v;
+            }
             canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
             canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
           };
           if (commit) {
-            runDeckUndoable('Hintergrund-Struktur', applyMeta);
+            runDeckUndoable('Theme-Design', applyMeta);
             refreshOutlinePanel();
             refreshInspectorPanel();
             previewCtrl.refresh();
@@ -4274,6 +4288,27 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           refreshInspectorPanel();
           previewCtrl.refresh();
           showToast(`Struktur "${pat.name}" aktiv ✓`);
+        }
+      });
+    });
+    THEME_FONT_PRESETS.forEach((fp) => {
+      actions.push({
+        id: 'font:' + fp.id,
+        category: 'Typografie',
+        title: `Schriftart: ${fp.name}`,
+        keywords: `font schrift typografie ${fp.id} ${fp.name} ${fp.description}`,
+        run: () => {
+          runDeckUndoable(`Schriftart: ${fp.name}`, () => {
+            if (!spec.theme || typeof spec.theme !== 'object') spec.theme = {};
+            spec.theme.fontPreset = fp.id;
+            canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+            canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+          });
+          setDirty(true);
+          refreshOutlinePanel();
+          refreshInspectorPanel();
+          previewCtrl.refresh();
+          showToast(`Schriftart "${fp.name}" aktiv ✓`);
         }
       });
     });

@@ -6,7 +6,7 @@
 import './mock.js';                     // MUSS zuerst importiert werden
 import { mkEl } from './mock.js';
 import { createShow, fitSlide } from '../src/engine.js';
-import { BASE_CSS } from '../src/style.js';
+import { BASE_CSS, THEME_FONT_PRESETS, applyTheme } from '../src/style.js';
 import { chart, registerChart, chartKinds } from '../src/charts.js';
 import { nf, pct } from '../src/dom.js';
 import { countUp, cardsRow } from '../src/components.js';
@@ -1047,6 +1047,27 @@ setTimeout(() => {
       window.ResizeObserver = origRO;
       globalThis.ResizeObserver = origGlobalRO;
     }
+  }
+
+  // 22) Phase 1: Typografie-Presets & Custom-Fonts in applyTheme()
+  {
+    const rootMock = {
+      dataset: {},
+      style: {
+        _props: {},
+        setProperty(k, v) { this._props[k] = v; },
+        removeProperty(k) { delete this._props[k]; }
+      }
+    };
+    applyTheme(rootMock, { fontPreset: 'editorial' });
+    const hasEditorial = rootMock.dataset.fontPreset === 'editorial'
+      && String(rootMock.style._props['--font-heading'] || '').includes('Georgia')
+      && String(rootMock.style._props['--font-body'] || '').includes('system-ui');
+    applyTheme(rootMock, { fontPreset: 'modern', fontHeading: 'Inter Tight', fontBody: 'Helvetica Neue' });
+    const hasCustom = String(rootMock.style._props['--font-heading'] || '').startsWith('"Inter Tight",')
+      && String(rootMock.style._props['--font-body'] || '').startsWith('"Helvetica Neue",');
+    A('22 Typografie-Presets (THEME_FONT_PRESETS) & Custom-Fonts in applyTheme',
+      THEME_FONT_PRESETS.length >= 6 && hasEditorial && hasCustom && BASE_CSS.includes('--font-heading'));
   }
 
   console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');

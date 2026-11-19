@@ -26,6 +26,7 @@ import {
   sanitizeRichInlineHtml,
   DECK_THEMES,
   THEME_PATTERNS,
+  THEME_FONT_PRESETS,
   getAllDeckThemes
 } from './defaults.js';
 import { renderSlideMiniPreview } from './preview.js';
@@ -913,6 +914,78 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   patCtrlRow.append(opacityWrap, scaleWrap);
   secPattern.appendChild(patCtrlRow);
   container.appendChild(secPattern);
+
+  // Typografie (Schrift-Paare & eigene Fonts)
+  const secFont = section('Typografie (Schriftart)');
+  const curFontPreset = typeof theme.fontPreset === 'string' && THEME_FONT_PRESETS.some((f) => f.id === theme.fontPreset)
+    ? theme.fontPreset
+    : 'modern';
+  const activeFontPresetObj = THEME_FONT_PRESETS.find((f) => f.id === curFontPreset) || THEME_FONT_PRESETS[0];
+
+  const fontPresetSelect = document.createElement('select');
+  fontPresetSelect.id = 'inp-theme-font-preset';
+  fontPresetSelect.className = 'ed-select';
+  THEME_FONT_PRESETS.forEach((fp) => {
+    const opt = document.createElement('option');
+    opt.value = fp.id;
+    opt.textContent = fp.name;
+    if (fp.id === curFontPreset) opt.selected = true;
+    fontPresetSelect.appendChild(opt);
+  });
+
+  const fontPreview = mk('div', 'ed-font-preview');
+  const updateFontPreview = (presetId, hCustom, bCustom) => {
+    const p = THEME_FONT_PRESETS.find((f) => f.id === presetId) || THEME_FONT_PRESETS[0];
+    const hStack = hCustom && hCustom.trim() ? `${hCustom.trim()}, ${p.heading}` : p.heading;
+    const bStack = bCustom && bCustom.trim() ? `${bCustom.trim()}, ${p.body}` : p.body;
+    fontPreview.innerHTML = '';
+    const sampleH = mk('div', 'ed-font-preview-h', 'Aa - Überschrift & Zahlen 123');
+    sampleH.style.fontFamily = hStack;
+    const sampleB = mk('div', 'ed-font-preview-b', 'Fließtext und Kernaussagen im aktiven Schrift-Paar.');
+    sampleB.style.fontFamily = bStack;
+    fontPreview.append(sampleH, sampleB);
+  };
+  updateFontPreview(curFontPreset, theme.fontHeading || '', theme.fontBody || '');
+
+  fontPresetSelect.addEventListener('change', () => {
+    const nextPreset = fontPresetSelect.value;
+    updateFontPreview(nextPreset, customHeadingInput.value, customBodyInput.value);
+    callbacks.onUpdateThemeMeta?.({ fontPreset: nextPreset }, true);
+  });
+  secFont.appendChild(field('Schrift-Paar', fontPresetSelect));
+  secFont.appendChild(fontPreview);
+
+  const customFontRow = mk('div', 'ed-two-col');
+  const customHeadingInput = document.createElement('input');
+  customHeadingInput.type = 'text';
+  customHeadingInput.id = 'inp-theme-font-heading';
+  customHeadingInput.className = 'ed-input';
+  customHeadingInput.placeholder = 'z.B. Inter, Futura';
+  customHeadingInput.value = theme.fontHeading || '';
+  customHeadingInput.addEventListener('change', () => {
+    const val = customHeadingInput.value.trim();
+    updateFontPreview(fontPresetSelect.value, val, customBodyInput.value);
+    callbacks.onUpdateThemeMeta?.({ fontHeading: val || undefined }, true);
+  });
+
+  const customBodyInput = document.createElement('input');
+  customBodyInput.type = 'text';
+  customBodyInput.id = 'inp-theme-font-body';
+  customBodyInput.className = 'ed-input';
+  customBodyInput.placeholder = 'z.B. Helvetica Neue';
+  customBodyInput.value = theme.fontBody || '';
+  customBodyInput.addEventListener('change', () => {
+    const val = customBodyInput.value.trim();
+    updateFontPreview(fontPresetSelect.value, customHeadingInput.value, val);
+    callbacks.onUpdateThemeMeta?.({ fontBody: val || undefined }, true);
+  });
+
+  customFontRow.append(
+    field('Eigene Überschrift (optional)', customHeadingInput),
+    field('Eigener Fließtext (optional)', customBodyInput)
+  );
+  secFont.appendChild(customFontRow);
+  container.appendChild(secFont);
 
   const secColors = section('Farben im Detail');
 
