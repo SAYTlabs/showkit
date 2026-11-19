@@ -1059,7 +1059,14 @@ const INLINE_EDITABLE_KINDS = new Set([
   'list',
   'panel',
   'kpiCards',
-  'table'
+  'table',
+  'quote',
+  'callout',
+  'compare',
+  'pricing',
+  'funnel',
+  'agenda',
+  'tags'
 ]);
 
 const TEXT_TOOLBAR_KINDS = new Set([
@@ -1454,7 +1461,9 @@ export function createCanvasController(opts = {}) {
     onInlineEdit: typeof opts.onInlineEdit === 'function',
     onSlideTitleEdit: typeof opts.onSlideTitleEdit === 'function',
     onLiveBounds: typeof opts.onLiveBounds === 'function',
-    onToggleLockModule: typeof opts.onToggleLockModule === 'function'
+    onToggleLockModule: typeof opts.onToggleLockModule === 'function',
+    onToggleGroupSelection: typeof opts.onToggleGroupSelection === 'function',
+    onSaveSnippet: typeof opts.onSaveSnippet === 'function'
   };
   const callbacks = {
     onSelect: opts.onSelect || (() => {}),
@@ -1471,7 +1480,9 @@ export function createCanvasController(opts = {}) {
     onInlineEdit: opts.onInlineEdit || (() => {}),
     onSlideTitleEdit: opts.onSlideTitleEdit || (() => {}),
     onLiveBounds: opts.onLiveBounds || (() => {}),
-    onToggleLockModule: opts.onToggleLockModule || (() => {})
+    onToggleLockModule: opts.onToggleLockModule || (() => {}),
+    onToggleGroupSelection: opts.onToggleGroupSelection || (() => {}),
+    onSaveSnippet: opts.onSaveSnippet || (() => {})
   };
 
   let areaEl = null;
@@ -1810,6 +1821,16 @@ export function createCanvasController(opts = {}) {
       lockBtn.classList.toggle('active', Boolean(item.locked));
       lockBtn.textContent = item.locked ? '\uD83D\uDD12' : '\uD83D\uDD13';
       lockBtn.title = item.locked ? 'Modul entsperren' : 'Modul sperren';
+    }
+    const grpBtn = floatToolbarEl.querySelector('[data-action="group"]');
+    if (grpBtn) {
+      const selObjs = objects.filter((o) => selectedIds.has(o.id) || o.id === selectedId);
+      const hasGroup = selObjs.some((o) => Boolean(o.groupId));
+      const canGroup = selObjs.length >= 2;
+      grpBtn.style.display = (hasGroup || canGroup) ? '' : 'none';
+      grpBtn.classList.toggle('active', hasGroup);
+      grpBtn.textContent = hasGroup ? 'Entgruppieren' : 'Gruppieren';
+      grpBtn.title = hasGroup ? 'Gruppe aufheben (Strg+Shift+G)' : 'Auswahl gruppieren (Strg+G)';
     }
     floatToolbarEl.querySelectorAll('[data-action^="align:"], [data-action="del"]').forEach((btn) => {
       btn.disabled = Boolean(item.locked);
@@ -2376,6 +2397,241 @@ export function createCanvasController(opts = {}) {
         headers: hdrInputs.map((i) => i.value),
         rows: rowInputMatrix.map((cells) => cells.map((i) => i.value))
       });
+    } else if (item.kind === 'quote') {
+      multiline = true;
+      const grid = document.createElement('div');
+      grid.className = 'ed-inline-grid';
+      const ta = document.createElement('textarea');
+      ta.rows = 3;
+      ta.className = 'ed-inline-textarea';
+      ta.placeholder = 'Zitat-Text';
+      ta.value = item.cfg.text ?? '';
+      const row = document.createElement('div');
+      row.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 6px;';
+      const authInp = document.createElement('input');
+      authInp.type = 'text';
+      authInp.className = 'ed-inline-input';
+      authInp.placeholder = 'Autor / Quelle';
+      authInp.value = item.cfg.author ?? '';
+      const roleInp = document.createElement('input');
+      roleInp.type = 'text';
+      roleInp.className = 'ed-inline-input';
+      roleInp.placeholder = 'Rolle / Firma';
+      roleInp.value = item.cfg.role ?? '';
+      row.append(authInp, roleInp);
+      grid.append(ta, row);
+      overlay.appendChild(grid);
+      primaryInput = ta;
+      readPatch = () => ({ text: ta.value, author: authInp.value, role: roleInp.value });
+    } else if (item.kind === 'callout') {
+      multiline = true;
+      const grid = document.createElement('div');
+      grid.className = 'ed-inline-grid';
+      const topRow = document.createElement('div');
+      topRow.style.cssText = 'display: grid; grid-template-columns: 1fr 110px; gap: 6px;';
+      const titleInp = document.createElement('input');
+      titleInp.type = 'text';
+      titleInp.className = 'ed-inline-input';
+      titleInp.placeholder = 'Überschrift';
+      titleInp.value = item.cfg.title ?? '';
+      const varSel = document.createElement('select');
+      varSel.className = 'ed-inline-input';
+      [['info', 'Info'], ['tip', 'Tipp'], ['warn', 'Warnung'], ['danger', 'Kritisch'], ['success', 'Erfolg']].forEach(([v, l]) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = l;
+        varSel.appendChild(o);
+      });
+      varSel.value = item.cfg.variant || 'info';
+      topRow.append(titleInp, varSel);
+      const ta = document.createElement('textarea');
+      ta.rows = 3;
+      ta.className = 'ed-inline-textarea';
+      ta.placeholder = 'Kernaussage / Hinweis';
+      ta.value = item.cfg.text ?? '';
+      grid.append(topRow, ta);
+      overlay.appendChild(grid);
+      primaryInput = titleInp;
+      readPatch = () => ({ title: titleInp.value, variant: varSel.value, text: ta.value });
+    } else if (item.kind === 'compare') {
+      multiline = true;
+      const cols = document.createElement('div');
+      cols.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 8px;';
+      const leftCol = document.createElement('div');
+      leftCol.className = 'ed-inline-grid';
+      const lt = document.createElement('input');
+      lt.type = 'text';
+      lt.className = 'ed-inline-input';
+      lt.placeholder = 'Links Titel';
+      lt.value = item.cfg.leftTitle ?? 'Vorher';
+      const lTa = document.createElement('textarea');
+      lTa.rows = 4;
+      lTa.className = 'ed-inline-textarea';
+      lTa.placeholder = 'Zeile pro Punkt';
+      lTa.value = (Array.isArray(item.cfg.leftItems) ? item.cfg.leftItems : []).join('\n');
+      leftCol.append(lt, lTa);
+      const rightCol = document.createElement('div');
+      rightCol.className = 'ed-inline-grid';
+      const rt = document.createElement('input');
+      rt.type = 'text';
+      rt.className = 'ed-inline-input';
+      rt.placeholder = 'Rechts Titel';
+      rt.value = item.cfg.rightTitle ?? 'Nachher';
+      const rTa = document.createElement('textarea');
+      rTa.rows = 4;
+      rTa.className = 'ed-inline-textarea';
+      rTa.placeholder = 'Zeile pro Punkt';
+      rTa.value = (Array.isArray(item.cfg.rightItems) ? item.cfg.rightItems : []).join('\n');
+      rightCol.append(rt, rTa);
+      cols.append(leftCol, rightCol);
+      overlay.appendChild(cols);
+      primaryInput = lt;
+      readPatch = () => ({
+        leftTitle: lt.value,
+        leftItems: lTa.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+        rightTitle: rt.value,
+        rightItems: rTa.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+      });
+    } else if (item.kind === 'pricing') {
+      const grid = document.createElement('div');
+      grid.className = 'ed-inline-grid';
+      const tiers = Array.isArray(item.cfg.tiers) ? item.cfg.tiers : [];
+      const tierEditors = tiers.map((t, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display: grid; grid-template-columns: 1.1fr 0.8fr 0.7fr auto; gap: 5px; align-items: center;';
+        const nInp = document.createElement('input');
+        nInp.type = 'text';
+        nInp.className = 'ed-inline-input';
+        nInp.placeholder = `Paket ${idx + 1}`;
+        nInp.value = t?.name ?? '';
+        const pInp = document.createElement('input');
+        pInp.type = 'text';
+        pInp.className = 'ed-inline-input';
+        pInp.placeholder = 'Preis';
+        pInp.value = t?.price ?? '';
+        const perInp = document.createElement('input');
+        perInp.type = 'text';
+        perInp.className = 'ed-inline-input';
+        perInp.placeholder = '/Monat';
+        perInp.value = t?.period ?? '';
+        const featLbl = document.createElement('label');
+        featLbl.style.cssText = 'font-size: 11px; color: #94a3b8; display: inline-flex; align-items: center; gap: 3px;';
+        const fChk = document.createElement('input');
+        fChk.type = 'checkbox';
+        fChk.checked = Boolean(t?.featured);
+        featLbl.append(fChk, document.createTextNode('★'));
+        row.append(nInp, pInp, perInp, featLbl);
+        grid.appendChild(row);
+        if (!primaryInput) primaryInput = nInp;
+        return { t, nInp, pInp, perInp, fChk };
+      });
+      overlay.appendChild(grid);
+      readPatch = () => ({
+        tiers: tierEditors.map(({ t, nInp, pInp, perInp, fChk }) => ({
+          ...deepClone(t || {}),
+          name: nInp.value,
+          price: pInp.value,
+          period: perInp.value,
+          featured: fChk.checked
+        }))
+      });
+    } else if (item.kind === 'funnel') {
+      const grid = document.createElement('div');
+      grid.className = 'ed-inline-grid';
+      const stages = Array.isArray(item.cfg.stages) ? item.cfg.stages : [];
+      const stageEditors = stages.map((st, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display: grid; grid-template-columns: 1.2fr 0.7fr 1fr; gap: 5px;';
+        const lInp = document.createElement('input');
+        lInp.type = 'text';
+        lInp.className = 'ed-inline-input';
+        lInp.placeholder = `Stufe ${idx + 1}`;
+        lInp.value = st?.label ?? '';
+        const vInp = document.createElement('input');
+        vInp.type = 'text';
+        vInp.className = 'ed-inline-input';
+        vInp.placeholder = 'Wert';
+        vInp.value = st?.value != null ? String(st.value) : '';
+        const sInp = document.createElement('input');
+        sInp.type = 'text';
+        sInp.className = 'ed-inline-input';
+        sInp.placeholder = 'Hinweis';
+        sInp.value = st?.sub ?? '';
+        row.append(lInp, vInp, sInp);
+        grid.appendChild(row);
+        if (!primaryInput) primaryInput = lInp;
+        return { st, lInp, vInp, sInp };
+      });
+      overlay.appendChild(grid);
+      readPatch = () => ({
+        stages: stageEditors.map(({ st, lInp, vInp, sInp }) => {
+          const next = deepClone(st || {});
+          next.label = lInp.value;
+          const numVal = Number(vInp.value.trim());
+          next.value = vInp.value.trim() !== '' && Number.isFinite(numVal) ? numVal : vInp.value;
+          next.sub = sInp.value;
+          return next;
+        })
+      });
+    } else if (item.kind === 'agenda') {
+      multiline = true;
+      const grid = document.createElement('div');
+      grid.className = 'ed-inline-grid';
+      const modeRow = document.createElement('div');
+      modeRow.style.cssText = 'display: flex; align-items: center; gap: 8px; font-size: 11px; color: #94a3b8;';
+      const modeSel = document.createElement('select');
+      modeSel.className = 'ed-inline-input';
+      modeSel.style.width = 'auto';
+      [['auto', 'Auto (Deck-Themen)'], ['semi', 'Semi-Auto'], ['manual', 'Manuell']].forEach(([v, l]) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = l;
+        modeSel.appendChild(o);
+      });
+      modeSel.value = item.cfg.mode || 'auto';
+      modeRow.append(document.createTextNode('Modus:'), modeSel);
+      const ta = document.createElement('textarea');
+      ta.rows = 4;
+      ta.className = 'ed-inline-textarea';
+      ta.placeholder = 'Titel | Untertitel (eine Zeile pro Kapitel)';
+      const curItems = Array.isArray(item.cfg.items) ? item.cfg.items : [];
+      ta.value = curItems.map((it) => (it?.sub ? `${it.title || ''} | ${it.sub}` : (it?.title || ''))).join('\n');
+      grid.append(modeRow, ta);
+      overlay.appendChild(grid);
+      primaryInput = ta;
+      readPatch = () => ({
+        mode: modeSel.value,
+        items: ta.value
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line, i) => {
+            const [t, ...rest] = line.split('|');
+            const prev = curItems[i] || {};
+            return { ...deepClone(prev), title: t.trim(), sub: rest.join('|').trim() };
+          })
+      });
+    } else if (item.kind === 'tags') {
+      multiline = false;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ed-inline-input';
+      inp.placeholder = 'Tags kommagetrennt (z.B. SaaS, B2B, KI)';
+      const curTags = Array.isArray(item.cfg.items) ? item.cfg.items : [];
+      inp.value = curTags.map((t) => (typeof t === 'string' ? t : (t?.label || ''))).filter(Boolean).join(', ');
+      overlay.appendChild(inp);
+      primaryInput = inp;
+      readPatch = () => ({
+        items: inp.value
+          .split(/[,\n]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((label, i) => {
+            const prev = curTags[i];
+            if (prev && typeof prev === 'object') return { ...deepClone(prev), label };
+            return { label };
+          })
+      });
     }
 
     const actions = document.createElement('div');
@@ -2814,6 +3070,8 @@ export function createCanvasController(opts = {}) {
       { action: 'dist:vertical', icon: 'distVert', label: 'Verteilen V', title: 'Module vertikal gleichmäßig verteilen' },
       { action: 'z:front', label: 'Vor', title: 'In den Vordergrund' },
       { action: 'z:back', label: 'Zurück', title: 'In den Hintergrund' },
+      { action: 'group', label: 'Gruppieren', title: 'Auswahl gruppieren / Gruppe aufheben (Strg+G)' },
+      { action: 'snippet', label: '★ Snippet', title: 'Auswahl als wiederverwendbares Snippet speichern' },
       { action: 'lock', label: '\uD83D\uDD13', title: 'Modul sperren / entsperren' },
       { action: 'dup', label: 'Duplizieren', title: 'Modul duplizieren' },
       { action: 'del', label: 'Löschen', title: 'Modul löschen', danger: true }
@@ -2853,6 +3111,17 @@ export function createCanvasController(opts = {}) {
           else {
             if (reorderZ(selectedId, dir)) callbacks.onChange({ reason: 'zorder', id: selectedId });
           }
+        } else if (b.action === 'group') {
+          const selObjs = objects.filter((o) => selectedIds.has(o.id) || o.id === selectedId);
+          const hasGroup = selObjs.some((o) => Boolean(o.groupId));
+          if (hasCallback.onToggleGroupSelection) callbacks.onToggleGroupSelection(hasGroup ? 'ungroup' : 'group');
+          else {
+            if (hasGroup) ungroupSelected();
+            else groupSelected();
+            callbacks.onChange({ reason: hasGroup ? 'ungroup' : 'group' });
+          }
+        } else if (b.action === 'snippet') {
+          if (hasCallback.onSaveSnippet) callbacks.onSaveSnippet();
         } else if (b.action === 'lock') {
           if (hasCallback.onToggleLockModule) callbacks.onToggleLockModule(selectedId);
           else {
@@ -2979,6 +3248,17 @@ export function createCanvasController(opts = {}) {
         syncMultiSelectVisuals();
         updateFloatToolbar();
         callbacks.onSelect(objects.find((o) => o.id === selectedId) || null);
+      } else if (found && found.groupId && !e?.e?.altKey) {
+        // Automatisch alle Geschwister derselben Gruppe auswaehlen (Alt+Klick waehlt Einzelmodul)
+        lastShiftHandledAt = Date.now();
+        selectedIds.clear();
+        objects.forEach((o) => {
+          if (o.groupId === found.groupId) selectedIds.add(o.id);
+        });
+        selectedId = found.id;
+        syncMultiSelectVisuals();
+        updateFloatToolbar();
+        callbacks.onSelect(found);
       }
 
       if (found && selectedIds.has(found.id) && selectedIds.size > 1) {
@@ -3337,8 +3617,9 @@ export function createCanvasController(opts = {}) {
         }
         const box = layout[i];
         const isLocked = Boolean(m?._editor?.locked);
+        const groupId = typeof m?._editor?.groupId === 'string' && m._editor.groupId ? m._editor.groupId : null;
         const group = createLiveModuleHandle(fabricLib, m.type, box.w, box.h, themeColors, { left: box.x, top: box.y });
-        const entry = { id: genId(), kind: m.type, cfg, locked: isLocked, fabricObj: group };
+        const entry = { id: genId(), kind: m.type, cfg, locked: isLocked, groupId, fabricObj: group };
         if (isLocked) applyLockToFabricObj(entry);
         canvas.add(group);
         objects.push(entry);
@@ -3377,9 +3658,12 @@ export function createCanvasController(opts = {}) {
         const ed = s._editor || { x: 40, y: 40, w: MODULE_SIZES[s.kind].w, h: MODULE_SIZES[s.kind].h };
         const cfg = deepClone(s.cfg || getDefaultConfig(s.kind));
         const isLocked = Boolean(s?.locked || ed?.locked);
+        const groupId = typeof s?.groupId === 'string' && s.groupId
+          ? s.groupId
+          : (typeof ed?.groupId === 'string' && ed.groupId ? ed.groupId : null);
         const group = createLiveModuleHandle(fabricLib, s.kind, ed.w, ed.h, themeColors, { left: ed.x, top: ed.y });
         const id = s.id || genId();
-        const entry = { id, kind: s.kind, cfg, locked: isLocked, fabricObj: group };
+        const entry = { id, kind: s.kind, cfg, locked: isLocked, groupId, fabricObj: group };
         if (isLocked) applyLockToFabricObj(entry);
         canvas.add(group);
         objects.push(entry);
@@ -3403,12 +3687,13 @@ export function createCanvasController(opts = {}) {
     const w = Math.max(40, Math.round(editorBounds?.w ?? defSize.w));
     const h = Math.max(28, Math.round(editorBounds?.h ?? defSize.h));
     const isLocked = Boolean(editorBounds?.locked);
+    const groupId = typeof editorBounds?.groupId === 'string' && editorBounds.groupId ? editorBounds.groupId : null;
     const cleanCfg = deepClone(cfg || getDefaultConfig(kind));
 
     const id = customId || genId();
     const item = withSuppressedSelection(() => {
       const group = createLiveModuleHandle(fabricLib, kind, w, h, themeColors, { left: x, top: y });
-      const entry = { id, kind, cfg: cleanCfg, locked: isLocked, fabricObj: group };
+      const entry = { id, kind, cfg: cleanCfg, locked: isLocked, groupId, fabricObj: group };
       if (isLocked) applyLockToFabricObj(entry);
       canvas.add(group);
       objects.push(entry);
@@ -3648,7 +3933,7 @@ export function createCanvasController(opts = {}) {
     return objects.map((o) => {
       const dims = calcScaledDimensions(o.fabricObj);
       const out = { type: o.kind, ...deepClone(o.cfg) };
-      if (includeEditorCoords || o.locked) {
+      if (includeEditorCoords || o.locked || o.groupId) {
         out._editor = {
           x: Math.round(o.fabricObj.left),
           y: Math.round(o.fabricObj.top),
@@ -3656,6 +3941,7 @@ export function createCanvasController(opts = {}) {
           h: Math.max(28, dims.h)
         };
         if (o.locked) out._editor.locked = true;
+        if (o.groupId) out._editor.groupId = o.groupId;
       }
       return out;
     });
@@ -3671,6 +3957,7 @@ export function createCanvasController(opts = {}) {
         h: Math.max(28, dims.h)
       };
       if (o.locked) ed.locked = true;
+      if (o.groupId) ed.groupId = o.groupId;
       const snap = {
         id: o.id,
         kind: o.kind,
@@ -3678,8 +3965,44 @@ export function createCanvasController(opts = {}) {
         _editor: ed
       };
       if (o.locked) snap.locked = true;
+      if (o.groupId) snap.groupId = o.groupId;
       return snap;
     });
+  }
+
+  function groupSelected(targetIds = null) {
+    const ids = Array.isArray(targetIds) && targetIds.length >= 2
+      ? targetIds
+      : Array.from(selectedIds);
+    const members = objects.filter((o) => ids.includes(o.id));
+    if (members.length < 2) return null;
+    const gid = 'grp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+    members.forEach((m) => { m.groupId = gid; });
+    syncMultiSelectVisuals();
+    updateFloatToolbar();
+    return gid;
+  }
+
+  function ungroupSelected(targetIds = null) {
+    const ids = Array.isArray(targetIds) && targetIds.length
+      ? targetIds
+      : (selectedIds.size ? Array.from(selectedIds) : (selectedId ? [selectedId] : []));
+    if (!ids.length) return 0;
+    const groupIdsToClear = new Set();
+    objects.forEach((o) => {
+      if (ids.includes(o.id) && o.groupId) groupIdsToClear.add(o.groupId);
+    });
+    if (!groupIdsToClear.size) return 0;
+    let cleared = 0;
+    objects.forEach((o) => {
+      if (o.groupId && groupIdsToClear.has(o.groupId)) {
+        o.groupId = null;
+        cleared++;
+      }
+    });
+    syncMultiSelectVisuals();
+    updateFloatToolbar();
+    return cleared;
   }
 
   function updateThemeColors(colors) {
@@ -3695,12 +4018,17 @@ export function createCanvasController(opts = {}) {
         if (!s || !MODULE_SIZES[s.kind]) return;
         const ed = s._editor || { x: 40, y: 40, w: MODULE_SIZES[s.kind].w, h: MODULE_SIZES[s.kind].h };
         const cfg = deepClone(s.cfg || getDefaultConfig(s.kind));
+        const isLocked = Boolean(s?.locked || ed?.locked);
+        const groupId = typeof s?.groupId === 'string' && s.groupId ? s.groupId : (ed?.groupId || null);
         const group = createLiveModuleHandle(fabricLib, s.kind, ed.w, ed.h, themeColors, { left: ed.x, top: ed.y });
-        canvas.add(group);
         const id = s.id || genId();
-        objects.push({ id, kind: s.kind, cfg, fabricObj: group });
+        const entry = { id, kind: s.kind, cfg, locked: isLocked, groupId, fabricObj: group };
+        if (isLocked) applyLockToFabricObj(entry);
+        canvas.add(group);
+        objects.push(entry);
         if (prevSel && id === prevSel) {
           selectedId = id;
+          selectedIds.add(id);
           canvas.setActiveObject(group);
         }
       });
@@ -3799,6 +4127,8 @@ export function createCanvasController(opts = {}) {
     selectModuleById,
     selectModules,
     toggleSelectModule,
+    groupSelected,
+    ungroupSelected,
     alignModule,
     distributeModules,
     reorderZ,
@@ -3824,6 +4154,12 @@ export function createCanvasController(opts = {}) {
       return openChartEditorByItem(found);
     },
     getSelectedModule: () => objects.find((o) => o.id === selectedId) || null,
+    getSelectedObjects: () => {
+      const sel = objects.filter((o) => selectedIds.has(o.id));
+      if (sel.length) return sel;
+      const one = objects.find((o) => o.id === selectedId);
+      return one ? [one] : [];
+    },
     getSelectedId: () => selectedId,
     getSelectedIds: () => Array.from(selectedIds),
     getCanvas: () => canvas,

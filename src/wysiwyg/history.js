@@ -69,10 +69,15 @@ export function snapshotModule(mod) {
     };
   }
   if (mod.locked || mod._editor?.locked) _editor.locked = true;
+  const gid = typeof mod.groupId === 'string' && mod.groupId
+    ? mod.groupId
+    : (typeof mod._editor?.groupId === 'string' && mod._editor.groupId ? mod._editor.groupId : null);
+  if (gid) _editor.groupId = gid;
 
   const out = { kind, cfg, _editor };
   if (mod.id !== undefined) out.id = mod.id;
   if (mod.locked || mod._editor?.locked) out.locked = true;
+  if (gid) out.groupId = gid;
   return out;
 }
 
@@ -176,7 +181,9 @@ export function cloneModuleForClipboard(mod) {
   const snap = snapshotModule(mod);
   delete snap.id;
   delete snap.locked;
+  delete snap.groupId;
   if (snap._editor && snap._editor.locked) delete snap._editor.locked;
+  if (snap._editor && snap._editor.groupId) delete snap._editor.groupId;
   return snap;
 }
 

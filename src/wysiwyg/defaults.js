@@ -2527,6 +2527,104 @@ export function removeCustomTheme(id, storage = null) {
   return true;
 }
 
+export const CUSTOM_SNIPPETS_STORAGE_KEY = 'showkit.snippets.v1';
+
+export function loadCustomSnippets(storage = null) {
+  const st = resolveThemeStorage(storage);
+  if (!st) return [];
+  try {
+    const raw = st.getItem(CUSTOM_SNIPPETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s) => s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.modules) && s.modules.length > 0
+    );
+  } catch (_) {
+    return [];
+  }
+}
+
+export function saveCustomSnippets(list, storage = null) {
+  const st = resolveThemeStorage(storage);
+  if (!st || typeof st.setItem !== 'function') return;
+  try {
+    st.setItem(CUSTOM_SNIPPETS_STORAGE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (_) {}
+}
+
+/**
+ * Speichert 1 oder mehrere selektierte Module als wiederverwendbares Snippet (normalisiert auf relative Offsets).
+ * @param {{ name: string, modules: Array<Object> }} input
+ * @param {Storage|null} [storage]
+ */
+export function addCustomSnippet(input, storage = null) {
+  const rawName = typeof input?.name === 'string' ? input.name.trim() : '';
+  if (!rawName) throw new Error('Snippet-Name darf nicht leer sein');
+  const rawMods = Array.isArray(input?.modules) ? input.modules.filter((m) => m && (m.kind || m.type)) : [];
+  if (!rawMods.length) throw new Error('Mindestens ein Modul erforderlich');
+
+  let minX = Infinity;
+  let minY = Infinity;
+  const cloned = rawMods.map((m) => {
+    const kind = m.kind || m.type;
+    const ed = m._editor || { x: m.x ?? 40, y: m.y ?? 80, w: m.w ?? 360, h: m.h ?? 140 };
+    const x = Math.round(ed.x ?? 40);
+    const y = Math.round(ed.y ?? 80);
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    let cfg;
+    if (m.cfg && typeof m.cfg === 'object') {
+      cfg = deepClone(m.cfg);
+    } else {
+      cfg = {};
+      for (const k of Object.keys(m)) {
+        if (k !== 'type' && k !== 'kind' && k !== '_editor' && k !== 'id' && k !== 'locked' && k !== 'groupId') {
+          cfg[k] = deepClone(m[k]);
+        }
+      }
+    }
+    return {
+      kind,
+      cfg,
+      dx: x,
+      dy: y,
+      w: Math.max(40, Math.round(ed.w ?? 360)),
+      h: Math.max(28, Math.round(ed.h ?? 140))
+    };
+  });
+  if (!Number.isFinite(minX)) minX = 0;
+  if (!Number.isFinite(minY)) minY = 0;
+  const normalized = cloned.map((c) => ({
+    kind: c.kind,
+    cfg: c.cfg,
+    dx: c.dx - minX,
+    dy: c.dy - minY,
+    w: c.w,
+    h: c.h
+  }));
+
+  const entry = {
+    id: 'snippet-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+    name: rawName.slice(0, 44),
+    modules: normalized,
+    createdAt: Date.now()
+  };
+  const current = loadCustomSnippets(storage);
+  current.unshift(entry);
+  saveCustomSnippets(current, storage);
+  return entry;
+}
+
+export function removeCustomSnippet(id, storage = null) {
+  if (!id) return false;
+  const current = loadCustomSnippets(storage);
+  const next = current.filter((s) => s.id !== id);
+  if (next.length === current.length) return false;
+  saveCustomSnippets(next, storage);
+  return true;
+}
+
 /**
  * Builds a complete deep-cloned deck spec from a `DECK_TEMPLATES` entry and optional theme/title.
  * Falls back to `'blank-deck'` if `templateId` is unknown.

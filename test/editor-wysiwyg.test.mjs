@@ -32,6 +32,9 @@ import {
   findDeckThemeById as defFindDeckThemeById,
   addCustomTheme as defAddCustomTheme,
   removeCustomTheme as defRemoveCustomTheme,
+  loadCustomSnippets as defLoadCustomSnippets,
+  addCustomSnippet as defAddCustomSnippet,
+  removeCustomSnippet as defRemoveCustomSnippet,
   DECK_TEMPLATES as DEF_DECK_TEMPLATES,
   createDeckFromTemplate as defCreateDeckFromTemplate
 } from '../src/wysiwyg/defaults.js';
@@ -534,6 +537,42 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && removedOk === true
     && allAfterDel.length === DEF_DECK_THEMES.length
     && DEF_THEME_PATTERNS.length === 7);
+
+  // Phase 3: Gruppierung (groupId) + Wiederverwendbare Snippets + Inline-Edit fuer 7 Pitch-Module
+  const grpSnap = snapshotModule({
+    id: 'm_grp',
+    kind: 'callout',
+    cfg: { title: 'Kernpunkt', text: 'Wichtig' },
+    groupId: 'grp-demo-1',
+    _editor: { x: 120, y: 140, w: 380, h: 120 }
+  });
+  const grpClip = cloneModuleForClipboard(grpSnap);
+  A('snapshotModule bewahrt groupId verlustfrei; Einzel-Clipboard loest groupId sauber',
+    grpSnap.groupId === 'grp-demo-1'
+    && grpSnap._editor.groupId === 'grp-demo-1'
+    && grpClip.groupId === undefined
+    && grpClip._editor.groupId === undefined);
+
+  const snCreated = defAddCustomSnippet({
+    name: 'KPI + Callout Paar',
+    modules: [
+      { kind: 'kpiCards', cfg: { items: [{ label: 'ARR', value: 42 }] }, _editor: { x: 200, y: 150, w: 400, h: 120 } },
+      { kind: 'callout', cfg: { title: 'Fazit', text: 'Stark' }, _editor: { x: 240, y: 290, w: 360, h: 100 } }
+    ]
+  }, memStorage);
+  const snLoaded = defLoadCustomSnippets(memStorage);
+  const snRemoved = defRemoveCustomSnippet(snCreated.id, memStorage);
+  const canvasSrc = fs.readFileSync(path.join(ROOT, 'src/wysiwyg/canvas.js'), 'utf8');
+  const has7InlinePitch = ['quote', 'callout', 'compare', 'pricing', 'funnel', 'agenda', 'tags']
+    .every((k) => canvasSrc.includes(`'${k}'`) && canvasSrc.includes(`item.kind === '${k}'`));
+  A('Eigene Snippets normalisieren Offsets & alle 7 Pitch-Module unterstuetzen Inline-Editing',
+    snCreated.modules.length === 2
+    && snCreated.modules[0].dx === 0 && snCreated.modules[0].dy === 0
+    && snCreated.modules[1].dx === 40 && snCreated.modules[1].dy === 140
+    && snLoaded.length === 1
+    && snRemoved === true
+    && defLoadCustomSnippets(memStorage).length === 0
+    && has7InlinePitch);
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

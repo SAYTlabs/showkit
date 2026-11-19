@@ -32,6 +32,9 @@ import {
   findDeckThemeById,
   addCustomTheme,
   removeCustomTheme,
+  loadCustomSnippets,
+  addCustomSnippet,
+  removeCustomSnippet,
   DECK_TEMPLATES,
   createDeckFromTemplate
 } from './wysiwyg/defaults.js';
@@ -90,6 +93,9 @@ export {
   findDeckThemeById,
   addCustomTheme,
   removeCustomTheme,
+  loadCustomSnippets,
+  addCustomSnippet,
+  removeCustomSnippet,
   DECK_TEMPLATES,
   createDeckFromTemplate,
   deepClone,
@@ -1649,8 +1655,98 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     onReorderZ: (id, dir) => reorderModuleZWithHistory(id, dir),
     onDuplicateModule: (id) => duplicateModuleById(id),
     onDeleteModule: (id) => deleteModuleById(id),
-    onToggleLockModule: (id) => toggleModuleLock(id)
+    onToggleLockModule: (id) => toggleModuleLock(id),
+    onToggleGroupSelection: (mode) => toggleGroupSelection(mode),
+    onSaveSnippet: () => promptSaveSelectionAsSnippet()
   });
+
+  function toggleGroupSelection(mode = 'auto') {
+    const selObjs = canvasCtrl.getSelectedObjects?.() || [];
+    if (!selObjs.length) {
+      showToast('Zuerst Module auswählen (Shift+Klick für Mehrfachauswahl)');
+      return;
+    }
+    const hasGroup = selObjs.some((o) => Boolean(o.groupId));
+    const shouldUngroup = mode === 'ungroup' || (mode === 'auto' && hasGroup);
+    if (shouldUngroup) {
+      const cnt = canvasCtrl.ungroupSelected();
+      if (cnt > 0) {
+        commitSlideHistory(true);
+        refreshInspectorPanel();
+        showToast(`Gruppe aufgehoben (${cnt} Module)`);
+      }
+      return;
+    }
+    if (selObjs.length < 2) {
+      showToast('Mindestens 2 Module mit Shift+Klick auswählen zum Gruppieren');
+      return;
+    }
+    const gid = canvasCtrl.groupSelected();
+    if (gid) {
+      slideHasEditor = true;
+      commitSlideHistory(true);
+      refreshInspectorPanel();
+      showToast(`${selObjs.length} Module gruppiert ✓`);
+    }
+  }
+
+  function promptSaveSelectionAsSnippet(customName = null) {
+    const selObjs = canvasCtrl.getSelectedObjects?.() || [];
+    if (!selObjs.length) {
+      showToast('Wähle mindestens 1 Modul aus, um ein Snippet zu speichern');
+      return null;
+    }
+    const defaultName = selObjs.length === 1
+      ? (MODULE_NAMES[selObjs[0].kind] || selObjs[0].kind)
+      : `Block (${selObjs.length} Module)`;
+    const chosen = typeof customName === 'string' && customName.trim()
+      ? customName.trim()
+      : (typeof window !== 'undefined' && typeof window.prompt === 'function'
+        ? window.prompt('Name für das wiederverwendbare Snippet:', defaultName)
+        : defaultName);
+    if (!chosen || !chosen.trim()) return null;
+    try {
+      const snaps = selObjs.map((o) => snapshotModule(o));
+      const created = addCustomSnippet({ name: chosen.trim(), modules: snaps });
+      buildPalette();
+      showToast(`Snippet "${created.name}" gespeichert ★`);
+      return created;
+    } catch (err) {
+      showToast(err?.message || 'Snippet konnte nicht gespeichert werden');
+      return null;
+    }
+  }
+
+  function insertSnippet(snippet) {
+    if (!snippet || !Array.isArray(snippet.modules) || !snippet.modules.length) return;
+    const baseX = 60;
+    const baseY = 100;
+    const newGroupId = snippet.modules.length > 1
+      ? ('grp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6))
+      : null;
+    const addedIds = [];
+    snippet.modules.forEach((m) => {
+      if (!m || !MODULE_SIZES[m.kind]) return;
+      const nx = Math.max(0, Math.min(STAGE_WIDTH - 40, baseX + (m.dx || 0)));
+      const ny = Math.max(0, Math.min(STAGE_HEIGHT - 28, baseY + (m.dy || 0)));
+      const added = canvasCtrl.addModuleObject(m.kind, deepClone(m.cfg || getDefaultConfig(m.kind)), {
+        x: nx,
+        y: ny,
+        w: m.w,
+        h: m.h,
+        groupId: newGroupId
+      });
+      if (added) addedIds.push(added.id);
+    });
+    if (addedIds.length > 1) canvasCtrl.selectModules?.(addedIds);
+    if (addedIds.length > 0) {
+      slideHasEditor = true;
+      commitSlideHistory(true);
+      refreshOutlinePanel();
+      refreshInspectorPanel();
+      showToast(`Snippet "${snippet.name}" eingefügt ✓`);
+    }
+  }
 
   function toggleModuleLock(id) {
     if (!id) return;
@@ -1777,6 +1873,53 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         paletteEl.appendChild(galBtn);
       }
     });
+
+    // Eigene Snippets (wiederverwendbare Modul-Gruppen)
+    const snipHdr = document.createElement('div');
+    snipHdr.className = 'ed-palette-cat';
+    snipHdr.textContent = 'Eigene Snippets';
+    paletteEl.appendChild(snipHdr);
+
+    const saveSnipBtn = document.createElement('button');
+    saveSnipBtn.type = 'button';
+    saveSnipBtn.id = 'btn-save-snippet';
+    saveSnipBtn.className = 'ed-palette-chart-gallery-btn';
+    saveSnipBtn.textContent = '★ Auswahl als Snippet speichern';
+    saveSnipBtn.addEventListener('click', () => promptSaveSelectionAsSnippet());
+    paletteEl.appendChild(saveSnipBtn);
+
+    const snippets = loadCustomSnippets();
+    if (snippets.length) {
+      const snipList = document.createElement('div');
+      snipList.className = 'ed-snippet-list';
+      snipList.style.cssText = 'display: flex; flex-direction: column; gap: 4px; margin-top: 6px;';
+      snippets.forEach((sn) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display: flex; align-items: center; gap: 4px;';
+        const insBtn = document.createElement('button');
+        insBtn.type = 'button';
+        insBtn.className = 'ed-btn ed-btn-xs';
+        insBtn.style.cssText = 'flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+        insBtn.dataset.snippetId = sn.id;
+        insBtn.textContent = `★ ${sn.name} (${sn.modules.length})`;
+        insBtn.title = `Snippet "${sn.name}" einfügen`;
+        insBtn.addEventListener('click', () => insertSnippet(sn));
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'ed-btn ed-btn-xs';
+        delBtn.textContent = '×';
+        delBtn.title = 'Snippet entfernen';
+        delBtn.addEventListener('click', () => {
+          if (removeCustomSnippet(sn.id)) {
+            buildPalette();
+            showToast(`Snippet "${sn.name}" gelöscht`);
+          }
+        });
+        row.append(insBtn, delBtn);
+        snipList.appendChild(row);
+      });
+      paletteEl.appendChild(snipList);
+    }
   }
 
   function addModuleAt(kind, x, y, cfgOverride) {
@@ -2349,13 +2492,18 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   function duplicateModuleById(id) {
     const selIds = canvasCtrl.getSelectedIds?.() || [];
     const idsToDup = selIds.length > 1 && selIds.includes(id) ? selIds.slice() : [id];
+    const objs = canvasCtrl.getObjects();
+    const srcItems = idsToDup.map((tid) => objs.find((o) => o.id === tid)).filter(Boolean);
+    const sharedGroup = srcItems.length > 1 && srcItems[0].groupId && srcItems.every((o) => o.groupId === srcItems[0].groupId);
+    const dupGroupId = sharedGroup
+      ? ('grp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6))
+      : null;
     const newIds = [];
-    idsToDup.forEach((tid) => {
-      const target = canvasCtrl.getObjects().find((o) => o.id === tid);
-      if (!target) return;
+    srcItems.forEach((target) => {
       const cloned = cloneModuleForClipboard(target);
       const pasted = createPastedModule(cloned, 20);
       if (!pasted) return;
+      if (dupGroupId) pasted._editor.groupId = dupGroupId;
       const added = canvasCtrl.addModuleObject(pasted.kind, pasted.cfg, pasted._editor);
       if (added) newIds.push(added.id);
     });
@@ -2609,9 +2757,14 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     ctxMenu.innerHTML = '';
     if (id) {
       const targetItem = canvasCtrl.getObjects().find((o) => o.id === id);
+      const selObjs = canvasCtrl.getSelectedObjects?.() || [];
+      const hasGrp = selObjs.some((o) => Boolean(o.groupId));
       const actions = [
         { label: targetItem?.locked ? '\uD83D\uDD13 Entsperren' : '\uD83D\uDD12 Sperren', fn: () => toggleModuleLock(id) },
         { label: 'Duplizieren', fn: () => duplicateModuleById(id) },
+        ...(selObjs.length >= 2 && !hasGrp ? [{ label: 'Gruppieren (Strg+G)', fn: () => toggleGroupSelection('group') }] : []),
+        ...(hasGrp ? [{ label: 'Gruppe aufheben (Strg+Shift+G)', fn: () => toggleGroupSelection('ungroup') }] : []),
+        { label: '★ Als Snippet speichern', fn: () => promptSaveSelectionAsSnippet() },
         { label: 'In den Vordergrund', fn: () => { canvasCtrl.bringToFront(id); commitSlideHistory(slideHasEditor); } },
         { label: 'In den Hintergrund', fn: () => { canvasCtrl.sendToBack(id); commitSlideHistory(slideHasEditor); } },
         {
@@ -4326,6 +4479,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:save', category: 'Aktion', title: 'Deck speichern (Cmd+S)', keywords: 'save speichern', run: () => saveDeck() },
       { id: 'act:export-html', category: 'Export', title: 'Export: HTML (Single-File)', keywords: 'export html', run: () => root.querySelector('[data-fmt="html"]')?.click() },
       { id: 'act:export-pdf', category: 'Export', title: 'Export: 16:9 PDF', keywords: 'export pdf drucken', run: () => root.querySelector('[data-fmt="pdf"]')?.click() },
+      { id: 'act:group-sel', category: 'Bearbeiten', title: 'Auswahl gruppieren / Gruppe aufheben', keywords: 'gruppe gruppieren entgruppieren group cmd+g', run: () => toggleGroupSelection('auto') },
+      { id: 'act:save-snippet', category: 'Bearbeiten', title: 'Auswahl als wiederverwendbares Snippet speichern', keywords: 'snippet block vorlage speichern wiederverwenden', run: () => promptSaveSelectionAsSnippet() },
       { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() },
       { id: 'act:export-json', category: 'Export', title: 'Export: Deck-Spec JSON (.json)', keywords: 'export json spec', run: () => root.querySelector('[data-fmt="json"]')?.click() }
     );
@@ -5007,6 +5162,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         e.preventDefault();
         duplicateModuleById(sel.id);
       }
+    } else if (mod && e.key.toLowerCase() === 'g') {
+      e.preventDefault();
+      toggleGroupSelection(e.shiftKey ? 'ungroup' : 'auto');
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       const sel = canvasCtrl.getSelectedModule();
       if (sel) {
@@ -5034,19 +5192,24 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       e.preventDefault();
       canvasCtrl.fitToView();
     } else if (!mod && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-      const sel = canvasCtrl.getSelectedModule();
-      if (!sel || sel.locked) return;
+      const selObjs = (canvasCtrl.getSelectedObjects?.() || []).filter((o) => !o.locked);
+      if (!selObjs.length) return;
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      const nx = Math.round(sel.fabricObj.left) + dx;
-      const ny = Math.round(sel.fabricObj.top) + dy;
-      canvasCtrl.updateModuleVisual(sel.id, { x: nx, y: ny });
+      selObjs.forEach((o) => {
+        const nx = Math.round(o.fabricObj.left) + dx;
+        const ny = Math.round(o.fabricObj.top) + dy;
+        canvasCtrl.updateModuleVisual(o.id, { x: nx, y: ny });
+      });
       commitSlideHistory(true);
       scheduleActiveOutlineSync();
-      const dims = calcScaledDimensions(sel.fabricObj);
-      if (inspectorTab !== 'module' || !updateInspectorBounds(inspectorEl, { x: nx, y: ny, w: dims.w, h: dims.h })) {
+      const primary = canvasCtrl.getSelectedModule() || selObjs[0];
+      const dims = calcScaledDimensions(primary.fabricObj);
+      const px = Math.round(primary.fabricObj.left);
+      const py = Math.round(primary.fabricObj.top);
+      if (inspectorTab !== 'module' || !updateInspectorBounds(inspectorEl, { x: px, y: py, w: dims.w, h: dims.h })) {
         refreshInspectorPanel();
       }
     }
