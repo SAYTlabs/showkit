@@ -1,0 +1,594 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://showkit.dev/schemas/deck-spec.schema.json",
+  "title": "ShowKit Deck Spec v2.1",
+  "description": "Deklarative Praesentations-Spezifikation fuer ShowKit (25 Module, 17 Diagramme, 6 Linienstile, 9 semantische Layouts).",
+  "type": "object",
+  "required": [
+    "topics"
+  ],
+  "properties": {
+    "brand": {
+      "type": "string",
+      "description": "Marken-HTML in der Topbar (z. B. \"<b>ACME</b> · Q4\")."
+    },
+    "menuTitle": {
+      "type": "string",
+      "description": "Ueberschrift des Inhalts-Menues (Default: \"Inhalt\")."
+    },
+    "transition": {
+      "type": "string",
+      "enum": [
+        "slide",
+        "fade",
+        "zoom",
+        "none"
+      ],
+      "description": "Deck-weiter Folienuebergang."
+    },
+    "detailHint": {
+      "type": "boolean",
+      "description": "Optionales Detail-Pill auf Themen-Startfolien (Default: false)."
+    },
+    "theme": {
+      "description": "Theme-Objekt mit Hex-Farben, Strukturmuster & Schrift-Paar (oder Preset-ID im Auto-Repair-Modus).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "midnight",
+            "sayt",
+            "arctic",
+            "nordic",
+            "emerald",
+            "royal",
+            "sunset",
+            "crimson"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bg": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"bg\" (Default: #070d1a)"
+            },
+            "panel": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"panel\" (Default: #0f172a)"
+            },
+            "panel2": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"panel2\" (Default: #141f36)"
+            },
+            "line": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"line\" (Default: #22304d)"
+            },
+            "txt": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"txt\" (Default: #e6edf7)"
+            },
+            "mut": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"mut\" (Default: #93a4bf)"
+            },
+            "blue": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"blue\" (Default: #38bdf8)"
+            },
+            "green": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"green\" (Default: #34d399)"
+            },
+            "lime": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"lime\" (Default: #a3e635)"
+            },
+            "amber": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"amber\" (Default: #fbbf24)"
+            },
+            "red": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"red\" (Default: #f87171)"
+            },
+            "purple": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"purple\" (Default: #c084fc)"
+            },
+            "slate": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"slate\" (Default: #64748b)"
+            },
+            "accentInk": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"accentInk\" (Default: #04121f)"
+            },
+            "pattern": {
+              "type": "string",
+              "enum": [
+                "none",
+                "dots",
+                "grid",
+                "tiles",
+                "diagonal",
+                "cross",
+                "glow"
+              ]
+            },
+            "patternOpacity": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 0.45
+            },
+            "patternScale": {
+              "type": "number",
+              "minimum": 12,
+              "maximum": 64
+            },
+            "fontPreset": {
+              "type": "string",
+              "enum": [
+                "modern",
+                "editorial",
+                "geometric",
+                "tech",
+                "humanist",
+                "classic"
+              ]
+            },
+            "fontHeading": {
+              "type": "string"
+            },
+            "fontBody": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "master": {
+      "type": "object",
+      "description": "Master-Layout (Logo, Fusszeile, Foliennummern, Kapitel-Anzeige).",
+      "properties": {
+        "logo": {
+          "type": "string"
+        },
+        "logoPos": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ]
+        },
+        "footer": {
+          "type": "string"
+        },
+        "showSlideNumbers": {
+          "type": "boolean"
+        },
+        "slideNumberPos": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ]
+        },
+        "hideOnTitleSlides": {
+          "type": "boolean"
+        },
+        "topicTagMode": {
+          "type": "string",
+          "enum": [
+            "subtle",
+            "titleOnly",
+            "hidden"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "topics": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Kapitel / Themen der Praesentation (mindestens 1).",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "slides"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "slides": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "title",
+                "modules"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "menuTitle": {
+                  "type": "string"
+                },
+                "centered": {
+                  "type": "boolean"
+                },
+                "countUp": {
+                  "type": "boolean"
+                },
+                "transition": {
+                  "type": "string",
+                  "enum": [
+                    "slide",
+                    "fade",
+                    "zoom",
+                    "none"
+                  ]
+                },
+                "layout": {
+                  "type": "string",
+                  "enum": [
+                    "flow",
+                    "canvas",
+                    "hero",
+                    "single",
+                    "two-col",
+                    "chart-left",
+                    "chart-right",
+                    "kpi-top",
+                    "three-col",
+                    "grid-2x2"
+                  ]
+                },
+                "layoutPreset": {
+                  "type": "string",
+                  "enum": [
+                    "flow",
+                    "hero",
+                    "single",
+                    "two-col",
+                    "chart-left",
+                    "chart-right",
+                    "kpi-top",
+                    "three-col",
+                    "grid-2x2"
+                  ]
+                },
+                "notes": {
+                  "type": "string",
+                  "description": "Sprechernotizen im Markdown-Format."
+                },
+                "modules": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/module"
+                  }
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "editorBox": {
+      "type": "object",
+      "description": "Optionale Position/Groesse auf der 960x540-Buehne (wird bei semantischen Layouts automatisch berechnet).",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 940
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 520
+        },
+        "w": {
+          "type": "number",
+          "minimum": 40,
+          "maximum": 960
+        },
+        "h": {
+          "type": "number",
+          "minimum": 28,
+          "maximum": 540
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "groupId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "lineStyle": {
+      "type": "string",
+      "enum": [
+        "solid",
+        "dashed",
+        "shortDash",
+        "dotted",
+        "dashDot",
+        "longDash"
+      ]
+    },
+    "chartKind": {
+      "type": "string",
+      "enum": [
+        "comboBarLine",
+        "combo",
+        "lineMulti",
+        "groupedBars",
+        "hbars",
+        "gauge",
+        "waterfall",
+        "bar",
+        "area",
+        "donut",
+        "pie",
+        "line",
+        "stackedBar",
+        "radar",
+        "bubble",
+        "bullet",
+        "xyPlot"
+      ]
+    },
+    "module": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "heading",
+            "paragraph",
+            "list",
+            "kpiCards",
+            "chart",
+            "paramControls",
+            "table",
+            "stackRow",
+            "staircase",
+            "stackCol",
+            "stackLegend",
+            "panel",
+            "grid2",
+            "foot",
+            "image",
+            "code",
+            "timeline",
+            "qr",
+            "quote",
+            "callout",
+            "compare",
+            "agenda",
+            "pricing",
+            "funnel",
+            "tags"
+          ]
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Klick-Schritt (0 = sofort, 1..N = nacheinander einblenden)."
+        },
+        "stepDimPast": {
+          "type": "boolean"
+        },
+        "anim": {
+          "type": "string",
+          "enum": [
+            "fade",
+            "slide-up",
+            "pop",
+            "zoom"
+          ]
+        },
+        "textAlign": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right",
+            "justify"
+          ]
+        },
+        "fontSize": {
+          "type": "number",
+          "minimum": 14,
+          "maximum": 96
+        },
+        "color": {
+          "type": "string"
+        },
+        "_editor": {
+          "$ref": "#/$defs/editorBox"
+        },
+        "text": {
+          "type": "string"
+        },
+        "html": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "ordered": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array"
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rows": {
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/chartKind"
+        },
+        "cfg": {
+          "type": "object"
+        },
+        "legend": {
+          "type": "array"
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/module"
+          }
+        },
+        "columns": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "modules": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/module"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "variant": {
+          "type": "string",
+          "enum": [
+            "info",
+            "success",
+            "warning",
+            "tip"
+          ]
+        },
+        "author": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "semi",
+            "manual"
+          ]
+        },
+        "includeSlides": {
+          "type": "boolean"
+        },
+        "leftTitle": {
+          "type": "string"
+        },
+        "leftItems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rightTitle": {
+          "type": "string"
+        },
+        "rightItems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tiers": {
+          "type": "array"
+        },
+        "steps": {
+          "type": "array"
+        },
+        "showRates": {
+          "type": "boolean"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ]
+        },
+        "code": {
+          "type": "string"
+        },
+        "lang": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "alt": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "params": {
+          "type": "array"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}
