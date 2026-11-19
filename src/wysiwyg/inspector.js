@@ -2182,7 +2182,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
     buildTextFormattingControls(parentEl, kind, cfg, notifyCfg);
     if (!Array.isArray(cfg.modules)) cfg.modules = [];
     parentEl.appendChild(mk('div', 'ed-subsection-title', `Verschachtelte Module (${cfg.modules.length})`));
-    buildNestedModulesEditor(parentEl, cfg.modules, notifyCfg);
+    buildNestedModulesEditor(parentEl, cfg.modules, notifyCfg, chartCtx);
     return;
   }
 
@@ -2209,7 +2209,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
           notifyCfg(c, false);
         })
       );
-      buildNestedModulesEditor(colBox, col.modules, notifyCfg);
+      buildNestedModulesEditor(colBox, col.modules, notifyCfg, chartCtx);
       parentEl.appendChild(colBox);
     });
     return;
@@ -4851,7 +4851,7 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
  * 6. NESTED MODULE EDITOR (panel.modules / grid2.columns[].modules)
  * ============================================================================ */
 
-function buildNestedModulesEditor(parentEl, modulesArr, notifyCfg) {
+function buildNestedModulesEditor(parentEl, modulesArr, notifyCfg, chartCtx = null) {
   const listWrap = mk('div', 'ed-nested-list');
 
   modulesArr.forEach((child, idx) => {

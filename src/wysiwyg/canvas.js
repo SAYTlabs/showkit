@@ -1058,6 +1058,7 @@ const INLINE_EDITABLE_KINDS = new Set([
   'foot',
   'list',
   'panel',
+  'grid2',
   'kpiCards',
   'table',
   'quote',
@@ -2028,18 +2029,23 @@ export function createCanvasController(opts = {}) {
     const stageH = STAGE_HEIGHT * zoom;
     const rawLeft = Math.round((item.fabricObj.left ?? 0) * zoom);
     const rawTop = Math.round((item.fabricObj.top ?? 0) * zoom);
-    const minW = item.kind === 'kpiCards' || item.kind === 'table' ? 360 : 240;
+    const minW = item.kind === 'kpiCards' || item.kind === 'table' || item.kind === 'panel' || item.kind === 'grid2' || item.kind === 'compare'
+      ? 380
+      : 240;
     const ovW = Math.min(Math.max(minW, Math.round(dims.w * zoom)), Math.max(minW, stageW - 16));
     const ovLeft = Math.max(8, Math.min(Math.max(8, stageW - ovW - 8), rawLeft));
     const ovTop = Math.max(8, Math.min(Math.max(8, stageH - 110), rawTop));
 
     const overlay = document.createElement('div');
     overlay.className = 'ed-inline-edit-overlay';
+    overlay.tabIndex = -1;
     overlay.dataset.modId = item.id;
     overlay.dataset.kind = item.kind;
     overlay.style.left = ovLeft + 'px';
     overlay.style.top = ovTop + 'px';
     overlay.style.width = Math.max(ovW, 330) + 'px';
+    overlay.style.maxHeight = Math.max(220, Math.round(stageH - 16)) + 'px';
+    overlay.style.overflowY = 'auto';
     overlay.style.zIndex = '30';
 
     ['mousedown', 'click', 'dblclick'].forEach((ev) => {
@@ -2182,7 +2188,7 @@ export function createCanvasController(opts = {}) {
       { act: 'text-size:down', icon: 'fontDown', title: 'Schrift kleiner' },
       { act: 'text-size:up', icon: 'fontUp', title: 'Schrift größer' }
     ];
-    if (item.kind === 'paragraph' || item.kind === 'foot' || item.kind === 'heading') {
+    if (['paragraph', 'foot', 'heading', 'panel', 'grid2'].includes(item.kind)) {
       rtButtons.push({ act: 'rich:mark', icon: 'highlight', title: 'Text hervorheben' });
     }
 
@@ -2249,6 +2255,215 @@ export function createCanvasController(opts = {}) {
     });
     overlay.appendChild(rtBar);
 
+    const buildNestedInlineEditor = (origList, hostEl) => {
+      const entries = (Array.isArray(origList) ? origList : []).map((m) => ({
+        mod: deepClone(m || {}),
+        read: null
+      }));
+      const listHost = document.createElement('div');
+      listHost.className = 'ed-inline-nested-list';
+      listHost.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin-top:6px;';
+
+      const syncCurrentToModels = () => {
+        entries.forEach((e) => {
+          if (typeof e.read === 'function') e.mod = e.read();
+        });
+      };
+
+      const renderEntries = (focusIdx = -1) => {
+        listHost.innerHTML = '';
+        let focusTarget = null;
+        entries.forEach((entry, idx) => {
+          const m = entry.mod;
+          const mType = m.type || 'paragraph';
+          const box = document.createElement('div');
+          box.className = 'ed-inline-nested-item';
+          box.dataset.nestedType = mType;
+          box.dataset.nestedIdx = String(idx);
+          box.style.cssText = 'display:flex; flex-direction:column; gap:4px; padding:6px 7px; border-radius:6px; background:rgba(15,23,42,0.72); border:1px solid #22304d;';
+
+          const hdr = document.createElement('div');
+          hdr.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:10.5px; color:#94a3b8; font-weight:600; text-transform:uppercase; letter-spacing:0.04em;';
+          const lbl = document.createElement('span');
+          lbl.textContent = MODULE_NAMES[mType] || mType;
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'ed-float-btn';
+          delBtn.style.cssText = 'padding:0 5px; font-size:11px; line-height:1.4;';
+          delBtn.textContent = '×';
+          delBtn.title = 'Block entfernen';
+          delBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          });
+          delBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            syncCurrentToModels();
+            entries.splice(idx, 1);
+            renderEntries(Math.max(0, idx - 1));
+          });
+          hdr.append(lbl, delBtn);
+          box.appendChild(hdr);
+
+          if (mType === 'paragraph' || mType === 'foot' || mType === 'heading') {
+            const rich = document.createElement('div');
+            rich.className = 'ed-inline-rich';
+            rich.contentEditable = 'true';
+            rich.style.minHeight = mType === 'paragraph' ? '44px' : '30px';
+            rich.style.maxHeight = '110px';
+            rich.innerHTML = sanitizeRichInlineHtml(m.html ?? m.text ?? '');
+            const bindRichFocus = () => { richInput = rich; };
+            rich.addEventListener('focus', bindRichFocus);
+            rich.addEventListener('mousedown', bindRichFocus);
+            if (!richInput) richInput = rich;
+            if (idx === focusIdx) focusTarget = rich;
+            box.appendChild(rich);
+            entry.read = () => {
+              const next = deepClone(m);
+              const htmlVal = sanitizeRichInlineHtml(rich.innerHTML);
+              if (mType === 'heading') {
+                next.text = htmlVal;
+                delete next.html;
+              } else {
+                next.html = htmlVal;
+                delete next.text;
+              }
+              return next;
+            };
+          } else if (mType === 'list') {
+            const ta = document.createElement('textarea');
+            ta.rows = Math.max(3, Math.min(7, (Array.isArray(m.items) ? m.items.length : 3) + 1));
+            ta.className = 'ed-inline-textarea';
+            ta.placeholder = 'Ein Listenpunkt pro Zeile';
+            ta.value = (Array.isArray(m.items) ? m.items : [])
+              .map((it) => (typeof it === 'string' ? it : (it?.text || '')))
+              .join('\n');
+            if (idx === focusIdx) focusTarget = ta;
+            const ordLbl = document.createElement('label');
+            ordLbl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; font-size:11px; color:#94a3b8; cursor:pointer;';
+            const ordChk = document.createElement('input');
+            ordChk.type = 'checkbox';
+            ordChk.checked = Boolean(m.ordered);
+            ordLbl.append(ordChk, document.createTextNode('Nummerierte Liste (1. 2. 3.)'));
+            box.append(ta, ordLbl);
+            entry.read = () => {
+              const next = deepClone(m);
+              next.items = ta.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+              next.ordered = ordChk.checked;
+              return next;
+            };
+          } else if (mType === 'quote') {
+            const ta = document.createElement('textarea');
+            ta.rows = 2;
+            ta.className = 'ed-inline-textarea';
+            ta.placeholder = 'Zitat';
+            ta.value = m.text ?? '';
+            if (idx === focusIdx) focusTarget = ta;
+            const auth = document.createElement('input');
+            auth.type = 'text';
+            auth.className = 'ed-inline-input';
+            auth.placeholder = 'Autor';
+            auth.value = m.author ?? '';
+            box.append(ta, auth);
+            entry.read = () => ({ ...deepClone(m), text: ta.value, author: auth.value });
+          } else if (mType === 'callout') {
+            const tInp = document.createElement('input');
+            tInp.type = 'text';
+            tInp.className = 'ed-inline-input';
+            tInp.placeholder = 'Hinweis-Titel';
+            tInp.value = m.title ?? '';
+            if (idx === focusIdx) focusTarget = tInp;
+            const ta = document.createElement('textarea');
+            ta.rows = 2;
+            ta.className = 'ed-inline-textarea';
+            ta.placeholder = 'Hinweis-Text';
+            ta.value = m.text ?? '';
+            box.append(tInp, ta);
+            entry.read = () => ({ ...deepClone(m), title: tInp.value, text: ta.value });
+          } else if (mType === 'code') {
+            const ta = document.createElement('textarea');
+            ta.rows = 3;
+            ta.className = 'ed-inline-textarea';
+            ta.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+            ta.value = m.code ?? '';
+            if (idx === focusIdx) focusTarget = ta;
+            box.appendChild(ta);
+            entry.read = () => ({ ...deepClone(m), code: ta.value });
+          } else if (mType === 'tags') {
+            const curTags = Array.isArray(m.items) ? m.items : [];
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.className = 'ed-inline-input';
+            inp.placeholder = 'Tags kommagetrennt';
+            inp.value = curTags.map((t) => (typeof t === 'string' ? t : (t?.label || ''))).filter(Boolean).join(', ');
+            if (idx === focusIdx) focusTarget = inp;
+            box.appendChild(inp);
+            entry.read = () => ({
+              ...deepClone(m),
+              items: inp.value.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean).map((label, ti) => {
+                const prev = curTags[ti];
+                return prev && typeof prev === 'object' ? { ...deepClone(prev), label } : { label };
+              })
+            });
+          } else {
+            const note = document.createElement('div');
+            note.style.cssText = 'font-size:11px; color:#94a3b8;';
+            note.textContent = `${MODULE_NAMES[mType] || mType} (Detail-Optionen rechts im Inspector)`;
+            box.appendChild(note);
+            entry.read = () => deepClone(m);
+          }
+
+          listHost.appendChild(box);
+        });
+        if (focusIdx >= 0) {
+          if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+          else if (primaryInput && typeof primaryInput.focus === 'function') primaryInput.focus();
+          else overlay.focus();
+        }
+      };
+
+      renderEntries();
+      hostEl.appendChild(listHost);
+
+      const addBar = document.createElement('div');
+      addBar.style.cssText = 'display:flex; gap:5px; margin-top:6px;';
+      const addPBtn = document.createElement('button');
+      addPBtn.type = 'button';
+      addPBtn.className = 'ed-float-btn';
+      addPBtn.textContent = '+ Absatz';
+      addPBtn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      addPBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        syncCurrentToModels();
+        entries.push({ mod: { type: 'paragraph', html: 'Neuer Absatz' }, read: null });
+        renderEntries(entries.length - 1);
+      });
+      const addLBtn = document.createElement('button');
+      addLBtn.type = 'button';
+      addLBtn.className = 'ed-float-btn';
+      addLBtn.textContent = '+ Liste';
+      addLBtn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      addLBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        syncCurrentToModels();
+        entries.push({ mod: { type: 'list', items: ['Punkt 1', 'Punkt 2'] }, read: null });
+        renderEntries(entries.length - 1);
+      });
+      addBar.append(addPBtn, addLBtn);
+      hostEl.appendChild(addBar);
+
+      return () => entries.map((e) => (typeof e.read === 'function' ? e.read() : deepClone(e.mod)));
+    };
+
     if (item.kind === 'heading') {
       const rich = document.createElement('div');
       rich.className = 'ed-inline-rich';
@@ -2261,14 +2476,44 @@ export function createCanvasController(opts = {}) {
       primaryInput = rich;
       readPatch = () => ({ text: sanitizeRichInlineHtml(rich.innerHTML) });
     } else if (item.kind === 'panel') {
+      multiline = true;
+      const wrap = document.createElement('div');
+      wrap.className = 'ed-inline-grid';
       const inp = document.createElement('input');
       inp.type = 'text';
       inp.className = 'ed-inline-input';
+      inp.style.fontWeight = '700';
       inp.value = item.cfg.title ?? '';
       inp.placeholder = 'Panel-Überschrift';
-      overlay.appendChild(inp);
+      wrap.appendChild(inp);
+      const readNested = buildNestedInlineEditor(item.cfg.modules, wrap);
+      overlay.appendChild(wrap);
       primaryInput = inp;
-      readPatch = () => ({ title: inp.value });
+      readPatch = () => ({ title: inp.value, modules: readNested() });
+    } else if (item.kind === 'grid2') {
+      multiline = true;
+      const origCols = Array.isArray(item.cfg.columns) && item.cfg.columns.length
+        ? item.cfg.columns
+        : [{ title: 'Spalte 1', modules: [] }, { title: 'Spalte 2', modules: [] }];
+      const colsWrap = document.createElement('div');
+      colsWrap.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:8px;';
+      const colReaders = origCols.slice(0, 2).map((col, ci) => {
+        const cBox = document.createElement('div');
+        cBox.className = 'ed-inline-grid';
+        const tInp = document.createElement('input');
+        tInp.type = 'text';
+        tInp.className = 'ed-inline-input';
+        tInp.style.fontWeight = '700';
+        tInp.placeholder = `Spalte ${ci + 1}`;
+        tInp.value = col?.title ?? '';
+        cBox.appendChild(tInp);
+        const readColMods = buildNestedInlineEditor(col?.modules, cBox);
+        colsWrap.appendChild(cBox);
+        if (!primaryInput) primaryInput = tInp;
+        return () => ({ ...deepClone(col || {}), title: tInp.value, modules: readColMods() });
+      });
+      overlay.appendChild(colsWrap);
+      readPatch = () => ({ columns: colReaders.map((r) => r()) });
     } else if (item.kind === 'foot' || item.kind === 'paragraph') {
       multiline = item.kind === 'paragraph';
       const rich = document.createElement('div');
@@ -2701,6 +2946,12 @@ export function createCanvasController(opts = {}) {
     inlineOverlayEl = overlay;
     updateFloatToolbar();
     stageShellEl.appendChild(overlay);
+    // Overlay nach dem Einhaengen sauber innerhalb der Buehnenhoehe halten
+    const realH = overlay.offsetHeight || 0;
+    if (realH > 0 && ovTop + realH > stageH - 8) {
+      const clampedTop = Math.max(8, Math.round(stageH - realH - 8));
+      overlay.style.top = clampedTop + 'px';
+    }
     if (primaryInput) {
       primaryInput.focus();
       if (!multiline && !richInput && typeof primaryInput.select === 'function') primaryInput.select();

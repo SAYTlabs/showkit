@@ -2852,6 +2852,58 @@ async function main() {
       quoteInlineOk = await page.evaluate(() => (document.querySelector('.ed-live-stage .mod-quote')?.textContent || '').includes('E2E Inline Zitat'));
     }
 
+    // 3b) Panel-Inline-Edit bearbeitet neben der Ueberschrift auch verschachtelte Absaetze & Listen
+    await page.click('#btn-add-slide');
+    await page.waitForTimeout(200);
+    await page.click('.ed-palette-item[data-kind="panel"]');
+    await page.waitForTimeout(150);
+    const panelBox = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const obj = c?.getObjects?.().find((o) => o.type === 'group' && o.selectable !== false);
+      if (!c || !obj) return null;
+      const rect = c.upperCanvasEl.getBoundingClientRect();
+      const z = rect.width / 960;
+      return {
+        x: rect.left + (obj.left + (obj.width * (obj.scaleX || 1)) / 2) * z,
+        y: rect.top + (obj.top + (obj.height * (obj.scaleY || 1)) / 2) * z
+      };
+    });
+    let panelInlineOk = false;
+    if (panelBox) {
+      await page.mouse.dblclick(panelBox.x, panelBox.y);
+      await page.waitForSelector('.ed-inline-edit-overlay[data-kind="panel"]', { timeout: 4000 });
+      await page.fill('.ed-inline-edit-overlay[data-kind="panel"] > .ed-inline-grid > input.ed-inline-input', 'Wichtigste Updates');
+      const hasRichChild = await page.locator('.ed-inline-edit-overlay[data-kind="panel"] .ed-inline-nested-item .ed-inline-rich').count() > 0;
+      if (!hasRichChild) {
+        await page.click('.ed-inline-edit-overlay[data-kind="panel"] button:has-text("+ Absatz")');
+        await page.waitForSelector('.ed-inline-edit-overlay[data-kind="panel"] .ed-inline-nested-item .ed-inline-rich', { timeout: 3000 });
+      }
+      await page.evaluate(() => {
+        const r = document.querySelector('.ed-inline-edit-overlay[data-kind="panel"] .ed-inline-nested-item .ed-inline-rich');
+        if (r) r.innerHTML = 'Aktualisierter <b>Cloud-Absatz</b> im Panel';
+      });
+      await page.click('.ed-inline-edit-overlay[data-kind="panel"] button:has-text("+ Liste")');
+      await page.waitForSelector('.ed-inline-edit-overlay[data-kind="panel"] .ed-inline-nested-item[data-nested-type="list"] textarea', { timeout: 3000 });
+      await page.fill('.ed-inline-edit-overlay[data-kind="panel"] .ed-inline-nested-item[data-nested-type="list"] textarea', 'Punkt Alpha\nPunkt Beta');
+      await page.click('.ed-inline-edit-overlay .ed-inline-actions button');
+      await page.waitForSelector('.ed-inline-edit-overlay', { state: 'detached', timeout: 3000 });
+
+      // Erneut doppelklicken: pruefen, dass Absatz + Liste direkt editierbar geladen werden
+      await page.mouse.dblclick(panelBox.x, panelBox.y);
+      await page.waitForSelector('.ed-inline-edit-overlay[data-kind="panel"] .ed-inline-nested-item[data-nested-type="list"] textarea', { timeout: 4000 });
+      await page.fill('.ed-inline-edit-overlay[data-kind="panel"] .ed-inline-nested-item[data-nested-type="list"] textarea', 'Punkt Alpha\nPunkt Gamma');
+      await page.click('.ed-inline-edit-overlay .ed-inline-actions button');
+      await page.waitForSelector('.ed-inline-edit-overlay', { state: 'detached', timeout: 3000 });
+
+      panelInlineOk = await page.evaluate(() => {
+        const txt = document.querySelector('.ed-live-stage .panel')?.textContent || '';
+        return txt.includes('Wichtigste Updates')
+          && txt.includes('Aktualisierter Cloud-Absatz im Panel')
+          && txt.includes('Punkt Alpha')
+          && txt.includes('Punkt Gamma');
+      });
+    }
+
     // 4) 2 Charts einfuegen -> Im Plot-Studio Combo-Layer pruefen -> 1-Klick Chart-Merge
     await page.click('#btn-add-slide');
     await page.waitForTimeout(200);
@@ -2887,15 +2939,16 @@ async function main() {
     }));
     await page.keyboard.press('Escape');
 
-    ok('12t: ShowKit v2.1 Komplettpaket (Typografie, Uebergaenge/Steps, Pitch-Inline-Edit, Chart-Merge+Plot-Studio, Deck-Check & Handout-Menue)',
+    ok('12t: ShowKit v2.1 Komplettpaket (Typografie, Uebergaenge/Steps, Pitch+Panel-Inline-Edit, Chart-Merge+Plot-Studio, Deck-Check & Handout-Menue)',
       fontAfterEditorial.includes('Georgia')
       && stepTimelineCount >= 1
       && quoteInlineOk
+      && panelInlineOk
       && mergedChartCount === 1
       && layersAfter === layersBefore + 1
       && Boolean(lintScoreText && lintScoreText.includes('/ 100'))
       && handoutItems.notes && handoutItems.grid4,
-      JSON.stringify({ fontAfterEditorial, stepTimelineCount, quoteInlineOk, mergedChartCount, layersBefore, layersAfter, lintScoreText, handoutItems }));
+      JSON.stringify({ fontAfterEditorial, stepTimelineCount, quoteInlineOk, panelInlineOk, mergedChartCount, layersBefore, layersAfter, lintScoreText, handoutItems }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
