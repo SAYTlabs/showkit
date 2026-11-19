@@ -19,6 +19,7 @@ import {
   CHART_KINDS,
   CHART_KIND_NAMES,
   getDefaultChartConfig,
+  mergeChartsToCombo,
   getDefaultConfig,
   getKpiCardsLayout,
   getRecommendedModuleSize,
@@ -80,6 +81,7 @@ export {
   CHART_KINDS,
   CHART_KIND_NAMES,
   getDefaultChartConfig,
+  mergeChartsToCombo,
   getDefaultConfig,
   getKpiCardsLayout,
   getRecommendedModuleSize,
@@ -1717,6 +1719,45 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     }
   }
 
+  function mergeChartsOnSlide(primaryId = null, secondaryId = null) {
+    const objs = canvasCtrl.getObjects();
+    const chartObjs = objs.filter((o) => o.kind === 'chart');
+    if (chartObjs.length < 2) {
+      showToast('Für das Zusammenführen werden mindestens 2 Diagramme auf der Folie benötigt');
+      return false;
+    }
+    const selCharts = (canvasCtrl.getSelectedObjects?.() || []).filter((o) => o.kind === 'chart');
+    const chartA = (primaryId && chartObjs.find((o) => o.id === primaryId)) || selCharts[0] || chartObjs[0];
+    const chartB = (secondaryId && chartObjs.find((o) => o.id === secondaryId && o.id !== chartA.id))
+      || selCharts.find((o) => o.id !== chartA.id)
+      || chartObjs.find((o) => o.id !== chartA.id);
+    if (!chartA || !chartB) return false;
+    if (chartA.locked || chartB.locked) {
+      showToast('Gesperrtes Diagramm zuerst entsperren');
+      return false;
+    }
+    const mergedModCfg = mergeChartsToCombo(chartA.cfg, chartB.cfg);
+    const dimsA = calcScaledDimensions(chartA.fabricObj);
+    const dimsB = calcScaledDimensions(chartB.fabricObj);
+    const mergedW = Math.min(880, Math.max(dimsA.w, dimsB.w, 640));
+    const mergedH = Math.min(440, Math.max(dimsA.h, dimsB.h, 300));
+    chartA.cfg = mergedModCfg;
+    canvasCtrl.removeModuleObject(chartB.id);
+    canvasCtrl.updateModuleVisual(chartA.id, {
+      x: Math.max(20, Math.min(STAGE_WIDTH - mergedW - 20, Math.round(chartA.fabricObj.left ?? 40))),
+      y: Math.max(54, Math.min(STAGE_HEIGHT - mergedH - 20, Math.round(chartA.fabricObj.top ?? 90))),
+      w: mergedW,
+      h: mergedH
+    }, { cfgChanged: true });
+    canvasCtrl.selectModuleById(chartA.id);
+    slideHasEditor = true;
+    commitSlideHistory(true);
+    refreshOutlinePanel();
+    refreshInspectorPanel();
+    showToast('2 Diagramme zu Kombi-Chart zusammengeführt ✓');
+    return true;
+  }
+
   function insertSnippet(snippet) {
     if (!snippet || !Array.isArray(snippet.modules) || !snippet.modules.length) return;
     const baseX = 60;
@@ -2419,6 +2460,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         onOpenChartEditor: (id) => {
           canvasCtrl.openChartEditor?.(id);
         },
+        onMergeCharts: (aId, bId) => mergeChartsOnSlide(aId, bId),
         onAddParamControlsModule: (paramDefs, anchorChartId) => {
           const objs = canvasCtrl.getObjects?.() || [];
           const anchorObj = objs.find((o) => o.id === anchorChartId);
@@ -2759,9 +2801,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       const targetItem = canvasCtrl.getObjects().find((o) => o.id === id);
       const selObjs = canvasCtrl.getSelectedObjects?.() || [];
       const hasGrp = selObjs.some((o) => Boolean(o.groupId));
+      const slideCharts = canvasCtrl.getObjects().filter((o) => o.kind === 'chart');
+      const canMergeCharts = targetItem?.kind === 'chart' && slideCharts.length >= 2;
       const actions = [
         { label: targetItem?.locked ? '\uD83D\uDD13 Entsperren' : '\uD83D\uDD12 Sperren', fn: () => toggleModuleLock(id) },
         { label: 'Duplizieren', fn: () => duplicateModuleById(id) },
+        ...(canMergeCharts ? [{ label: '⊕ Mit anderem Chart kombinieren', fn: () => mergeChartsOnSlide(id) }] : []),
         ...(selObjs.length >= 2 && !hasGrp ? [{ label: 'Gruppieren (Strg+G)', fn: () => toggleGroupSelection('group') }] : []),
         ...(hasGrp ? [{ label: 'Gruppe aufheben (Strg+Shift+G)', fn: () => toggleGroupSelection('ungroup') }] : []),
         { label: '★ Als Snippet speichern', fn: () => promptSaveSelectionAsSnippet() },
@@ -4481,6 +4526,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:export-pdf', category: 'Export', title: 'Export: 16:9 PDF', keywords: 'export pdf drucken', run: () => root.querySelector('[data-fmt="pdf"]')?.click() },
       { id: 'act:group-sel', category: 'Bearbeiten', title: 'Auswahl gruppieren / Gruppe aufheben', keywords: 'gruppe gruppieren entgruppieren group cmd+g', run: () => toggleGroupSelection('auto') },
       { id: 'act:save-snippet', category: 'Bearbeiten', title: 'Auswahl als wiederverwendbares Snippet speichern', keywords: 'snippet block vorlage speichern wiederverwenden', run: () => promptSaveSelectionAsSnippet() },
+      { id: 'act:merge-charts', category: 'Diagramme', title: '2 Diagramme auf Folie zu Kombi-Chart zusammenführen', keywords: 'chart diagramm combo kombinieren zusammenfuehren merge', run: () => mergeChartsOnSlide() },
       { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() },
       { id: 'act:export-json', category: 'Export', title: 'Export: Deck-Spec JSON (.json)', keywords: 'export json spec', run: () => root.querySelector('[data-fmt="json"]')?.click() }
     );

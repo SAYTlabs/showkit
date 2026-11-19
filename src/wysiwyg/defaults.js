@@ -938,6 +938,111 @@ export function adaptChartConfig(oldKind, oldCfg, newKind) {
   return next;
 }
 
+const COMBO_MERGE_PALETTE = ['#38bdf8', '#fbbf24', '#34d399', '#c084fc', '#f87171', '#a3e635'];
+
+/**
+ * Fuehrt zwei beliebige Chart-Modul-Konfigurationen verlustfrei in ein gemeinsames
+ * modulares Kombi-Chart (`kind: 'combo'`) zusammen. Erkennt stark unterschiedliche
+ * Wertebereiche automatisch und weist der zweiten Serie ggf. die rechte Y-Achse zu.
+ * @param {{ kind?: string, cfg?: Object }} chartA
+ * @param {{ kind?: string, cfg?: Object }} chartB
+ * @returns {{ kind: 'combo', cfg: Object, legend: Array }}
+ */
+export function mergeChartsToCombo(chartA, chartB) {
+  const kindA = chartA?.kind || 'bar';
+  const kindB = chartB?.kind || 'line';
+  const comboA = adaptChartConfig(kindA, chartA?.cfg || getDefaultChartConfig(kindA), 'combo');
+  const comboB = adaptChartConfig(kindB, chartB?.cfg || getDefaultChartConfig(kindB), 'combo');
+
+  const labelsA = Array.isArray(comboA.labels) && comboA.labels.length ? comboA.labels.slice() : ['A', 'B', 'C', 'D'];
+  const labelsB = Array.isArray(comboB.labels) && comboB.labels.length ? comboB.labels.slice() : [];
+  const mergedLabels = labelsA.length >= labelsB.length
+    ? labelsA
+    : [...labelsA, ...labelsB.slice(labelsA.length)];
+  const nCats = mergedLabels.length;
+
+  const seriesA = Array.isArray(comboA.series) ? deepClone(comboA.series) : [];
+  const seriesB = Array.isArray(comboB.series) ? deepClone(comboB.series) : [];
+
+  const maxAbs = (list) => {
+    let m = 0;
+    list.forEach((s) => {
+      (s.values || []).forEach((v) => {
+        const av = Math.abs(Number(v) || 0);
+        if (av > m) m = av;
+      });
+    });
+    return m;
+  };
+  const maxA = maxAbs(seriesA);
+  const maxB = maxAbs(seriesB);
+  const scaleMismatch = maxA > 0 && maxB > 0 && (maxA / maxB >= 4 || maxB / maxA >= 4);
+
+  const usedColors = new Set();
+  const pickColor = (preferred, idx) => {
+    const pref = typeof preferred === 'string' && preferred.trim() ? preferred.trim() : '';
+    if (pref && !usedColors.has(pref.toLowerCase())) {
+      usedColors.add(pref.toLowerCase());
+      return pref;
+    }
+    const free = COMBO_MERGE_PALETTE.find((c) => !usedColors.has(c.toLowerCase()))
+      || COMBO_MERGE_PALETTE[idx % COMBO_MERGE_PALETTE.length];
+    usedColors.add(free.toLowerCase());
+    return free;
+  };
+
+  const normalizeValues = (vals) => {
+    const arr = Array.isArray(vals) ? vals.map((v) => (Number.isFinite(Number(v)) ? Number(v) : 0)) : [];
+    while (arr.length < nCats) arr.push(0);
+    return arr.slice(0, nCats);
+  };
+
+  const mergedSeries = [];
+  seriesA.forEach((s, i) => {
+    mergedSeries.push({
+      ...s,
+      name: s.name || `Serie A${i + 1}`,
+      type: s.type || (kindA === 'line' || kindA === 'lineMulti' ? 'line' : (kindA === 'area' ? 'area' : 'bar')),
+      axis: s.axis || 'left',
+      color: pickColor(s.color, mergedSeries.length),
+      showVals: s.showVals !== false,
+      values: normalizeValues(s.values)
+    });
+  });
+
+  const aAllBars = mergedSeries.length > 0 && mergedSeries.every((s) => s.type === 'bar' || s.type === 'stackedBar');
+  seriesB.forEach((s, i) => {
+    let layerType = s.type || (kindB === 'bar' || kindB === 'groupedBars' ? 'bar' : (kindB === 'area' ? 'area' : 'line'));
+    // Wenn Chart A bereits Balken zeigt und Chart B ein einfaches bar war, macht eine Linie oft den Vergleich klarer,
+    // es sei denn, der User kombiniert bewusst 2 Balken -> wir behalten Typ bei, schalten aber bei Skalenunterschied auf Linie/Rechts.
+    if (scaleMismatch && aAllBars && layerType === 'bar') layerType = 'line';
+    mergedSeries.push({
+      ...s,
+      name: s.name || `Serie B${i + 1}`,
+      type: layerType,
+      axis: s.axis === 'right' || scaleMismatch ? 'right' : 'left',
+      color: pickColor(s.color, mergedSeries.length),
+      showVals: s.showVals !== false,
+      values: normalizeValues(s.values)
+    });
+  });
+
+  const titleA = comboA.title || chartA?.cfg?.title || '';
+  const titleB = comboB.title || chartB?.cfg?.title || '';
+  const combinedTitle = titleA && titleB && titleA !== titleB
+    ? `${titleA} + ${titleB}`
+    : (titleA || titleB || 'Kombiniertes Diagramm');
+
+  const mergedCfg = {
+    title: combinedTitle,
+    labels: mergedLabels,
+    series: mergedSeries,
+    unitLeft: comboA.unitLeft || chartA?.cfg?.unit || '',
+    unitRight: comboB.unitRight || (scaleMismatch ? (chartB?.cfg?.unit || comboB.unitLeft || '') : '')
+  };
+  return { kind: 'combo', cfg: mergedCfg, legend: [] };
+}
+
 /**
  * Returns a fresh deep-cloned default config object for any of the 13 module kinds.
  * Does not include `type` or `_editor`.

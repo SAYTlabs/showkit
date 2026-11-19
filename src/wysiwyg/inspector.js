@@ -3381,6 +3381,40 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     parentEl.appendChild(studioBtn);
   }
 
+  const peerCharts = (chartCtx?.slideModules || []).filter(
+    (m) => m && m.kind === 'chart' && m.id && m.id !== chartCtx?.moduleId
+  );
+  if (peerCharts.length > 0 && typeof chartCtx?.callbacks?.onMergeCharts === 'function') {
+    const mergeBox = mk('div', 'ed-chart-merge-box');
+    mergeBox.style.cssText = 'display:flex; flex-direction:column; gap:5px; padding:7px 8px; margin-bottom:8px; border-radius:7px; background:#0b1222; border:1px solid #22304d;';
+    const mergeLbl = mk('div', 'ed-field-label', '2 Diagramme kombinieren');
+    mergeBox.appendChild(mergeLbl);
+    let peerSel = null;
+    if (peerCharts.length > 1) {
+      peerSel = document.createElement('select');
+      peerSel.className = 'ed-input';
+      peerSel.id = 'sel-merge-peer-chart';
+      peerCharts.forEach((pc, pi) => {
+        const o = document.createElement('option');
+        o.value = pc.id;
+        const pKind = CHART_KIND_NAMES[pc.cfg?.kind] || pc.cfg?.kind || 'Diagramm';
+        const pTitle = pc.cfg?.cfg?.title ? ` "${pc.cfg.cfg.title}"` : '';
+        o.textContent = `Chart #${pi + 1}: ${pKind}${pTitle}`;
+        peerSel.appendChild(o);
+      });
+      mergeBox.appendChild(peerSel);
+    }
+    const mergeBtn = mk('button', 'ed-btn ed-btn-xs ed-btn-block', '⊕ Zu 1 Kombi-Chart zusammenführen');
+    mergeBtn.type = 'button';
+    mergeBtn.id = 'btn-merge-chart-combo';
+    mergeBtn.addEventListener('click', () => {
+      const targetPeerId = peerSel ? peerSel.value : peerCharts[0].id;
+      chartCtx.callbacks.onMergeCharts(chartCtx.moduleId, targetPeerId);
+    });
+    mergeBox.appendChild(mergeBtn);
+    parentEl.appendChild(mergeBox);
+  }
+
   parentEl.appendChild(
     fieldSelect(
       'Diagrammtyp',

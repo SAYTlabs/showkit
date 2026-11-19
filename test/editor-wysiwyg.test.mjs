@@ -19,6 +19,7 @@ import {
   CHART_CATEGORIES as DEF_CHART_CATEGORIES,
   CHART_KIND_META as DEF_CHART_KIND_META,
   adaptChartConfig as defAdaptChartConfig,
+  mergeChartsToCombo as defMergeChartsToCombo,
   getDefaultChartConfig as defGetDefaultChartConfig,
   getDefaultConfig as defGetDefaultConfig,
   getKpiCardsLayout as defGetKpiCardsLayout,
@@ -573,6 +574,44 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && snRemoved === true
     && defLoadCustomSnippets(memStorage).length === 0
     && has7InlinePitch);
+
+  // Phase 4: mergeChartsToCombo & Plot-Studio combo-Layer-Steuerung
+  const merged = defMergeChartsToCombo(
+    {
+      kind: 'bar',
+      cfg: {
+        title: 'Umsatz',
+        unit: '€',
+        data: [
+          { label: 'Q1', value: 12000 },
+          { label: 'Q2', value: 15000 },
+          { label: 'Q3', value: 18000 }
+        ]
+      }
+    },
+    {
+      kind: 'line',
+      cfg: {
+        title: 'Marge',
+        unit: '%',
+        data: [
+          { label: 'Q1', value: 14 },
+          { label: 'Q2', value: 17 },
+          { label: 'Q3', value: 21 }
+        ]
+      }
+    }
+  );
+  const overlaySrc = fs.readFileSync(path.join(ROOT, 'src/wysiwyg/chart-overlay.js'), 'utf8');
+  A('mergeChartsToCombo vereint 2 Charts verlustfrei, erkennt Skalenunterschied -> Y-Rechts & Plot-Studio unterstuetzt combo-Layer',
+    merged.kind === 'combo'
+    && merged.cfg.labels.length === 3
+    && merged.cfg.series.length === 2
+    && merged.cfg.series[0].type === 'bar' && merged.cfg.series[0].axis === 'left'
+    && merged.cfg.series[1].type === 'line' && merged.cfg.series[1].axis === 'right'
+    && merged.cfg.series[0].color !== merged.cfg.series[1].color
+    && overlaySrc.includes('renderComboLayerSection')
+    && overlaySrc.includes('overlayAddLayer'));
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

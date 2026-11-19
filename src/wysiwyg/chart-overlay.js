@@ -14,7 +14,7 @@ import {
   parseChartNumber,
   stripTableCellText
 } from '../chart-data.js';
-import { CHART_KIND_NAMES, getDefaultChartConfig } from './defaults.js';
+import { CHART_KIND_NAMES, getDefaultChartConfig, adaptChartConfig } from './defaults.js';
 import { deepClone } from './history.js';
 import { openChartGalleryModal } from './chart-gallery.js';
 
@@ -312,6 +312,11 @@ export function openChartStudioOverlay({
   formulaBox.style.display = draftKind === 'xyPlot' ? 'flex' : 'none';
   left.appendChild(formulaBox);
 
+  // Kombi-Layer-Bereich (fuer combo + 1-Klick-Upgrade aus kartesischen Charts)
+  const comboLayerBox = document.createElement('div');
+  comboLayerBox.className = 'ed-chart-section-box ed-chart-combo-box';
+  left.appendChild(comboLayerBox);
+
   // CSV / Excel Copy-Paste & Datei-Import Bereich
   const dataBox = document.createElement('div');
   dataBox.className = 'ed-chart-section-box';
@@ -574,7 +579,219 @@ export function openChartStudioOverlay({
     });
     renderGridTable();
     renderFormulaSection();
+    renderComboLayerSection();
     renderPreviewSvg();
+  }
+
+  const COMBO_UPGRADEABLE_KINDS = new Set(['bar', 'stackedBar', 'groupedBars', 'line', 'lineMulti', 'area', 'comboBarLine']);
+  const COMBO_LAYER_TYPES = [
+    ['bar', 'Balken'],
+    ['stackedBar', 'Gestapelt'],
+    ['line', 'Linie'],
+    ['area', 'Fläche'],
+    ['step', 'Stufen'],
+    ['scatter', 'Punkte']
+  ];
+  const COMBO_COLOR_OPTS = [
+    ['#38bdf8', 'Blau'],
+    ['#fbbf24', 'Amber'],
+    ['#34d399', 'Grün'],
+    ['#c084fc', 'Lila'],
+    ['#f87171', 'Rot'],
+    ['#a3e635', 'Lime']
+  ];
+
+  function renderComboLayerSection() {
+    comboLayerBox.innerHTML = '';
+    if (draftKind !== 'combo') {
+      if (COMBO_UPGRADEABLE_KINDS.has(draftKind)) {
+        comboLayerBox.style.display = 'flex';
+        const lbl = document.createElement('div');
+        lbl.className = 'ed-chart-section-lbl';
+        lbl.textContent = 'Modulare Kombi-Layer';
+        const upgBtn = document.createElement('button');
+        upgBtn.type = 'button';
+        upgBtn.className = 'ed-chart-btn primary ed-chart-upgrade-combo';
+        upgBtn.textContent = '+ Als Kombi-Chart erweitern (Balken + Linien mischen)';
+        upgBtn.addEventListener('click', () => {
+          draftCfg = adaptChartConfig(draftKind, draftCfg, 'combo');
+          draftKind = 'combo';
+          gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+          syncDraftKindUi();
+          renderGridTable();
+          renderComboLayerSection();
+          renderPreviewSvg();
+        });
+        comboLayerBox.append(lbl, upgBtn);
+      } else {
+        comboLayerBox.style.display = 'none';
+      }
+      return;
+    }
+
+    comboLayerBox.style.display = 'flex';
+    const lbl = document.createElement('div');
+    lbl.className = 'ed-chart-section-lbl';
+    lbl.textContent = 'Kombi-Layer (Balken, Linien, Flächen frei kombinieren)';
+    comboLayerBox.appendChild(lbl);
+
+    if (!Array.isArray(draftCfg.series)) draftCfg.series = [];
+    const catCount = Math.max(1, (draftCfg.labels || draftCfg.categories || []).length || gridState.rows.length || 4);
+
+    const addRow = document.createElement('div');
+    addRow.className = 'ed-chart-toolbar-row';
+    [
+      ['bar', '+ Balken', 'left'],
+      ['line', '+ Linie', 'right'],
+      ['area', '+ Fläche', 'left'],
+      ['stackedBar', '+ Stapel', 'left'],
+      ['step', '+ Stufen', 'right'],
+      ['scatter', '+ Punkte', 'right']
+    ].forEach(([lType, lText, defAxis]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ed-chart-btn';
+      btn.dataset.overlayAddLayer = lType;
+      btn.textContent = lText;
+      btn.addEventListener('click', () => {
+        const idx = draftCfg.series.length;
+        const pal = COMBO_COLOR_OPTS[idx % COMBO_COLOR_OPTS.length][0];
+        const baseVal = defAxis === 'right' ? 18 : 65;
+        const vals = Array.from({ length: catCount }, (_, i) => Math.round(baseVal + i * (defAxis === 'right' ? 4 : 15)));
+        draftCfg.series.push({
+          name: `${lText.replace('+ ', '')} ${idx + 1}`,
+          type: lType,
+          axis: defAxis,
+          color: pal,
+          showVals: true,
+          values: vals
+        });
+        gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+        renderGridTable();
+        renderComboLayerSection();
+        renderPreviewSvg();
+      });
+      addRow.appendChild(btn);
+    });
+    comboLayerBox.appendChild(addRow);
+
+    const listEl = document.createElement('div');
+    listEl.style.cssText = 'display:flex; flex-direction:column; gap:6px; max-height:190px; overflow-y:auto;';
+    draftCfg.series.forEach((ser, sIdx) => {
+      const card = document.createElement('div');
+      card.dataset.overlayComboLayer = String(sIdx);
+      card.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:6px; border-radius:6px; background:#09101f; border:1px solid #22304d;';
+
+      const nameInp = document.createElement('input');
+      nameInp.type = 'text';
+      nameInp.className = 'ed-chart-inp';
+      nameInp.style.cssText = 'flex:1 1 110px; min-width:90px; padding:3px 6px; font-size:11.5px;';
+      nameInp.value = ser.name || `Layer ${sIdx + 1}`;
+      nameInp.addEventListener('input', () => {
+        ser.name = nameInp.value;
+        if (gridState.headers[sIdx + 1] !== undefined) gridState.headers[sIdx + 1] = ser.name;
+        renderGridTable();
+        renderPreviewSvg();
+      });
+
+      const typeSel = document.createElement('select');
+      typeSel.className = 'ed-chart-sel';
+      typeSel.style.cssText = 'width:auto; padding:3px 5px; font-size:11.5px;';
+      COMBO_LAYER_TYPES.forEach(([v, t]) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = t;
+        typeSel.appendChild(o);
+      });
+      typeSel.value = ser.type || 'bar';
+      typeSel.addEventListener('change', () => {
+        ser.type = typeSel.value;
+        renderComboLayerSection();
+        renderPreviewSvg();
+      });
+
+      const axisSel = document.createElement('select');
+      axisSel.className = 'ed-chart-sel';
+      axisSel.style.cssText = 'width:auto; padding:3px 5px; font-size:11.5px;';
+      [['left', 'Y-Links'], ['right', 'Y-Rechts']].forEach(([v, t]) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = t;
+        axisSel.appendChild(o);
+      });
+      axisSel.value = ser.axis === 'right' ? 'right' : 'left';
+      axisSel.addEventListener('change', () => {
+        ser.axis = axisSel.value;
+        renderPreviewSvg();
+      });
+
+      const colSel = document.createElement('select');
+      colSel.className = 'ed-chart-sel';
+      colSel.style.cssText = 'width:auto; padding:3px 5px; font-size:11.5px;';
+      COMBO_COLOR_OPTS.forEach(([v, t]) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = t;
+        colSel.appendChild(o);
+      });
+      const curCol = ser.color || COMBO_COLOR_OPTS[sIdx % COMBO_COLOR_OPTS.length][0];
+      if (!COMBO_COLOR_OPTS.some(([v]) => v === curCol)) {
+        const customOpt = document.createElement('option');
+        customOpt.value = curCol;
+        customOpt.textContent = curCol;
+        colSel.appendChild(customOpt);
+      }
+      colSel.value = curCol;
+      colSel.addEventListener('change', () => {
+        ser.color = colSel.value;
+        renderPreviewSvg();
+      });
+
+      const isLineLike = ['line', 'area', 'step'].includes(ser.type || 'bar');
+      const dashBtn = document.createElement('button');
+      dashBtn.type = 'button';
+      dashBtn.className = 'ed-chart-btn' + (ser.dashed ? ' active' : '');
+      dashBtn.style.cssText = 'padding:2px 6px; font-size:11px; display:' + (isLineLike ? 'inline-flex' : 'none');
+      dashBtn.textContent = '---';
+      dashBtn.title = 'Gestrichelte Linie';
+      dashBtn.addEventListener('click', () => {
+        ser.dashed = !ser.dashed;
+        dashBtn.classList.toggle('active', Boolean(ser.dashed));
+        renderPreviewSvg();
+      });
+
+      const smoothBtn = document.createElement('button');
+      smoothBtn.type = 'button';
+      smoothBtn.className = 'ed-chart-btn' + (ser.smooth ? ' active' : '');
+      smoothBtn.style.cssText = 'padding:2px 6px; font-size:11px; display:' + (['line', 'area'].includes(ser.type || 'bar') ? 'inline-flex' : 'none');
+      smoothBtn.textContent = '∿';
+      smoothBtn.title = 'Glatte Kurve';
+      smoothBtn.addEventListener('click', () => {
+        ser.smooth = !ser.smooth;
+        smoothBtn.classList.toggle('active', Boolean(ser.smooth));
+        renderPreviewSvg();
+      });
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'ed-chart-btn danger';
+      rmBtn.style.cssText = 'padding:2px 6px; font-size:11px;';
+      rmBtn.textContent = '×';
+      rmBtn.title = 'Layer entfernen';
+      rmBtn.disabled = draftCfg.series.length <= 1;
+      rmBtn.addEventListener('click', () => {
+        if (draftCfg.series.length <= 1) return;
+        draftCfg.series.splice(sIdx, 1);
+        gridState = chartCfgToTabularGrid(draftKind, draftCfg);
+        renderGridTable();
+        renderComboLayerSection();
+        renderPreviewSvg();
+      });
+
+      card.append(nameInp, typeSel, axisSel, colSel, dashBtn, smoothBtn, rmBtn);
+      listEl.appendChild(card);
+    });
+    comboLayerBox.appendChild(listEl);
   }
 
   function renderGridTable() {
@@ -706,12 +923,13 @@ export function openChartStudioOverlay({
 
   addColBtn.addEventListener('click', () => {
     if (draftCfg.source?.type === 'table') return;
-    if (!['xyPlot', 'bar', 'line', 'lineMulti', 'stackedBar', 'groupedBars'].includes(draftKind)) return;
+    if (!['xyPlot', 'bar', 'line', 'lineMulti', 'stackedBar', 'groupedBars', 'combo', 'area'].includes(draftKind)) return;
     gridState.headers.push(`Serie ${gridState.headers.length}`);
     gridState.rows.forEach((r) => r.push('20'));
     applyGridStateToDraft();
     renderGridTable();
     renderFormulaSection();
+    renderComboLayerSection();
   });
 
   csvToggleBtn.addEventListener('click', () => {
@@ -976,6 +1194,7 @@ export function openChartStudioOverlay({
         syncDraftKindUi();
         renderGridTable();
         renderFormulaSection();
+        renderComboLayerSection();
         renderPreviewSvg();
       }
     });
@@ -988,6 +1207,7 @@ export function openChartStudioOverlay({
 
   // Initial render
   renderFormulaSection();
+  renderComboLayerSection();
   renderGridTable();
   renderPreviewSvg();
   document.body.appendChild(overlay);
