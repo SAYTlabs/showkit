@@ -114,6 +114,9 @@ function tagStepElement(node, m) {
   if (!node.dataset) node.dataset = {};
   node.dataset.step = String(m.step);
   if (m.stepDimPast) node.dataset.stepDimPast = '1';
+  if (typeof m.anim === 'string' && ['fade', 'slide-up', 'pop', 'zoom'].includes(m.anim)) {
+    node.dataset.stepAnim = m.anim;
+  }
   return node;
 }
 
@@ -209,7 +212,8 @@ export function renderSpec(spec) {
     theme: spec.theme || null,
     master: spec.master || null,
     fitDelay: spec.fitDelay,
-    detailHint: Boolean(spec.detailHint)
+    detailHint: Boolean(spec.detailHint),
+    transition: typeof spec.transition === 'string' && spec.transition ? spec.transition : 'slide'
   });
   spec.topics.forEach((td, ti) => {
     const t = show.topic(td.name);
@@ -220,6 +224,7 @@ export function renderSpec(spec) {
         centered: !!sd.centered,
         menuTitle: sd.menuTitle || sd.title,
         notes: typeof sd.notes === 'string' ? sd.notes : '',
+        transition: typeof sd.transition === 'string' && sd.transition ? sd.transition : '',
         onShow: sd.countUp ? countUp : null
       });
     });

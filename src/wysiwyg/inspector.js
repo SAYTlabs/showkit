@@ -5,7 +5,7 @@
  * and Deck & Theme Color Inspector.
  */
 
-import { THEME_DEFAULTS, applyTheme } from '../style.js';
+import { THEME_DEFAULTS, SLIDE_TRANSITIONS, STEP_ANIMATIONS, applyTheme } from '../style.js';
 import { renderNotesMarkdown } from '../dom.js';
 import { buildAgendaItemsFromTopics } from '../modules.js';
 import { validateMathExpr } from '../math-expr.js';
@@ -567,6 +567,91 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
   }
   container.appendChild(secNotes);
 
+  // Uebergang & Klick-Reihenfolge (Step-Timeline)
+  const secAnim = section('Übergang & Klick-Reihenfolge');
+  const transSel = document.createElement('select');
+  transSel.id = 'inp-slide-transition';
+  transSel.className = 'ed-input';
+  const defTransOpt = document.createElement('option');
+  defTransOpt.value = '';
+  defTransOpt.textContent = 'Deck-Standard übernehmen';
+  transSel.appendChild(defTransOpt);
+  SLIDE_TRANSITIONS.forEach((tr) => {
+    const o = document.createElement('option');
+    o.value = tr.id;
+    o.textContent = tr.name;
+    transSel.appendChild(o);
+  });
+  transSel.value = slide.transition || '';
+  transSel.addEventListener('change', () => {
+    callbacks.onUpdateSlideProps({ transition: transSel.value || undefined }, true);
+  });
+  secAnim.appendChild(field('Folien-Übergang', transSel));
+
+  const stepEntries = (slide.modules || [])
+    .map((m, idx) => ({ m, idx, step: Number.isInteger(m?.step) && m.step > 0 ? m.step : 0 }))
+    .filter((entry) => entry.step > 0)
+    .sort((a, b) => (a.step - b.step) || (a.idx - b.idx));
+
+  const stepListWrap = mk('div', 'ed-step-timeline');
+  if (!stepEntries.length) {
+    const emptyHint = mk(
+      'div',
+      'ed-field-hint',
+      'Noch keine Klick-Schritte. Wähle ein Modul und setze "Erscheinen beim Klick".'
+    );
+    stepListWrap.appendChild(emptyHint);
+  } else {
+    stepEntries.forEach((entry, pos) => {
+      const row = mk('div', 'ed-step-row');
+      row.dataset.stepModIdx = String(entry.idx);
+      const badge = mk('span', 'ed-step-badge', String(entry.step));
+      const kindLabel = MODULE_NAMES[entry.m.type] || entry.m.type || 'Modul';
+      const rawSnippet = entry.m.title || entry.m.text || (Array.isArray(entry.m.items) ? entry.m.items[0] : '') || '';
+      const snippet = typeof rawSnippet === 'string' ? rawSnippet.replace(/<[^>]+>/g, '').trim().slice(0, 26) : '';
+      const lblBtn = mk('button', 'ed-step-name', snippet ? `${kindLabel}: ${snippet}` : kindLabel);
+      lblBtn.type = 'button';
+      lblBtn.title = 'Modul auf der Bühne auswählen';
+      lblBtn.addEventListener('click', () => callbacks.onSelectModuleByIndex?.(entry.idx));
+
+      const animMini = document.createElement('select');
+      animMini.className = 'ed-input ed-step-anim-sel';
+      animMini.title = 'Einblend-Effekt';
+      STEP_ANIMATIONS.forEach((an) => {
+        const o = document.createElement('option');
+        o.value = an.id;
+        o.textContent = an.name.split(' ')[0];
+        animMini.appendChild(o);
+      });
+      animMini.value = entry.m.anim || 'pop';
+      animMini.addEventListener('change', () => {
+        callbacks.onUpdateSlideStep?.(entry.idx, { anim: animMini.value });
+      });
+
+      const btnUp = mk('button', 'ed-btn ed-btn-xs', '▲');
+      btnUp.type = 'button';
+      btnUp.title = 'Einen Klick früher';
+      btnUp.disabled = pos === 0;
+      btnUp.addEventListener('click', () => callbacks.onReorderSlideStep?.(entry.idx, -1));
+
+      const btnDown = mk('button', 'ed-btn ed-btn-xs', '▼');
+      btnDown.type = 'button';
+      btnDown.title = 'Einen Klick später';
+      btnDown.disabled = pos === stepEntries.length - 1;
+      btnDown.addEventListener('click', () => callbacks.onReorderSlideStep?.(entry.idx, 1));
+
+      const btnClr = mk('button', 'ed-btn ed-btn-xs', '×');
+      btnClr.type = 'button';
+      btnClr.title = 'Klick-Schritt entfernen (sofort anzeigen)';
+      btnClr.addEventListener('click', () => callbacks.onUpdateSlideStep?.(entry.idx, { step: 0 }));
+
+      row.append(badge, lblBtn, animMini, btnUp, btnDown, btnClr);
+      stepListWrap.appendChild(row);
+    });
+  }
+  secAnim.appendChild(field('Klick-Reihenfolge (Steps)', stepListWrap));
+  container.appendChild(secAnim);
+
   const secLayout = section('Layout-Modus');
   const statusBadge = mk(
     'div',
@@ -764,6 +849,24 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   topicModeSel.addEventListener('change', () => emitMaster({ topicTagMode: topicModeSel.value }, true));
   topicTagRow.appendChild(topicModeSel);
   secMaster.appendChild(topicTagRow);
+
+  const deckTransRow = mk('div', 'ed-field');
+  deckTransRow.appendChild(mk('label', 'ed-field-label', 'Folien-Übergang (Standard)'));
+  const deckTransSel = document.createElement('select');
+  deckTransSel.className = 'ed-input';
+  deckTransSel.id = 'inp-deck-transition';
+  SLIDE_TRANSITIONS.forEach((tr) => {
+    const o = document.createElement('option');
+    o.value = tr.id;
+    o.textContent = tr.name;
+    deckTransSel.appendChild(o);
+  });
+  deckTransSel.value = spec?.transition || 'slide';
+  deckTransSel.addEventListener('change', () => {
+    callbacks.onUpdateDeckMeta?.({ transition: deckTransSel.value }, true);
+  });
+  deckTransRow.appendChild(deckTransSel);
+  secMaster.appendChild(deckTransRow);
 
   container.appendChild(secMaster);
 
@@ -1163,15 +1266,38 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
   const dimTxt = mk('span', '', 'Bei folgendem Klick sanft abblenden');
   dimRow.append(dimChk, dimTxt);
 
+  const animRow = mk('div', '');
+  animRow.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 8px;';
+  const animLbl = mk('label', 'ed-pos-lbl', 'Einblend-Effekt');
+  const animSel = document.createElement('select');
+  animSel.className = 'ed-input';
+  animSel.dataset.modStepAnim = '1';
+  animSel.style.cssText = 'width: auto; min-width: 130px; padding: 3px 6px; font-size: 12px;';
+  STEP_ANIMATIONS.forEach((an) => {
+    const o = document.createElement('option');
+    o.value = an.id;
+    o.textContent = an.name;
+    animSel.appendChild(o);
+  });
+  animSel.value = modCfg?.anim || 'pop';
+  animSel.disabled = curStepNum <= 0;
+  animRow.append(animLbl, animSel);
+
   stepSel.addEventListener('change', () => {
     const n = parseInt(stepSel.value, 10) || 0;
     if (n > 0) modCfg.step = n;
     else delete modCfg.step;
     dimChk.disabled = n <= 0;
+    animSel.disabled = n <= 0;
     if (n <= 0) {
       dimChk.checked = false;
       delete modCfg.stepDimPast;
+      delete modCfg.anim;
     }
+    callbacks.onUpdateModuleCfg(id, deepClone(modCfg), true, false);
+  });
+  animSel.addEventListener('change', () => {
+    modCfg.anim = animSel.value;
     callbacks.onUpdateModuleCfg(id, deepClone(modCfg), true, false);
   });
   dimChk.addEventListener('change', () => {
@@ -1180,7 +1306,7 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
     callbacks.onUpdateModuleCfg(id, deepClone(modCfg), true, false);
   });
 
-  stepWrap.append(stepTop, dimRow);
+  stepWrap.append(stepTop, animRow, dimRow);
   posSec.appendChild(stepWrap);
   container.appendChild(posSec);
 

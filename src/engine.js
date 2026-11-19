@@ -104,7 +104,8 @@ export function createShow(o = {}) {
     fitDelay: typeof o.fitDelay === 'number' ? o.fitDelay : 1800,
     onEdit: typeof o.onEdit === 'function' ? o.onEdit : null,
     remote: Boolean(o.remote),
-    detailHint: Boolean(o.detailHint)
+    detailHint: Boolean(o.detailHint),
+    transition: typeof o.transition === 'string' && o.transition ? o.transition : 'slide'
   };
 
   /** @type {Array<{name: string, slides: Array}>} */
@@ -215,6 +216,7 @@ export function createShow(o = {}) {
           title, builder, menuTitle: so.menuTitle || title,
           centered: !!so.centered, onShow: so.onShow || null,
           notes: typeof so.notes === 'string' ? so.notes : '',
+          transition: typeof so.transition === 'string' && so.transition ? so.transition : '',
           onCleanup: typeof so.onCleanup === 'function' ? so.onCleanup : null,
           _cleanup: null,
           built: false, sec: null, fit: null, body: null,
@@ -916,6 +918,7 @@ export function createShow(o = {}) {
     applySlideSteps(sl);
     if (sl.sec) void sl.sec.offsetWidth;
 
+    const effTransition = sl.transition || opts.transition || 'slide';
     const prevTopicIdx = curT, prevRowIdx = curR;
     const old = ready ? TOPICS[prevTopicIdx].slides[prevRowIdx] : null;
     if (old && old !== sl) {
@@ -927,14 +930,23 @@ export function createShow(o = {}) {
         try { old.onCleanup(old.sec); } catch (_) {}
       }
       old.sec.classList.remove('active');
-      const xc = EXITS[d];
-      old.sec.classList.add('anim', xc);
-      endAnim(old.sec, xc);
+      if (old.sec.dataset) old.sec.dataset.transition = effTransition;
+      if (effTransition !== 'none') {
+        const xc = EXITS[d];
+        old.sec.classList.add('anim', xc);
+        endAnim(old.sec, xc);
+      }
     }
 
     FROM_CLASSES.forEach((c) => sl.sec.classList.remove(c));
-    sl.sec.classList.add('active', 'anim', 'from' + d);
-    endAnim(sl.sec, 'from' + d);
+    if (sl.sec.dataset) sl.sec.dataset.transition = effTransition;
+    if (effTransition === 'none') {
+      sl.sec.classList.remove('anim');
+      sl.sec.classList.add('active');
+    } else {
+      sl.sec.classList.add('active', 'anim', 'from' + d);
+      endAnim(sl.sec, 'from' + d);
+    }
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
         if (sl.sec && sl.sec.classList) sl.sec.classList.remove('step-snap');

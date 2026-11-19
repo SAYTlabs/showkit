@@ -85,6 +85,20 @@ export const THEME_FONT_PRESETS = [
   }
 ];
 
+export const SLIDE_TRANSITIONS = [
+  { id: 'slide', name: 'Slide (Standard)' },
+  { id: 'fade', name: 'Sanftes Überblenden (Fade)' },
+  { id: 'zoom', name: 'Zoom-Übergang' },
+  { id: 'none', name: 'Direkt (Keiner)' }
+];
+
+export const STEP_ANIMATIONS = [
+  { id: 'fade', name: 'Sanft (Fade)' },
+  { id: 'slide-up', name: 'Von unten (Slide-Up)' },
+  { id: 'pop', name: 'Pop (Scale)' },
+  { id: 'zoom', name: 'Zoom' }
+];
+
 const rootVars = Object.keys(THEME_DEFAULTS)
   .map((k) => '--' + k + ': ' + THEME_DEFAULTS[k] + ';')
   .join('\n  ');
@@ -612,7 +626,7 @@ html, body {
 /* ===== Storytelling Klick-Schritte (Fragments, Auto-Fit v5 kompatibel) ===== */
 
 .slide[data-steps-active="1"]:not(.step-snap) [data-step] {
-  transition: opacity .26s ease, transform .26s ease;
+  transition: opacity .28s ease, transform .3s cubic-bezier(.2,.8,.25,1);
 }
 .slide.step-snap [data-step] {
   transition: none !important;
@@ -621,6 +635,22 @@ html, body {
   opacity: 0;
   transform: scale(0.98);
   pointer-events: none;
+}
+.slide[data-steps-active="1"] [data-step][data-step-anim="fade"]:not(.step-visible) {
+  opacity: 0;
+  transform: none;
+}
+.slide[data-steps-active="1"] [data-step][data-step-anim="slide-up"]:not(.step-visible) {
+  opacity: 0;
+  transform: translateY(18px);
+}
+.slide[data-steps-active="1"] [data-step][data-step-anim="pop"]:not(.step-visible) {
+  opacity: 0;
+  transform: scale(0.92);
+}
+.slide[data-steps-active="1"] [data-step][data-step-anim="zoom"]:not(.step-visible) {
+  opacity: 0;
+  transform: scale(0.84);
 }
 .slide[data-steps-active="1"] [data-step][data-step-dim-past="1"].step-past {
   opacity: 0.42;
@@ -676,6 +706,10 @@ html, body {
 @keyframes slideOutR { from { opacity: 1; transform: none } to { opacity: 0; transform: translateX(60px) } }
 @keyframes slideOutU { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(-48px) } }
 @keyframes slideOutD { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(48px) } }
+@keyframes slideFadeIn { from { opacity: 0 } to { opacity: 1 } }
+@keyframes slideFadeOut { from { opacity: 1 } to { opacity: 0 } }
+@keyframes slideZoomIn { from { opacity: 0; transform: scale(.94) } to { opacity: 1; transform: none } }
+@keyframes slideZoomOut { from { opacity: 1; transform: none } to { opacity: 0; transform: scale(1.04) } }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
 @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(.96) } to { opacity: 1; transform: none } }
@@ -690,6 +724,33 @@ html, body {
 .slide.anim.exitR { animation: slideOutR .45s ease both }
 .slide.anim.exitU { animation: slideOutU .45s ease both }
 .slide.anim.exitD { animation: slideOutD .45s ease both }
+
+.slide[data-transition="fade"].anim.fromL,
+.slide[data-transition="fade"].anim.fromR,
+.slide[data-transition="fade"].anim.fromD,
+.slide[data-transition="fade"].anim.fromU { animation: slideFadeIn .38s ease both }
+.slide[data-transition="fade"].anim.exitL,
+.slide[data-transition="fade"].anim.exitR,
+.slide[data-transition="fade"].anim.exitU,
+.slide[data-transition="fade"].anim.exitD { animation: slideFadeOut .32s ease both }
+
+.slide[data-transition="zoom"].anim.fromL,
+.slide[data-transition="zoom"].anim.fromR,
+.slide[data-transition="zoom"].anim.fromD,
+.slide[data-transition="zoom"].anim.fromU { animation: slideZoomIn .42s cubic-bezier(.2,.8,.25,1) both }
+.slide[data-transition="zoom"].anim.exitL,
+.slide[data-transition="zoom"].anim.exitR,
+.slide[data-transition="zoom"].anim.exitU,
+.slide[data-transition="zoom"].anim.exitD { animation: slideZoomOut .34s ease both }
+
+.slide[data-transition="none"].anim { animation: none !important }
+
+@media (prefers-reduced-motion: reduce) {
+  .slide.anim, .slide[data-steps-active="1"] [data-step] {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
 
 /* ===== Innere Animationen (nur unter .slide.active) ===== */
 

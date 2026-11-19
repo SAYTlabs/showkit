@@ -6,7 +6,7 @@
 import './mock.js';                     // MUSS zuerst importiert werden
 import { mkEl } from './mock.js';
 import { createShow, fitSlide } from '../src/engine.js';
-import { BASE_CSS, THEME_FONT_PRESETS, applyTheme } from '../src/style.js';
+import { BASE_CSS, THEME_FONT_PRESETS, SLIDE_TRANSITIONS, STEP_ANIMATIONS, applyTheme } from '../src/style.js';
 import { chart, registerChart, chartKinds } from '../src/charts.js';
 import { nf, pct } from '../src/dom.js';
 import { countUp, cardsRow } from '../src/components.js';
@@ -1068,6 +1068,29 @@ setTimeout(() => {
       && String(rootMock.style._props['--font-body'] || '').startsWith('"Helvetica Neue",');
     A('22 Typografie-Presets (THEME_FONT_PRESETS) & Custom-Fonts in applyTheme',
       THEME_FONT_PRESETS.length >= 6 && hasEditorial && hasCustom && BASE_CSS.includes('--font-heading'));
+  }
+
+  // 23) Phase 2: Konfigurierbare Folien-Uebergaenge (slide/fade/zoom/none) & Modul-Step-Animationen
+  {
+    const tShow = createShow({ transition: 'fade' });
+    const tTop = tShow.topic('Story');
+    const sFade = tTop.slide('Fade Slide', () => {});
+    const sZoom = tTop.slide('Zoom Slide', () => {}, { transition: 'zoom' });
+    const sNone = tTop.slide('Instant Slide', () => {}, { transition: 'none' });
+    const tRoot = mkEl('div');
+    tShow.mount(tRoot);
+    tShow.go(0, 0, 'R');
+    const fadeOk = sFade.sec?.dataset?.transition === 'fade' && has(sFade.sec, 'anim');
+    tShow.go(0, 1, 'R');
+    const zoomOk = sZoom.sec?.dataset?.transition === 'zoom' && has(sZoom.sec, 'anim');
+    tShow.go(0, 2, 'R');
+    const noneOk = sNone.sec?.dataset?.transition === 'none' && !has(sNone.sec, 'anim') && has(sNone.sec, 'active');
+    tShow.dispose();
+    A('23 Folien-Uebergaenge (fade/zoom/none) & Step-Animationen (SLIDE_TRANSITIONS, STEP_ANIMATIONS)',
+      SLIDE_TRANSITIONS.length === 4 && STEP_ANIMATIONS.length === 4
+      && fadeOk && zoomOk && noneOk
+      && BASE_CSS.includes('[data-transition="fade"]')
+      && BASE_CSS.includes('[data-step-anim="slide-up"]'));
   }
 
   console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');

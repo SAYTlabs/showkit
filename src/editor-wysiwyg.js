@@ -509,6 +509,23 @@ const EDITOR_CSS = `
   }
   .ed-font-preview-h { font-size: 15px; font-weight: 700; color: #f1f5f9; line-height: 1.25; }
   .ed-font-preview-b { font-size: 12px; color: #94a3b8; line-height: 1.4; }
+  .ed-step-timeline { display: flex; flex-direction: column; gap: 5px; }
+  .ed-step-row {
+    display: flex; align-items: center; gap: 4px;
+    background: #0b1222; border: 1px solid #22304d; border-radius: 6px; padding: 4px 6px;
+  }
+  .ed-step-badge {
+    min-width: 20px; height: 20px; border-radius: 999px; background: #1d4ed8; color: #fff;
+    font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .ed-step-name {
+    flex: 1; min-width: 0; background: none; border: none; color: #e2e8f0;
+    font-size: 11.5px; text-align: left; cursor: pointer; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; padding: 0 2px;
+  }
+  .ed-step-name:hover { color: #38bdf8; }
+  .ed-step-anim-sel { width: 72px !important; padding: 2px 4px !important; font-size: 11px !important; flex-shrink: 0; }
   .ed-color-picker {
     width: 30px; height: 26px; padding: 1px; border: 1px solid #334155;
     border-radius: 4px; background: #070d1a; cursor: pointer;
@@ -2068,6 +2085,57 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             inspectorTab = 'module';
             canvasCtrl.selectModuleById(objs[idx].id);
           }
+        },
+        onUpdateSlideStep: (modIdx, patch) => {
+          const objs = canvasCtrl.getObjects();
+          const target = objs[modIdx];
+          if (!target) return;
+          const nextCfg = deepClone(target.cfg || {});
+          if (patch.step !== undefined) {
+            const n = parseInt(patch.step, 10) || 0;
+            if (n > 0) nextCfg.step = n;
+            else {
+              delete nextCfg.step;
+              delete nextCfg.stepDimPast;
+              delete nextCfg.anim;
+            }
+          }
+          if (patch.anim !== undefined) {
+            if (patch.anim) nextCfg.anim = patch.anim;
+            else delete nextCfg.anim;
+          }
+          canvasCtrl.updateModuleConfig(target.id, nextCfg);
+          syncCanvasToSpec();
+          const key = slideKey();
+          historyBySlide.set(key, pushHistorySnapshot(historyBySlide.get(key) || createHistoryState(), canvasCtrl.exportSnapshots()));
+          setDirty(true);
+          refreshUndoRedoButtons();
+          refreshInspectorPanel();
+          previewCtrl.refresh();
+        },
+        onReorderSlideStep: (modIdx, delta) => {
+          const objs = canvasCtrl.getObjects();
+          const stepped = objs
+            .map((o, idx) => ({ o, idx, step: Number.isInteger(o.cfg?.step) && o.cfg.step > 0 ? o.cfg.step : 0 }))
+            .filter((x) => x.step > 0)
+            .sort((a, b) => (a.step - b.step) || (a.idx - b.idx));
+          const pos = stepped.findIndex((x) => x.idx === modIdx);
+          const swapPos = pos + delta;
+          if (pos < 0 || swapPos < 0 || swapPos >= stepped.length) return;
+          const [moved] = stepped.splice(pos, 1);
+          stepped.splice(swapPos, 0, moved);
+          stepped.forEach((entry, i) => {
+            const nextCfg = deepClone(entry.o.cfg || {});
+            nextCfg.step = i + 1;
+            canvasCtrl.updateModuleConfig(entry.o.id, nextCfg);
+          });
+          syncCanvasToSpec();
+          const key = slideKey();
+          historyBySlide.set(key, pushHistorySnapshot(historyBySlide.get(key) || createHistoryState(), canvasCtrl.exportSnapshots()));
+          setDirty(true);
+          refreshUndoRedoButtons();
+          refreshInspectorPanel();
+          previewCtrl.refresh();
         },
         onUpdateDeckMeta: (patch, commit) => {
           Object.assign(spec, patch);
