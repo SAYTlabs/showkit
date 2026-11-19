@@ -1,0 +1,46 @@
+---
+name: showkit
+description: Create, validate, visually verify, and export animated HTML/PDF/Handout presentations using the ShowKit v2.1 LLM-First SDK, CLI, or MCP server.
+---
+
+# ShowKit Presentation Skill
+
+Use this skill whenever the user asks to create, edit, audit, or export a ShowKit presentation (`deck-spec.json`, standalone HTML, 16:9 PDF, or A4 Handout PDF).
+
+## Recommended Closed-Loop Workflow
+
+1. **Choose the best interface:**
+   - **MCP available (`showkit-mcp`)**: Call `showkit_create_deck` / `showkit_add_slide`, then `showkit_validate_and_lint`, then `showkit_preview_slides` (inspect the returned PNGs!), then `showkit_export`.
+   - **Script / Coding Agent**: Import `{ createDeck }` from `showkit/sdk` (or `./src/sdk/index.js` inside this repo), build with semantic layouts, call `.save(path)`, verify `res.ok && res.score >= 90`, optionally inspect `.previewPngs()`, and export with `.exportHtml()` / `.exportPdf()`.
+   - **Existing JSON file**: Run `node bin/showkit-sdk.js repair <file> --write` and `node bin/showkit-sdk.js lint <file> --fix --write`.
+
+2. **Never guess pixel coordinates:**
+   - Use semantic slide layouts: `hero`, `single`, `two-col`, `chart-left`, `chart-right`, `kpi-top`, `three-col`, `grid-2x2`, or `flow`.
+   - Every slide supports Markdown `notes` (rendered in Presenter Mode and A4 Notes Handout PDF).
+
+3. **Keep slides high-signal and readable:**
+   - 1–3 focused modules per slide, max 6 concise bullets per list, `fontSize >= 14`.
+   - Use `combo` charts with distinct `lineStyle` (`solid`, `dashed`, `shortDash`, `dotted`, `dashDot`, `longDash`) when showing actual vs. plan/target/margin lines.
+   - Check contrast if switching between dark themes (`midnight`, `ocean`, `emerald`, `sunset`, `nord`, `graphite`) and light themes (`sayt`, `paper`).
+
+4. **Visual Verification (Multimodal Agents):**
+   - Run `node bin/showkit-sdk.js preview <deck-spec.json> --out-dir /tmp/showkit-preview` (or MCP tool `showkit_preview_slides`) and inspect the rendered PNG images + `domWarnings[]` before delivering the final deck.
+
+## MCP Server Configuration
+
+Add to Claude Desktop, Cursor, or Antigravity MCP config:
+
+```json
+{
+  "mcpServers": {
+    "showkit": {
+      "command": "node",
+      "args": ["/ABS/PATH/TO/showkit/bin/showkit-mcp.js"]
+    }
+  }
+}
+```
+
+## Full Quick Reference
+
+See `llms.txt` in the repository root or run `node bin/showkit-sdk.js catalog` / `node bin/showkit-sdk.js schema`.
