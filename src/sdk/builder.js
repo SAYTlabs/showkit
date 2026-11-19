@@ -1,0 +1,617 @@
+/**
+ * @file src/sdk/builder.js: Ergonomische Fluent-Builder-API (`createDeck`, `TopicBuilder`,
+ * `SlideBuilder`, `PanelBuilder`) fuer LLMs, Coding-Agenten & Skripte.
+ * Unterstuetzt alle 25 Module, alle 17 Diagrammtypen, alle 6 Linienstile,
+ * 9 semantische Layout-Presets, 17 Folienvorlagen sowie Save/HTML/PDF/PNG-Export.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DECK_THEMES, createSlideFromTemplate } from '../wysiwyg/defaults.js';
+import { exportSpecHtml, exportSpecPdf } from '../export.js';
+import { applySemanticLayout, clampBoxToStage, resolveLayoutPresetId } from './layouts.js';
+import { normalizeSpec } from './repair.js';
+import { renderSlidePreviews } from './visual.js';
+
+function applyModCommonOpts(mod, opts = null) {
+  if (!opts || typeof opts !== 'object') return mod;
+  if (typeof opts.step === 'number' && opts.step > 0) mod.step = Math.round(opts.step);
+  if (opts.stepDimPast) mod.stepDimPast = true;
+  if (typeof opts.anim === 'string' && opts.anim) mod.anim = opts.anim;
+  if (typeof opts.textAlign === 'string' && opts.textAlign) mod.textAlign = opts.textAlign;
+  if (typeof opts.fontSize === 'number' && opts.fontSize > 0) mod.fontSize = opts.fontSize;
+  if (typeof opts.color === 'string' && opts.color) mod.color = opts.color;
+  if (opts.box && typeof opts.box === 'object') mod._editor = clampBoxToStage(opts.box);
+  else if (opts._editor && typeof opts._editor === 'object') mod._editor = clampBoxToStage(opts._editor);
+  return mod;
+}
+
+class ModuleContainerBuilder {
+  constructor(targetList) {
+    this._modules = targetList;
+  }
+
+  /** Fuegt ein beliebiges rohes Modul-Objekt hinzu. */
+  raw(modSpec) {
+    if (modSpec && typeof modSpec === 'object') {
+      this._modules.push(structuredClone(modSpec));
+    }
+    return this;
+  }
+
+  /** Zwischenueberschrift (level 1-4). */
+  heading(text, opts = {}) {
+    const mod = { type: 'heading', text: String(text ?? '') };
+    if (opts.level != null) mod.level = Number(opts.level) || 2;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Fliesstext-Absatz (unterstuetzt <b>, <i>, <mark>, <span style="color:...">). */
+  paragraph(html, opts = {}) {
+    const mod = { type: 'paragraph', html: String(html ?? '') };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Aufzaehlung oder nummerierte Liste. */
+  list(items, opts = {}) {
+    const arr = Array.isArray(items) ? items.map((x) => String(x ?? '')) : [];
+    const mod = { type: 'list', items: arr };
+    if (opts.ordered) mod.ordered = true;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Dezente Fussnote / Quellenangabe. */
+  foot(html, opts = {}) {
+    const mod = { type: 'foot', html: String(html ?? '') };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Syntax-hervorgehobener Code-Block. */
+  code(codeStr, opts = {}) {
+    const mod = { type: 'code', code: String(codeStr ?? '') };
+    if (opts.lang) mod.lang = opts.lang;
+    if (opts.title) mod.title = opts.title;
+    if (opts.highlightLines) mod.highlightLines = opts.highlightLines;
+    if (opts.lineNumbers !== undefined) mod.lineNumbers = Boolean(opts.lineNumbers);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Zitat / Testimonial mit Autor und Rolle. */
+  quote(text, opts = {}) {
+    const mod = { type: 'quote', text: String(text ?? '') };
+    if (opts.author) mod.author = opts.author;
+    if (opts.role) mod.role = opts.role;
+    if (opts.style) mod.style = opts.style;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Hinweis- / Kernaussagen-Box (variant: 'info'|'success'|'warning'|'tip'). */
+  callout(title, text, opts = {}) {
+    const mod = {
+      type: 'callout',
+      variant: opts.variant || 'info',
+      title: String(title ?? ''),
+      text: String(text ?? '')
+    };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Automatisches, semi-automatisches oder manuelles Inhaltsverzeichnis. */
+  agenda(opts = {}) {
+    const mod = {
+      type: 'agenda',
+      mode: opts.mode || (Array.isArray(opts.items) && opts.items.length ? 'manual' : 'auto'),
+      title: opts.title || 'Agenda'
+    };
+    if (opts.includeSlides !== undefined) mod.includeSlides = Boolean(opts.includeSlides);
+    if (Array.isArray(opts.items)) mod.items = structuredClone(opts.items);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Kennzahlen-Karten (KPIs). */
+  kpiCards(items, opts = {}) {
+    const mod = { type: 'kpiCards', items: structuredClone(Array.isArray(items) ? items : []) };
+    if (opts.columns != null) mod.columns = Number(opts.columns);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Tabelle mit Kopfzeile und Datenzeilen. */
+  table(headers, rows, opts = {}) {
+    const mod = {
+      type: 'table',
+      headers: Array.isArray(headers) ? headers.map(String) : [],
+      rows: Array.isArray(rows) ? rows.map((r) => (Array.isArray(r) ? r.slice() : [])) : []
+    };
+    if (opts.refId) mod.refId = opts.refId;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Universelles Diagramm (alle 17 Typen). */
+  chart(kind, cfg = {}, opts = {}) {
+    const mod = { type: 'chart', kind: String(kind || 'bar'), cfg: structuredClone(cfg || {}) };
+    if (Array.isArray(opts.legend)) mod.legend = structuredClone(opts.legend);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Shortcut: Saeulendiagramm. */
+  barChart(cfg, opts = {}) { return this.chart('bar', cfg, opts); }
+  /** Shortcut: Horizontale Balken. */
+  hbarsChart(cfg, opts = {}) { return this.chart('hbars', cfg, opts); }
+  /** Shortcut: Gestapelte Balken. */
+  stackedBarChart(cfg, opts = {}) { return this.chart('stackedBar', cfg, opts); }
+  /** Shortcut: Gruppierte Balken. */
+  groupedBarsChart(cfg, opts = {}) { return this.chart('groupedBars', cfg, opts); }
+  /** Shortcut: Liniendiagramm (unterstuetzt lineStyle, w, smooth). */
+  lineChart(cfg, opts = {}) { return this.chart('line', cfg, opts); }
+  /** Shortcut: Mehrlinien-Diagramm (lineStyle, w, smooth pro Serie). */
+  lineMultiChart(cfg, opts = {}) { return this.chart('lineMulti', cfg, opts); }
+  /** Shortcut: Flaechendiagramm. */
+  areaChart(cfg, opts = {}) { return this.chart('area', cfg, opts); }
+  /** Shortcut: Modulares Kombi-Chart (beliebige Balken/Stapel/Linien/Flaechen/Stufen/Punkte + 2 Y-Achsen + Linienstile). */
+  comboChart(cfg, opts = {}) { return this.chart('combo', cfg, opts); }
+  /** Shortcut: Klassisches Balken+Linie Kombi-Chart. */
+  comboBarLineChart(cfg, opts = {}) { return this.chart('comboBarLine', cfg, opts); }
+  /** Shortcut: Donut-Diagramm. */
+  donutChart(cfg, opts = {}) { return this.chart('donut', cfg, opts); }
+  /** Shortcut: Kreisdiagramm. */
+  pieChart(cfg, opts = {}) { return this.chart('pie', cfg, opts); }
+  /** Shortcut: Wasserfall-Diagramm. */
+  waterfallChart(cfg, opts = {}) { return this.chart('waterfall', cfg, opts); }
+  /** Shortcut: Halbkreis-Tacho. */
+  gaugeChart(cfg, opts = {}) { return this.chart('gauge', cfg, opts); }
+  /** Shortcut: Wissenschaftlicher XY- & Funktionsplot. */
+  xyPlot(cfg, opts = {}) { return this.chart('xyPlot', cfg, opts); }
+  /** Shortcut: Netz- / Radar-Diagramm. */
+  radarChart(cfg, opts = {}) { return this.chart('radar', cfg, opts); }
+  /** Shortcut: Blasen- / Matrix-Diagramm. */
+  bubbleChart(cfg, opts = {}) { return this.chart('bubble', cfg, opts); }
+  /** Shortcut: Ziel- vs. Ist-Bullet-Chart. */
+  bulletChart(cfg, opts = {}) { return this.chart('bullet', cfg, opts); }
+
+  /** Interaktive Parameter-Slider fuer Live-Simulationen. */
+  paramControls(params, opts = {}) {
+    const mod = {
+      type: 'paramControls',
+      title: opts.title || 'Parameter',
+      params: structuredClone(Array.isArray(params) ? params : [])
+    };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Zeitstrahl / Roadmap. */
+  timeline(steps, opts = {}) {
+    const mod = {
+      type: 'timeline',
+      title: opts.title || '',
+      direction: opts.direction === 'vertical' ? 'vertical' : 'horizontal',
+      steps: structuredClone(Array.isArray(steps) ? steps : [])
+    };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Conversion- oder Sales-Trichter. */
+  funnel(steps, opts = {}) {
+    const mod = {
+      type: 'funnel',
+      title: opts.title || '',
+      showRates: opts.showRates !== false,
+      steps: structuredClone(Array.isArray(steps) ? steps : [])
+    };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Gerahmtes Panel mit beliebigen verschachtelten Modulen via Callback. */
+  panel(title, buildFnOrModules, opts = {}) {
+    const nested = [];
+    if (typeof buildFnOrModules === 'function') {
+      const sub = new ModuleContainerBuilder(nested);
+      buildFnOrModules(sub);
+    } else if (Array.isArray(buildFnOrModules)) {
+      nested.push(...structuredClone(buildFnOrModules));
+    }
+    const mod = { type: 'panel', title: String(title ?? ''), modules: nested };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Zweispaltiger Container mit 2 Spalten-Callbacks oder Spalten-Objekten. */
+  grid2(leftSpec, rightSpec, opts = {}) {
+    const buildCol = (colIn, defTitle) => {
+      if (typeof colIn === 'function') {
+        const mods = [];
+        colIn(new ModuleContainerBuilder(mods));
+        return { title: defTitle, modules: mods };
+      }
+      if (colIn && typeof colIn === 'object') {
+        const mods = [];
+        if (typeof colIn.build === 'function') colIn.build(new ModuleContainerBuilder(mods));
+        else if (Array.isArray(colIn.modules)) mods.push(...structuredClone(colIn.modules));
+        return { title: colIn.title ?? defTitle, modules: mods };
+      }
+      return { title: defTitle, modules: [] };
+    };
+    const mod = {
+      type: 'grid2',
+      columns: [buildCol(leftSpec, 'Links'), buildCol(rightSpec, 'Rechts')]
+    };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Vorher/Nachher- oder Pro/Contra-Vergleich. */
+  compare(cfg, opts = {}) {
+    const mod = {
+      type: 'compare',
+      leftTitle: cfg?.leftTitle || 'Vorher',
+      leftItems: Array.isArray(cfg?.leftItems) ? cfg.leftItems.map(String) : [],
+      rightTitle: cfg?.rightTitle || 'Nachher',
+      rightItems: Array.isArray(cfg?.rightItems) ? cfg.rightItems.map(String) : []
+    };
+    if (cfg?.leftTone) mod.leftTone = cfg.leftTone;
+    if (cfg?.rightTone) mod.rightTone = cfg.rightTone;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Preis- / Paketvergleich (2-4 Tiers). */
+  pricing(tiers, opts = {}) {
+    const mod = { type: 'pricing', tiers: structuredClone(Array.isArray(tiers) ? tiers : []) };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Schlagwort-, Tech-Stack- oder Feature-Badges. */
+  tags(items, opts = {}) {
+    const normalized = (Array.isArray(items) ? items : []).map((it) =>
+      typeof it === 'string' ? { label: it } : structuredClone(it)
+    );
+    const mod = { type: 'tags', items: normalized };
+    if (opts.title) mod.title = opts.title;
+    if (opts.style) mod.style = opts.style;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Bild-Modul mit Alt-Text und optionaler Caption/Badge. */
+  image(src, opts = {}) {
+    const mod = { type: 'image', src: String(src ?? ''), alt: String(opts.alt ?? '') };
+    if (opts.caption) mod.caption = opts.caption;
+    if (opts.badge) mod.badge = opts.badge;
+    if (opts.badgeColor) mod.badgeColor = opts.badgeColor;
+    if (opts.fit) mod.fit = opts.fit;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Offline-Vektor-QR-Code. */
+  qr(url, opts = {}) {
+    const mod = { type: 'qr', url: String(url ?? '') };
+    if (opts.label) mod.label = opts.label;
+    if (opts.color) mod.color = opts.color;
+    if (opts.bg) mod.bg = opts.bg;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Anteils-Balkenzeile. */
+  stackRow(name, parts, opts = {}) {
+    const mod = { type: 'stackRow', name: String(name ?? ''), parts: structuredClone(parts || []) };
+    if (opts.total != null) mod.total = Number(opts.total);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Treppen- / Stufen-Visualisierung. */
+  staircase(title, steps, opts = {}) {
+    const mod = { type: 'staircase', title: String(title ?? ''), steps: structuredClone(steps || []) };
+    if (opts.color) mod.color = opts.color;
+    if (opts.total != null) mod.total = Number(opts.total);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Vertikale gestapelte Saeule. */
+  stackCol(segs, opts = {}) {
+    const mod = { type: 'stackCol', segs: structuredClone(segs || []) };
+    if (opts.total != null) mod.total = Number(opts.total);
+    if (opts.height != null) mod.height = Number(opts.height);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Legende fuer stackRow / stackCol. */
+  stackLegend(segs, opts = {}) {
+    const mod = { type: 'stackLegend', segs: structuredClone(segs || []) };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+}
+
+export class SlideBuilder extends ModuleContainerBuilder {
+  constructor(slideObj) {
+    super(slideObj.modules);
+    this._slide = slideObj;
+  }
+
+  /** Setzt oder aendert das semantische Layout der Folie. */
+  layout(presetId) {
+    const resolved = resolveLayoutPresetId(presetId);
+    if (resolved) this._slide.layoutPreset = resolved;
+    else if (presetId === 'canvas' || presetId === 'flow') this._slide.layout = presetId;
+    return this;
+  }
+
+  /** Setzt Markdown-Sprechernotizen fuer den Referentenmodus & Handout-PDF. */
+  notes(markdown) {
+    this._slide.notes = String(markdown ?? '');
+    return this;
+  }
+
+  /** Ueberschreibt den Folien-Uebergang ('slide'|'fade'|'zoom'|'none'). */
+  transition(id) {
+    this._slide.transition = id;
+    return this;
+  }
+
+  /** Aktiviert Zentrierung (Titelfolie) oder KPI Count-Up. */
+  centered(val = true) {
+    this._slide.centered = Boolean(val);
+    return this;
+  }
+
+  countUp(val = true) {
+    this._slide.countUp = Boolean(val);
+    return this;
+  }
+}
+
+export class TopicBuilder {
+  constructor(topicObj) {
+    this._topic = topicObj;
+  }
+
+  /**
+   * Fuegt eine neue Folie hinzu.
+   * Akzeptiert: slide(title, fn) oder slide(title, opts, fn)
+   */
+  slide(title, optsOrFn, maybeFn) {
+    let opts = {};
+    let fn = null;
+    if (typeof optsOrFn === 'function') {
+      fn = optsOrFn;
+    } else if (optsOrFn && typeof optsOrFn === 'object') {
+      opts = optsOrFn;
+      if (typeof maybeFn === 'function') fn = maybeFn;
+    }
+
+    const slideObj = {
+      title: String(title || `Folie ${this._topic.slides.length + 1}`),
+      modules: []
+    };
+    if (opts.menuTitle) slideObj.menuTitle = opts.menuTitle;
+    if (opts.centered) slideObj.centered = true;
+    if (opts.countUp) slideObj.countUp = true;
+    if (opts.transition) slideObj.transition = opts.transition;
+    if (typeof opts.notes === 'string') slideObj.notes = opts.notes;
+    if (opts.layout) {
+      const resolved = resolveLayoutPresetId(opts.layout);
+      if (resolved) slideObj.layoutPreset = resolved;
+      else slideObj.layout = opts.layout;
+    }
+
+    const sb = new SlideBuilder(slideObj);
+    if (fn) fn(sb);
+    const finalized = slideObj.layoutPreset ? applySemanticLayout(slideObj, slideObj.layoutPreset) : slideObj;
+    this._topic.slides.push(finalized);
+    return this;
+  }
+
+  /** Schnell-Helfer fuer eine saubere Titelfolie / Kapitel-Eroeffnung. */
+  heroSlide(title, opts = {}) {
+    return this.slide(title, { layout: 'hero', centered: true, notes: opts.notes || '', transition: opts.transition }, (s) => {
+      if (opts.kicker) {
+        s.paragraph(`<span style="letter-spacing:0.16em;text-transform:uppercase;font-weight:700;opacity:0.8">${opts.kicker}</span>`, { textAlign: 'center' });
+      }
+      if (opts.subtitle) {
+        s.paragraph(opts.subtitle, { textAlign: 'center', fontSize: 20 });
+      }
+      if (Array.isArray(opts.tags) && opts.tags.length) {
+        s.tags(opts.tags, { style: 'pill' });
+      }
+      if (opts.foot) {
+        s.foot(opts.foot, { textAlign: 'center' });
+      }
+    });
+  }
+
+  /** Schnell-Helfer fuer ein automatisches Inhaltsverzeichnis. */
+  agendaSlide(title = 'Agenda', opts = {}) {
+    return this.slide(title, { layout: 'single', notes: opts.notes || '', transition: opts.transition }, (s) => {
+      s.agenda({
+        mode: opts.mode || 'auto',
+        title: opts.heading || title,
+        includeSlides: opts.includeSlides !== false,
+        items: opts.items
+      });
+    });
+  }
+
+  /** Fuegt direkt eine der 17 fertigen ShowKit-Folienvorlagen hinzu. */
+  templateSlide(templateId, overrides = {}) {
+    const built = createSlideFromTemplate(templateId);
+    if (overrides.title) built.title = overrides.title;
+    if (overrides.notes) built.notes = overrides.notes;
+    if (overrides.transition) built.transition = overrides.transition;
+    this._topic.slides.push(built);
+    return this;
+  }
+}
+
+export class DeckBuilder {
+  constructor(opts = {}) {
+    this._spec = {
+      brand: typeof opts.brand === 'string' ? opts.brand : (opts.title ? `<b>${opts.title}</b>` : '<b>ShowKit</b>'),
+      menuTitle: typeof opts.menuTitle === 'string' ? opts.menuTitle : 'Inhalt',
+      theme: structuredClone((DECK_THEMES.find((t) => t.id === 'midnight') || DECK_THEMES[0]).theme),
+      master: {
+        showSlideNumbers: true,
+        slideNumberPos: 'bottom-right',
+        hideOnTitleSlides: true,
+        topicTagMode: 'subtle'
+      },
+      topics: []
+    };
+    if (opts.transition) this._spec.transition = opts.transition;
+    if (opts.detailHint !== undefined) this._spec.detailHint = Boolean(opts.detailHint);
+    if (opts.theme) this.theme(opts.theme);
+    if (opts.master) this.master(opts.master);
+  }
+
+  /** Setzt Marken-Text in der Topbar. */
+  brand(html) {
+    this._spec.brand = String(html ?? '');
+    return this;
+  }
+
+  /** Waehlt ein eingebautes Theme ('midnight', 'sayt', 'paper', ...) oder eigenes Theme-Objekt + Muster/Font-Overrides. */
+  theme(presetIdOrObj, overrides = null) {
+    if (typeof presetIdOrObj === 'string') {
+      const found = DECK_THEMES.find((t) => t.id.toLowerCase() === presetIdOrObj.trim().toLowerCase());
+      if (found) {
+        this._spec.theme = { ...structuredClone(found.theme), ...(overrides || {}) };
+      } else {
+        this._spec.theme = { preset: presetIdOrObj, ...(overrides || {}) };
+      }
+    } else if (presetIdOrObj && typeof presetIdOrObj === 'object') {
+      this._spec.theme = { ...this._spec.theme, ...structuredClone(presetIdOrObj), ...(overrides || {}) };
+    }
+    return this;
+  }
+
+  /** Setzt den Standard-Folienuebergang ('slide'|'fade'|'zoom'|'none'). */
+  transition(id) {
+    this._spec.transition = id;
+    return this;
+  }
+
+  /** Konfiguriert Master-Layout (Foliennummern, Logo, Footer, Kapitel-Anzeige). */
+  master(cfg = {}) {
+    this._spec.master = { ...(this._spec.master || {}), ...structuredClone(cfg) };
+    return this;
+  }
+
+  /** Fuegt ein Kapitel / Thema hinzu. */
+  topic(name, fn) {
+    const topicObj = { name: String(name || `Thema ${this._spec.topics.length + 1}`), slides: [] };
+    const tb = new TopicBuilder(topicObj);
+    if (typeof fn === 'function') fn(tb);
+    this._spec.topics.push(topicObj);
+    return this;
+  }
+
+  /**
+   * Finalisiert das Deck: wendet Auto-Repair (optional), Layout-Pruefung,
+   * Schema-Validierung und Pre-Flight Deck-Check an.
+   * @param {{ mode?: 'repair'|'strict', applyAutoFixes?: boolean }} [opts]
+   */
+  build(opts = {}) {
+    return normalizeSpec(this._spec, {
+      mode: opts.mode || 'repair',
+      applyAutoFixes: opts.applyAutoFixes !== false
+    });
+  }
+
+  /** Gibt das finalisierte JSON als String zurueck. */
+  toJSON(pretty = true) {
+    const res = this.build();
+    return JSON.stringify(res.spec, null, pretty ? 2 : 0);
+  }
+
+  /** Validiert und speichert die Spec als deck-spec.json auf Disk. */
+  save(filePath, opts = {}) {
+    const res = this.build(opts);
+    if (!res.ok) {
+      const first = res.errors[0];
+      throw new Error(`ShowKit SDK save() fehlgeschlagen (${res.errors.length} Fehler): ${first.path}: ${first.message}` + (first.suggestion ? ` (${first.suggestion})` : ''));
+    }
+    const resolved = path.resolve(filePath);
+    fs.mkdirSync(path.dirname(resolved), { recursive: true });
+    fs.writeFileSync(resolved, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
+    return { ...res, filePath: resolved };
+  }
+
+  /** Exportiert das Deck direkt als eigenstaendige Offline-HTML-Datei. */
+  exportHtml(outFile, opts = {}) {
+    const res = this.build(opts);
+    if (!res.ok) {
+      throw new Error(`ShowKit SDK exportHtml() abgebrochen: ${res.errors[0]?.message || 'ungueltige Spec'}`);
+    }
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-sdk-html-'));
+    try {
+      const tmpSpec = path.join(tmpDir, 'deck-spec.json');
+      fs.writeFileSync(tmpSpec, JSON.stringify(res.spec, null, 2), 'utf8');
+      const exp = exportSpecHtml(tmpSpec, { outFile, title: opts.title });
+      return { ...exp, score: res.score, repairs: res.repairs };
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  }
+
+  /** Exportiert das Deck als 16:9-PDF oder A4-Handout ('slides'|'handout-notes'|'handout-grid4'). */
+  async exportPdf(outFile, opts = {}) {
+    const res = this.build(opts);
+    if (!res.ok) {
+      throw new Error(`ShowKit SDK exportPdf() abgebrochen: ${res.errors[0]?.message || 'ungueltige Spec'}`);
+    }
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-sdk-pdf-'));
+    try {
+      const tmpSpec = path.join(tmpDir, 'deck-spec.json');
+      fs.writeFileSync(tmpSpec, JSON.stringify(res.spec, null, 2), 'utf8');
+      const exp = await exportSpecPdf(tmpSpec, {
+        outFile,
+        title: opts.title,
+        layout: opts.layout || opts.handout,
+        stepSlides: Boolean(opts.stepSlides)
+      });
+      return { ...exp, score: res.score, repairs: res.repairs };
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  }
+
+  /** Rendert PNG-Vorschauen via Playwright zur visuellen Pruefung durch multimodale LLMs. */
+  async previewPngs(outDir, opts = {}) {
+    const res = this.build(opts);
+    if (!res.ok) {
+      throw new Error(`ShowKit SDK previewPngs() abgebrochen: ${res.errors[0]?.message || 'ungueltige Spec'}`);
+    }
+    return renderSlidePreviews(res.spec, { ...opts, outDir });
+  }
+}
+
+/**
+ * Erzeugt einen neuen Fluent DeckBuilder fuer ShowKit v2.1.
+ * @param {{ title?: string, brand?: string, menuTitle?: string, theme?: string|Object, transition?: string, master?: Object }} [opts]
+ * @returns {DeckBuilder}
+ */
+export function createDeck(opts = {}) {
+  return new DeckBuilder(opts);
+}
+
+/** Alias fuer createDeck (kurz & intuitiv fuer LLM-Code). */
+export const deck = createDeck;

@@ -4,15 +4,27 @@
   "description": "Zero-dependency framework for animated, auto-fitting 2D web presentations and dashboards with a unified visual studio editor, plug-and-play charts, Git versioning, and HTML/PDF/PPTX export.",
   "type": "module",
   "main": "src/engine.js",
+  "exports": {
+    ".": "./src/engine.js",
+    "./sdk": {
+      "types": "./src/sdk/index.d.ts",
+      "import": "./src/sdk/index.js"
+    },
+    "./sdk/schema": "./src/sdk/showkit.schema.json"
+  },
   "bin": {
     "showkit-dev": "bin/showkit-dev.js",
-    "showkit-export": "bin/showkit-export.js"
+    "showkit-export": "bin/showkit-export.js",
+    "showkit-sdk": "bin/showkit-sdk.js",
+    "showkit-mcp": "bin/showkit-mcp.js"
   },
   "files": [
     "bin/",
     "src/",
     "vendor/",
     "examples/",
+    "skills/",
+    "llms.txt",
     "README.md",
     "LICENSE"
   ],
@@ -22,10 +34,12 @@
     "dev:spec": "node bin/showkit-dev.js examples/spec-demo",
     "export": "node bin/showkit-export.js examples/demo --out dist/demo.html",
     "export:spec": "node bin/showkit-export.js examples/spec-demo --out dist/spec-demo.html",
-    "test": "node test/engine.test.js && node test/spec.test.js && node test/wysiwyg.test.js && node test/editor-wysiwyg.test.mjs",
+    "mcp": "node bin/showkit-mcp.js",
+    "test": "node test/engine.test.js && node test/spec.test.js && node test/wysiwyg.test.js && node test/editor-wysiwyg.test.mjs && node test/sdk.test.mjs",
     "test:engine": "node test/engine.test.js",
     "test:spec": "node test/spec.test.js",
     "test:wysiwyg": "node test/wysiwyg.test.js && node test/editor-wysiwyg.test.mjs",
+    "test:sdk": "node test/sdk.test.mjs",
     "test:e2e": "node test/e2e/wysiwyg.spec.mjs"
   },
   "engines": {
