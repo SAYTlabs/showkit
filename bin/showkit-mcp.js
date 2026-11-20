@@ -20,7 +20,8 @@ import {
   normalizeSpec,
   validateAndLint,
   applySemanticLayout,
-  renderSlidePreviews
+  renderSlidePreviews,
+  loadSpecFromFile
 } from '../src/sdk/index.js';
 import { createSlideFromTemplate } from '../src/wysiwyg/defaults.js';
 import { exportSpecHtml, exportSpecPdf } from '../src/export.js';
@@ -303,8 +304,9 @@ export async function handleToolCall(name, args = {}) {
       let input = args.spec;
       let abs = null;
       if (!input && args.filePath) {
-        abs = path.resolve(args.filePath);
-        input = JSON.parse(fs.readFileSync(abs, 'utf8'));
+        const loaded = loadSpecFromFile(args.filePath);
+        abs = loaded.filePath;
+        input = loaded.spec;
       }
       if (!input) return errorResult('Entweder "filePath" oder "spec" erforderlich.');
       const autoRepair = args.autoRepair !== false;
@@ -362,9 +364,8 @@ export async function handleToolCall(name, args = {}) {
     }
 
     if (name === 'showkit_export') {
-      const abs = path.resolve(args.filePath);
-      const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
-      const norm = normalizeSpec(raw, { mode: 'repair', applyAutoFixes: true });
+      const loaded = loadSpecFromFile(args.filePath);
+      const norm = normalizeSpec(loaded.spec, { mode: 'repair', applyAutoFixes: true });
       if (!norm.ok) return errorResult('Export abgebrochen wegen Schema-Fehlern.', { errors: norm.errors });
       const fmt = (args.format || (path.extname(args.outFile).toLowerCase() === '.pdf' ? 'pdf' : 'html')).toLowerCase();
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-mcp-exp-'));

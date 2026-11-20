@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DECK_THEMES, createSlideFromTemplate } from '../wysiwyg/defaults.js';
 import { exportSpecHtml, exportSpecPdf } from '../export.js';
+import { hasSpecImports, resolveSpecImports } from '../spec-imports.js';
 import { applySemanticLayout, clampBoxToStage, resolveLayoutPresetId } from './layouts.js';
 import { normalizeSpec } from './repair.js';
 import { renderSlidePreviews } from './visual.js';
@@ -37,6 +38,55 @@ class ModuleContainerBuilder {
     if (modSpec && typeof modSpec === 'object') {
       this._modules.push(structuredClone(modSpec));
     }
+    return this;
+  }
+
+  /** Bindet ein externes Modul deklarativ per $import ein (z. B. "./shared/footer.json"). */
+  importModule(ref, opts = {}) {
+    const mod = { $import: String(ref || '') };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Erstellt eine Tabelle aus externer CSV/TSV/JSON/XLSX-Datei via $data. */
+  tableFromFile(dataRef, opts = {}) {
+    const mod = { type: 'table', $data: String(dataRef || '') };
+    if (opts.sheet) mod.$sheet = opts.sheet;
+    if (Array.isArray(opts.columns)) mod.$columns = opts.columns.slice();
+    if (opts.limit != null) mod.$limit = Number(opts.limit);
+    if (Array.isArray(opts.headers)) mod.headers = opts.headers.map(String);
+    if (opts.refId) mod.refId = opts.refId;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Erstellt ein Diagramm aus externer CSV/TSV/JSON/XLSX-Datei via $data. */
+  chartFromFile(kind, dataRef, cfg = {}, opts = {}) {
+    const mod = {
+      type: 'chart',
+      kind: String(kind || 'bar'),
+      $data: String(dataRef || ''),
+      cfg: structuredClone(cfg || {})
+    };
+    if (opts.sheet) mod.$sheet = opts.sheet;
+    if (opts.xCol != null) mod.$xCol = opts.xCol;
+    if (Array.isArray(opts.yCols)) mod.$yCols = opts.yCols.slice();
+    if (Array.isArray(opts.columns)) mod.$columns = opts.columns.slice();
+    if (opts.limit != null) mod.$limit = Number(opts.limit);
+    if (Array.isArray(opts.legend)) mod.legend = structuredClone(opts.legend);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Laedt Quellcode fuer einen Code-Block deklarativ aus einer Datei via $src. */
+  codeFromFile(srcRef, opts = {}) {
+    const mod = { type: 'code', $src: String(srcRef || '') };
+    if (opts.lines) mod.$lines = String(opts.lines);
+    if (opts.lang) mod.lang = opts.lang;
+    if (opts.title) mod.title = opts.title;
+    if (opts.highlightLines) mod.highlightLines = opts.highlightLines;
+    if (opts.lineNumbers !== undefined) mod.lineNumbers = Boolean(opts.lineNumbers);
+    this._modules.push(applyModCommonOpts(mod, opts));
     return this;
   }
 
@@ -460,6 +510,16 @@ export class TopicBuilder {
     this._topic.slides.push(built);
     return this;
   }
+
+  /** Bindet eine oder mehrere Folien deklarativ per $import ein (z. B. "./shared/slide.json" oder "../deck/deck-spec.json#slide:2"). */
+  importSlide(ref, overrides = {}) {
+    const entry = { $import: String(ref || '') };
+    if (overrides && typeof overrides === 'object') {
+      Object.assign(entry, structuredClone(overrides));
+    }
+    this._topic.slides.push(entry);
+    return this;
+  }
 }
 
 export class DeckBuilder {
@@ -524,16 +584,34 @@ export class DeckBuilder {
     return this;
   }
 
+  /** Bindet ein komplettes Kapitel oder Deck deklarativ per $import ein (z. B. "./shared/intro.json" oder "../deck/deck-spec.json#topic:0"). */
+  importTopic(ref, overrides = {}) {
+    const entry = { $import: String(ref || '') };
+    if (overrides && typeof overrides === 'object') {
+      Object.assign(entry, structuredClone(overrides));
+    }
+    this._spec.topics.push(entry);
+    return this;
+  }
+
   /**
-   * Finalisiert das Deck: wendet Auto-Repair (optional), Layout-Pruefung,
-   * Schema-Validierung und Pre-Flight Deck-Check an.
-   * @param {{ mode?: 'repair'|'strict', applyAutoFixes?: boolean }} [opts]
+   * Finalisiert das Deck: loest ggf. $import/$data/$src auf, wendet Auto-Repair (optional),
+   * Layout-Pruefung, Schema-Validierung und Pre-Flight Deck-Check an.
+   * @param {{ mode?: 'repair'|'strict', applyAutoFixes?: boolean, baseDir?: string, resolveImports?: boolean }} [opts]
    */
   build(opts = {}) {
-    return normalizeSpec(this._spec, {
+    let source = this._spec;
+    let resolvedImports = [];
+    if (opts.resolveImports !== false && hasSpecImports(source)) {
+      const imp = resolveSpecImports(source, { baseDir: opts.baseDir || process.cwd() });
+      source = imp.spec;
+      resolvedImports = imp.resolvedImports;
+    }
+    const res = normalizeSpec(source, {
       mode: opts.mode || 'repair',
       applyAutoFixes: opts.applyAutoFixes !== false
     });
+    return resolvedImports.length ? { ...res, resolvedImports } : res;
   }
 
   /** Gibt das finalisierte JSON als String zurueck. */
@@ -544,14 +622,16 @@ export class DeckBuilder {
 
   /** Validiert und speichert die Spec als deck-spec.json auf Disk. */
   save(filePath, opts = {}) {
-    const res = this.build(opts);
+    const resolved = path.resolve(filePath);
+    const buildOpts = { ...opts, baseDir: opts.baseDir || path.dirname(resolved) };
+    const res = this.build(buildOpts);
     if (!res.ok) {
       const first = res.errors[0];
       throw new Error(`ShowKit SDK save() fehlgeschlagen (${res.errors.length} Fehler): ${first.path}: ${first.message}` + (first.suggestion ? ` (${first.suggestion})` : ''));
     }
-    const resolved = path.resolve(filePath);
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
-    fs.writeFileSync(resolved, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
+    const specToWrite = opts.preserveImports ? this._spec : res.spec;
+    fs.writeFileSync(resolved, JSON.stringify(specToWrite, null, 2) + '\n', 'utf8');
     return { ...res, filePath: resolved };
   }
 

@@ -35,6 +35,7 @@ import {
   sanitizeRemoteEvent,
   isLoopbackRequest
 } from '../src/remote.js';
+import { hasSpecImports, resolveSpecImports } from '../src/spec-imports.js';
 
 function die(msg) {
   console.error('showkit dev: Fehler: ' + msg);
@@ -348,8 +349,24 @@ function indexHtml(isEdit, isHome = false) {
   let boot;
   if (currentHasSpec) {
     // Spec-Deck: Spec inline, Erboot ohne Module-Loader-Abhaengigkeit vom Ordner
-    const specJson = fs.readFileSync(specFile, 'utf8').replace(/<\//g, '<\\/');
-    boot = '<script>window.SHOWKIT_SPEC = ' + specJson + '; window.SHOWKIT_DECK_META = ' + deckMetaJson + '; ' + homeFlag + remoteFlag + '</script>\n' +
+    const rawSpecText = fs.readFileSync(specFile, 'utf8');
+    let specJson = rawSpecText.replace(/<\//g, '<\\/');
+    let importMetaJs = '';
+    try {
+      const parsed = JSON.parse(rawSpecText);
+      if (hasSpecImports(parsed)) {
+        const resolved = resolveSpecImports(parsed, {
+          baseDir: deckDir,
+          sourceFile: specFile,
+          allowRoots: [ROOT, DECKS_DIR, deckDir]
+        });
+        specJson = JSON.stringify(resolved.spec).replace(/<\//g, '<\\/');
+        importMetaJs = 'window.SHOWKIT_RESOLVED_IMPORTS = ' + JSON.stringify(resolved.resolvedImports).replace(/<\//g, '<\\/') + '; ';
+      }
+    } catch (err) {
+      console.warn('showkit dev: Warnung beim Aufloesen von $import/$data/$src:', err && err.message ? err.message : String(err));
+    }
+    boot = '<script>window.SHOWKIT_SPEC = ' + specJson + '; window.SHOWKIT_DECK_META = ' + deckMetaJson + '; ' + importMetaJs + homeFlag + remoteFlag + '</script>\n' +
       (isEdit
         ? '<script type="module" src="/src/editor-wysiwyg.js"></script>\n'
         : '<script type="module">import { bootSpec } from \'/src/spec-deck.js\'; bootSpec();</script>\n');
@@ -1525,6 +1542,38 @@ const server = http.createServer((req, res) => {
         res.end();
       }
     });
+    return;
+  }
+
+  if (p === '/__imports/resolve') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: '405 nur POST' });
+      return;
+    }
+    readJsonBody(req)
+      .then((body) => {
+        const inputSpec = body && typeof body === 'object' && body.spec ? body.spec : body;
+        if (!inputSpec || typeof inputSpec !== 'object') {
+          sendJson(res, 400, { ok: false, error: 'JSON-Spec erwartet' });
+          return;
+        }
+        const resolved = resolveSpecImports(inputSpec, {
+          baseDir: deckDir,
+          allowRoots: [ROOT, DECKS_DIR, deckDir]
+        });
+        sendJson(res, 200, {
+          ok: true,
+          spec: resolved.spec,
+          resolvedImports: resolved.resolvedImports,
+          warnings: resolved.warnings
+        });
+      })
+      .catch((err) => {
+        sendJson(res, err && err.statusCode ? err.statusCode : 400, {
+          ok: false,
+          error: err && err.message ? err.message : String(err)
+        });
+      });
     return;
   }
 

@@ -37,3 +37,9 @@ export {
 export {
   renderSlidePreviews
 } from './visual.js';
+
+export {
+  hasSpecImports,
+  resolveSpecImports,
+  loadSpecFromFile
+} from '../spec-imports.js';

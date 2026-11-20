@@ -250,6 +250,10 @@ export interface SlideOptions {
 
 export declare class SlideBuilder {
   raw(modSpec: Record<string, unknown>): this;
+  importModule(ref: string, opts?: ModuleCommonOptions): this;
+  tableFromFile(dataRef: string, opts?: ModuleCommonOptions & { sheet?: string; columns?: Array<string | number>; limit?: number; headers?: string[]; refId?: string }): this;
+  chartFromFile(kind: ChartKind, dataRef: string, cfg?: Record<string, unknown>, opts?: ModuleCommonOptions & { sheet?: string; xCol?: string | number; yCols?: Array<string | number>; columns?: Array<string | number>; limit?: number; legend?: Array<{ label: string; color: string }> }): this;
+  codeFromFile(srcRef: string, opts?: ModuleCommonOptions & { lines?: string; lang?: string; title?: string; highlightLines?: string; lineNumbers?: boolean }): this;
   heading(text: string, opts?: ModuleCommonOptions & { level?: 1 | 2 | 3 | 4 }): this;
   paragraph(html: string, opts?: ModuleCommonOptions): this;
   list(items: string[], opts?: ModuleCommonOptions & { ordered?: boolean }): this;
@@ -309,6 +313,7 @@ export declare class TopicBuilder {
   heroSlide(title: string, opts?: { kicker?: string; subtitle?: string; tags?: string[]; foot?: string; notes?: string; transition?: SlideTransition }): this;
   agendaSlide(title?: string, opts?: { mode?: 'auto' | 'semi' | 'manual'; heading?: string; includeSlides?: boolean; items?: Array<{ title: string; sub?: string }>; notes?: string; transition?: SlideTransition }): this;
   templateSlide(templateId: string, overrides?: { title?: string; notes?: string; transition?: SlideTransition }): this;
+  importSlide(ref: string, overrides?: Record<string, unknown>): this;
 }
 
 export declare class DeckBuilder {
@@ -317,9 +322,10 @@ export declare class DeckBuilder {
   transition(id: SlideTransition): this;
   master(cfg: MasterConfig): this;
   topic(name: string, fn: (t: TopicBuilder) => void): this;
-  build(opts?: { mode?: 'repair' | 'strict'; applyAutoFixes?: boolean }): BuildResult;
+  importTopic(ref: string, overrides?: Record<string, unknown>): this;
+  build(opts?: { mode?: 'repair' | 'strict'; applyAutoFixes?: boolean; baseDir?: string; resolveImports?: boolean }): BuildResult;
   toJSON(pretty?: boolean): string;
-  save(filePath: string, opts?: { mode?: 'repair' | 'strict'; applyAutoFixes?: boolean }): BuildResult & { filePath: string };
+  save(filePath: string, opts?: { mode?: 'repair' | 'strict'; applyAutoFixes?: boolean; baseDir?: string; resolveImports?: boolean; preserveImports?: boolean }): BuildResult & { filePath: string };
   exportHtml(outFile: string, opts?: { title?: string }): { html: string; bytes: number; outFile?: string; score: number; repairs: RepairEntry[] };
   exportPdf(outFile: string, opts?: { title?: string; layout?: HandoutLayout; handout?: HandoutLayout; stepSlides?: boolean }): Promise<{ buffer: Buffer; bytes: number; pages: number; outFile?: string; score: number; repairs: RepairEntry[] }>;
   previewPngs(outDir?: string, opts?: { slides?: number[]; width?: number; height?: number; waitMs?: number; includeBase64?: boolean }): Promise<PreviewResult>;
@@ -347,3 +353,21 @@ export declare function renderSlidePreviews(
   specOrPath: string | Record<string, unknown>,
   opts?: { outDir?: string; slides?: number[]; width?: number; height?: number; waitMs?: number; includeBase64?: boolean; title?: string }
 ): Promise<PreviewResult>;
+
+export interface ResolvedImportRecord {
+  kind: 'topic' | 'slide' | 'module' | 'data' | 'src';
+  ref: string;
+  file: string;
+  fragment: string;
+  count: number;
+}
+
+export declare function hasSpecImports(spec: unknown): boolean;
+export declare function resolveSpecImports(
+  rawSpec: Record<string, unknown>,
+  opts?: { baseDir?: string; allowRoot?: string; allowRoots?: string[]; maxDepth?: number; inlineExternalAssets?: boolean; sourceFile?: string }
+): { spec: Record<string, unknown>; resolvedImports: ResolvedImportRecord[]; warnings: string[] };
+export declare function loadSpecFromFile(
+  specPath: string,
+  opts?: { resolveImports?: boolean; allowRoot?: string; allowRoots?: string[]; maxDepth?: number; inlineExternalAssets?: boolean }
+): { spec: Record<string, unknown>; rawSpec: Record<string, unknown>; filePath: string; resolvedImports: ResolvedImportRecord[]; warnings: string[] };

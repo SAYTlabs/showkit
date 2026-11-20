@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { exportSpecHtml } from '../export.js';
+import { loadSpecFromFile } from '../spec-imports.js';
 import { normalizeSpec } from './repair.js';
 
 const PREVIEW_CHROME_HIDE_CSS = `
@@ -57,7 +58,7 @@ export async function renderSlidePreviews(specOrPath, opts = {}) {
 
   if (typeof specOrPath === 'string') {
     specPath = path.resolve(specOrPath);
-    parsedSpec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+    parsedSpec = loadSpecFromFile(specPath).spec;
   } else if (specOrPath && typeof specOrPath === 'object') {
     const norm = normalizeSpec(specOrPath, { mode: 'repair' });
     parsedSpec = norm.spec;

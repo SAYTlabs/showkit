@@ -23,7 +23,8 @@ import {
   getSystemPrompt,
   normalizeSpec,
   validateAndLint,
-  renderSlidePreviews
+  renderSlidePreviews,
+  loadSpecFromFile
 } from '../src/sdk/index.js';
 import { exportSpecHtml, exportSpecPdf } from '../src/export.js';
 
@@ -50,11 +51,10 @@ async function readStdin() {
 async function readJsonSource(fileArg) {
   if (!fileArg || fileArg === '-') {
     const raw = await readStdin();
-    return { data: JSON.parse(raw), filePath: null };
+    return { data: JSON.parse(raw), filePath: null, resolvedImports: [] };
   }
-  const abs = path.resolve(fileArg);
-  const raw = fs.readFileSync(abs, 'utf8');
-  return { data: JSON.parse(raw), filePath: abs };
+  const loaded = loadSpecFromFile(fileArg);
+  return { data: loaded.spec, filePath: loaded.filePath, resolvedImports: loaded.resolvedImports };
 }
 
 function parseFlags(argv) {

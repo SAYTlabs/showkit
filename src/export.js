@@ -15,6 +15,7 @@ import os from 'node:os';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { renderNotesMarkdown } from './dom.js';
+import { hasSpecImports, resolveSpecImports } from './spec-imports.js';
 
 const NAMED_IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]\s*;?\s*$/;
 
@@ -349,6 +350,13 @@ export function exportSpecHtml(specPath, titleOrOpts) {
     spec = JSON.parse(fs.readFileSync(specAbs, 'utf8'));
   } catch (e) {
     throw new Error('showkit-export: ungueltige Spec-JSON (' + specAbs + '): ' + e.message);
+  }
+  if (hasSpecImports(spec)) {
+    const resolvedImports = resolveSpecImports(spec, {
+      baseDir: path.dirname(specAbs),
+      sourceFile: specAbs
+    });
+    spec = resolvedImports.spec;
   }
   spec = inlineSpecAssets(spec, path.dirname(specAbs));
 
