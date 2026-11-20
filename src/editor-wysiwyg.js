@@ -6649,6 +6649,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       b.addEventListener('click', () => {
         mediaLibScope = s.id;
         renderMediaLibraryPanel();
+        refreshMediaLibrary();
       });
       scopeBar.appendChild(b);
     });

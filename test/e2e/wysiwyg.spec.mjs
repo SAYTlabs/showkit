@@ -3260,6 +3260,108 @@ async function main() {
       JSON.stringify({ toolbarHasNoStandalonePng, modalState, inlineCbVisibleForJson, portableEmbeddedOk, compactKeptPathOk, reimportExternalizedOk, exportedSlideCount, pngZipStatus: expPngZipRes.status }));
   }
 
+  // 12w. Medien-Galerie (Deck & Global), 1-Klick-Mehrfacheinfuegen, Inspector-Picker & Video-Modul + HTTP 206 Range
+  {
+    await page.goto(`${BASE}/?edit=2&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.ed-tab[data-tab="media"]', { timeout: 5000 });
+
+    const tinyPngBuf = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      'base64'
+    );
+
+    // 1) Medien-Tab oeffnen & Bild in Deck-Galerie hochladen
+    await page.click('.ed-tab[data-tab="media"]');
+    await page.waitForSelector('#media-lib-upload', { state: 'attached', timeout: 4000 });
+    await page.setInputFiles('#media-lib-upload', {
+      name: 'galerie-reusable.png',
+      mimeType: 'image/png',
+      buffer: tinyPngBuf
+    });
+    await page.waitForSelector('#media-lib-grid .ed-media-card[data-media-src*="galerie-reusable"]', { timeout: 5000 });
+    const uploadedSrc = await page.getAttribute('#media-lib-grid .ed-media-card[data-media-src*="galerie-reusable"]', 'data-media-src');
+
+    // 2) Dasselbe Bild 2x per 1-Klick einfuegen (ohne Dateiduplikat) -> Verwendungs-Badge zeigt "2x"
+    await page.click(`#media-lib-grid .ed-media-card[data-media-src="${uploadedSrc}"]`);
+    await page.click(`#media-lib-grid .ed-media-card[data-media-src="${uploadedSrc}"]`);
+    await page.waitForFunction(
+      (src) => (document.querySelector(`#media-lib-grid .ed-media-card[data-media-src="${src}"] .ed-media-usage-badge`)?.textContent || '').includes('2×'),
+      uploadedSrc,
+      { timeout: 4000 }
+    );
+    const sameAssetReusedOk = await page.evaluate((src) => {
+      const imgs = Array.from(document.querySelectorAll('.ed-live-stage img')).filter((i) => i.getAttribute('src') === src);
+      return imgs.length >= 2;
+    }, uploadedSrc);
+
+    // 3) In Globale Bibliothek kopieren (Promote) & im Global-Tab sichtbar
+    const promRes = await fetch(`${BASE}/__assets/promote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ src: uploadedSrc, targetScope: 'shared' })
+    });
+    const promJson = await promRes.json();
+    let sharedAssetVisible = false;
+    if (promJson.ok && promJson.src) {
+      await page.click('.ed-media-scope-btn[data-media-scope="shared"]');
+      await page.waitForSelector(`#media-lib-grid .ed-media-card[data-media-src="${promJson.src}"]`, { timeout: 4000 });
+      sharedAssetVisible = true;
+    }
+
+    // 4) Inspector Medien-Galerie-Picker (#btn-image-pick-gallery) fuer selektiertes Bild-Modul pruefen
+    await page.waitForSelector('#btn-image-pick-gallery', { timeout: 4000 });
+    await page.click('#btn-image-pick-gallery');
+    await page.waitForSelector('#media-picker-modal.open #media-picker-grid .ed-media-card', { timeout: 4000 });
+    const pickerCardCount = await page.locator('#media-picker-modal #media-picker-grid .ed-media-card').count();
+    await page.click('#media-picker-close');
+
+    // 5) Video-Upload (Binary /__assets/upload-raw) + HTTP 206 Partial Content Range-Request pruefen
+    const fakeMp4 = Buffer.from('00000018667479706d703432000000006d70343269736f6d0000000866726565', 'hex');
+    const upVidRes = await fetch(`${BASE}/__assets/upload-raw?filename=clip-e2e.mp4&scope=deck`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'video/mp4' },
+      body: fakeMp4
+    });
+    const upVidJson = await upVidRes.json();
+    let range206Ok = false;
+    if (upVidJson.ok && upVidJson.src) {
+      const rangeRes = await fetch(`${BASE}/${upVidJson.src}`, {
+        headers: { Range: 'bytes=0-7' }
+      });
+      const rangeBuf = Buffer.from(await rangeRes.arrayBuffer());
+      range206Ok = rangeRes.status === 206
+        && (rangeRes.headers.get('content-range') || '').startsWith('bytes 0-7/')
+        && rangeBuf.length === 8;
+    }
+
+    // 6) Natives Video-Modul ueber Palette einfuegen + YouTube-URL im Inspector -> Iframe & Print-Poster-Karte
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="video"]', { timeout: 4000 });
+    await page.click('.ed-palette-item[data-kind="video"]');
+    await page.waitForSelector('#btn-video-pick-gallery', { timeout: 4000 });
+    const vidSrcInput = page.locator('.ed-inspector input[type="text"]').first();
+    await vidSrcInput.fill('https://youtu.be/dQw4w9WgXcQ');
+    await vidSrcInput.dispatchEvent('change');
+    await page.waitForSelector('.ed-live-stage iframe[data-video-provider="youtube"]', { timeout: 4000 });
+    const videoRenderedOk = await page.evaluate(() => (
+      Boolean(document.querySelector('.ed-live-stage iframe[data-video-provider="youtube"]'))
+      && Boolean(document.querySelector('.ed-live-stage .mod-video-print-card'))
+    ));
+
+    // Aufraeumen des globalen Test-Assets
+    if (promJson.ok && promJson.src) {
+      await fetch(`${BASE}/__assets/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ src: promJson.src })
+      });
+    }
+
+    ok('12w: Medien-Galerie (Deck + Global, 2x Reuse, Picker) & natives Video-Modul (YouTube + MP4 206 Range)',
+      sameAssetReusedOk && sharedAssetVisible && pickerCardCount >= 1 && range206Ok && videoRenderedOk,
+      JSON.stringify({ uploadedSrc, sameAssetReusedOk, sharedAssetVisible, pickerCardCount, range206Ok, videoRenderedOk }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();

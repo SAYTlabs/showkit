@@ -139,7 +139,7 @@ function stackColumnBoxes(count, x, top, w, totalH, gap = ROW_GAP) {
   }));
 }
 
-const VISUAL_HEAVY_TYPES = new Set(['chart', 'table', 'image', 'funnel', 'compare', 'pricing', 'timeline', 'code']);
+const VISUAL_HEAVY_TYPES = new Set(['chart', 'table', 'image', 'video', 'funnel', 'compare', 'pricing', 'timeline', 'code']);
 
 /**
  * Wendet ein semantisches Layout-Preset auf eine Folie an und erzeugt

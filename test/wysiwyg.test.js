@@ -112,12 +112,12 @@ function A(name, cond) {
 const EXPECTED_13 = [
   'heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda',
   'kpiCards', 'chart', 'table', 'timeline', 'funnel', 'panel', 'grid2', 'compare', 'pricing', 'tags',
-  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'qr', 'paramControls'
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'video', 'qr', 'paramControls'
 ];
 
 A('def  STAGE_WIDTH=960, STAGE_HEIGHT=540', STAGE_WIDTH === 960 && STAGE_HEIGHT === 540);
-A('def  MODULE_KINDS deckt alle 25 Module ab',
-  MODULE_KINDS.length === 25 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
+A('def  MODULE_KINDS deckt alle 26 Module ab',
+  MODULE_KINDS.length === 26 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
 A('def  MODULE_KINDS entspricht src/modules.js moduleKinds()',
   moduleKinds().every((k) => MODULE_KINDS.includes(k)));
 
@@ -165,10 +165,10 @@ A('def  getDefaultConfig gibt tiefe Klone zurueck',
     return !b.items.includes('Mutiert');
   })());
 
-A('def  MODULE_CATEGORIES enthaelt alle 25 Module ohne Luecke',
+A('def  MODULE_CATEGORIES enthaelt alle 26 Module ohne Luecke',
   (() => {
     const flat = Object.values(MODULE_CATEGORIES).flat();
-    return flat.length === 25 && EXPECTED_13.every((k) => flat.includes(k));
+    return flat.length === 26 && EXPECTED_13.every((k) => flat.includes(k));
   })());
 
 // Alle 12 Chart-Typen

@@ -381,6 +381,7 @@
             "grid2",
             "foot",
             "image",
+            "video",
             "code",
             "timeline",
             "qr",
@@ -574,6 +575,39 @@
         },
         "alt": {
           "type": "string"
+        },
+        "poster": {
+          "type": "string"
+        },
+        "autoplay": {
+          "type": "boolean"
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "controls": {
+          "type": "boolean"
+        },
+        "startTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "endTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "contain",
+            "cover"
+          ]
+        },
+        "rounded": {
+          "type": "boolean"
         },
         "caption": {
           "type": "string"

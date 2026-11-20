@@ -348,6 +348,23 @@ class ModuleContainerBuilder {
     return this;
   }
 
+  /** Video-Modul fuer lokale MP4/WebM/MOV-Dateien oder YouTube/Vimeo/Loom-Embeds. */
+  video(src, opts = {}) {
+    const mod = { type: 'video', src: String(src ?? '') };
+    if (opts.poster) mod.poster = String(opts.poster);
+    if (opts.caption) mod.caption = String(opts.caption);
+    if (opts.autoplay !== undefined) mod.autoplay = Boolean(opts.autoplay);
+    if (opts.loop !== undefined) mod.loop = Boolean(opts.loop);
+    if (opts.muted !== undefined) mod.muted = Boolean(opts.muted);
+    if (opts.controls !== undefined) mod.controls = Boolean(opts.controls);
+    if (opts.startTime != null) mod.startTime = Math.max(0, Number(opts.startTime) || 0);
+    if (opts.endTime != null) mod.endTime = Math.max(0, Number(opts.endTime) || 0);
+    if (opts.fit) mod.fit = opts.fit;
+    if (opts.rounded !== undefined) mod.rounded = Boolean(opts.rounded);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
   /** Offline-Vektor-QR-Code. */
   qr(url, opts = {}) {
     const mod = { type: 'qr', url: String(url ?? '') };

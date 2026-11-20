@@ -70,6 +70,7 @@ export type ModuleKind =
   | 'pricing'
   | 'tags'
   | 'image'
+  | 'video'
   | 'qr'
   | 'stackRow'
   | 'staircase'
@@ -295,6 +296,7 @@ export declare class SlideBuilder {
   pricing(tiers: Array<{ name: string; price: string; period?: string; badge?: string; featured?: boolean; features: string[]; cta?: string }>, opts?: ModuleCommonOptions): this;
   tags(items: Array<string | { label: string; tone?: string }>, opts?: ModuleCommonOptions & { title?: string; style?: 'pill' | 'card' | 'outline' }): this;
   image(src: string, opts?: ModuleCommonOptions & { alt?: string; caption?: string; badge?: string; badgeColor?: string; fit?: 'contain' | 'cover' }): this;
+  video(src: string, opts?: ModuleCommonOptions & { poster?: string; caption?: string; autoplay?: boolean; loop?: boolean; muted?: boolean; controls?: boolean; startTime?: number; endTime?: number; fit?: 'contain' | 'cover'; rounded?: boolean }): this;
   qr(url: string, opts?: ModuleCommonOptions & { label?: string; color?: string; bg?: string }): this;
   stackRow(name: string, parts: Array<{ nm: string; v: number; color?: string }>, opts?: ModuleCommonOptions & { total?: number }): this;
   staircase(title: string, steps: Array<{ lbl: string; v: number }>, opts?: ModuleCommonOptions & { color?: string; total?: number }): this;

@@ -162,11 +162,11 @@ console.log('\n=== Defaults & Chart Configs ===\n');
 const ALL_13 = [
   'heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda',
   'kpiCards', 'chart', 'table', 'timeline', 'funnel', 'panel', 'grid2', 'compare', 'pricing', 'tags',
-  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'qr', 'paramControls'
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'video', 'qr', 'paramControls'
 ];
 
-A('All 25 modules present in MODULE_KINDS & MODULE_SIZES',
-  MODULE_KINDS.length === 25 && ALL_13.every((k) => {
+A('All 26 modules present in MODULE_KINDS & MODULE_SIZES',
+  MODULE_KINDS.length === 26 && ALL_13.every((k) => {
     const s = MODULE_SIZES[k];
     return MODULE_KINDS.includes(k) && s && s.w > 0 && s.h > 0 && !!MODULE_ICONS[k] && !!MODULE_NAMES[k];
   }));
@@ -177,7 +177,7 @@ A('All 25 modules present in MODULE_KINDS & MODULE_SIZES',
     const cfg = getDefaultConfig(kind);
     if (!cfg || typeof cfg !== 'object' || 'type' in cfg || '_editor' in cfg) bad++;
   }
-  A('getDefaultConfig(kind) returns clean object without type/_editor for all 25 modules', bad === 0);
+  A('getDefaultConfig(kind) returns clean object without type/_editor for all 26 modules', bad === 0);
 
   let threw = '';
   try { getDefaultConfig('doesNotExist'); } catch (e) { threw = e.message; }
