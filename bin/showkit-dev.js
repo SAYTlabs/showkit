@@ -556,6 +556,9 @@ async function handleExport(req, res, urlObj) {
       : null);
   const hasSlideFilter = Array.isArray(rawSlidesParam) && rawSlidesParam.length > 0;
   const selSuffix = hasSlideFilter ? '-auswahl' : '';
+  const inlineVideos = postBody && postBody.inlineVideos === false
+    ? false
+    : (urlObj.searchParams.get('inlineVideos') === '0' || urlObj.searchParams.get('inlineVideos') === 'false' ? false : true);
 
   let tmpSpecDir = null;
   let effectiveEntry = entryFile;
@@ -584,7 +587,10 @@ async function handleExport(req, res, urlObj) {
         workingSpec = filterSpecBySlideIndices(workingSpec, rawSlidesParam);
       }
       if (inlineAssets) {
-        workingSpec = inlineSpecAssets(workingSpec, deckDir);
+        workingSpec = inlineSpecAssets(workingSpec, deckDir, {
+          sharedAssetsDir: SHARED_ASSETS_DIR,
+          inlineVideos: false
+        });
       }
       const jsonBuf = Buffer.from(JSON.stringify(workingSpec, null, 2) + '\n', 'utf8');
       const portableSuffix = inlineAssets ? '-portabel' : '';
@@ -612,7 +618,10 @@ async function handleExport(req, res, urlObj) {
       if (hasSlideFilter && !postBody?.spec) {
         workingSpec = filterSpecBySlideIndices(workingSpec, rawSlidesParam);
       }
-      workingSpec = inlineSpecAssets(workingSpec, deckDir);
+      workingSpec = inlineSpecAssets(workingSpec, deckDir, {
+        sharedAssetsDir: SHARED_ASSETS_DIR,
+        inlineVideos: format === 'html' ? inlineVideos : false
+      });
       tmpSpecDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-dev-exp-'));
       effectiveEntry = path.join(tmpSpecDir, 'deck-spec.json');
       fs.writeFileSync(effectiveEntry, JSON.stringify(workingSpec, null, 2), 'utf8');
@@ -621,8 +630,8 @@ async function handleExport(req, res, urlObj) {
 
     if (format === 'html') {
       const out = effectiveIsSpec
-        ? exportSpecHtml(effectiveEntry, { title })
-        : exportDeckHtml(effectiveEntry, { title });
+        ? exportSpecHtml(effectiveEntry, { title, sharedAssetsDir: SHARED_ASSETS_DIR, inlineVideos })
+        : exportDeckHtml(effectiveEntry, { title, sharedAssetsDir: SHARED_ASSETS_DIR, inlineVideos });
       const buf = Buffer.from(out.html, 'utf8');
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -639,8 +648,8 @@ async function handleExport(req, res, urlObj) {
         || urlObj.searchParams.get('handout')
         || 'slides';
       const out = effectiveIsSpec
-        ? await exportSpecPdf(effectiveEntry, { title, stepSlides, layout })
-        : await exportDeckPdf(effectiveEntry, { title, stepSlides, layout });
+        ? await exportSpecPdf(effectiveEntry, { title, stepSlides, layout, sharedAssetsDir: SHARED_ASSETS_DIR, inlineVideos: false })
+        : await exportDeckPdf(effectiveEntry, { title, stepSlides, layout, sharedAssetsDir: SHARED_ASSETS_DIR, inlineVideos: false });
       const suffix = layout === 'handout-notes' || layout === 'notes'
         ? '-handout-notizen'
         : (layout === 'handout-grid4' || layout === 'grid4' ? '-handout-4er' : '');
@@ -655,8 +664,8 @@ async function handleExport(req, res, urlObj) {
     }
     if (format === 'pptx') {
       const out = effectiveIsSpec
-        ? await exportSpecPptx(effectiveEntry, { title, stepSlides })
-        : await exportDeckPptx(effectiveEntry, { title, stepSlides });
+        ? await exportSpecPptx(effectiveEntry, { title, stepSlides, sharedAssetsDir: SHARED_ASSETS_DIR, inlineVideos: false })
+        : await exportDeckPptx(effectiveEntry, { title, stepSlides, sharedAssetsDir: SHARED_ASSETS_DIR, inlineVideos: false });
       res.writeHead(200, {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'Content-Disposition': 'attachment; filename="' + baseName + selSuffix + '.pptx"',

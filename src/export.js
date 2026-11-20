@@ -278,6 +278,36 @@ const ASSET_MIME = {
   '.gif': 'image/gif'
 };
 
+const VIDEO_ASSET_MIME = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime'
+};
+
+export const DEFAULT_MAX_INLINE_VIDEO_BYTES = 15 * 1024 * 1024;
+
+function discoverSharedAssetsDir(baseDir, explicitDir) {
+  const candidates = [];
+  if (explicitDir) candidates.push(path.resolve(explicitDir));
+  if (process.env.SHOWKIT_DECKS_DIR) {
+    candidates.push(path.resolve(process.env.SHOWKIT_DECKS_DIR, '_shared', 'assets'));
+  }
+  if (baseDir) {
+    candidates.push(path.resolve(baseDir, '..', '_shared', 'assets'));
+    candidates.push(path.resolve(baseDir, '..', '..', 'decks', '_shared', 'assets'));
+  }
+  candidates.push(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'decks', '_shared', 'assets'));
+  for (const cand of candidates) {
+    try {
+      if (fs.existsSync(cand) && fs.statSync(cand).isDirectory()) {
+        return fs.realpathSync(cand);
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
 /**
  * Filtert eine Deck-Spec auf ausgewaehlte globale 0-basierte Folien-Indizes
  * und entfernt dabei leere Kapitel.
@@ -317,53 +347,83 @@ export function filterSpecBySlideIndices(rawSpec, slideIndices) {
 }
 
 /**
- * Betten lokale Deck-Assets (`assets/...`) als Data-URIs in eine geklonte Spec ein,
- * sodass HTML/PDF/PPTX vollstaendig offline/self-contained funktionieren.
+ * Bettet lokale Deck-Assets (`assets/...`) und globale Bibliothek-Assets (`shared-assets/...`)
+ * als Data-URIs in eine geklonte Spec ein (Smart-Export: Bilder/Poster immer,
+ * lokale Videos bis `maxInlineVideoBytes`, Standard 15 MB, wenn `inlineVideos !== false`).
  * @param {Object} rawSpec
  * @param {string} baseDir
+ * @param {{ sharedAssetsDir?: string, inlineVideos?: boolean, maxInlineVideoBytes?: number }} [opts]
  * @returns {Object}
  */
-export function inlineSpecAssets(rawSpec, baseDir) {
+export function inlineSpecAssets(rawSpec, baseDir, opts = {}) {
   if (!rawSpec || typeof rawSpec !== 'object') return rawSpec;
   const spec = JSON.parse(JSON.stringify(rawSpec));
-  if (!baseDir) return spec;
-  const assetsRoot = path.resolve(baseDir, 'assets');
-  if (!fs.existsSync(assetsRoot)) return spec;
-  let realAssets;
-  try {
-    realAssets = fs.realpathSync(assetsRoot);
-  } catch (_) {
-    return spec;
-  }
+  const inlineVideos = opts.inlineVideos !== false;
+  const maxVideoBytes = typeof opts.maxInlineVideoBytes === 'number' && opts.maxInlineVideoBytes >= 0
+    ? opts.maxInlineVideoBytes
+    : DEFAULT_MAX_INLINE_VIDEO_BYTES;
 
-  const resolveAssetUri = (src) => {
+  let realDeckAssets = null;
+  if (baseDir) {
+    const assetsRoot = path.resolve(baseDir, 'assets');
+    if (fs.existsSync(assetsRoot)) {
+      try { realDeckAssets = fs.realpathSync(assetsRoot); } catch (_) {}
+    }
+  }
+  const realSharedAssets = discoverSharedAssetsDir(baseDir, opts.sharedAssetsDir);
+  if (!realDeckAssets && !realSharedAssets) return spec;
+
+  const resolveAssetUri = (src, allowVideo = true) => {
     if (typeof src !== 'string') return src;
     const trimmed = src.trim();
-    if (!trimmed.startsWith('assets/') && !trimmed.startsWith('./assets/')) return src;
-    const rel = trimmed.replace(/^\.\//, '');
-    const candidate = path.resolve(baseDir, rel);
+    const cleaned = trimmed.replace(/^\.\//, '');
+    let rootReal = null;
+    let rel = '';
+    if (cleaned.startsWith('assets/') && realDeckAssets) {
+      rootReal = realDeckAssets;
+      rel = cleaned.slice('assets/'.length);
+    } else if (cleaned.startsWith('shared-assets/') && realSharedAssets) {
+      rootReal = realSharedAssets;
+      rel = cleaned.slice('shared-assets/'.length);
+    } else {
+      return src;
+    }
+    if (!rel || rel.includes('..') || rel.includes('\\')) return src;
+
+    const candidate = path.resolve(rootReal, rel);
     try {
       const real = fs.realpathSync(candidate);
-      if (!real.startsWith(realAssets + path.sep)) return src;
+      if (!real.startsWith(rootReal + path.sep)) return src;
       const ext = path.extname(real).toLowerCase();
-      const mime = ASSET_MIME[ext];
-      if (!mime) return src;
-      const b64 = fs.readFileSync(real).toString('base64');
-      return 'data:' + mime + ';base64,' + b64;
+      const imgMime = ASSET_MIME[ext];
+      if (imgMime) {
+        const b64 = fs.readFileSync(real).toString('base64');
+        return 'data:' + imgMime + ';base64,' + b64;
+      }
+      const vidMime = VIDEO_ASSET_MIME[ext];
+      if (vidMime && allowVideo && inlineVideos) {
+        const st = fs.statSync(real);
+        if (st.size > 0 && st.size < maxVideoBytes) {
+          const b64 = fs.readFileSync(real).toString('base64');
+          return 'data:' + vidMime + ';base64,' + b64;
+        }
+      }
+      return src;
     } catch (_) {
       return src;
     }
   };
 
   if (spec.master && typeof spec.master === 'object') {
-    if (spec.master.logoSrc) spec.master.logoSrc = resolveAssetUri(spec.master.logoSrc);
-    if (spec.master.logo) spec.master.logo = resolveAssetUri(spec.master.logo);
+    if (spec.master.logoSrc) spec.master.logoSrc = resolveAssetUri(spec.master.logoSrc, false);
+    if (spec.master.logo) spec.master.logo = resolveAssetUri(spec.master.logo, false);
   }
   const walkMods = (list) => {
     if (!Array.isArray(list)) return;
     list.forEach((m) => {
       if (!m || typeof m !== 'object') return;
-      if (typeof m.src === 'string') m.src = resolveAssetUri(m.src);
+      if (typeof m.src === 'string') m.src = resolveAssetUri(m.src, m.type === 'video');
+      if (typeof m.poster === 'string') m.poster = resolveAssetUri(m.poster, false);
       if (Array.isArray(m.modules)) walkMods(m.modules);
       if (Array.isArray(m.columns)) m.columns.forEach((c) => walkMods(c && c.modules));
     });
@@ -397,7 +457,11 @@ export function exportSpecHtml(specPath, titleOrOpts) {
     });
     spec = resolvedImports.spec;
   }
-  spec = inlineSpecAssets(spec, path.dirname(specAbs));
+  spec = inlineSpecAssets(spec, path.dirname(specAbs), {
+    sharedAssetsDir: opts.sharedAssetsDir,
+    inlineVideos: opts.inlineVideos !== false,
+    maxInlineVideoBytes: opts.maxInlineVideoBytes
+  });
 
   const srcDir = path.dirname(fileURLToPath(import.meta.url));
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-export-'));
@@ -639,6 +703,7 @@ async function renderHtmlToPdf(html, opts = {}) {
       });
 
       const waitSlideMs = typeof opts.slideWaitMs === 'number' ? opts.slideWaitMs : 950;
+      await page.evaluate(() => document.body.classList.add('showkit-static-export'));
       const cards = [];
       for (let i = 0; i < metaList.count; i++) {
         if (metaList.hasMenu) {
@@ -770,6 +835,7 @@ async function renderHtmlToPptx(html, opts = {}) {
     await waitForPageReady(page);
     const stepSlides = Boolean(opts.stepSlides);
     await page.addStyleTag({ content: stepSlides ? CHROME_HIDE_CSS : (CHROME_HIDE_CSS + STEP_REVEAL_ALL_CSS) });
+    await page.evaluate(() => document.body.classList.add('showkit-static-export'));
 
     const info = await page.evaluate(() => ({
       menuCount: document.querySelectorAll('#menuList li.detail').length,
