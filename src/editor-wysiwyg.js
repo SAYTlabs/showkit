@@ -828,6 +828,69 @@ const EDITOR_CSS = `
     transform-origin: top left; pointer-events: none; z-index: 1;
     overflow: hidden; border-radius: 6px;
   }
+  .ed-live-stage .mod-video-el, .ed-live-stage .mod-video-iframe { pointer-events: none !important; }
+  .ed-media-panel { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+  .ed-media-scope-bar {
+    display: flex; gap: 4px; padding: 3px; background: #070d1a;
+    border: 1px solid #1e293b; border-radius: 8px;
+  }
+  .ed-media-scope-btn {
+    flex: 1; border: 1px solid transparent; background: transparent; color: #94a3b8;
+    border-radius: 6px; padding: 5px 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .ed-media-scope-btn.active { background: #1e293b; border-color: #38bdf8; color: #f8fafc; }
+  .ed-media-filter-row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .ed-media-pill {
+    border: 1px solid #334155; background: #0f172a; color: #94a3b8;
+    border-radius: 999px; padding: 3px 8px; font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .ed-media-pill.active { background: #38bdf8; border-color: #38bdf8; color: #082f49; }
+  .ed-media-drop {
+    border: 1.5px dashed #334155; border-radius: 8px; padding: 10px 8px; text-align: center;
+    background: #070d1a; color: #cbd5e1; cursor: pointer; font-size: 11px;
+    display: flex; flex-direction: column; gap: 2px; align-items: center;
+  }
+  .ed-media-drop:hover, .ed-media-drop.dragover { border-color: #38bdf8; background: #0c1f3a; color: #ffffff; }
+  .ed-media-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ed-media-picker-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px;
+    max-height: 320px; overflow-y: auto; padding: 4px;
+  }
+  .ed-media-card {
+    position: relative; border: 1px solid #22304d; border-radius: 8px; overflow: hidden;
+    background: #0f172a; display: flex; flex-direction: column; cursor: pointer;
+    transition: border-color .12s, transform .12s;
+  }
+  .ed-media-card:hover { border-color: #38bdf8; transform: translateY(-1px); }
+  .ed-media-thumb {
+    width: 100%; height: 68px; background: #020617; display: flex; align-items: center;
+    justify-content: center; overflow: hidden; position: relative;
+  }
+  .ed-media-thumb img, .ed-media-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ed-media-video-badge {
+    position: absolute; bottom: 4px; left: 4px; padding: 1px 6px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.92); color: #082f49; font-size: 9.5px; font-weight: 800;
+  }
+  .ed-media-usage-badge {
+    position: absolute; top: 4px; left: 4px; padding: 1px 5px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88); border: 1px solid #334155; color: #38bdf8;
+    font-size: 9px; font-weight: 700;
+  }
+  .ed-media-meta { padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; }
+  .ed-media-name {
+    font-size: 10.5px; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ed-media-sub { font-size: 9.5px; color: #64748b; display: flex; justify-content: space-between; align-items: center; }
+  .ed-media-card-acts {
+    position: absolute; top: 3px; right: 3px; display: flex; gap: 3px;
+  }
+  .ed-media-mini-btn {
+    width: 20px; height: 20px; border-radius: 5px; border: 1px solid #334155;
+    background: rgba(7, 13, 26, 0.88); color: #cbd5e1; font-size: 10px; line-height: 1;
+    cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .ed-media-mini-btn:hover { border-color: #38bdf8; color: #ffffff; }
+  .ed-media-mini-btn.danger:hover { border-color: #ef4444; background: #ef4444; color: #ffffff; }
   .ed-float-toolbar {
     position: absolute; z-index: 15; display: none; align-items: center; gap: 3px;
     padding: 4px 6px; background: rgba(15, 23, 42, 0.96); border: 1px solid #334155;
@@ -1396,10 +1459,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <div class="ed-tabs">
           <button type="button" class="ed-tab active" data-tab="outline">Gliederung</button>
           <button type="button" class="ed-tab" data-tab="modules">Module</button>
+          <button type="button" class="ed-tab" data-tab="media">Medien</button>
         </div>
         <div class="ed-left-body">
           <div class="ed-outline"></div>
           <div class="ed-palette" style="display:none"></div>
+          <div class="ed-media-panel" style="display:none"></div>
         </div>
       </aside>
       <div id="ed-resizer-left" class="ed-resizer" role="separator" aria-orientation="vertical" title="Seitenleiste anpassen (Doppelklick: Zurücksetzen)"></div>
@@ -1456,6 +1521,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     <div id="md-import-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="deck-lint-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="export-select-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
+    <div id="media-picker-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
   `;
 
   document.body.innerHTML = '';
@@ -1496,6 +1562,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const resizerRightEl = root.querySelector('#ed-resizer-right');
   const outlineEl = root.querySelector('.ed-outline');
   const paletteEl = root.querySelector('.ed-palette');
+  const mediaPanelEl = root.querySelector('.ed-media-panel');
   const canvasAreaEl = root.querySelector('.ed-canvas-area');
   const notesDockEl = root.querySelector('#ed-notes-dock');
   const resizerNotesEl = root.querySelector('#ed-resizer-notes');
@@ -1519,6 +1586,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const mdImportModalEl = root.querySelector('#md-import-modal');
   const deckLintModalEl = root.querySelector('#deck-lint-modal');
   const exportSelectModalEl = root.querySelector('#export-select-modal');
+  const mediaPickerModalEl = root.querySelector('#media-picker-modal');
   const btnAutoSave = root.querySelector('#btn-autosave');
 
   function updateDeckBadge(meta = deckMeta) {
@@ -2413,6 +2481,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           setDirty(true);
           if (commit) previewCtrl.refresh();
         },
+        onOpenMediaPicker: (opts) => openMediaPickerModal(opts),
+        onRefreshMediaLibrary: () => refreshMediaLibrary(),
         onUpdateMaster: (nextMaster, commit = true) => {
           if (commit) {
             runDeckUndoable('Master-Layout', () => {
@@ -2975,7 +3045,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             format: serverFmt,
             layout,
             slides: opts.slideIndices,
-            spec: opts.filteredSpec
+            spec: opts.filteredSpec,
+            inlineVideos: opts.inlineVideos !== false
           })
         });
       } else {
@@ -3136,14 +3207,18 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     refreshInspectorPanel();
   }
 
+  function switchLeftTab(nextTab) {
+    leftTab = ['outline', 'modules', 'media'].includes(nextTab) ? nextTab : 'outline';
+    root.querySelectorAll('.ed-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === leftTab));
+    outlineEl.style.display = leftTab === 'outline' ? '' : 'none';
+    paletteEl.style.display = leftTab === 'modules' ? '' : 'none';
+    if (mediaPanelEl) mediaPanelEl.style.display = leftTab === 'media' ? 'flex' : 'none';
+    if (leftTab === 'media') refreshMediaLibrary();
+  }
+
   // Wire left tabs
   root.querySelectorAll('.ed-tab').forEach((tabBtn) => {
-    tabBtn.addEventListener('click', () => {
-      leftTab = tabBtn.dataset.tab;
-      root.querySelectorAll('.ed-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === leftTab));
-      outlineEl.style.display = leftTab === 'outline' ? '' : 'none';
-      paletteEl.style.display = leftTab === 'modules' ? '' : 'none';
-    });
+    tabBtn.addEventListener('click', () => switchLeftTab(tabBtn.dataset.tab));
   });
 
   // Wire toolbar buttons
@@ -3632,6 +3707,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     exportSelectModalEl.innerHTML = '';
   }
 
+  function closeMediaPickerModal() {
+    if (!mediaPickerModalEl) return;
+    mediaPickerModalEl.classList.remove('open');
+    mediaPickerModalEl.setAttribute('aria-hidden', 'true');
+    mediaPickerModalEl.innerHTML = '';
+  }
+
   function closeAllDialogs() {
     closeStartModal();
     closeTemplateModal();
@@ -3642,6 +3724,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     closeMdImportModal();
     closeDeckLintModal();
     closeExportSelectModal();
+    closeMediaPickerModal();
   }
 
   function isAnyDialogOpen() {
@@ -4726,6 +4809,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:md-import', category: 'Import', title: 'Importieren: Datei / Text (XLSX, PPTX, JSON, Markdown, CSV, HTML)', keywords: 'import json markdown md csv tsv html xlsx excel pptx powerpoint deck', run: () => openMdImportModal('auto', 'text') },
       { id: 'act:deck-import', category: 'Import', title: 'Folien aus anderem Deck importieren (Deck-Picker)', keywords: 'import deck picker folien kapitel anderes deck uebernehmen', run: () => openMdImportModal('auto', 'deck') },
       { id: 'act:images-import', category: 'Import', title: 'Bilder-Stapel importieren (Galerie oder 1 Bild pro Folie)', keywords: 'import bilder fotos images galerie stapel multi', run: () => openMdImportModal('auto', 'images') },
+      { id: 'act:media-library', category: 'Medien', title: 'Medien-Galerie öffnen (Deck & Globale Bibliothek)', keywords: 'medien galerie bilder videos assets bibliothek global logo', run: () => switchLeftTab('media') },
       { id: 'act:json-import', category: 'Import', title: 'JSON / LLM-Codeblock importieren (mit Auto-Repair)', keywords: 'json spec deck folie modul llm repair daten import', run: () => openMdImportModal('json', 'text') },
       { id: 'act:csv-import', category: 'Import', title: 'CSV / Excel-Tabelle als Modul oder Daten-Folie importieren', keywords: 'csv tsv excel xlsx tabelle diagramm import', run: () => openMdImportModal('csv', 'text') },
       { id: 'act:html-import', category: 'Import', title: 'ShowKit HTML-Export (.html) re-importieren', keywords: 'html reimport showkit spec import', run: () => openMdImportModal('html', 'text') },
@@ -6158,6 +6242,17 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     inlineAssetsText.textContent = 'Bilder direkt im JSON einbetten (portabel / Base64, ideal zum Weitergeben oder Re-Import in andere Decks)';
     inlineAssetsRow.append(inlineAssetsCb, inlineAssetsText);
 
+    const inlineVideosRow = document.createElement('label');
+    inlineVideosRow.id = 'export-sel-inline-videos-row';
+    inlineVideosRow.style.cssText = 'display:none;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;padding:6px 10px;background:#0f172a;border:1px solid #1e293b;border-radius:7px;cursor:pointer;';
+    const inlineVideosCb = document.createElement('input');
+    inlineVideosCb.type = 'checkbox';
+    inlineVideosCb.id = 'export-sel-inline-videos';
+    inlineVideosCb.checked = true;
+    const inlineVideosText = document.createElement('span');
+    inlineVideosText.textContent = 'Lokale Videos (< 15 MB) im Offline-HTML einbetten (groessere Videos bleiben verlinkt)';
+    inlineVideosRow.append(inlineVideosCb, inlineVideosText);
+
     const summaryEl = document.createElement('div');
     summaryEl.id = 'export-sel-summary';
     summaryEl.style.cssText = 'font-size:12px;color:#38bdf8;';
@@ -6183,11 +6278,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       btnRun.disabled = cnt === 0;
       btnRun.style.opacity = cnt === 0 ? '0.45' : '';
       const isJsonFmt = fmtSel.value === 'json';
+      const isHtmlFmt = fmtSel.value === 'html';
       inlineAssetsRow.style.display = isJsonFmt ? 'flex' : 'none';
+      inlineVideosRow.style.display = isHtmlFmt ? 'flex' : 'none';
       const fmtObj = FORMAT_LIST.find((f) => f.id === fmtSel.value) || FORMAT_LIST[0];
-      const extraJsonNote = isJsonFmt ? (inlineAssetsCb.checked ? ' (inkl. eingebetteter Bilder)' : ' (kompakt mit assets/-Pfaden)') : '';
+      const extraNote = isJsonFmt
+        ? (inlineAssetsCb.checked ? ' (inkl. eingebetteter Bilder)' : ' (kompakt mit assets/-Pfaden)')
+        : (isHtmlFmt ? (inlineVideosCb.checked ? ' (inkl. Videos < 15 MB)' : ' (Videos verlinkt)') : '');
       summaryEl.textContent = cnt > 0
-        ? `${cnt} von ${totalSlidesCount} Folie(n) ausgewählt · Format: ${fmtObj.label}${extraJsonNote}`
+        ? `${cnt} von ${totalSlidesCount} Folie(n) ausgewählt · Format: ${fmtObj.label}${extraNote}`
         : 'Mindestens eine Folie zum Exportieren auswählen.';
     };
 
@@ -6281,17 +6380,19 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     filterInp.addEventListener('input', renderTree);
     fmtSel.addEventListener('change', updateSummary);
     inlineAssetsCb.addEventListener('change', updateSummary);
+    inlineVideosCb.addEventListener('change', updateSummary);
 
     btnRun.addEventListener('click', async () => {
       if (!selectedKeys.size) return;
       const { filteredSpec, slideIndices } = buildFilteredSpecForSelection(selectedKeys);
       const chosenFmt = fmtSel.value;
       const inlineAssets = chosenFmt === 'json' && inlineAssetsCb.checked;
+      const inlineVideos = chosenFmt === 'html' ? inlineVideosCb.checked : true;
       closeExportSelectModal();
-      await exportFormat(chosenFmt, { filteredSpec, slideIndices, inlineAssets });
+      await exportFormat(chosenFmt, { filteredSpec, slideIndices, inlineAssets, inlineVideos });
     });
 
-    body.append(topBar, treeEl, fmtRow, inlineAssetsRow, summaryEl, btnRow);
+    body.append(topBar, treeEl, fmtRow, inlineAssetsRow, inlineVideosRow, summaryEl, btnRow);
     modal.append(head, body);
     modal.addEventListener('click', (e) => e.stopPropagation());
 
@@ -6303,6 +6404,504 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     exportSelectModalEl.classList.add('open');
     exportSelectModalEl.setAttribute('aria-hidden', 'false');
     renderTree();
+  }
+
+  /* =========================================================================
+   * MEDIEN-GALERIE (PRO DECK & GLOBALE BIBLIOTHEK) + INSPECTOR MEDIA PICKER
+   * ========================================================================= */
+  let mediaLibScope = 'deck';
+  let mediaLibFilter = 'all';
+  let mediaLibQuery = '';
+  let mediaLibItems = [];
+  let mediaLibCounts = { deck: 0, shared: 0 };
+
+  function formatAssetBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function countAssetUsageInSpec(src) {
+    if (!src || !spec) return 0;
+    let count = 0;
+    const norm = String(src).trim().replace(/^\.\//, '');
+    const matchVal = (v) => typeof v === 'string' && v.trim().replace(/^\.\//, '') === norm;
+    if (spec.master && (matchVal(spec.master.logoSrc) || matchVal(spec.master.logo))) count += 1;
+    const walkMod = (m) => {
+      if (!m || typeof m !== 'object') return;
+      if (matchVal(m.src)) count += 1;
+      if (matchVal(m.poster)) count += 1;
+      if (Array.isArray(m.modules)) m.modules.forEach(walkMod);
+      if (Array.isArray(m.columns)) m.columns.forEach((c) => (c?.modules || []).forEach(walkMod));
+    };
+    (spec.topics || []).forEach((t) => {
+      (t?.slides || []).forEach((s) => (s?.modules || []).forEach(walkMod));
+    });
+    return count;
+  }
+
+  async function fetchMediaAssets(scope = 'all') {
+    if (window.location?.protocol === 'file:' || typeof fetch !== 'function') {
+      return { ok: false, items: [], deckCount: 0, sharedCount: 0 };
+    }
+    try {
+      const resp = await fetch(`/__assets?scope=${encodeURIComponent(scope)}`);
+      const json = await resp.json().catch(() => ({}));
+      if (resp.ok && json?.ok) return json;
+    } catch (_) {}
+    return { ok: false, items: [], deckCount: 0, sharedCount: 0 };
+  }
+
+  async function uploadMediaFilesToScope(fileList, scope = 'deck') {
+    const files = Array.from(fileList || []).filter((f) => f);
+    if (!files.length) return [];
+    if (window.location?.protocol === 'file:' || typeof fetch !== 'function') {
+      showToast('Medien-Upload benötigt den lokalen ShowKit Dev-Server', 3000);
+      return [];
+    }
+    const uploaded = [];
+    for (const f of files) {
+      const nameLower = String(f.name || '').toLowerCase();
+      const isVid = /^video\//i.test(f.type || '') || /\.(mp4|m4v|webm|mov)$/i.test(nameLower);
+      const isImg = /^image\//i.test(f.type || '') || /\.(png|jpe?g|webp|svg|gif)$/i.test(nameLower);
+      if (!isVid && !isImg) continue;
+      try {
+        if (isVid) {
+          const qs = `filename=${encodeURIComponent(f.name || 'video.mp4')}&scope=${encodeURIComponent(scope)}`;
+          const resp = await fetch(`/__assets/upload-raw?${qs}`, {
+            method: 'POST',
+            headers: { 'Content-Type': f.type || 'video/mp4' },
+            body: f
+          });
+          const json = await resp.json().catch(() => ({}));
+          if (resp.ok && json?.ok) uploaded.push(json);
+        } else {
+          const dataUrl = await new Promise((resolve) => {
+            const r = new FileReader();
+            r.onload = () => resolve(typeof r.result === 'string' ? r.result : '');
+            r.onerror = () => resolve('');
+            r.readAsDataURL(f);
+          });
+          if (!dataUrl) continue;
+          const resp = await fetch('/__assets/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: f.name || 'image.png', dataUrl, scope })
+          });
+          const json = await resp.json().catch(() => ({}));
+          if (resp.ok && json?.ok) uploaded.push(json);
+        }
+      } catch (_) {}
+    }
+    return uploaded;
+  }
+
+  function insertMediaAssetOntoSlide(item) {
+    if (!item?.src || !canvasCtrl) return;
+    const isVid = item.kind === 'video';
+    const label = String(item.name || '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+    const offset = (canvasCtrl.getObjects().length % 6) * 18;
+    const kind = isVid ? 'video' : 'image';
+    const cfg = isVid
+      ? { ...getDefaultConfig('video'), src: item.src, caption: label }
+      : { ...getDefaultConfig('image'), src: item.src, alt: label || 'Bild', caption: '', badge: '' };
+    const defSz = MODULE_SIZES[kind] || { w: 420, h: 240 };
+    const added = canvasCtrl.addModuleObject(kind, cfg, {
+      x: Math.min(STAGE_WIDTH - defSz.w - 20, 60 + offset),
+      y: Math.min(STAGE_HEIGHT - defSz.h - 20, 96 + offset),
+      w: defSz.w,
+      h: defSz.h
+    });
+    if (added) {
+      slideHasEditor = true;
+      commitSlideHistory(true);
+      refreshOutlinePanel();
+      refreshInspectorPanel();
+      if (leftTab === 'media') renderMediaLibraryPanel();
+      showToast(`${isVid ? 'Video' : 'Bild'} "${item.name || item.src}" eingefügt ✓`);
+    }
+  }
+
+  function buildMediaCardElement(item, { onSelect, allowManage = true } = {}) {
+    const card = document.createElement('div');
+    card.className = 'ed-media-card';
+    card.dataset.mediaSrc = item.src;
+    card.dataset.mediaKind = item.kind;
+    card.title = `${item.name} (${formatAssetBytes(item.bytes)}) - Klicken zum Einfügen`;
+
+    const thumb = document.createElement('div');
+    thumb.className = 'ed-media-thumb';
+    if (item.kind === 'video') {
+      const vid = document.createElement('video');
+      vid.src = item.src;
+      vid.muted = true;
+      vid.preload = 'metadata';
+      vid.playsInline = true;
+      thumb.appendChild(vid);
+      const badge = document.createElement('span');
+      badge.className = 'ed-media-video-badge';
+      badge.textContent = '▶ VIDEO';
+      thumb.appendChild(badge);
+    } else {
+      const img = document.createElement('img');
+      img.src = item.src;
+      img.alt = item.name || 'Bild';
+      img.loading = 'lazy';
+      thumb.appendChild(img);
+    }
+
+    const usage = countAssetUsageInSpec(item.src);
+    if (usage > 0) {
+      const uBadge = document.createElement('span');
+      uBadge.className = 'ed-media-usage-badge';
+      uBadge.textContent = `${usage}×`;
+      uBadge.title = `Wird ${usage}× in diesem Deck verwendet`;
+      thumb.appendChild(uBadge);
+    }
+
+    if (allowManage) {
+      const acts = document.createElement('div');
+      acts.className = 'ed-media-card-acts';
+
+      const promBtn = document.createElement('button');
+      promBtn.type = 'button';
+      promBtn.className = 'ed-media-mini-btn';
+      promBtn.textContent = item.scope === 'shared' ? '📁' : '🌐';
+      promBtn.title = item.scope === 'shared' ? 'In dieses Deck kopieren' : 'In Globale Bibliothek kopieren';
+      promBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try {
+          const resp = await fetch('/__assets/promote', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ src: item.src, targetScope: item.scope === 'shared' ? 'deck' : 'shared' })
+          });
+          const json = await resp.json().catch(() => ({}));
+          if (resp.ok && json?.ok) {
+            showToast(item.scope === 'shared' ? 'In Deck-Galerie kopiert ✓' : 'In Globale Bibliothek kopiert ✓');
+            refreshMediaLibrary();
+          }
+        } catch (_) {}
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'ed-media-mini-btn danger';
+      delBtn.textContent = '×';
+      delBtn.title = 'Medium aus Bibliothek löschen';
+      delBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const usedNow = countAssetUsageInSpec(item.src);
+        if (usedNow > 0 && !window.confirm(`"${item.name}" wird aktuell ${usedNow}× im Deck verwendet. Trotzdem löschen?`)) {
+          return;
+        }
+        try {
+          const resp = await fetch('/__assets/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ src: item.src })
+          });
+          const json = await resp.json().catch(() => ({}));
+          if (resp.ok && json?.ok) {
+            showToast(`"${item.name}" gelöscht`);
+            refreshMediaLibrary();
+          }
+        } catch (_) {}
+      });
+
+      acts.append(promBtn, delBtn);
+      thumb.appendChild(acts);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'ed-media-meta';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'ed-media-name';
+    nameEl.textContent = item.name || item.src;
+    const subEl = document.createElement('div');
+    subEl.className = 'ed-media-sub';
+    subEl.innerHTML = `<span>${formatAssetBytes(item.bytes)}</span><span>${item.scope === 'shared' ? 'Global' : 'Deck'}</span>`;
+    meta.append(nameEl, subEl);
+
+    card.append(thumb, meta);
+    card.addEventListener('click', () => {
+      if (typeof onSelect === 'function') onSelect(item);
+    });
+    return card;
+  }
+
+  function renderMediaLibraryPanel() {
+    if (!mediaPanelEl) return;
+    mediaPanelEl.innerHTML = '';
+
+    const scopeBar = document.createElement('div');
+    scopeBar.className = 'ed-media-scope-bar';
+    [
+      { id: 'deck', label: `Dieses Deck (${mediaLibCounts.deck})` },
+      { id: 'shared', label: `Global (${mediaLibCounts.shared})` }
+    ].forEach((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ed-media-scope-btn' + (mediaLibScope === s.id ? ' active' : '');
+      b.dataset.mediaScope = s.id;
+      b.textContent = s.label;
+      b.addEventListener('click', () => {
+        mediaLibScope = s.id;
+        renderMediaLibraryPanel();
+      });
+      scopeBar.appendChild(b);
+    });
+
+    const filterRow = document.createElement('div');
+    filterRow.className = 'ed-media-filter-row';
+    [
+      { id: 'all', label: 'Alle' },
+      { id: 'image', label: 'Bilder' },
+      { id: 'video', label: 'Videos' }
+    ].forEach((f) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ed-media-pill' + (mediaLibFilter === f.id ? ' active' : '');
+      b.dataset.mediaFilter = f.id;
+      b.textContent = f.label;
+      b.addEventListener('click', () => {
+        mediaLibFilter = f.id;
+        renderMediaLibraryPanel();
+      });
+      filterRow.appendChild(b);
+    });
+
+    const searchInp = document.createElement('input');
+    searchInp.type = 'search';
+    searchInp.id = 'media-lib-search';
+    searchInp.className = 'ed-input';
+    searchInp.placeholder = 'Medien suchen...';
+    searchInp.value = mediaLibQuery;
+    searchInp.addEventListener('input', () => {
+      mediaLibQuery = searchInp.value;
+      renderMediaLibraryPanel();
+      const nextInp = mediaPanelEl.querySelector('#media-lib-search');
+      if (nextInp) {
+        nextInp.focus();
+        nextInp.setSelectionRange(mediaLibQuery.length, mediaLibQuery.length);
+      }
+    });
+
+    const uploadInp = document.createElement('input');
+    uploadInp.type = 'file';
+    uploadInp.id = 'media-lib-upload';
+    uploadInp.accept = 'image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v';
+    uploadInp.multiple = true;
+    uploadInp.style.display = 'none';
+
+    const dropEl = document.createElement('div');
+    dropEl.id = 'media-lib-drop';
+    dropEl.className = 'ed-media-drop';
+    dropEl.innerHTML = `<strong>+ Bilder / Videos speichern</strong><span class="ed-import-hint">${mediaLibScope === 'shared' ? 'Globale Bibliothek (alle Decks)' : 'Deck-Galerie (mehrfach einfügbar)'}</span>`;
+    dropEl.addEventListener('click', () => uploadInp.click());
+
+    const handleFiles = async (fl) => {
+      const saved = await uploadMediaFilesToScope(fl, mediaLibScope);
+      if (saved.length) {
+        showToast(`${saved.length} Medium/Medien gespeichert ✓`);
+        await refreshMediaLibrary();
+      }
+    };
+    uploadInp.addEventListener('change', () => {
+      handleFiles(uploadInp.files);
+      uploadInp.value = '';
+    });
+    dropEl.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropEl.classList.add('dragover');
+    });
+    dropEl.addEventListener('dragleave', () => dropEl.classList.remove('dragover'));
+    dropEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropEl.classList.remove('dragover');
+      handleFiles(e.dataTransfer?.files);
+    });
+
+    const q = mediaLibQuery.trim().toLowerCase();
+    const visible = mediaLibItems.filter((item) => {
+      if (item.scope !== mediaLibScope) return false;
+      if (mediaLibFilter !== 'all' && item.kind !== mediaLibFilter) return false;
+      if (q && !String(item.name || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const grid = document.createElement('div');
+    grid.id = 'media-lib-grid';
+    grid.className = 'ed-media-grid';
+    if (!visible.length) {
+      const empty = document.createElement('div');
+      empty.className = 'ed-import-hint';
+      empty.style.cssText = 'grid-column:1/-1;text-align:center;padding:12px 4px;';
+      empty.textContent = mediaLibItems.filter((i) => i.scope === mediaLibScope).length
+        ? 'Keine Medien passen zum Filter.'
+        : (mediaLibScope === 'shared'
+          ? 'Globale Bibliothek ist leer. Lade Logos, Icons oder Videos hoch.'
+          : 'Deck-Galerie ist leer. Ziehe Bilder oder Videos hierher.');
+      grid.appendChild(empty);
+    } else {
+      visible.forEach((item) => {
+        grid.appendChild(buildMediaCardElement(item, {
+          onSelect: (chosen) => insertMediaAssetOntoSlide(chosen),
+          allowManage: true
+        }));
+      });
+    }
+
+    mediaPanelEl.append(scopeBar, filterRow, searchInp, uploadInp, dropEl, grid);
+  }
+
+  async function refreshMediaLibrary() {
+    const res = await fetchMediaAssets('all');
+    mediaLibItems = Array.isArray(res.items) ? res.items : [];
+    mediaLibCounts = { deck: res.deckCount || 0, shared: res.sharedCount || 0 };
+    if (leftTab === 'media') renderMediaLibraryPanel();
+  }
+
+  async function openMediaPickerModal(opts = {}) {
+    closePopups();
+    closeAllDialogs();
+    if (!mediaPickerModalEl) return;
+
+    const filterKind = opts.filterKind || 'all';
+    let pickerScope = 'all';
+    let pickerQuery = '';
+    const data = await fetchMediaAssets('all');
+    let items = Array.isArray(data.items) ? data.items : [];
+
+    const modal = document.createElement('div');
+    modal.className = 'ed-dialog-modal ed-md-modal';
+
+    const head = document.createElement('div');
+    head.className = 'ed-dialog-head';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'ed-dialog-title';
+    titleEl.textContent = opts.title || 'Aus Medien-Galerie wählen';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'media-picker-close';
+    closeBtn.className = 'ed-btn ed-btn-sm';
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', closeMediaPickerModal);
+    head.append(titleEl, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'ed-dialog-body';
+    body.style.cssText = 'display:flex;flex-direction:column;gap:10px;overflow-y:auto;';
+
+    const bar = document.createElement('div');
+    bar.className = 'ed-import-deck-bar';
+
+    const scopeSel = document.createElement('select');
+    scopeSel.id = 'media-picker-scope';
+    scopeSel.className = 'ed-input';
+    [
+      { v: 'all', l: 'Alle (Deck + Global)' },
+      { v: 'deck', l: 'Nur dieses Deck' },
+      { v: 'shared', l: 'Nur Globale Bibliothek' }
+    ].forEach((o) => {
+      const opt = document.createElement('option');
+      opt.value = o.v;
+      opt.textContent = o.l;
+      scopeSel.appendChild(opt);
+    });
+
+    const searchInp = document.createElement('input');
+    searchInp.type = 'search';
+    searchInp.id = 'media-picker-search';
+    searchInp.className = 'ed-input';
+    searchInp.placeholder = 'Suchen...';
+    searchInp.style.flex = '1';
+
+    const upInp = document.createElement('input');
+    upInp.type = 'file';
+    upInp.id = 'media-picker-upload';
+    upInp.accept = filterKind === 'video'
+      ? 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v'
+      : (filterKind === 'image' ? 'image/*' : 'image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v');
+    upInp.multiple = true;
+    upInp.style.display = 'none';
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'ed-btn ed-btn-sm';
+    upBtn.textContent = '+ Hochladen';
+    upBtn.addEventListener('click', () => upInp.click());
+
+    bar.append(scopeSel, searchInp, upInp, upBtn);
+
+    const grid = document.createElement('div');
+    grid.id = 'media-picker-grid';
+    grid.className = 'ed-media-picker-grid';
+
+    const renderPickerGrid = () => {
+      grid.innerHTML = '';
+      const q = pickerQuery.trim().toLowerCase();
+      const filtered = items.filter((it) => {
+        if (pickerScope !== 'all' && it.scope !== pickerScope) return false;
+        if (filterKind !== 'all' && it.kind !== filterKind) return false;
+        if (q && !String(it.name || '').toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'ed-import-hint';
+        empty.style.cssText = 'grid-column:1/-1;text-align:center;padding:24px;';
+        empty.textContent = 'Keine passenden Medien vorhanden. Nutze "+ Hochladen", um Dateien hinzuzufügen.';
+        grid.appendChild(empty);
+        return;
+      }
+      filtered.forEach((it) => {
+        grid.appendChild(buildMediaCardElement(it, {
+          allowManage: false,
+          onSelect: (chosen) => {
+            closeMediaPickerModal();
+            if (typeof opts.onPick === 'function') opts.onPick(chosen);
+            refreshMediaLibrary();
+          }
+        }));
+      });
+    };
+
+    scopeSel.addEventListener('change', () => {
+      pickerScope = scopeSel.value;
+      renderPickerGrid();
+    });
+    searchInp.addEventListener('input', () => {
+      pickerQuery = searchInp.value;
+      renderPickerGrid();
+    });
+    upInp.addEventListener('change', async () => {
+      const targetScope = pickerScope === 'shared' ? 'shared' : 'deck';
+      const saved = await uploadMediaFilesToScope(upInp.files, targetScope);
+      upInp.value = '';
+      if (saved.length) {
+        const refreshed = await fetchMediaAssets('all');
+        items = Array.isArray(refreshed.items) ? refreshed.items : [];
+        mediaLibItems = items;
+        mediaLibCounts = { deck: refreshed.deckCount || 0, shared: refreshed.sharedCount || 0 };
+        renderPickerGrid();
+        showToast(`${saved.length} Datei(en) hochgeladen ✓`);
+      }
+    });
+
+    body.append(bar, grid);
+    modal.append(head, body);
+    modal.addEventListener('click', (e) => e.stopPropagation());
+
+    mediaPickerModalEl.innerHTML = '';
+    mediaPickerModalEl.appendChild(modal);
+    mediaPickerModalEl.onclick = (e) => {
+      if (e.target === mediaPickerModalEl) closeMediaPickerModal();
+    };
+    mediaPickerModalEl.classList.add('open');
+    mediaPickerModalEl.setAttribute('aria-hidden', 'false');
+    renderPickerGrid();
   }
 
   function closeDeckLintModal() {

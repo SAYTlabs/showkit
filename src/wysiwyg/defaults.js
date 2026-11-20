@@ -38,6 +38,7 @@ export const MODULE_KINDS = [
   'stackCol',
   'stackLegend',
   'image',
+  'video',
   'qr',
   'paramControls'
 ];
@@ -66,6 +67,7 @@ export const MODULE_SIZES = {
   stackCol: { w: 180, h: 260 },
   stackLegend: { w: 520, h: 60 },
   image: { w: 420, h: 240 },
+  video: { w: 520, h: 310 },
   qr: { w: 220, h: 240 },
   paramControls: { w: 460, h: 115 }
 };
@@ -94,6 +96,7 @@ export const MODULE_ICONS = {
   stackCol: '▮',
   stackLegend: '◉',
   image: '🖼',
+  video: '🎬',
   qr: '▣',
   paramControls: '🎚'
 };
@@ -122,6 +125,7 @@ export const MODULE_NAMES = {
   stackCol: 'Stapelsäule',
   stackLegend: 'Stapellegende',
   image: 'Bild / Badge',
+  video: 'Video',
   qr: 'QR-Code',
   paramControls: 'Parameter-Regler'
 };
@@ -150,6 +154,7 @@ export const MODULE_COLORS = {
   stackCol: '#818cf8',
   stackLegend: '#a3e635',
   image: '#f43f5e',
+  video: '#38bdf8',
   qr: '#e2e8f0',
   paramControls: '#38bdf8'
 };
@@ -157,7 +162,7 @@ export const MODULE_COLORS = {
 export const MODULE_CATEGORIES = {
   Text: ['heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda'],
   Data: ['kpiCards', 'chart', 'table', 'timeline', 'funnel', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
-  Layout: ['panel', 'grid2', 'compare', 'pricing', 'tags', 'image', 'qr']
+  Layout: ['panel', 'grid2', 'compare', 'pricing', 'tags', 'image', 'video', 'qr']
 };
 
 export const CHART_KINDS = [
@@ -575,6 +580,19 @@ const MODULE_DEFAULTS = {
     caption: 'Abb. 1: Systemübersicht & Architektur',
     badge: 'NEU',
     badgeColor: '#38bdf8',
+    fit: 'contain',
+    rounded: true
+  },
+  video: {
+    src: '',
+    poster: '',
+    caption: '',
+    autoplay: false,
+    loop: false,
+    muted: false,
+    controls: true,
+    startTime: 0,
+    endTime: 0,
     fit: 'contain',
     rounded: true
   },

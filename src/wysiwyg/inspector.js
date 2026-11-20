@@ -95,6 +95,68 @@ async function uploadOrReadAssetFile(file) {
   return dataUrl;
 }
 
+async function uploadRawMediaFile(file, scope = 'deck') {
+  if (!file) return '';
+  if (typeof window !== 'undefined' && window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+    try {
+      const qs = `filename=${encodeURIComponent(file.name || 'video.mp4')}&scope=${encodeURIComponent(scope)}`;
+      const res = await fetch(`/__assets/upload-raw?${qs}`, {
+        method: 'POST',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        if (json && json.ok && json.src) return json.src;
+      }
+    } catch (_) {}
+  }
+  return '';
+}
+
+async function captureVideoPosterDataUrl(videoSrc, seekSec = 0.5) {
+  if (!videoSrc || typeof document === 'undefined') return '';
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous';
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {}
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(''), 6000);
+    v.addEventListener('error', () => finish(''));
+    v.addEventListener('loadeddata', () => {
+      const targetTime = Math.min(Math.max(0.1, Number(seekSec) || 0.5), Math.max(0, (v.duration || 1) - 0.1));
+      try { v.currentTime = targetTime; } catch (_) { finish(''); }
+    });
+    v.addEventListener('seeked', () => {
+      try {
+        const vw = v.videoWidth || 640;
+        const vh = v.videoHeight || 360;
+        const maxW = 960;
+        const scale = vw > maxW ? maxW / vw : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(vw * scale));
+        canvas.height = Math.max(1, Math.round(vh * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { finish(''); return; }
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+        finish(canvas.toDataURL('image/jpeg', 0.85));
+      } catch (_) {
+        finish('');
+      }
+    });
+    v.src = videoSrc;
+  });
+}
+
 /**
  * Renders the Topics & Slides filmstrip outline into `.ed-outline`.
  * Preserves E2E selectors `.ed-topic-header` and `.ed-slide-item` and supports
@@ -809,6 +871,24 @@ function renderDeckThemeInspector(container, spec, callbacks) {
     }
   });
   logoUpRow.appendChild(logoFileInp);
+  if (typeof callbacks?.onOpenMediaPicker === 'function') {
+    const logoGalBtn = mk('button', 'ed-btn ed-btn-sm', '🖼 Aus Medien-Galerie wählen');
+    logoGalBtn.type = 'button';
+    logoGalBtn.id = 'btn-master-logo-gallery';
+    logoGalBtn.style.marginTop = '4px';
+    logoGalBtn.addEventListener('click', () => {
+      callbacks.onOpenMediaPicker({
+        filterKind: 'image',
+        title: 'Master-Logo aus Medien-Galerie wählen',
+        onPick: (item) => {
+          if (!item?.src) return;
+          if (logoInput) logoInput.value = item.src;
+          emitMaster({ logoSrc: item.src }, true);
+        }
+      });
+    });
+    logoUpRow.appendChild(logoGalBtn);
+  }
   secMaster.appendChild(logoUpRow);
 
   const lPosRow = mk('div', 'ed-field');
@@ -2413,6 +2493,25 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       }
     });
     upWrap.append(upLbl, fileInp);
+    if (typeof chartCtx?.callbacks?.onOpenMediaPicker === 'function') {
+      const pickBtn = mk('button', 'ed-btn ed-btn-sm', '🖼 Aus Medien-Galerie wählen');
+      pickBtn.type = 'button';
+      pickBtn.id = 'btn-image-pick-gallery';
+      pickBtn.style.marginTop = '4px';
+      pickBtn.addEventListener('click', () => {
+        chartCtx.callbacks.onOpenMediaPicker({
+          filterKind: 'image',
+          title: 'Bild aus Medien-Galerie wählen',
+          onPick: (item) => {
+            if (!item?.src) return;
+            cfg.src = item.src;
+            if (!cfg.alt && item.name) cfg.alt = item.name.replace(/\.[^.]+$/, '');
+            notifyCfg(true, true);
+          }
+        });
+      });
+      upWrap.appendChild(pickBtn);
+    }
     parentEl.appendChild(upWrap);
 
     parentEl.appendChild(
@@ -2452,6 +2551,191 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
     );
     parentEl.appendChild(badgeRow);
 
+    parentEl.appendChild(
+      fieldCheckbox('Abgerundete Ecken (rounded)', cfg.rounded !== false, (checked) => {
+        cfg.rounded = checked;
+        notifyCfg(true, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'video') {
+    parentEl.appendChild(
+      fieldInput('Video-Quelle (MP4 / WebM / YouTube / Vimeo / Loom)', cfg.src ?? '', 'text', (v, commit) => {
+        cfg.src = v;
+        notifyCfg(commit, false);
+      })
+    );
+
+    const upWrap = mk('div', 'ed-field');
+    const upLbl = mk('label', 'ed-field-label', 'Lokale Videodatei hochladen (MP4 / WebM / MOV)');
+    const fileInp = document.createElement('input');
+    fileInp.type = 'file';
+    fileInp.accept = 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v';
+    fileInp.className = 'ed-input ed-video-upload';
+    fileInp.addEventListener('change', async () => {
+      const file = fileInp.files?.[0];
+      if (!file) return;
+      const src = await uploadRawMediaFile(file, 'deck');
+      if (src) {
+        cfg.src = src;
+        if (!cfg.caption) cfg.caption = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+        // Versucht direkt ein Vorschaubild fuer PDF/PPTX aus dem ersten Frame zu speichern
+        const posterData = await captureVideoPosterDataUrl(src, cfg.startTime || 0.5);
+        if (posterData && typeof fetch === 'function') {
+          try {
+            const pRes = await fetch('/__assets/upload', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ filename: file.name.replace(/\.[^.]+$/, '') + '-poster.jpg', dataUrl: posterData })
+            });
+            const pJson = await pRes.json().catch(() => ({}));
+            if (pRes.ok && pJson?.ok && pJson.src) cfg.poster = pJson.src;
+          } catch (_) {}
+        }
+        notifyCfg(true, true);
+        chartCtx?.callbacks?.onRefreshMediaLibrary?.();
+      }
+    });
+    upWrap.append(upLbl, fileInp);
+    if (typeof chartCtx?.callbacks?.onOpenMediaPicker === 'function') {
+      const pickVidBtn = mk('button', 'ed-btn ed-btn-sm', '🎬 Video aus Medien-Galerie wählen');
+      pickVidBtn.type = 'button';
+      pickVidBtn.id = 'btn-video-pick-gallery';
+      pickVidBtn.style.marginTop = '4px';
+      pickVidBtn.addEventListener('click', () => {
+        chartCtx.callbacks.onOpenMediaPicker({
+          filterKind: 'video',
+          title: 'Video aus Medien-Galerie wählen',
+          onPick: (item) => {
+            if (!item?.src) return;
+            cfg.src = item.src;
+            if (!cfg.caption && item.name) cfg.caption = item.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+            notifyCfg(true, true);
+          }
+        });
+      });
+      upWrap.appendChild(pickVidBtn);
+    }
+    parentEl.appendChild(upWrap);
+
+    parentEl.appendChild(
+      fieldInput('Poster / Vorschaubild (fuer PDF & Print)', cfg.poster ?? '', 'text', (v, commit) => {
+        cfg.poster = v;
+        notifyCfg(commit, false);
+      })
+    );
+
+    const posterActRow = mk('div', 'ed-two-col');
+    const capBtn = mk('button', 'ed-btn ed-btn-sm', '📸 Frame als Poster');
+    capBtn.type = 'button';
+    capBtn.id = 'btn-video-capture-poster';
+    capBtn.title = 'Extrahiert das aktuelle Video-Vorschaubild als JPG in assets/';
+    capBtn.addEventListener('click', async () => {
+      if (!cfg.src) return;
+      capBtn.disabled = true;
+      const posterData = await captureVideoPosterDataUrl(cfg.src, cfg.startTime || 0.5);
+      capBtn.disabled = false;
+      if (!posterData) return;
+      let savedPoster = posterData;
+      if (window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+        try {
+          const pRes = await fetch('/__assets/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: 'video-poster.jpg', dataUrl: posterData })
+          });
+          const pJson = await pRes.json().catch(() => ({}));
+          if (pRes.ok && pJson?.ok && pJson.src) savedPoster = pJson.src;
+        } catch (_) {}
+      }
+      cfg.poster = savedPoster;
+      notifyCfg(true, true);
+      chartCtx?.callbacks?.onRefreshMediaLibrary?.();
+    });
+    posterActRow.appendChild(capBtn);
+
+    if (typeof chartCtx?.callbacks?.onOpenMediaPicker === 'function') {
+      const pickPosterBtn = mk('button', 'ed-btn ed-btn-sm', '🖼 Poster aus Galerie');
+      pickPosterBtn.type = 'button';
+      pickPosterBtn.id = 'btn-video-pick-poster';
+      pickPosterBtn.addEventListener('click', () => {
+        chartCtx.callbacks.onOpenMediaPicker({
+          filterKind: 'image',
+          title: 'Poster-Bild aus Medien-Galerie wählen',
+          onPick: (item) => {
+            if (!item?.src) return;
+            cfg.poster = item.src;
+            notifyCfg(true, true);
+          }
+        });
+      });
+      posterActRow.appendChild(pickPosterBtn);
+    }
+    parentEl.appendChild(posterActRow);
+
+    parentEl.appendChild(
+      fieldInput('Bildunterschrift / Titel (caption)', cfg.caption ?? '', 'text', (v, commit) => {
+        cfg.caption = v;
+        notifyCfg(commit, false);
+      })
+    );
+
+    const timeRow = mk('div', 'ed-two-col');
+    timeRow.appendChild(
+      fieldInput('Startzeit (Sek.)', cfg.startTime ?? 0, 'number', (v, commit) => {
+        cfg.startTime = Math.max(0, Number(v) || 0);
+        notifyCfg(commit, false);
+      })
+    );
+    timeRow.appendChild(
+      fieldInput('Endzeit (Sek., 0 = Ende)', cfg.endTime ?? 0, 'number', (v, commit) => {
+        cfg.endTime = Math.max(0, Number(v) || 0);
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(timeRow);
+
+    parentEl.appendChild(
+      fieldSelect(
+        'Einpassung (fit)',
+        cfg.fit || 'contain',
+        [
+          { value: 'contain', label: 'Einpassen (contain)' },
+          { value: 'cover', label: 'Füllen (cover)' }
+        ],
+        (v) => {
+          cfg.fit = v;
+          notifyCfg(true, false);
+        }
+      )
+    );
+
+    parentEl.appendChild(
+      fieldCheckbox('Autoplay bei Folienwechsel', Boolean(cfg.autoplay), (checked) => {
+        cfg.autoplay = checked;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldCheckbox('Endlosschleife (Loop)', Boolean(cfg.loop), (checked) => {
+        cfg.loop = checked;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldCheckbox('Stumm starten (Muted)', Boolean(cfg.muted), (checked) => {
+        cfg.muted = checked;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldCheckbox('Steuerung anzeigen (Controls)', cfg.controls !== false, (checked) => {
+        cfg.controls = checked;
+        notifyCfg(true, false);
+      })
+    );
     parentEl.appendChild(
       fieldCheckbox('Abgerundete Ecken (rounded)', cfg.rounded !== false, (checked) => {
         cfg.rounded = checked;
