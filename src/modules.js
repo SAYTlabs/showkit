@@ -827,9 +827,21 @@ registerModule('paramControls', {
 
 registerModule('table', {
   category: 'Data',
-  schema: { headers: 'stringlist', rows: 'tableRows' },
+  schema: {
+    headers: 'stringlist',
+    rows: 'tableRows',
+    highlightRow: 'number',
+    highlightCol: 'number',
+    autoBadges: 'boolean',
+    compact: 'boolean'
+  },
   render(spec) {
-    return applyTextStyle(cmpTable(spec.headers || [], spec.rows || []), spec);
+    return applyTextStyle(cmpTable(spec.headers || [], spec.rows || [], {
+      highlightRow: spec.highlightRow,
+      highlightCol: spec.highlightCol,
+      autoBadges: Boolean(spec.autoBadges),
+      compact: Boolean(spec.compact)
+    }), spec);
   },
   validate(spec, path = 'table') {
     const errs = [];

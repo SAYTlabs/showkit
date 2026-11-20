@@ -222,6 +222,189 @@ function chartVlab(svg, x, y, str, i, opts = {}) {
 }
 
 /**
+ * Zeichnet 2x2-Positionierungs-Quadranten (Fadenkreuz + 4 optionale Ecken-Labels)
+ * fuer bubble & xyPlot.
+ */
+function renderQuadrants(svg, quadrants, { x0, x1, y0, y1, mapX, mapY }) {
+  if (!quadrants) return;
+  const q = typeof quadrants === 'object' ? quadrants : {};
+  const mxRaw = (q.xMid != null && isFinite(Number(q.xMid)) && typeof mapX === 'function')
+    ? mapX(Number(q.xMid))
+    : (x0 + x1) / 2;
+  const myRaw = (q.yMid != null && isFinite(Number(q.yMid)) && typeof mapY === 'function')
+    ? mapY(Number(q.yMid))
+    : (y0 + y1) / 2;
+  const mx = Math.max(x0 + 20, Math.min(x1 - 20, mxRaw));
+  const my = Math.max(y0 + 20, Math.min(y1 - 20, myRaw));
+  const stroke = q.color || AXTXT;
+
+  svg.appendChild(S('line', {
+    class: 'chart-quadrant-line',
+    x1: mx.toFixed(1), y1: y0, x2: mx.toFixed(1), y2: y1,
+    stroke, 'stroke-width': 1.5, 'stroke-dasharray': '6 5', opacity: 0.72,
+    'pointer-events': 'none'
+  }));
+  svg.appendChild(S('line', {
+    class: 'chart-quadrant-line',
+    x1: x0, y1: my.toFixed(1), x2: x1, y2: my.toFixed(1),
+    stroke, 'stroke-width': 1.5, 'stroke-dasharray': '6 5', opacity: 0.72,
+    'pointer-events': 'none'
+  }));
+
+  const drawCorner = (x, y, text, anchor) => {
+    if (!text) return;
+    const t = S('text', {
+      class: 'chart-quadrant-label',
+      x: x.toFixed(1),
+      y: y.toFixed(1),
+      'text-anchor': anchor,
+      fill: AXTXT,
+      'font-size': 13,
+      'font-weight': 700,
+      opacity: 0.85,
+      'pointer-events': 'none'
+    });
+    t.textContent = String(text);
+    svg.appendChild(t);
+  };
+  drawCorner(x0 + 12, y0 + 20, q.tl, 'start');
+  drawCorner(x1 - 12, y0 + 20, q.tr, 'end');
+  drawCorner(x0 + 12, y1 - 12, q.bl, 'start');
+  drawCorner(x1 - 12, y1 - 12, q.br, 'end');
+}
+
+/**
+ * Zeichnet vertikale Entscheidungs-Pins (axis: 'x', at: 'P3' | 2) und horizontale
+ * Benchmark-/Ziel-Linien (axis: 'y', value: 120) auf kategorialen Perioden-Charts.
+ */
+function renderCategoryAnnotations(svg, annotations, { labels, x0, x1, y0, y1, mapSlotX, mapY, mapRightY }) {
+  if (!Array.isArray(annotations) || !annotations.length) return;
+  const lbls = Array.isArray(labels) ? labels : [];
+  let xPinCount = 0;
+
+  annotations.forEach((ann) => {
+    if (!ann || typeof ann !== 'object') return;
+    const color = ann.color || '#fbbf24';
+    const axis = ann.axis === 'x' ? 'x'
+      : (ann.axis === 'y' ? 'y' : (ann.at != null ? 'x' : 'y'));
+
+    if (axis === 'x') {
+      const rawAt = ann.at != null ? ann.at : ann.value;
+      if (rawAt == null || rawAt === '') return;
+      let idx = -1;
+      if (typeof rawAt === 'number' && isFinite(rawAt)) {
+        idx = Math.round(rawAt);
+      } else {
+        const s = String(rawAt).trim();
+        idx = lbls.findIndex((l) => String(l ?? '').trim().toLowerCase() === s.toLowerCase());
+        if (idx < 0 && /^\d+$/.test(s)) idx = Number(s);
+      }
+      if (idx < 0 || idx >= Math.max(lbls.length, 1)) return;
+      const px = mapSlotX(idx);
+      if (px < x0 - 4 || px > x1 + 4) return;
+
+      svg.appendChild(S('line', {
+        class: 'chart-annot-x',
+        x1: px.toFixed(1), y1: y0, x2: px.toFixed(1), y2: y1,
+        stroke: color, 'stroke-width': 2, 'stroke-dasharray': '5 4', opacity: 0.9,
+        'pointer-events': 'none'
+      }));
+      svg.appendChild(S('circle', {
+        class: 'chart-annot-pin',
+        cx: px.toFixed(1), cy: (y0 + 3).toFixed(1), r: 4,
+        fill: color, stroke: BGCOL, 'stroke-width': 1.5,
+        'pointer-events': 'none'
+      }));
+
+      if (ann.label) {
+        const txt = String(ann.label);
+        const fs = 12.5;
+        const padX = 8;
+        const estW = Math.max(36, Math.round(txt.length * fs * 0.58) + padX * 2);
+        const pillH = 22;
+        const py = y0 + 18 + (xPinCount % 2) * 25;
+        const cx = Math.max(x0 + estW / 2 + 4, Math.min(x1 - estW / 2 - 4, px));
+        svg.appendChild(S('rect', {
+          class: 'chart-annot-pill',
+          x: (cx - estW / 2).toFixed(1),
+          y: (py - pillH / 2 - 3).toFixed(1),
+          width: estW,
+          height: pillH,
+          rx: pillH / 2,
+          fill: 'var(--panel, #0f182b)',
+          'fill-opacity': 0.95,
+          stroke: color,
+          'stroke-width': 1.5,
+          'pointer-events': 'none'
+        }));
+        const t = S('text', {
+          class: 'chart-annot-label',
+          x: cx.toFixed(1),
+          y: (py + 1).toFixed(1),
+          'text-anchor': 'middle',
+          fill: color,
+          'font-size': fs,
+          'font-weight': 700,
+          'pointer-events': 'none'
+        });
+        t.textContent = txt;
+        svg.appendChild(t);
+      }
+      xPinCount++;
+    } else {
+      const val = Number(ann.value != null ? ann.value : ann.at);
+      if (!isFinite(val)) return;
+      const fnY = (ann.yAxis === 'right' && typeof mapRightY === 'function') ? mapRightY : mapY;
+      if (typeof fnY !== 'function') return;
+      const py = fnY(val);
+      if (!isFinite(py) || py < y0 - 8 || py > y1 + 8) return;
+
+      svg.appendChild(S('line', {
+        class: 'chart-annot-y',
+        x1: x0, y1: py.toFixed(1), x2: x1, y2: py.toFixed(1),
+        stroke: color, 'stroke-width': 2, 'stroke-dasharray': '6 4', opacity: 0.9,
+        'pointer-events': 'none'
+      }));
+
+      if (ann.label) {
+        const txt = String(ann.label);
+        const fs = 12.5;
+        const padX = 8;
+        const estW = Math.max(36, Math.round(txt.length * fs * 0.58) + padX * 2);
+        const pillH = 22;
+        const ly = py - 14 < y0 + 12 ? py + 15 : py - 12;
+        const rx = x1 - 4;
+        svg.appendChild(S('rect', {
+          class: 'chart-annot-pill',
+          x: (rx - estW).toFixed(1),
+          y: (ly - pillH / 2 - 2).toFixed(1),
+          width: estW,
+          height: pillH,
+          rx: pillH / 2,
+          fill: 'var(--panel, #0f182b)',
+          'fill-opacity': 0.95,
+          stroke: color,
+          'stroke-width': 1.5,
+          'pointer-events': 'none'
+        }));
+        const t = S('text', {
+          class: 'chart-annot-label',
+          x: (rx - estW / 2).toFixed(1),
+          y: (ly + 2).toFixed(1),
+          'text-anchor': 'middle',
+          fill: color,
+          'font-size': fs,
+          'font-weight': 700,
+          'pointer-events': 'none'
+        });
+        t.textContent = txt;
+        svg.appendChild(t);
+      }
+    }
+  });
+}
+
+/**
  * comboBarLine: Balken (linke Achse) + Linie (rechte Achse).
  * cfg: { labels, bars:{name,values,color}, line:{name,values,color},
  *        maxBar, maxLine, unitBar, unitLine }
@@ -342,6 +525,13 @@ function comboBarLine(cfg) {
       maxY: y1 - 12
     });
   });
+  renderCategoryAnnotations(svg, cfg.annotations, {
+    labels,
+    x0, x1, y0, y1,
+    mapSlotX: (i) => x0 + slot * i + slot / 2,
+    mapY: (v) => y1 - (y1 - y0) * (v / maxBar),
+    mapRightY: (v) => y1 - (y1 - y0) * (v / maxLine)
+  });
   return svg;
 }
 
@@ -441,6 +631,12 @@ function lineMulti(cfg) {
         });
       }
     });
+  });
+  renderCategoryAnnotations(svg, cfg.annotations, {
+    labels,
+    x0, x1, y0, y1,
+    mapSlotX: (i) => x0 + slot * i + slot / 2,
+    mapY: (v) => y1 - (y1 - y0) * ((v - myMin) / span)
   });
   svg.__plotMeta = { kind: 'lineMulti', x0, x1, y0, y1, yMin: myMin, yMax: myMaxV, xMin: 0, xMax: Math.max(n - 1, 1), n };
   return svg;
@@ -698,6 +894,12 @@ function bar(cfg) {
       }
       chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
     });
+    renderCategoryAnnotations(svg, cfg.annotations, {
+      labels: cats,
+      x0, x1, y0, y1,
+      mapSlotX: (i) => x0 + slot * i + slot / 2,
+      mapY: (v) => y1 - (y1 - y0) * (v / max)
+    });
     svg.__plotMeta = { kind: 'bar', x0, x1, y0, y1, yMin: 0, yMax: max, n };
     return svg;
   }
@@ -762,6 +964,12 @@ function bar(cfg) {
       minY: title ? 56 : 24
     });
     chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, it.label, 'middle', AXTXT, 16, 600);
+  });
+  renderCategoryAnnotations(svg, cfg.annotations, {
+    labels: items.map((it) => it.label),
+    x0, x1, y0, y1,
+    mapSlotX: (i) => x0 + slot * i + slot / 2,
+    mapY: (v) => y1 - (y1 - y0) * (v / max)
   });
   svg.__plotMeta = { kind: 'bar', x0, x1, y0, y1, yMin: 0, yMax: max, n };
   return svg;
@@ -1027,7 +1235,7 @@ function line(cfg) {
   const max = cfg.max != null ? cfg.max : (rawMax > min ? rawMax * 1.15 : min + 1);
   const suffix = cfg.suffix != null ? cfg.suffix : (cfg.unit ? ' ' + cfg.unit : '');
 
-  return lineMulti({ labels, series, min, max, suffix });
+  return lineMulti({ labels, series, min, max, suffix, annotations: cfg.annotations });
 }
 
 /**
@@ -1485,6 +1693,10 @@ function xyPlot(cfg) {
   svg.appendChild(plotGroup);
   const markerLayer = S('g', { class: 'xy-marker-layer' });
   svg.appendChild(markerLayer);
+
+  if (cfg.quadrants) {
+    renderQuadrants(svg, cfg.quadrants, { x0, x1, y0, y1, mapX, mapY });
+  }
 
   // Optionale Annotationen / Referenzlinien
   if (Array.isArray(cfg.annotations)) {
@@ -2078,6 +2290,14 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
     });
   });
 
+  renderCategoryAnnotations(svg, cfg.annotations, {
+    labels,
+    x0, x1, y0, y1,
+    mapSlotX: (i) => x0 + slot * i + slot / 2,
+    mapY: mapLeftY,
+    mapRightY: hasRight ? mapRightY : null
+  });
+
   svg.__plotMeta = {
     kind: opts.kind || 'combo',
     x0, x1, y0, y1,
@@ -2285,7 +2505,8 @@ function bubble(cfg) {
       x: Number(it.x) || 0,
       y: Number(it.y != null ? it.y : it.value) || 0,
       size: Math.max(1, Number(it.size != null ? it.size : (it.r != null ? it.r : (it.z != null ? it.z : 20))) || 20),
-      color: it.color || CHART_PALETTE[idx % CHART_PALETTE.length]
+      color: it.color || CHART_PALETTE[idx % CHART_PALETTE.length],
+      highlight: Boolean(it.highlight)
     };
   });
 
@@ -2315,10 +2536,7 @@ function bubble(cfg) {
   });
 
   if (cfg.quadrants) {
-    const mx = (x0 + x1) / 2;
-    const my = (y0 + y1) / 2;
-    svg.appendChild(S('line', { x1: mx, y1: y0, x2: mx, y2: y1, stroke: AXTXT, 'stroke-width': 1.5, 'stroke-dasharray': '6 5', opacity: 0.7 }));
-    svg.appendChild(S('line', { x1: x0, y1: my, x2: x1, y2: my, stroke: AXTXT, 'stroke-width': 1.5, 'stroke-dasharray': '6 5', opacity: 0.7 }));
+    renderQuadrants(svg, cfg.quadrants, { x0, x1, y0, y1, mapX, mapY });
   }
 
   if (xLabel) chartTxt(svg, (x0 + x1) / 2, y1 + 48, xLabel, 'middle', AXTXT, 16, 600);
@@ -2336,25 +2554,40 @@ function bubble(cfg) {
     const px = Math.max(x0 + 18, Math.min(x1 - 18, mapX(it.x)));
     const py = Math.max(y0 + 18, Math.min(y1 - 18, mapY(it.y)));
     const rad = Math.round(16 + Math.sqrt(it.size / maxSize) * 36);
+    if (it.highlight) {
+      svg.appendChild(S('circle', {
+        class: 'bubble-highlight-halo',
+        cx: px.toFixed(1),
+        cy: py.toFixed(1),
+        r: rad + 8,
+        fill: 'none',
+        stroke: it.color,
+        'stroke-width': 2.5,
+        'stroke-dasharray': '5 4',
+        opacity: 0.9,
+        'pointer-events': 'none'
+      }));
+    }
     svg.appendChild(S('circle', {
-      class: 'xy-pt',
+      class: 'xy-pt' + (it.highlight ? ' is-highlight' : ''),
       cx: px.toFixed(1),
       cy: py.toFixed(1),
       r: rad,
       fill: it.color,
-      'fill-opacity': 0.34,
+      'fill-opacity': it.highlight ? 0.46 : 0.34,
       stroke: it.color,
-      'stroke-width': 2.5,
+      'stroke-width': it.highlight ? 3.5 : 2.5,
       'data-pt-idx': String(idx),
       'data-label': it.label,
       'data-x': String(it.x),
       'data-y': String(it.y)
     }));
-    const ly = py - rad - 10 < y0 + 22 ? py + 5 : py - rad - 10;
-    chartVlab(svg, px, ly, `${it.label} (${nf(it.size, 0)})`, idx, {
+    const ly = py - rad - 12 < y0 + 22 ? py + 5 : py - rad - (it.highlight ? 16 : 10);
+    const labelText = (it.highlight ? '\u2605 ' : '') + `${it.label} (${nf(it.size, 0)})`;
+    chartVlab(svg, px, ly, labelText, idx, {
       pill: true,
       pillColor: it.color,
-      fontSize: 15,
+      fontSize: it.highlight ? 16 : 15,
       minY: y0 + 20,
       maxY: y1 - 10
     });

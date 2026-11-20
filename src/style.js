@@ -827,6 +827,12 @@ rect.hrect { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .card .cv { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2 }
 .card .cx { min-height: 18px; font-size: 12.5px }
+.cards[data-cols="5"] { gap: 9px }
+.cards[data-cols="5"] .card { padding: 10px 11px; gap: 2px; border-radius: 10px }
+.cards[data-cols="5"] .card .cl { font-size: 11px; letter-spacing: .04em }
+.cards[data-cols="5"] .card .cv { font-size: 20.5px; line-height: 1.18 }
+.cards[data-cols="5"] .card .cx { min-height: 16px; font-size: 11.5px }
+.cards[data-cols="5"] .chip { font-size: 11px; padding: 1px 7px }
 
 .chip {
   display: inline-flex; align-items: center; gap: 4px;
@@ -846,6 +852,42 @@ table.tbl th {
 table.tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line) }
 table.tbl tbody tr:last-child td { border-bottom: none }
 table.tbl td.num, table.tbl th.num { text-align: right }
+table.tbl.tbl-compact th { padding: 5px 8px; font-size: 11.5px }
+table.tbl.tbl-compact td { padding: 5px 8px; font-size: 13px }
+table.tbl tbody tr.is-hl-row td {
+  background: color-mix(in srgb, var(--blue) 14%, var(--panel));
+  border-top: 1px solid color-mix(in srgb, var(--blue) 45%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, var(--blue) 45%, var(--line));
+  font-weight: 700;
+  color: var(--txt);
+}
+table.tbl tbody tr.is-hl-row td:first-child {
+  border-left: 3px solid var(--blue);
+}
+table.tbl th.is-hl-col {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+}
+table.tbl td.is-hl-col {
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+  font-weight: 600;
+}
+.tbl-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 700; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tbl-badge-pos, .tbl-badge-ok {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--green) 38%, transparent);
+}
+.tbl-badge-neg, .tbl-badge-no {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red) 38%, transparent);
+}
 
 .foot {
   margin-top: auto; flex: none;

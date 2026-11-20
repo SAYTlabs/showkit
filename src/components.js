@@ -80,19 +80,56 @@ export function cardsRow(items, opts = {}) {
   return row;
 }
 
+function escapeCellText(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function formatTableCell(raw, autoBadges) {
+  const str = raw == null ? '' : String(raw);
+  if (!autoBadges) return str;
+  const trimmed = str.trim();
+  if (!trimmed || /<[a-z!/]/i.test(trimmed)) return str;
+  if (/^(\+\d[\d.,]*\s*(?:%|€|\$|Mio\.?|Mrd\.?|Tsd\.?|pp|Pkt\.?)?|\u25b2.*)$/i.test(trimmed)) {
+    return `<span class="tbl-badge tbl-badge-pos">${escapeCellText(trimmed)}</span>`;
+  }
+  if (/^([\-\u2212]\d[\d.,]*\s*(?:%|€|\$|Mio\.?|Mrd\.?|Tsd\.?|pp|Pkt\.?)?|\u25bc.*)$/i.test(trimmed)) {
+    return `<span class="tbl-badge tbl-badge-neg">${escapeCellText(trimmed)}</span>`;
+  }
+  if (/^([\u2713\u2714])(\s.*)?$/.test(trimmed)) {
+    return `<span class="tbl-badge tbl-badge-ok">${escapeCellText(trimmed)}</span>`;
+  }
+  if (/^([\u2717\u2718\u2715])(\s.*)?$/.test(trimmed)) {
+    return `<span class="tbl-badge tbl-badge-no">${escapeCellText(trimmed)}</span>`;
+  }
+  return str;
+}
+
 /**
  * Reine HTML-Tabelle. Zellen als HTML-Strings.
  * @param {string[]} headers
  * @param {string[][]} rows
+ * @param {{ highlightRow?: number, highlightCol?: number, autoBadges?: boolean, compact?: boolean }} [opts]
  * @returns {HTMLTableElement}
  */
-export function table(headers, rows) {
+export function table(headers, rows, opts = {}) {
+  opts = opts || {};
+  const hlRow = (opts.highlightRow != null && opts.highlightRow !== '' && Number.isInteger(Number(opts.highlightRow)) && Number(opts.highlightRow) >= 0)
+    ? Number(opts.highlightRow) : -1;
+  const hlCol = (opts.highlightCol != null && opts.highlightCol !== '' && Number.isInteger(Number(opts.highlightCol)) && Number(opts.highlightCol) >= 0)
+    ? Number(opts.highlightCol) : -1;
+  const autoBadges = Boolean(opts.autoBadges);
+
   const tbl = document.createElement('table');
   tbl.classList.add('tbl');
+  if (opts.compact) tbl.classList.add('tbl-compact');
   const thead = document.createElement('thead');
   const hr = document.createElement('tr');
-  (headers || []).forEach((h) => {
+  (headers || []).forEach((h, ci) => {
     const th = document.createElement('th');
+    if (ci === hlCol) th.classList.add('is-hl-col');
     th.innerHTML = h || '';
     hr.appendChild(th);
   });
@@ -102,9 +139,11 @@ export function table(headers, rows) {
   (rows || []).forEach((r, i) => {
     const tr = document.createElement('tr');
     tr.style.setProperty('--i', String(i));
-    (r || []).forEach((c) => {
+    if (i === hlRow) tr.classList.add('is-hl-row');
+    (r || []).forEach((c, ci) => {
       const td = document.createElement('td');
-      td.innerHTML = c || '';
+      if (ci === hlCol) td.classList.add('is-hl-col');
+      td.innerHTML = formatTableCell(c, autoBadges);
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
