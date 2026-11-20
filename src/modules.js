@@ -2255,3 +2255,91 @@ registerModule('balanceSheet', {
       : [path + ': balanceSheet erfordert mindestens einen Eintrag in "aktiva" oder "passiva"'];
   }
 });
+
+registerModule('pillars', {
+  category: 'Layout',
+  schema: {
+    title: 'string',
+    columns: 'number',
+    items: 'array'
+  },
+  render(spec) {
+    const wrap = el('div', 'mod-pillars');
+    if (spec.title) {
+      const t = el('div', 'mod-pillars-title');
+      t.textContent = String(spec.title);
+      wrap.appendChild(t);
+    }
+    const items = Array.isArray(spec.items) ? spec.items : [];
+    const reqCols = Number(spec.columns);
+    const cols = Number.isFinite(reqCols) && reqCols >= 2
+      ? Math.max(2, Math.min(4, Math.floor(reqCols)))
+      : Math.max(2, Math.min(4, items.length || 3));
+
+    const grid = el('div', 'mod-pillars-grid');
+    grid.style.setProperty('--pillars-cols', String(cols));
+    grid.dataset.cols = String(cols);
+
+    const allowedTones = new Set(['blue', 'green', 'purple', 'amber', 'red', 'neutral']);
+    const defaultTones = ['blue', 'green', 'purple', 'amber'];
+
+    items.forEach((raw, idx) => {
+      const it = raw && typeof raw === 'object' ? raw : { title: String(raw ?? '') };
+      const tone = allowedTones.has(it.tone) ? it.tone : defaultTones[idx % defaultTones.length];
+      const card = el('div', `mod-pillar-card mod-pillar-tone-${tone}`);
+      card.dataset.pillarIdx = String(idx);
+
+      const head = el('div', 'mod-pillar-head');
+      const numText = it.num != null && String(it.num).trim() !== ''
+        ? String(it.num).trim()
+        : String(idx + 1).padStart(2, '0');
+      const numEl = el('span', 'mod-pillar-num');
+      numEl.textContent = numText;
+      head.appendChild(numEl);
+
+      if (it.badge) {
+        const badgeEl = el('span', 'mod-pillar-badge');
+        badgeEl.textContent = String(it.badge);
+        head.appendChild(badgeEl);
+      }
+      card.appendChild(head);
+
+      const titleEl = el('div', 'mod-pillar-title');
+      titleEl.textContent = String(it.title || `Ma\u00dfnahme ${idx + 1}`);
+      card.appendChild(titleEl);
+
+      if (it.summary) {
+        const sumEl = el('div', 'mod-pillar-summary');
+        sumEl.textContent = String(it.summary);
+        card.appendChild(sumEl);
+      }
+
+      const bullets = Array.isArray(it.bullets) ? it.bullets.filter((b) => b != null && String(b).trim() !== '') : [];
+      if (bullets.length > 0) {
+        const ul = el('ul', 'mod-pillar-bullets');
+        bullets.forEach((b) => {
+          const li = el('li');
+          li.textContent = String(b);
+          ul.appendChild(li);
+        });
+        card.appendChild(ul);
+      }
+
+      if (it.metric) {
+        const mEl = el('div', 'mod-pillar-metric');
+        mEl.textContent = String(it.metric);
+        card.appendChild(mEl);
+      }
+
+      grid.appendChild(card);
+    });
+
+    wrap.appendChild(grid);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'pillars') {
+    return Array.isArray(spec.items) && spec.items.length > 0
+      ? []
+      : [path + ': pillars erfordert mindestens einen Eintrag in "items"'];
+  }
+});

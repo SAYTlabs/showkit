@@ -2042,6 +2042,118 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   border-color: color-mix(in srgb, var(--purple) 45%, var(--line));
 }
 
+/* Pillars (2-4 strategische Massnahmen- / Saeulen-Karten) */
+.mod-pillars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--txt);
+}
+.mod-pillars-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--txt);
+  flex: none;
+}
+.mod-pillars-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--pillars-cols, 3), minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.mod-pillar-card {
+  --pillar-accent: var(--blue);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--pillar-accent);
+  min-width: 0;
+  box-sizing: border-box;
+}
+.mod-pillar-tone-blue { --pillar-accent: var(--blue); }
+.mod-pillar-tone-green { --pillar-accent: var(--green); }
+.mod-pillar-tone-purple { --pillar-accent: var(--purple); }
+.mod-pillar-tone-amber { --pillar-accent: var(--amber); }
+.mod-pillar-tone-red { --pillar-accent: var(--red); }
+.mod-pillar-tone-neutral { --pillar-accent: var(--mut); }
+.mod-pillar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+}
+.mod-pillar-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--pillar-accent);
+  background: color-mix(in srgb, var(--pillar-accent) 16%, transparent);
+}
+.mod-pillar-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--pillar-accent);
+  background: color-mix(in srgb, var(--pillar-accent) 13%, var(--panel2));
+  border: 1px solid color-mix(in srgb, var(--pillar-accent) 36%, var(--line));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 72%;
+}
+.mod-pillar-title {
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.25;
+  color: var(--txt);
+}
+.mod-pillar-summary {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--mut);
+}
+.mod-pillar-bullets {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--txt);
+}
+.mod-pillar-bullets li::marker {
+  color: var(--pillar-accent);
+}
+.mod-pillar-metric {
+  margin-top: auto;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pillar-accent);
+  background: color-mix(in srgb, var(--pillar-accent) 12%, var(--panel2));
+  border: 1px solid color-mix(in srgb, var(--pillar-accent) 32%, var(--line));
+}
+
 /* ===== Charts ===== */
 
 svg.chart { flex: 1 1 auto; min-height: 160px; width: 100% }
