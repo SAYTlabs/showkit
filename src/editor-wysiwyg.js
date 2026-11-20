@@ -66,7 +66,14 @@ import {
 } from './wysiwyg/inspector.js';
 import { createPreviewController, getGlobalSlideIndex, renderSlideMiniPreview } from './wysiwyg/preview.js';
 import { START_SCREEN_CSS, createStartScreenController } from './wysiwyg/startscreen.js';
-import { parseMarkdownToSpec, parseImportSource, detectImportFormat } from './wysiwyg/markdown-import.js';
+import {
+  parseMarkdownToSpec,
+  parseImportSource,
+  detectImportFormat,
+  extractModulesFromImport,
+  buildImageGalleryModules,
+  buildImageSlides
+} from './wysiwyg/markdown-import.js';
 import {
   findInDeckSpec,
   replaceInDeckSpec,
@@ -982,7 +989,18 @@ const EDITOR_CSS = `
   .ed-find-hit:hover, .ed-find-hit.active { border-color: #38bdf8; background: #17243d; color: #ffffff; }
   .ed-find-hit-meta { font-size: 11px; color: #38bdf8; font-weight: 600; }
 
-  .ed-md-modal { width: min(760px, 94vw); max-height: 88vh; }
+  .ed-md-modal { width: min(820px, 95vw); max-height: 90vh; }
+  .ed-import-tabs {
+    display: flex; gap: 4px; padding: 3px; background: #070d1a;
+    border: 1px solid #1e293b; border-radius: 10px;
+  }
+  .ed-import-tab-btn {
+    flex: 1; border: 1px solid transparent; background: transparent; color: #94a3b8;
+    border-radius: 7px; padding: 7px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: background .12s, color .12s, border-color .12s;
+  }
+  .ed-import-tab-btn:hover { color: #f8fafc; background: #132038; }
+  .ed-import-tab-btn.active { background: #1e293b; border-color: #38bdf8; color: #f8fafc; }
   .ed-import-formats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .ed-import-fmt-btn {
     border: 1px solid #334155; background: #0f172a; color: #cbd5e1;
@@ -991,11 +1009,56 @@ const EDITOR_CSS = `
   .ed-import-fmt-btn:hover { border-color: #38bdf8; color: #ffffff; }
   .ed-import-fmt-btn.active { background: #38bdf8; border-color: #38bdf8; color: #082f49; }
   .ed-md-textarea {
-    width: 100%; min-height: 220px; background: #070d1a; color: #e2e8f0;
+    width: 100%; min-height: 200px; background: #070d1a; color: #e2e8f0;
     border: 1px solid #334155; border-radius: 8px; padding: 10px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; resize: vertical;
   }
   .ed-import-err { color: #f87171 !important; }
+  .ed-import-hint { font-size: 11px; color: #94a3b8; }
+  .ed-import-deck-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ed-import-deck-tree {
+    max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    padding: 8px; background: #070d1a; border: 1px solid #1e293b; border-radius: 8px;
+  }
+  .ed-import-topic-box {
+    border: 1px solid #1e293b; border-radius: 8px; padding: 8px; background: #0f172a;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .ed-import-topic-head {
+    display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: #e2e8f0;
+    cursor: pointer;
+  }
+  .ed-import-slide-row {
+    display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 22px;
+    border-radius: 6px; font-size: 12px; color: #cbd5e1; cursor: pointer;
+  }
+  .ed-import-slide-row:hover { background: #17243d; color: #ffffff; }
+  .ed-import-slide-meta { margin-left: auto; font-size: 10.5px; color: #64748b; }
+  .ed-import-img-drop {
+    border: 2px dashed #334155; border-radius: 10px; padding: 18px; text-align: center;
+    background: #070d1a; color: #cbd5e1; cursor: pointer; font-size: 12.5px;
+    display: flex; flex-direction: column; gap: 6px; align-items: center;
+  }
+  .ed-import-img-drop.dragover { border-color: #38bdf8; background: #0c1f3a; color: #ffffff; }
+  .ed-import-img-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px;
+    max-height: 210px; overflow-y: auto;
+  }
+  .ed-import-img-card {
+    position: relative; border: 1px solid #334155; border-radius: 8px; overflow: hidden;
+    background: #0f172a; display: flex; flex-direction: column;
+  }
+  .ed-import-img-card img { width: 100%; height: 74px; object-fit: cover; display: block; background: #020617; }
+  .ed-import-img-name {
+    font-size: 10.5px; color: #cbd5e1; padding: 4px 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ed-import-img-rm {
+    position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 999px;
+    border: 1px solid #475569; background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+    font-size: 11px; line-height: 1; cursor: pointer; padding: 0;
+  }
+  .ed-import-img-rm:hover { background: #ef4444; border-color: #ef4444; }
 
   .ed-help-list { display: flex; flex-direction: column; gap: 6px; }
   .ed-help-row {
@@ -1315,7 +1378,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <div class="ed-sep"></div>
         <button type="button" id="btn-cmd-palette" class="ed-btn" title="Befehlspalette öffnen (Ctrl/Cmd+K)">⌘K Befehle</button>
         <button type="button" id="btn-find-replace" class="ed-btn" title="Suchen &amp; Ersetzen im gesamten Deck (Ctrl/Cmd+Shift+F)">🔍 Suchen</button>
-        <button type="button" id="btn-import-md" class="ed-btn" title="JSON, Markdown (.md), CSV/TSV oder ShowKit HTML importieren">📥 Import</button>
+        <button type="button" id="btn-import-md" class="ed-btn" title="In-Deck Import: Folien aus anderem Deck, Excel (.xlsx), PowerPoint (.pptx), Bilder-Stapel, JSON, Markdown, CSV oder HTML">📥 Import</button>
         <button type="button" id="btn-deck-lint" class="ed-btn" title="Pre-Flight Deck-Check (Layout, Kontrast, Lesbarkeit, Platzhalter)">✓ Deck-Check</button>
         <div class="ed-spacer"></div>
         <button type="button" id="btn-grid" class="ed-btn active" title="Raster anzeigen (G)">Raster</button>
@@ -4545,10 +4608,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       },
       { id: 'act:find', category: 'Aktion', title: 'Suchen & Ersetzen im gesamten Deck (Cmd+Shift+F)', keywords: 'find replace suchen ersetzen', run: () => openFindReplaceModal() },
       { id: 'act:deck-lint', category: 'Qualität', title: 'Deck-Check starten (Layout, Kontrast, Lesbarkeit, Platzhalter)', keywords: 'lint check pruefen kontrast overflow qualitaet preflight', run: () => openDeckLintModal() },
-      { id: 'act:md-import', category: 'Import', title: 'Importieren: JSON, Markdown, CSV oder HTML (Auto-Erkennung)', keywords: 'import json markdown md csv tsv html deck', run: () => openMdImportModal('auto') },
-      { id: 'act:json-import', category: 'Import', title: 'JSON importieren (Deck-Spec, Thema, Folien oder Daten)', keywords: 'json spec deck folie daten import', run: () => openMdImportModal('json') },
-      { id: 'act:csv-import', category: 'Import', title: 'CSV / Excel-Tabelle als Daten-Folie importieren', keywords: 'csv tsv excel tabelle diagramm import', run: () => openMdImportModal('csv') },
-      { id: 'act:html-import', category: 'Import', title: 'ShowKit HTML-Export (.html) re-importieren', keywords: 'html reimport showkit spec import', run: () => openMdImportModal('html') },
+      { id: 'act:md-import', category: 'Import', title: 'Importieren: Datei / Text (XLSX, PPTX, JSON, Markdown, CSV, HTML)', keywords: 'import json markdown md csv tsv html xlsx excel pptx powerpoint deck', run: () => openMdImportModal('auto', 'text') },
+      { id: 'act:deck-import', category: 'Import', title: 'Folien aus anderem Deck importieren (Deck-Picker)', keywords: 'import deck picker folien kapitel anderes deck uebernehmen', run: () => openMdImportModal('auto', 'deck') },
+      { id: 'act:images-import', category: 'Import', title: 'Bilder-Stapel importieren (Galerie oder 1 Bild pro Folie)', keywords: 'import bilder fotos images galerie stapel multi', run: () => openMdImportModal('auto', 'images') },
+      { id: 'act:json-import', category: 'Import', title: 'JSON / LLM-Codeblock importieren (mit Auto-Repair)', keywords: 'json spec deck folie modul llm repair daten import', run: () => openMdImportModal('json', 'text') },
+      { id: 'act:csv-import', category: 'Import', title: 'CSV / Excel-Tabelle als Modul oder Daten-Folie importieren', keywords: 'csv tsv excel xlsx tabelle diagramm import', run: () => openMdImportModal('csv', 'text') },
+      { id: 'act:html-import', category: 'Import', title: 'ShowKit HTML-Export (.html) re-importieren', keywords: 'html reimport showkit spec import', run: () => openMdImportModal('html', 'text') },
       { id: 'act:present', category: 'Aktion', title: 'Präsentieren im Browser starten', keywords: 'present play fullscreen', run: () => root.querySelector('#btn-present')?.click() },
       { id: 'act:presenter', category: 'Aktion', title: 'Referentenansicht öffnen (R)', keywords: 'presenter referent timer notizen', run: () => previewCtrl.openModal('presenter') },
       { id: 'act:save', category: 'Aktion', title: 'Deck speichern (Cmd+S)', keywords: 'save speichern', run: () => saveDeck() },
@@ -4869,13 +4934,115 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     findInp.focus();
   }
 
-  function openMdImportModal(initialFormat = 'auto') {
+  function collectLocalAssetSrcs(slidesOrMods) {
+    const found = new Set();
+    const walkMod = (m) => {
+      if (!m || typeof m !== 'object') return;
+      if (typeof m.src === 'string') {
+        const s = m.src.trim();
+        if (s.startsWith('assets/') || s.startsWith('./assets/')) found.add(m.src);
+      }
+      if (Array.isArray(m.modules)) m.modules.forEach(walkMod);
+      if (Array.isArray(m.columns)) m.columns.forEach((c) => (c?.modules || []).forEach(walkMod));
+    };
+    (Array.isArray(slidesOrMods) ? slidesOrMods : []).forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      if (Array.isArray(item.modules)) item.modules.forEach(walkMod);
+      else walkMod(item);
+    });
+    return [...found];
+  }
+
+  function rewriteLocalAssetSrcs(slidesOrMods, mapping) {
+    if (!mapping || typeof mapping !== 'object' || !Object.keys(mapping).length) return;
+    const walkMod = (m) => {
+      if (!m || typeof m !== 'object') return;
+      if (typeof m.src === 'string' && mapping[m.src]) m.src = mapping[m.src];
+      if (Array.isArray(m.modules)) m.modules.forEach(walkMod);
+      if (Array.isArray(m.columns)) m.columns.forEach((c) => (c?.modules || []).forEach(walkMod));
+    };
+    (Array.isArray(slidesOrMods) ? slidesOrMods : []).forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      if (Array.isArray(item.modules)) item.modules.forEach(walkMod);
+      else walkMod(item);
+    });
+  }
+
+  function insertImportedModulesOntoCurrentSlide(modList, label = 'Import') {
+    if (!Array.isArray(modList) || !modList.length || !canvasCtrl) return 0;
+    const addedIds = [];
+    modList.forEach((rawMod) => {
+      if (!rawMod || typeof rawMod !== 'object') return;
+      const kind = rawMod.type;
+      if (!kind || !MODULE_SIZES[kind]) return;
+      const cloned = deepClone(rawMod);
+      const ed = cloned._editor && typeof cloned._editor === 'object' ? cloned._editor : {};
+      delete cloned.type;
+      delete cloned._editor;
+      const added = canvasCtrl.addModuleObject(kind, cloned, {
+        x: typeof ed.x === 'number' ? ed.x : 48,
+        y: typeof ed.y === 'number' ? ed.y : 96,
+        w: typeof ed.w === 'number' ? ed.w : undefined,
+        h: typeof ed.h === 'number' ? ed.h : undefined
+      });
+      if (added) addedIds.push(added.id);
+    });
+    if (addedIds.length > 1) canvasCtrl.selectModules?.(addedIds);
+    if (addedIds.length > 0) {
+      slideHasEditor = true;
+      commitSlideHistory(true);
+      refreshOutlinePanel();
+      refreshInspectorPanel();
+      showToast(`${addedIds.length} Modul(e) (${label}) auf aktueller Folie eingefügt ✓`);
+    }
+    return addedIds.length;
+  }
+
+  function insertSlidesAfterCurrent(incomingSlides, label = 'Import') {
+    if (!Array.isArray(incomingSlides) || !incomingSlides.length) return 0;
+    const targetTi = Math.max(0, Math.min((spec.topics?.length || 1) - 1, curTopic));
+    let insertStartIdx = 0;
+    runDeckUndoable(`${label}-Folien eingefügt`, () => {
+      const topic = spec.topics[targetTi];
+      if (!Array.isArray(topic.slides)) topic.slides = [];
+      insertStartIdx = Math.min(topic.slides.length, Math.max(0, curSlide + 1));
+      topic.slides.splice(insertStartIdx, 0, ...incomingSlides.map((s) => deepClone(s)));
+      setDirty(true);
+      selectSlide(targetTi, insertStartIdx);
+    });
+    showToast(`${incomingSlides.length} Folie(n) (${label}) nach aktueller Folie eingefügt ✓`);
+    return incomingSlides.length;
+  }
+
+  function appendTopicsToDeck(incomingTopics, label = 'Import') {
+    const valid = (Array.isArray(incomingTopics) ? incomingTopics : [])
+      .filter((t) => t && Array.isArray(t.slides) && t.slides.length > 0)
+      .map((t, idx) => ({
+        name: String(t.name || `${label} ${idx + 1}`).trim(),
+        slides: t.slides.map((s) => deepClone(s))
+      }));
+    if (!valid.length) return 0;
+    let firstNewTi = 0;
+    runDeckUndoable(`${label}-Kapitel angehängt`, () => {
+      firstNewTi = spec.topics.length;
+      spec.topics.push(...valid);
+      setDirty(true);
+      selectSlide(firstNewTi, 0);
+    });
+    const totalSlides = valid.reduce((a, t) => a + t.slides.length, 0);
+    showToast(`${valid.length} Kapitel (${totalSlides} Folien) angehängt ✓`);
+    return totalSlides;
+  }
+
+  function openMdImportModal(initialFormat = 'auto', initialTab = 'text') {
     closePopups();
     closeAllDialogs();
     if (!mdImportModalEl) return;
 
+    let activeTab = ['text', 'deck', 'images'].includes(initialTab) ? initialTab : 'text';
     let activeFormat = ['auto', 'json', 'markdown', 'csv', 'html'].includes(initialFormat) ? initialFormat : 'auto';
     let selectedFilename = '';
+    let binaryImportResult = null;
 
     const modal = document.createElement('div');
     modal.className = 'ed-dialog-modal ed-md-modal';
@@ -4884,7 +5051,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     head.className = 'ed-dialog-head';
     const title = document.createElement('span');
     title.className = 'ed-dialog-title';
-    title.textContent = 'Deck oder Folien importieren (JSON, Markdown, CSV, HTML)';
+    title.textContent = 'Import-Hub (In-Deck, Deck-Picker, Excel, PowerPoint, Bilder, JSON/MD/CSV/HTML)';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.id = 'md-import-close';
@@ -4895,7 +5062,25 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
     const body = document.createElement('div');
     body.className = 'ed-dialog-body';
-    body.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+    body.style.cssText = 'display:flex;flex-direction:column;gap:10px;overflow-y:auto;';
+
+    // Top-level Source Tabs
+    const tabBar = document.createElement('div');
+    tabBar.className = 'ed-import-tabs';
+    const TAB_DEFS = [
+      { id: 'text', label: '📄 Datei & Text (XLSX / PPTX / JSON / MD / CSV / HTML)' },
+      { id: 'deck', label: '📚 Aus anderem Deck' },
+      { id: 'images', label: '🖼 Bilder-Stapel' }
+    ];
+    const tabBtns = new Map();
+    const tabPanels = new Map();
+
+    // =========================================================================
+    // TAB 1: DATEI & TEXT (XLSX, PPTX, LLM-JSON, Marp/Reveal MD, CSV, HTML)
+    // =========================================================================
+    const textPanel = document.createElement('div');
+    textPanel.dataset.importPanel = 'text';
+    textPanel.style.cssText = 'display:flex;flex-direction:column;gap:9px;';
 
     const FORMAT_OPTIONS = [
       { id: 'auto', label: 'Auto-Erkennung' },
@@ -4905,9 +5090,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'html', label: 'ShowKit HTML' }
     ];
     const PLACEHOLDERS = {
-      auto: 'JSON (Deck-Spec / Folien-Array / Datensaetze), Markdown (# Thema / --- / Code), CSV (Semikolon/Komma/Tab) oder exportiertes ShowKit-HTML einfuegen oder Datei waehlen...',
-      json: '{\n  "brand": "<b>Mein Deck</b>",\n  "topics": [{ "name": "Intro", "slides": [{ "title": "Willkommen", "modules": [{ "type": "heading", "text": "Hallo" }] }] }]\n}',
-      markdown: '# Thema / Titel\n\n---\n\n## Folie 2: Code & Stichpunkte\n- Punkt A\n- Punkt B\n\n```js\nconsole.log("ShowKit");\n```\n\n<!-- notes: Sprechernotiz -->',
+      auto: 'JSON / LLM-```json```-Block (mit Auto-Repair), Markdown (inkl. Marp/Reveal.js/Obsidian), CSV/TSV oder ShowKit-HTML einfuegen - oder .xlsx / .pptx / Textdatei waehlen bzw. per Drag & Drop ablegen...',
+      json: '{\n  "type": "barchart",\n  "cfg": { "title": "Umsatz", "data": [{ "label": "Q1", "value": 120 }, { "label": "Q2", "value": 165 }] }\n}\n(Deck-Spec, Thema, Folie, einzelnes Modul oder ```json```-Antwort aus einem LLM)',
+      markdown: '---\ntitle: Mein Deck\ntheme: midnight\ntransition: fade\n---\n\n# Kapitel 1\n\n---\n\n## Folie 2\n- Punkt A\n- Punkt B\n\n<!-- note: Sprechernotiz -->',
       csv: 'Monat;Umsatz;Ziel\nJan;120;100\nFeb;148;120\nMrz;175;140',
       html: 'Exportierte ShowKit-HTML-Datei (enthaelt window.SHOWKIT_SPEC) oder <section>-HTML einfuegen...'
     };
@@ -4916,11 +5101,18 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     fmtBar.className = 'ed-import-formats';
     const fmtBtns = new Map();
 
+    const fileRow = document.createElement('div');
+    fileRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
     const fileInp = document.createElement('input');
     fileInp.type = 'file';
     fileInp.id = 'md-import-file';
-    fileInp.accept = '.json,.md,.markdown,.txt,.csv,.tsv,.html,.htm,application/json,text/markdown,text/csv,text/html,text/plain';
+    fileInp.accept = '.xlsx,.pptx,.json,.md,.markdown,.txt,.csv,.tsv,.html,.htm,application/json,text/markdown,text/csv,text/html,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation';
     fileInp.className = 'ed-input';
+    fileInp.style.flex = '1';
+    const fileHint = document.createElement('span');
+    fileHint.className = 'ed-import-hint';
+    fileHint.textContent = 'Dateien: .xlsx, .pptx, .json, .md, .csv, .tsv, .html';
+    fileRow.append(fileInp, fileHint);
 
     const textarea = document.createElement('textarea');
     textarea.id = 'md-import-textarea';
@@ -4931,11 +5123,24 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     summaryEl.id = 'md-import-summary';
     summaryEl.style.cssText = 'font-size:12px;color:#38bdf8;';
 
+    const btnToSlide = document.createElement('button');
+    btnToSlide.type = 'button';
+    btnToSlide.id = 'btn-import-to-slide';
+    btnToSlide.className = 'ed-btn';
+    btnToSlide.textContent = 'Auf aktuelle Folie (als Modul)';
+    btnToSlide.title = 'Fuegt erkannte Module (z. B. Tabelle + Diagramm, JSON-Modul, Markdown-Inhalt) direkt auf die aktive Folie ein';
+
     const btnAppendCur = document.createElement('button');
     btnAppendCur.type = 'button';
     btnAppendCur.id = 'btn-import-append';
     btnAppendCur.className = 'ed-btn';
-    btnAppendCur.textContent = 'An aktuelles Thema anhängen';
+    btnAppendCur.textContent = 'Nach aktueller Folie einfügen';
+
+    const btnNewTopic = document.createElement('button');
+    btnNewTopic.type = 'button';
+    btnNewTopic.id = 'btn-import-new-topic';
+    btnNewTopic.className = 'ed-btn';
+    btnNewTopic.textContent = 'Als neues Kapitel anhängen';
 
     const btnApplyCur = document.createElement('button');
     btnApplyCur.type = 'button';
@@ -4956,19 +5161,25 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       return '';
     };
 
-    const setButtonsEnabled = (enabled) => {
-      [btnAppendCur, btnApplyCur, btnCreateNew].forEach((b) => {
+    const setTextButtonsEnabled = (enabled) => {
+      [btnToSlide, btnAppendCur, btnNewTopic, btnApplyCur, btnCreateNew].forEach((b) => {
         b.disabled = !enabled;
         b.style.opacity = enabled ? '' : '0.45';
       });
     };
 
     const updateSummary = () => {
+      if (binaryImportResult && binaryImportResult.ok) {
+        summaryEl.classList.remove('ed-import-err');
+        summaryEl.textContent = binaryImportResult.summary;
+        setTextButtonsEnabled(true);
+        return binaryImportResult;
+      }
       const val = textarea.value;
       if (!val.trim()) {
         summaryEl.classList.remove('ed-import-err');
-        summaryEl.textContent = 'Inhalt einfügen, Datei (.json, .md, .csv, .html) wählen oder per Drag & Drop ablegen.';
-        setButtonsEnabled(false);
+        summaryEl.textContent = 'Inhalt einfügen, Datei (.xlsx, .pptx, .json, .md, .csv, .html) wählen oder per Drag & Drop ablegen.';
+        setTextButtonsEnabled(false);
         return null;
       }
       const res = parseImportSource(val, {
@@ -4979,12 +5190,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       if (!res.ok) {
         summaryEl.classList.add('ed-import-err');
         summaryEl.textContent = `Fehler (${res.label || res.format}): ${res.error}`;
-        setButtonsEnabled(false);
+        setTextButtonsEnabled(false);
         return null;
       }
       summaryEl.classList.remove('ed-import-err');
       summaryEl.textContent = res.summary;
-      setButtonsEnabled(true);
+      setTextButtonsEnabled(true);
       return res;
     };
 
@@ -4995,6 +5206,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       b.dataset.importFmt = opt.id;
       b.textContent = opt.label;
       b.addEventListener('click', () => {
+        binaryImportResult = null;
         activeFormat = opt.id;
         fmtBtns.forEach((btn, id) => btn.classList.toggle('active', id === activeFormat));
         textarea.placeholder = PLACEHOLDERS[activeFormat] || PLACEHOLDERS.auto;
@@ -5004,9 +5216,59 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       fmtBar.appendChild(b);
     });
 
+    const loadOoxmlFile = (f) => {
+      binaryImportResult = null;
+      if (window.location?.protocol === 'file:' || typeof fetch !== 'function') {
+        summaryEl.classList.add('ed-import-err');
+        summaryEl.textContent = 'Excel (.xlsx) und PowerPoint (.pptx) Import benoetigt den lokalen ShowKit Dev-Server.';
+        setTextButtonsEnabled(false);
+        return;
+      }
+      summaryEl.classList.remove('ed-import-err');
+      summaryEl.textContent = `Importiere ${f.name} ...`;
+      setTextButtonsEnabled(false);
+      const r = new FileReader();
+      r.onload = async () => {
+        try {
+          const dataUrl = typeof r.result === 'string' ? r.result : '';
+          const resp = await fetch('/__import/ooxml', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              filename: f.name,
+              dataBase64: dataUrl,
+              title: deriveImportTitle()
+            })
+          });
+          const json = await resp.json().catch(() => ({}));
+          if (!resp.ok || !json?.ok) {
+            throw new Error(json?.error || `HTTP ${resp.status}`);
+          }
+          binaryImportResult = json;
+          const slideTitles = (json.spec?.topics || [])
+            .flatMap((t) => (t.slides || []).map((s, idx) => `${idx + 1}. ${s.title} (${(s.modules || []).length} Module)`))
+            .slice(0, 12);
+          textarea.value = `[${json.label}: ${f.name}]\n` + slideTitles.join('\n');
+          updateSummary();
+        } catch (err) {
+          binaryImportResult = null;
+          summaryEl.classList.add('ed-import-err');
+          summaryEl.textContent = `Fehler (${f.name}): ${err && err.message ? err.message : String(err)}`;
+          setTextButtonsEnabled(false);
+        }
+      };
+      r.readAsDataURL(f);
+    };
+
     const loadFileObj = (f) => {
       if (!f || typeof FileReader === 'undefined') return;
       selectedFilename = f.name || '';
+      const lowerName = selectedFilename.toLowerCase();
+      if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.pptx')) {
+        loadOoxmlFile(f);
+        return;
+      }
+      binaryImportResult = null;
       const sniffed = detectImportFormat('', selectedFilename);
       if (activeFormat === 'auto' && selectedFilename) {
         textarea.placeholder = PLACEHOLDERS[sniffed] || PLACEHOLDERS.auto;
@@ -5036,32 +5298,42 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     });
     textarea.addEventListener('input', () => {
       selectedFilename = '';
+      binaryImportResult = null;
       updateSummary();
     });
 
     const btnRow = document.createElement('div');
     btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
 
+    btnToSlide.addEventListener('click', () => {
+      const res = updateSummary();
+      if (!res) return;
+      const mods = extractModulesFromImport(res.spec, { maxModules: 12 });
+      if (!mods.length) {
+        showToast('Keine einfuegbaren Module erkannt', true);
+        return;
+      }
+      const count = insertImportedModulesOntoCurrentSlide(mods, res.label);
+      if (count > 0) closeMdImportModal();
+    });
+
     btnAppendCur.addEventListener('click', () => {
       const res = updateSummary();
       if (!res) return;
       const incomingSlides = [];
-      res.spec.topics.forEach((t) => {
+      (res.spec.topics || []).forEach((t) => {
         (t.slides || []).forEach((s) => incomingSlides.push(deepClone(s)));
       });
       if (!incomingSlides.length) return;
-      const targetTi = Math.max(0, Math.min((spec.topics?.length || 1) - 1, curTopic));
-      let insertStartIdx = 0;
-      runDeckUndoable(`${res.label}-Folien angehängt`, () => {
-        const topic = spec.topics[targetTi];
-        if (!Array.isArray(topic.slides)) topic.slides = [];
-        insertStartIdx = topic.slides.length;
-        topic.slides.push(...incomingSlides);
-        setDirty(true);
-        selectSlide(targetTi, insertStartIdx);
-      });
+      insertSlidesAfterCurrent(incomingSlides, res.label);
       closeMdImportModal();
-      showToast(`${incomingSlides.length} Folie(n) (${res.label}) angehängt ✓`);
+    });
+
+    btnNewTopic.addEventListener('click', () => {
+      const res = updateSummary();
+      if (!res) return;
+      appendTopicsToDeck(res.spec.topics || [], res.label);
+      closeMdImportModal();
     });
 
     btnApplyCur.addEventListener('click', () => {
@@ -5104,8 +5376,481 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       showToast(`${res.label}-Deck geladen ✓`);
     });
 
-    btnRow.append(btnAppendCur, btnCreateNew, btnApplyCur);
-    body.append(fmtBar, fileInp, textarea, summaryEl, btnRow);
+    btnRow.append(btnToSlide, btnAppendCur, btnNewTopic, btnCreateNew, btnApplyCur);
+    textPanel.append(fmtBar, fileRow, textarea, summaryEl, btnRow);
+
+    // =========================================================================
+    // TAB 2: AUS ANDEREM DECK (DECK-PICKER MIT KAPITEL-/FOLIEN-CHECKBOXEN)
+    // =========================================================================
+    const deckPanel = document.createElement('div');
+    deckPanel.dataset.importPanel = 'deck';
+    deckPanel.style.cssText = 'display:none;flex-direction:column;gap:9px;';
+
+    const deckBar = document.createElement('div');
+    deckBar.className = 'ed-import-deck-bar';
+
+    const deckSelect = document.createElement('select');
+    deckSelect.id = 'import-deck-select';
+    deckSelect.className = 'ed-input';
+    deckSelect.style.flex = '1';
+
+    const deckFilter = document.createElement('input');
+    deckFilter.type = 'search';
+    deckFilter.id = 'import-deck-filter';
+    deckFilter.className = 'ed-input';
+    deckFilter.placeholder = 'Folien filtern...';
+    deckFilter.style.width = '180px';
+
+    const btnSelAll = document.createElement('button');
+    btnSelAll.type = 'button';
+    btnSelAll.id = 'import-deck-select-all';
+    btnSelAll.className = 'ed-btn ed-btn-sm';
+    btnSelAll.textContent = 'Alle';
+
+    const btnSelNone = document.createElement('button');
+    btnSelNone.type = 'button';
+    btnSelNone.id = 'import-deck-deselect-all';
+    btnSelNone.className = 'ed-btn ed-btn-sm';
+    btnSelNone.textContent = 'Keine';
+
+    deckBar.append(deckSelect, deckFilter, btnSelAll, btnSelNone);
+
+    const deckTree = document.createElement('div');
+    deckTree.id = 'import-deck-tree';
+    deckTree.className = 'ed-import-deck-tree';
+
+    const deckSummary = document.createElement('div');
+    deckSummary.id = 'import-deck-summary';
+    deckSummary.style.cssText = 'font-size:12px;color:#38bdf8;';
+
+    const btnDeckModules = document.createElement('button');
+    btnDeckModules.type = 'button';
+    btnDeckModules.id = 'btn-deck-import-modules';
+    btnDeckModules.className = 'ed-btn';
+    btnDeckModules.textContent = 'Module auf aktuelle Folie';
+
+    const btnDeckSlides = document.createElement('button');
+    btnDeckSlides.type = 'button';
+    btnDeckSlides.id = 'btn-deck-import-slides';
+    btnDeckSlides.className = 'ed-btn ed-primary';
+    btnDeckSlides.textContent = 'Auswahl nach aktueller Folie einfügen';
+
+    const btnDeckTopic = document.createElement('button');
+    btnDeckTopic.type = 'button';
+    btnDeckTopic.id = 'btn-deck-import-topic';
+    btnDeckTopic.className = 'ed-btn';
+    btnDeckTopic.textContent = 'Als neues Kapitel anhängen';
+
+    const deckBtnRow = document.createElement('div');
+    deckBtnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
+    deckBtnRow.append(btnDeckModules, btnDeckTopic, btnDeckSlides);
+
+    let deckPickerLoaded = false;
+    let sourceDeckRelPath = '';
+    let sourceDeckSpec = null;
+    const selectedSlideKeys = new Set();
+
+    const updateDeckSummary = () => {
+      const count = selectedSlideKeys.size;
+      const enabled = Boolean(sourceDeckSpec && count > 0);
+      [btnDeckModules, btnDeckSlides, btnDeckTopic].forEach((b) => {
+        b.disabled = !enabled;
+        b.style.opacity = enabled ? '' : '0.45';
+      });
+      if (!sourceDeckSpec) return;
+      deckSummary.classList.remove('ed-import-err');
+      deckSummary.textContent = count > 0
+        ? `${count} Folie(n) aus "${sourceDeckRelPath}" ausgewählt.`
+        : 'Mindestens eine Folie oder ein Kapitel per Checkbox auswählen.';
+    };
+
+    const renderDeckTree = () => {
+      deckTree.innerHTML = '';
+      if (!sourceDeckSpec || !Array.isArray(sourceDeckSpec.topics)) {
+        const empty = document.createElement('div');
+        empty.className = 'ed-import-hint';
+        empty.textContent = 'Kein Deck geladen.';
+        deckTree.appendChild(empty);
+        updateDeckSummary();
+        return;
+      }
+      const q = deckFilter.value.trim().toLowerCase();
+      sourceDeckSpec.topics.forEach((topic, ti) => {
+        const slides = Array.isArray(topic?.slides) ? topic.slides : [];
+        const visibleSlides = slides
+          .map((s, si) => ({ s, si }))
+          .filter(({ s }) => !q || String(s?.title || '').toLowerCase().includes(q) || String(topic?.name || '').toLowerCase().includes(q));
+        if (!visibleSlides.length) return;
+
+        const box = document.createElement('div');
+        box.className = 'ed-import-topic-box';
+
+        const topicHead = document.createElement('label');
+        topicHead.className = 'ed-import-topic-head';
+        const topicCb = document.createElement('input');
+        topicCb.type = 'checkbox';
+        topicCb.dataset.topicIdx = String(ti);
+        topicCb.checked = visibleSlides.every(({ si }) => selectedSlideKeys.has(`${ti}:${si}`));
+        topicCb.addEventListener('change', () => {
+          visibleSlides.forEach(({ si }) => {
+            if (topicCb.checked) selectedSlideKeys.add(`${ti}:${si}`);
+            else selectedSlideKeys.delete(`${ti}:${si}`);
+          });
+          renderDeckTree();
+        });
+        const topicLbl = document.createElement('span');
+        topicLbl.textContent = `${topic.name || `Kapitel ${ti + 1}`} (${slides.length} Folien)`;
+        topicHead.append(topicCb, topicLbl);
+        box.appendChild(topicHead);
+
+        visibleSlides.forEach(({ s, si }) => {
+          const row = document.createElement('label');
+          row.className = 'ed-import-slide-row';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.className = 'ed-import-slide-cb';
+          cb.dataset.ti = String(ti);
+          cb.dataset.si = String(si);
+          cb.checked = selectedSlideKeys.has(`${ti}:${si}`);
+          cb.addEventListener('change', () => {
+            if (cb.checked) selectedSlideKeys.add(`${ti}:${si}`);
+            else selectedSlideKeys.delete(`${ti}:${si}`);
+            topicCb.checked = visibleSlides.every((item) => selectedSlideKeys.has(`${ti}:${item.si}`));
+            updateDeckSummary();
+          });
+          const sTitle = document.createElement('span');
+          sTitle.textContent = s?.title || `Folie ${si + 1}`;
+          const meta = document.createElement('span');
+          meta.className = 'ed-import-slide-meta';
+          meta.textContent = `${(s?.modules || []).length} Module`;
+          row.append(cb, sTitle, meta);
+          box.appendChild(row);
+        });
+        deckTree.appendChild(box);
+      });
+      if (!deckTree.children.length) {
+        const noHit = document.createElement('div');
+        noHit.className = 'ed-import-hint';
+        noHit.textContent = 'Keine Folien passen zum Filter.';
+        deckTree.appendChild(noHit);
+      }
+      updateDeckSummary();
+    };
+
+    const loadSelectedDeckSpec = async (relPath) => {
+      sourceDeckRelPath = relPath;
+      sourceDeckSpec = null;
+      selectedSlideKeys.clear();
+      deckTree.innerHTML = '<div class="ed-import-hint">Lade Folienstruktur ...</div>';
+      deckSummary.classList.remove('ed-import-err');
+      deckSummary.textContent = 'Lade Deck-Spec ...';
+      updateDeckSummary();
+      if (!relPath) return;
+      try {
+        const resp = await fetch(`/__decks/spec?relPath=${encodeURIComponent(relPath)}`);
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok || !json?.ok || !json.spec) {
+          throw new Error(json?.error || `HTTP ${resp.status}`);
+        }
+        sourceDeckSpec = json.spec;
+        // Pre-select first slide so user can import in 1 click or customize checkboxes
+        if (sourceDeckSpec.topics?.[0]?.slides?.length) {
+          selectedSlideKeys.add('0:0');
+        }
+        renderDeckTree();
+      } catch (err) {
+        deckSummary.classList.add('ed-import-err');
+        deckSummary.textContent = `Fehler beim Laden: ${err && err.message ? err.message : String(err)}`;
+        deckTree.innerHTML = '';
+        updateDeckSummary();
+      }
+    };
+
+    const initDeckPicker = async () => {
+      if (deckPickerLoaded) return;
+      deckPickerLoaded = true;
+      if (window.location?.protocol === 'file:' || typeof fetch !== 'function') {
+        deckSummary.classList.add('ed-import-err');
+        deckSummary.textContent = 'Der Deck-Picker benoetigt den lokalen ShowKit Dev-Server.';
+        updateDeckSummary();
+        return;
+      }
+      deckSummary.textContent = 'Lade verfuegbare Decks ...';
+      try {
+        const resp = await fetch('/__decks');
+        const json = await resp.json().catch(() => ({}));
+        const allDecks = (json?.decks || []).filter((d) => d && d.hasSpec);
+        deckSelect.innerHTML = '';
+        if (!allDecks.length) {
+          deckSummary.textContent = 'Keine Decks mit deck-spec.json im Workspace gefunden.';
+          updateDeckSummary();
+          return;
+        }
+        // Prefer another deck first if available
+        const sorted = allDecks.slice().sort((a, b) => Number(Boolean(a.isActive)) - Number(Boolean(b.isActive)));
+        sorted.forEach((d) => {
+          const opt = document.createElement('option');
+          opt.value = d.relPath;
+          const badge = d.isActive ? ' (aktuell)' : d.isExample ? ' [Beispiel]' : '';
+          opt.textContent = `${d.title || d.name} - ${d.slideCount || 0} Folien${badge}`;
+          deckSelect.appendChild(opt);
+        });
+        await loadSelectedDeckSpec(deckSelect.value);
+      } catch (err) {
+        deckSummary.classList.add('ed-import-err');
+        deckSummary.textContent = `Decks konnten nicht geladen werden: ${err && err.message ? err.message : String(err)}`;
+        updateDeckSummary();
+      }
+    };
+
+    const gatherSelectedDeckSlides = async () => {
+      if (!sourceDeckSpec) return { slides: [], groupedTopics: [] };
+      const slides = [];
+      const groupedTopics = [];
+      (sourceDeckSpec.topics || []).forEach((topic, ti) => {
+        const picked = [];
+        (topic?.slides || []).forEach((s, si) => {
+          if (selectedSlideKeys.has(`${ti}:${si}`)) {
+            const copy = deepClone(s);
+            slides.push(copy);
+            picked.push(copy);
+          }
+        });
+        if (picked.length) {
+          groupedTopics.push({ name: topic.name || `Kapitel ${ti + 1}`, slides: picked });
+        }
+      });
+      const assetSrcs = collectLocalAssetSrcs(slides);
+      if (assetSrcs.length && sourceDeckRelPath && window.location?.protocol !== 'file:') {
+        try {
+          const resp = await fetch('/__decks/import-assets', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceRelPath: sourceDeckRelPath, assetSrcs })
+          });
+          const json = await resp.json().catch(() => ({}));
+          if (resp.ok && json?.ok && json.mapping) {
+            rewriteLocalAssetSrcs(slides, json.mapping);
+          }
+        } catch (_) {}
+      }
+      return { slides, groupedTopics };
+    };
+
+    deckSelect.addEventListener('change', () => loadSelectedDeckSpec(deckSelect.value));
+    deckFilter.addEventListener('input', renderDeckTree);
+    btnSelAll.addEventListener('click', () => {
+      if (!sourceDeckSpec) return;
+      (sourceDeckSpec.topics || []).forEach((t, ti) => {
+        (t?.slides || []).forEach((_, si) => selectedSlideKeys.add(`${ti}:${si}`));
+      });
+      renderDeckTree();
+    });
+    btnSelNone.addEventListener('click', () => {
+      selectedSlideKeys.clear();
+      renderDeckTree();
+    });
+
+    btnDeckSlides.addEventListener('click', async () => {
+      const { slides } = await gatherSelectedDeckSlides();
+      if (!slides.length) return;
+      insertSlidesAfterCurrent(slides, 'Deck-Picker');
+      closeMdImportModal();
+    });
+
+    btnDeckTopic.addEventListener('click', async () => {
+      const { groupedTopics } = await gatherSelectedDeckSlides();
+      if (!groupedTopics.length) return;
+      appendTopicsToDeck(groupedTopics, 'Deck-Picker');
+      closeMdImportModal();
+    });
+
+    btnDeckModules.addEventListener('click', async () => {
+      const { slides } = await gatherSelectedDeckSlides();
+      if (!slides.length) return;
+      const mods = extractModulesFromImport({ topics: [{ name: 'Pick', slides }] }, { allSlides: true, maxModules: 12 });
+      const count = insertImportedModulesOntoCurrentSlide(mods, 'Deck-Picker');
+      if (count > 0) closeMdImportModal();
+    });
+
+    deckPanel.append(deckBar, deckTree, deckSummary, deckBtnRow);
+
+    // =========================================================================
+    // TAB 3: BILDER-STAPEL (MULTI-IMAGE GALERIE ODER 1 BILD PRO FOLIE)
+    // =========================================================================
+    const imagesPanel = document.createElement('div');
+    imagesPanel.dataset.importPanel = 'images';
+    imagesPanel.style.cssText = 'display:none;flex-direction:column;gap:9px;';
+
+    const imgInput = document.createElement('input');
+    imgInput.type = 'file';
+    imgInput.id = 'import-images-file';
+    imgInput.accept = 'image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/*';
+    imgInput.multiple = true;
+    imgInput.style.display = 'none';
+
+    const imgDrop = document.createElement('div');
+    imgDrop.id = 'import-images-drop';
+    imgDrop.className = 'ed-import-img-drop';
+    imgDrop.innerHTML = '<strong>Mehrere Bilder auswählen oder hierher ziehen</strong><span class="ed-import-hint">PNG, JPG, WebP, SVG, GIF - werden automatisch im Deck-Ordner (assets/) gespeichert</span>';
+    imgDrop.addEventListener('click', () => imgInput.click());
+
+    const imgListEl = document.createElement('div');
+    imgListEl.id = 'import-images-list';
+    imgListEl.className = 'ed-import-img-grid';
+
+    const imgSummary = document.createElement('div');
+    imgSummary.id = 'import-images-summary';
+    imgSummary.style.cssText = 'font-size:12px;color:#38bdf8;';
+
+    const btnImgGallery = document.createElement('button');
+    btnImgGallery.type = 'button';
+    btnImgGallery.id = 'btn-images-gallery';
+    btnImgGallery.className = 'ed-btn ed-primary';
+    btnImgGallery.textContent = 'Als Galerie auf aktueller Folie';
+
+    const btnImgSlides = document.createElement('button');
+    btnImgSlides.type = 'button';
+    btnImgSlides.id = 'btn-images-slides';
+    btnImgSlides.className = 'ed-btn';
+    btnImgSlides.textContent = '1 Bild pro neuer Folie';
+
+    const imgBtnRow = document.createElement('div');
+    imgBtnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
+    imgBtnRow.append(btnImgSlides, btnImgGallery);
+
+    const pendingImages = [];
+
+    const renderImagesGrid = () => {
+      imgListEl.innerHTML = '';
+      pendingImages.forEach((img, idx) => {
+        const card = document.createElement('div');
+        card.className = 'ed-import-img-card';
+        const thumb = document.createElement('img');
+        thumb.src = img.previewUrl || img.src;
+        thumb.alt = img.filename || `Bild ${idx + 1}`;
+        const nameEl = document.createElement('div');
+        nameEl.className = 'ed-import-img-name';
+        nameEl.textContent = img.filename || `Bild ${idx + 1}`;
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'ed-import-img-rm';
+        rmBtn.textContent = '×';
+        rmBtn.title = 'Entfernen';
+        rmBtn.addEventListener('click', () => {
+          pendingImages.splice(idx, 1);
+          renderImagesGrid();
+        });
+        card.append(thumb, nameEl, rmBtn);
+        imgListEl.appendChild(card);
+      });
+      const hasAny = pendingImages.length > 0;
+      [btnImgGallery, btnImgSlides].forEach((b) => {
+        b.disabled = !hasAny;
+        b.style.opacity = hasAny ? '' : '0.45';
+      });
+      imgSummary.classList.remove('ed-import-err');
+      imgSummary.textContent = hasAny
+        ? `${pendingImages.length} Bild(er) bereit: als Raster-Galerie auf dieser Folie oder je 1 Folie einfügen.`
+        : 'Noch keine Bilder ausgewählt.';
+    };
+
+    const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(typeof r.result === 'string' ? r.result : '');
+      r.onerror = () => reject(new Error('Datei konnte nicht gelesen werden'));
+      r.readAsDataURL(file);
+    });
+
+    const addImageFiles = async (fileList) => {
+      const files = Array.from(fileList || []).filter((f) => f && (/^image\//i.test(f.type || '') || /\.(png|jpe?g|webp|svg|gif)$/i.test(f.name || '')));
+      if (!files.length) return;
+      imgSummary.textContent = `Lade ${files.length} Bild(er) hoch ...`;
+      for (const f of files) {
+        try {
+          const dataUrl = await readFileAsDataUrl(f);
+          if (!dataUrl) continue;
+          let finalSrc = dataUrl;
+          if (window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+            try {
+              const resp = await fetch('/__assets/upload', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: f.name, dataUrl })
+              });
+              const json = await resp.json().catch(() => ({}));
+              if (resp.ok && json?.ok && json.src) finalSrc = json.src;
+            } catch (_) {}
+          }
+          pendingImages.push({
+            src: finalSrc,
+            previewUrl: dataUrl,
+            filename: f.name
+          });
+        } catch (_) {}
+      }
+      renderImagesGrid();
+    };
+
+    imgInput.addEventListener('change', () => {
+      addImageFiles(imgInput.files);
+      imgInput.value = '';
+    });
+    imgDrop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      imgDrop.classList.add('dragover');
+    });
+    imgDrop.addEventListener('dragleave', () => imgDrop.classList.remove('dragover'));
+    imgDrop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      imgDrop.classList.remove('dragover');
+      addImageFiles(e.dataTransfer?.files);
+    });
+
+    btnImgGallery.addEventListener('click', () => {
+      const mods = buildImageGalleryModules(pendingImages);
+      if (!mods.length) return;
+      const count = insertImportedModulesOntoCurrentSlide(mods, 'Bildergalerie');
+      if (count > 0) closeMdImportModal();
+    });
+
+    btnImgSlides.addEventListener('click', () => {
+      const slides = buildImageSlides(pendingImages);
+      if (!slides.length) return;
+      insertSlidesAfterCurrent(slides, 'Bilder-Stapel');
+      closeMdImportModal();
+    });
+
+    imagesPanel.append(imgInput, imgDrop, imgListEl, imgSummary, imgBtnRow);
+
+    // Wire Source Tabs
+    tabPanels.set('text', textPanel);
+    tabPanels.set('deck', deckPanel);
+    tabPanels.set('images', imagesPanel);
+
+    const switchImportTab = (nextId) => {
+      activeTab = nextId;
+      tabBtns.forEach((btn, id) => btn.classList.toggle('active', id === activeTab));
+      tabPanels.forEach((panel, id) => {
+        panel.style.display = id === activeTab ? 'flex' : 'none';
+      });
+      if (activeTab === 'deck') initDeckPicker();
+      if (activeTab === 'images') renderImagesGrid();
+      if (activeTab === 'text') textarea.focus();
+    };
+
+    TAB_DEFS.forEach((def) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ed-import-tab-btn' + (activeTab === def.id ? ' active' : '');
+      b.dataset.importTab = def.id;
+      b.textContent = def.label;
+      b.addEventListener('click', () => switchImportTab(def.id));
+      tabBtns.set(def.id, b);
+      tabBar.appendChild(b);
+    });
+
+    body.append(tabBar, textPanel, deckPanel, imagesPanel);
     modal.append(head, body);
     modal.addEventListener('click', (e) => e.stopPropagation());
 
@@ -5117,7 +5862,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     mdImportModalEl.classList.add('open');
     mdImportModalEl.setAttribute('aria-hidden', 'false');
     updateSummary();
-    textarea.focus();
+    renderImagesGrid();
+    switchImportTab(activeTab);
   }
 
   function closeDeckLintModal() {
