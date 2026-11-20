@@ -56,7 +56,7 @@ Pass `layout: '<preset>'` on any slide (in SDK or JSON). The SDK calculates safe
 - `three-col` — 3 equal columns (`278 px` each)
 - `grid-2x2` — 4 equal quadrants (`2 x 2`)
 
-## 3. All 25 Modules (`type` & required fields)
+## 3. All 28 Modules (`type` & required fields)
 
 ### Text
 - `heading`: `{ type: "heading", text, level?: 1|2|3|4 }`
@@ -69,26 +69,29 @@ Pass `layout: '<preset>'` on any slide (in SDK or JSON). The SDK calculates safe
 - `agenda`: `{ type: "agenda", mode: "auto"|"semi"|"manual", title?, includeSlides?, items? }`
 
 ### Data
-- `kpiCards`: `{ type: "kpiCards", items: [{ label, value?, valueText?, unit?, delta?, color? }], columns? }`
-- `table`: `{ type: "table", headers: string[], rows: (string|number)[][] }`
-- `chart`: `{ type: "chart", kind, cfg, legend? }` (see 17 kinds below)
+- `kpiCards`: `{ type: "kpiCards", items: [{ label, value?, valueText?, unit?, delta?, color? }], columns? }` *(supports 1–5 cards cleanly)*
+- `table`: `{ type: "table", headers: string[], rows: (string|number)[][], highlightRow?, highlightCol?, autoBadges? }`
+- `chart`: `{ type: "chart", kind, cfg, legend? }` *(17 kinds below; supports `annotations` on period charts & `quadrants` on `bubble`/`xyPlot`)*
+- `balanceSheet`: `{ type: "balanceSheet", title?, unit?, aktiva: [{ label, value, color?, sub? }], passiva: [{ label, value, color?, sub? }], ratios? }`
+- `pillars`: `{ type: "pillars", title?, items: [{ num?, title, subtitle?, impact?, points?: string[], color? }] }`
 - `paramControls`: `{ type: "paramControls", title?, params: [{ name, label?, min, max, step?, value }] }`
 - `timeline`: `{ type: "timeline", title?, direction?: "horizontal"|"vertical", steps: [{ date, title, desc?, color? }] }`
 - `funnel`: `{ type: "funnel", title?, showRates?, steps: [{ label, value, sub?, color? }] }` *(field is `steps`, not `stages`)*
 - `stackRow` / `staircase` / `stackCol` / `stackLegend`: Proportion & step breakdown bars
 
-### Layout & Pitch
+### Layout, Media & Pitch
 - `panel`: `{ type: "panel", title, modules: Module[] }`
 - `grid2`: `{ type: "grid2", columns: [{ title, modules }, { title, modules }] }`
 - `compare`: `{ type: "compare", leftTitle, leftItems: string[], rightTitle, rightItems: string[], leftTone?, rightTone? }`
 - `pricing`: `{ type: "pricing", tiers: [{ name, price, period?, badge?, featured?, features: string[], cta? }] }`
 - `tags`: `{ type: "tags", title?, style?: "pill"|"card"|"outline", items: ({ label, tone? }|string)[] }`
 - `image`: `{ type: "image", src, alt, caption?, badge?, fit?: "contain"|"cover" }`
+- `video`: `{ type: "video", src, title?, caption?, poster?, autoplay?, loop?, muted?, controls? }`
 - `qr`: `{ type: "qr", url, label?, color?, bg? }`
 
-### Common Module Fields
-- `step?: number` (click-to-reveal order `1..N`), `stepDimPast?: boolean`, `anim?: "fade"|"slide-up"|"pop"|"zoom"`
-- `textAlign?: "left"|"center"|"right"|"justify"`, `fontSize?: number` (`>= 14`), `color?: "#hex"`
+### Team / Speaker Attribution & Common Module Fields
+- **Deck / Topic / Slide:** `team?: [{ name, role?, color? }]` on deck, `speaker?: string` on topic or slide (renders speaker badge automatically).
+- **Module:** `step?: number` (click-to-reveal order `1..N`), `stepDimPast?: boolean`, `anim?: "fade"|"slide-up"|"pop"|"zoom"`, `textAlign?: "left"|"center"|"right"|"justify"`, `fontSize?: number` (`>= 14`), `color?: "#hex"`.
 
 ## 4. Charts (17 Kinds) & Line Styles (6 Styles)
 
@@ -99,7 +102,7 @@ Pass `layout: '<preset>'` on any slide (in SDK or JSON). The SDK calculates safe
 
 ## 5. Design Tokens (Themes, Patterns, Fonts, Transitions)
 
-- **Themes (`theme: "<id>"` or custom hex object):** `midnight`, `ocean`, `emerald`, `sunset`, `paper`, `nord`, `graphite`, `sayt` (monochrome light)
+- **Themes (`theme: "<id>"` or custom hex object):** `midnight`, `sayt` (monochrome light), `arctic` (light), `nordic`, `emerald`, `royal`, `sunset`, `crimson`
 - **Background Patterns (`theme.pattern`):** `none`, `dots`, `grid`, `tiles`, `diagonal`, `cross`, `glow`
 - **Typography (`theme.fontPreset`):** `modern`, `editorial`, `geometric`, `tech`, `humanist`, `classic` (+ optional `fontHeading`, `fontBody`)
 - **Transitions (`transition`):** `slide`, `fade`, `zoom`, `none`
