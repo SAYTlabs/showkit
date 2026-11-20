@@ -1667,6 +1667,381 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   background: transparent;
 }
 
+/* Balance Sheet (Aktiva / Passiva Bilanz-Waage & T-Konto) */
+.mod-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  color: var(--txt);
+}
+.mod-bs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+}
+.mod-bs-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--txt);
+}
+.mod-bs-unit {
+  font-size: 11.5px;
+  color: var(--mut);
+  font-weight: 600;
+}
+.mod-bs-diff {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 14%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line));
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+.mod-bs-bars-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(88px, 0.72fr) minmax(88px, 0.72fr) minmax(0, 1.35fr);
+  gap: 12px;
+  align-items: stretch;
+}
+.mod-bs-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: auto;
+}
+.mod-bs-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--bs-accent, var(--blue));
+}
+.mod-bs-item.is-highlight {
+  background: color-mix(in srgb, var(--bs-accent, var(--blue)) 13%, var(--panel));
+  border-color: color-mix(in srgb, var(--bs-accent, var(--blue)) 55%, var(--line));
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16);
+}
+.mod-bs-item-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mod-bs-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.mod-bs-item-lbl {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--txt);
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mod-bs-item.is-highlight .mod-bs-item-lbl {
+  font-weight: 750;
+}
+.mod-bs-item-val {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+}
+.mod-bs-item-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  font-size: 11px;
+  color: var(--mut);
+  min-width: 0;
+}
+.mod-bs-item-pct {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.mod-bs-item-note {
+  color: var(--txt);
+  opacity: 0.86;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mod-bs-delta {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.mod-bs-delta-pos {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+}
+.mod-bs-delta-neg {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 16%, transparent);
+}
+.mod-bs-delta-neu {
+  color: var(--mut);
+  background: color-mix(in srgb, var(--txt) 10%, transparent);
+}
+.mod-bs-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.mod-bs-col-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  flex: none;
+}
+.mod-bs-col-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mut);
+}
+.mod-bs-col-sum {
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+}
+.mod-bs-stack-track {
+  flex: 1 1 auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: color-mix(in srgb, var(--panel2) 55%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+  box-sizing: border-box;
+}
+.mod-bs-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 7px;
+  overflow: hidden;
+  gap: 2px;
+}
+.mod-bs-seg {
+  width: 100%;
+  min-height: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  box-sizing: border-box;
+  position: relative;
+  border-radius: 3px;
+}
+.mod-bs-seg.is-highlight {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.72);
+}
+.mod-bs-seg-lbl {
+  font-size: 10.5px;
+  font-weight: 750;
+  color: #0b1220;
+  text-align: center;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Balance Sheet T-Account Mode */
+.mod-bs-taccount {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.mod-bs-t-head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 2px solid color-mix(in srgb, var(--blue) 55%, var(--line));
+  background: color-mix(in srgb, var(--panel2) 82%, transparent);
+  flex: none;
+}
+.mod-bs-t-hcell {
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--txt);
+}
+.mod-bs-t-hcell:first-child {
+  border-right: 2px solid color-mix(in srgb, var(--blue) 55%, var(--line));
+}
+.mod-bs-t-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: auto;
+}
+.mod-bs-t-col {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  gap: 5px;
+  min-width: 0;
+}
+.mod-bs-t-left {
+  border-right: 2px solid color-mix(in srgb, var(--blue) 55%, var(--line));
+}
+.mod-bs-t-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border-left: 3px solid transparent;
+}
+.mod-bs-t-row.is-highlight {
+  background: color-mix(in srgb, var(--bs-accent, var(--blue)) 13%, transparent);
+  border-left-color: var(--bs-accent, var(--blue));
+}
+.mod-bs-t-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.mod-bs-t-lbl {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--txt);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mod-bs-t-row.is-highlight .mod-bs-t-lbl {
+  font-weight: 750;
+}
+.mod-bs-t-pct {
+  font-size: 11px;
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.mod-bs-t-val {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+}
+.mod-bs-t-note {
+  padding-left: 15px;
+  font-size: 11px;
+  color: var(--mut);
+}
+.mod-bs-t-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 2px double var(--line);
+  background: color-mix(in srgb, var(--panel2) 70%, transparent);
+  flex: none;
+}
+.mod-bs-t-fcell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.mod-bs-t-fcell:first-child {
+  border-right: 2px solid color-mix(in srgb, var(--blue) 55%, var(--line));
+}
+
+/* Balance Sheet Ratios Footer Strip */
+.mod-bs-ratios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: none;
+}
+.mod-bs-ratio {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.mod-bs-ratio-lbl {
+  color: var(--mut);
+  font-weight: 600;
+}
+.mod-bs-ratio-val {
+  color: var(--txt);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.mod-bs-ratio-blue {
+  border-color: color-mix(in srgb, var(--blue) 42%, var(--line));
+}
+.mod-bs-ratio-green {
+  border-color: color-mix(in srgb, var(--green) 48%, var(--line));
+  background: color-mix(in srgb, var(--green) 10%, var(--panel));
+}
+.mod-bs-ratio-green .mod-bs-ratio-val { color: var(--green) }
+.mod-bs-ratio-amber {
+  border-color: color-mix(in srgb, var(--amber) 48%, var(--line));
+  background: color-mix(in srgb, var(--amber) 10%, var(--panel));
+}
+.mod-bs-ratio-amber .mod-bs-ratio-val { color: var(--amber) }
+.mod-bs-ratio-red {
+  border-color: color-mix(in srgb, var(--red) 48%, var(--line));
+  background: color-mix(in srgb, var(--red) 10%, var(--panel));
+}
+.mod-bs-ratio-red .mod-bs-ratio-val { color: var(--red) }
+.mod-bs-ratio-purple {
+  border-color: color-mix(in srgb, var(--purple) 45%, var(--line));
+}
+
 /* ===== Charts ===== */
 
 svg.chart { flex: 1 1 auto; min-height: 160px; width: 100% }

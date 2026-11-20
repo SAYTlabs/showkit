@@ -1976,3 +1976,282 @@ registerModule('tags', {
       : [path + ': tags erfordert mindestens einen Eintrag in "items"'];
   }
 });
+
+function bsDeltaTone(delta) {
+  const s = String(delta || '').trim();
+  if (!s) return 'neu';
+  if (/^[+\u25b2]/.test(s)) return 'pos';
+  if (/^[\-\u2212\u25bc]/.test(s)) return 'neg';
+  return 'neu';
+}
+
+function bsNormalizeSide(list, palette) {
+  return (Array.isArray(list) ? list : []).map((raw, idx) => {
+    const it = raw && typeof raw === 'object' ? raw : { label: String(raw ?? ''), value: 0 };
+    const val = Math.max(0, Number(it.value != null ? it.value : (it.v != null ? it.v : it.amount)) || 0);
+    return {
+      label: String(it.label != null ? it.label : (it.name || `Position ${idx + 1}`)),
+      value: val,
+      delta: it.delta != null ? String(it.delta).trim() : '',
+      highlight: !!it.highlight,
+      note: it.note != null ? String(it.note).trim() : '',
+      color: it.color || palette[idx % palette.length]
+    };
+  });
+}
+
+function bsFmtVal(v, unit) {
+  const dec = Number.isInteger(Math.round(v * 100) / 100) ? 0 : 1;
+  const numStr = nf(v, dec);
+  return unit ? `${numStr} ${unit}` : numStr;
+}
+
+function bsFmtPct(v, sum) {
+  if (!(sum > 0)) return '0 %';
+  const raw = (v / sum) * 100;
+  return `${raw.toFixed(1).replace('.', ',')} %`;
+}
+
+function bsAutoRatios(aktiva, passiva, aktivaSum, passivaSum, unit) {
+  const out = [];
+  const total = Math.max(aktivaSum, passivaSum);
+  out.push({ label: 'Bilanzsumme', value: bsFmtVal(total, unit), tone: 'blue' });
+  const ekItem = passiva.find((it) => /eigenkapital|\bek\b|equity/i.test(it.label));
+  if (ekItem && passivaSum > 0) {
+    const eqPct = (ekItem.value / passivaSum) * 100;
+    const tone = eqPct >= 40 ? 'green' : (eqPct >= 20 ? 'amber' : 'red');
+    out.push({ label: 'EK-Quote', value: eqPct.toFixed(1).replace('.', ',') + ' %', tone });
+    const avItem = aktiva.find((it) => /anlageverm|fixed/i.test(it.label));
+    if (avItem && avItem.value > 0) {
+      const cov = Math.round((ekItem.value / avItem.value) * 100);
+      out.push({ label: 'Anlagendeckung I', value: cov + ' %', tone: cov >= 100 ? 'green' : 'amber' });
+    }
+  }
+  return out;
+}
+
+registerModule('balanceSheet', {
+  category: 'Data',
+  schema: {
+    title: 'string',
+    unit: 'string',
+    mode: 'select:bars,taccount',
+    aktivaTitle: 'string',
+    passivaTitle: 'string',
+    aktiva: 'array',
+    passiva: 'array',
+    ratios: 'array'
+  },
+  render(spec) {
+    const aktPalette = ['#38bdf8', '#60a5fa', '#818cf8', '#34d399', '#2dd4bf', '#94a3b8'];
+    const pasPalette = ['#34d399', '#fbbf24', '#f87171', '#c084fc', '#94a3b8', '#64748b'];
+    const mode = spec.mode === 'taccount' ? 'taccount' : 'bars';
+    const unit = spec.unit != null ? String(spec.unit).trim() : '';
+    const aktivaTitle = String(spec.aktivaTitle || 'Aktiva');
+    const passivaTitle = String(spec.passivaTitle || 'Passiva');
+
+    const aktiva = bsNormalizeSide(spec.aktiva, aktPalette);
+    const passiva = bsNormalizeSide(spec.passiva, pasPalette);
+    const aktivaSum = aktiva.reduce((s, it) => s + it.value, 0);
+    const passivaSum = passiva.reduce((s, it) => s + it.value, 0);
+    const maxSum = Math.max(aktivaSum, passivaSum, 1);
+    const diff = aktivaSum - passivaSum;
+    const isBalanced = Math.abs(diff) <= Math.max(0.01, maxSum * 0.002);
+
+    const wrap = el('div', `mod-balance mod-balance-${mode}`);
+    wrap.dataset.mode = mode;
+
+    if (spec.title || !isBalanced) {
+      const head = el('div', 'mod-bs-head');
+      const titleEl = el('div', 'mod-bs-title');
+      titleEl.textContent = String(spec.title || '');
+      head.appendChild(titleEl);
+      if (unit && isBalanced) {
+        const uEl = el('span', 'mod-bs-unit');
+        uEl.textContent = `in ${unit}`;
+        head.appendChild(uEl);
+      }
+      if (!isBalanced) {
+        const warn = el('span', 'mod-bs-diff');
+        const sign = diff > 0 ? '+' : '\u2212';
+        warn.textContent = `\u0394 Aktiva/Passiva: ${sign}${bsFmtVal(Math.abs(diff), unit)}`;
+        head.appendChild(warn);
+      }
+      wrap.appendChild(head);
+    }
+
+    const buildDeltaPill = (delta) => {
+      if (!delta) return null;
+      const p = el('span', `mod-bs-delta mod-bs-delta-${bsDeltaTone(delta)}`);
+      p.textContent = delta;
+      return p;
+    };
+
+    if (mode === 'bars') {
+      const stage = el('div', 'mod-bs-bars-grid');
+
+      const buildItemList = (items, sum, side) => {
+        const list = el('div', `mod-bs-list mod-bs-list-${side}`);
+        items.forEach((it) => {
+          const card = el('div', 'mod-bs-item' + (it.highlight ? ' is-highlight' : ''));
+          card.style.setProperty('--bs-accent', it.color);
+          const top = el('div', 'mod-bs-item-top');
+          const sw = el('span', 'mod-bs-dot');
+          sw.style.background = it.color;
+          const lbl = el('span', 'mod-bs-item-lbl');
+          lbl.textContent = (it.highlight ? '\u2605 ' : '') + it.label;
+          const val = el('span', 'mod-bs-item-val');
+          val.textContent = bsFmtVal(it.value, unit);
+          top.append(sw, lbl, val);
+          const dPill = buildDeltaPill(it.delta);
+          if (dPill) top.appendChild(dPill);
+          card.appendChild(top);
+
+          const meta = el('div', 'mod-bs-item-sub');
+          const pctEl = el('span', 'mod-bs-item-pct');
+          pctEl.textContent = bsFmtPct(it.value, sum);
+          meta.appendChild(pctEl);
+          if (it.note) {
+            const noteEl = el('span', 'mod-bs-item-note');
+            noteEl.textContent = it.note;
+            meta.appendChild(noteEl);
+          }
+          card.appendChild(meta);
+          list.appendChild(card);
+        });
+        return list;
+      };
+
+      const buildBarCol = (title, items, sum, side) => {
+        const col = el('div', `mod-bs-col mod-bs-col-${side}`);
+        const colHead = el('div', 'mod-bs-col-head');
+        const colTitle = el('span', 'mod-bs-col-title');
+        colTitle.textContent = title;
+        const colSum = el('span', 'mod-bs-col-sum');
+        colSum.textContent = bsFmtVal(sum, unit);
+        colHead.append(colTitle, colSum);
+        col.appendChild(colHead);
+
+        const track = el('div', 'mod-bs-stack-track');
+        const fillHeightPct = maxSum > 0 ? Math.max(8, (sum / maxSum) * 100) : 100;
+        const bar = el('div', 'mod-bs-stack');
+        bar.style.height = fillHeightPct.toFixed(2) + '%';
+
+        items.forEach((it) => {
+          const share = sum > 0 ? (it.value / sum) * 100 : 0;
+          if (share <= 0) return;
+          const seg = el('div', 'mod-bs-seg' + (it.highlight ? ' is-highlight' : ''));
+          seg.style.height = share.toFixed(2) + '%';
+          seg.style.background = it.color;
+          seg.title = `${it.label}: ${bsFmtVal(it.value, unit)} (${bsFmtPct(it.value, sum)})`;
+          if (share >= 13) {
+            const segLbl = el('span', 'mod-bs-seg-lbl');
+            segLbl.textContent = share >= 22
+              ? `${it.label} (${Math.round(share)}%)`
+              : `${Math.round(share)}%`;
+            seg.appendChild(segLbl);
+          }
+          bar.appendChild(seg);
+        });
+        track.appendChild(bar);
+        col.appendChild(track);
+        return col;
+      };
+
+      stage.append(
+        buildItemList(aktiva, aktivaSum, 'left'),
+        buildBarCol(aktivaTitle, aktiva, aktivaSum, 'aktiva'),
+        buildBarCol(passivaTitle, passiva, passivaSum, 'passiva'),
+        buildItemList(passiva, passivaSum, 'right')
+      );
+      wrap.appendChild(stage);
+    } else {
+      const tWrap = el('div', 'mod-bs-taccount');
+      const tHeader = el('div', 'mod-bs-t-head');
+      const thL = el('div', 'mod-bs-t-hcell');
+      thL.textContent = aktivaTitle + (unit ? ` (${unit})` : '');
+      const thR = el('div', 'mod-bs-t-hcell');
+      thR.textContent = passivaTitle + (unit ? ` (${unit})` : '');
+      tHeader.append(thL, thR);
+      tWrap.appendChild(tHeader);
+
+      const tBody = el('div', 'mod-bs-t-body');
+      const renderSideRows = (items, sum, cls) => {
+        const col = el('div', `mod-bs-t-col ${cls}`);
+        items.forEach((it) => {
+          const row = el('div', 'mod-bs-t-row' + (it.highlight ? ' is-highlight' : ''));
+          row.style.setProperty('--bs-accent', it.color);
+          const main = el('div', 'mod-bs-t-main');
+          const sw = el('span', 'mod-bs-dot');
+          sw.style.background = it.color;
+          const lbl = el('span', 'mod-bs-t-lbl');
+          lbl.textContent = (it.highlight ? '\u2605 ' : '') + it.label;
+          const pctEl = el('span', 'mod-bs-t-pct');
+          pctEl.textContent = bsFmtPct(it.value, sum);
+          const valEl = el('span', 'mod-bs-t-val');
+          valEl.textContent = bsFmtVal(it.value, unit);
+          main.append(sw, lbl, pctEl, valEl);
+          const dPill = buildDeltaPill(it.delta);
+          if (dPill) main.appendChild(dPill);
+          row.appendChild(main);
+          if (it.note) {
+            const note = el('div', 'mod-bs-t-note');
+            note.textContent = it.note;
+            row.appendChild(note);
+          }
+          col.appendChild(row);
+        });
+        return col;
+      };
+      tBody.append(
+        renderSideRows(aktiva, aktivaSum, 'mod-bs-t-left'),
+        renderSideRows(passiva, passivaSum, 'mod-bs-t-right')
+      );
+      tWrap.appendChild(tBody);
+
+      const tFoot = el('div', 'mod-bs-t-foot');
+      const tfL = el('div', 'mod-bs-t-fcell');
+      tfL.append(
+        Object.assign(el('span'), { textContent: 'Bilanzsumme' }),
+        Object.assign(el('strong'), { textContent: bsFmtVal(aktivaSum, unit) })
+      );
+      const tfR = el('div', 'mod-bs-t-fcell');
+      tfR.append(
+        Object.assign(el('span'), { textContent: 'Bilanzsumme' }),
+        Object.assign(el('strong'), { textContent: bsFmtVal(passivaSum, unit) })
+      );
+      tFoot.append(tfL, tfR);
+      tWrap.appendChild(tFoot);
+      wrap.appendChild(tWrap);
+    }
+
+    const ratios = (Array.isArray(spec.ratios) && spec.ratios.length > 0)
+      ? spec.ratios
+      : bsAutoRatios(aktiva, passiva, aktivaSum, passivaSum, unit);
+    if (ratios.length > 0) {
+      const strip = el('div', 'mod-bs-ratios');
+      const allowedTones = new Set(['blue', 'green', 'amber', 'red', 'purple', 'neutral']);
+      ratios.forEach((r) => {
+        if (!r || typeof r !== 'object') return;
+        const tone = allowedTones.has(r.tone) ? r.tone : 'neutral';
+        const pill = el('div', `mod-bs-ratio mod-bs-ratio-${tone}`);
+        const rl = el('span', 'mod-bs-ratio-lbl');
+        rl.textContent = String(r.label ?? '');
+        const rv = el('span', 'mod-bs-ratio-val');
+        rv.textContent = String(r.value ?? '');
+        pill.append(rl, rv);
+        strip.appendChild(pill);
+      });
+      wrap.appendChild(strip);
+    }
+
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'balanceSheet') {
+    const hasA = Array.isArray(spec.aktiva) && spec.aktiva.length > 0;
+    const hasP = Array.isArray(spec.passiva) && spec.passiva.length > 0;
+    return (hasA || hasP)
+      ? []
+      : [path + ': balanceSheet erfordert mindestens einen Eintrag in "aktiva" oder "passiva"'];
+  }
+});
