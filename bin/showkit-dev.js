@@ -314,10 +314,18 @@ const MIME = {
   '.gif': 'image/gif',
   '.ico': 'image/x-icon',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8'
 };
+
+const SHARED_ASSETS_DIR = path.join(DECKS_DIR, '_shared', 'assets');
+const MEDIA_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif']);
+const MEDIA_VIDEO_EXTS = new Set(['.mp4', '.m4v', '.webm', '.mov']);
 
 function esc(s) {
   return String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
@@ -1433,7 +1441,7 @@ function listWorkspaceDecks() {
     try {
       const entries = fs.readdirSync(DECKS_DIR, { withFileTypes: true });
       entries.forEach((e) => {
-        if (e.isDirectory() && !e.name.startsWith('.')) {
+        if (e.isDirectory() && !e.name.startsWith('.') && e.name !== '_shared') {
           pushDir(path.join(DECKS_DIR, e.name), false);
         }
       });
@@ -1838,6 +1846,42 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (p === '/__assets' && req.method === 'GET') {
+    handleAssetsList(res, u);
+    return;
+  }
+
+  if ((p === '/__assets' && req.method === 'DELETE') || p === '/__assets/delete') {
+    if (req.method !== 'POST' && req.method !== 'DELETE') {
+      sendJson(res, 405, { ok: false, error: '405 nur POST oder DELETE' });
+      return;
+    }
+    handleAssetDelete(req, res).catch((err) => {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+    });
+    return;
+  }
+
+  if (p === '/__assets/promote') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: '405 nur POST' });
+      return;
+    }
+    handleAssetPromote(req, res).catch((err) => {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+    });
+    return;
+  }
+
+  if (p === '/__assets/upload-raw') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: '405 nur POST' });
+      return;
+    }
+    handleAssetUploadRaw(req, res, u);
+    return;
+  }
+
   if (p === '/__assets/upload') {
     if (req.method !== 'POST') {
       res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -1849,7 +1893,12 @@ const server = http.createServer((req, res) => {
   }
 
   if (p.startsWith('/assets/')) {
-    handleAssetGet(res, p);
+    handleAssetGet(req, res, p, 'deck');
+    return;
+  }
+
+  if (p.startsWith('/shared-assets/')) {
+    handleAssetGet(req, res, p, 'shared');
     return;
   }
 
@@ -1862,17 +1911,35 @@ const ASSET_EXT_BY_MIME = {
   jpg: '.jpg',
   webp: '.webp',
   'svg+xml': '.svg',
-  gif: '.gif'
+  gif: '.gif',
+  mp4: '.mp4',
+  webm: '.webm',
+  quicktime: '.mov'
 };
 
-function saveAssetBufferToDeck(origName, mime, buf) {
-  if (!buf || !buf.length || buf.length > 10 * 1024 * 1024) return null;
-  const sub = String(mime || '').toLowerCase().replace(/^image\//, '');
-  const ext = ASSET_EXT_BY_MIME[sub];
+function getAssetsTargetDir(scope) {
+  return scope === 'shared' ? SHARED_ASSETS_DIR : path.join(deckDir, 'assets');
+}
+
+function getAssetsPrefix(scope) {
+  return scope === 'shared' ? 'shared-assets/' : 'assets/';
+}
+
+function saveAssetBufferToDeck(origName, mime, buf, scope = 'deck') {
+  const maxBytes = String(mime || '').toLowerCase().startsWith('video/')
+    ? 100 * 1024 * 1024
+    : 10 * 1024 * 1024;
+  if (!buf || !buf.length || buf.length > maxBytes) return null;
+  const sub = String(mime || '').toLowerCase().replace(/^(?:image|video)\//, '');
+  let ext = ASSET_EXT_BY_MIME[sub];
+  if (!ext) {
+    const rawExt = path.extname(String(origName || '')).toLowerCase();
+    if (MEDIA_IMAGE_EXTS.has(rawExt) || MEDIA_VIDEO_EXTS.has(rawExt)) ext = rawExt;
+  }
   if (!ext) return null;
-  const rawBase = path.basename(String(origName || 'image'), path.extname(String(origName || 'image')));
+  const rawBase = path.basename(String(origName || 'media'), path.extname(String(origName || 'media')));
   const slug = slugifyDeckName(rawBase);
-  const assetsDir = path.join(deckDir, 'assets');
+  const assetsDir = getAssetsTargetDir(scope);
   fs.mkdirSync(assetsDir, { recursive: true });
   let fileName = slug + ext;
   let counter = 2;
@@ -1883,7 +1950,185 @@ function saveAssetBufferToDeck(origName, mime, buf) {
   const targetPath = path.join(assetsDir, fileName);
   if (path.dirname(targetPath) !== assetsDir) return null;
   fs.writeFileSync(targetPath, buf);
-  return 'assets/' + fileName;
+  return getAssetsPrefix(scope) + fileName;
+}
+
+function listAssetsInScope(scope) {
+  const dir = getAssetsTargetDir(scope);
+  const prefix = getAssetsPrefix(scope);
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const e of entries) {
+      if (!e.isFile() || e.name.startsWith('.')) continue;
+      const ext = path.extname(e.name).toLowerCase();
+      const isImg = MEDIA_IMAGE_EXTS.has(ext);
+      const isVid = MEDIA_VIDEO_EXTS.has(ext);
+      if (!isImg && !isVid) continue;
+      const full = path.join(dir, e.name);
+      let st;
+      try { st = fs.statSync(full); } catch (_) { continue; }
+      out.push({
+        src: prefix + e.name,
+        name: e.name,
+        kind: isVid ? 'video' : 'image',
+        scope,
+        bytes: st.size,
+        mime: MIME[ext] || 'application/octet-stream',
+        mtimeMs: st.mtimeMs || 0
+      });
+    }
+  } catch (_) {}
+  out.sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0));
+  return out;
+}
+
+function handleAssetsList(res, urlObj) {
+  const scopeParam = (urlObj.searchParams.get('scope') || 'all').toLowerCase();
+  const deckItems = (scopeParam === 'deck' || scopeParam === 'all') ? listAssetsInScope('deck') : [];
+  const sharedItems = (scopeParam === 'shared' || scopeParam === 'all') ? listAssetsInScope('shared') : [];
+  const items = scopeParam === 'shared'
+    ? sharedItems
+    : (scopeParam === 'deck' ? deckItems : [...deckItems, ...sharedItems]);
+  sendJson(res, 200, {
+    ok: true,
+    scope: scopeParam,
+    deckCount: deckItems.length,
+    sharedCount: sharedItems.length,
+    items
+  });
+}
+
+function resolveManagedAssetPath(rawSrc) {
+  const trimmed = String(rawSrc || '').trim().replace(/^\.\//, '');
+  let scope = null;
+  let rel = '';
+  if (trimmed.startsWith('assets/')) {
+    scope = 'deck';
+    rel = trimmed.slice('assets/'.length);
+  } else if (trimmed.startsWith('shared-assets/')) {
+    scope = 'shared';
+    rel = trimmed.slice('shared-assets/'.length);
+  }
+  if (!scope || !rel || rel.includes('..') || rel.includes('\\') || rel.includes('/')) {
+    return null;
+  }
+  const baseDir = getAssetsTargetDir(scope);
+  const candidate = path.resolve(baseDir, rel);
+  if (!isInsideDir(candidate, baseDir)) return null;
+  return { scope, baseDir, rel, candidate };
+}
+
+async function handleAssetDelete(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err.message });
+    return;
+  }
+  const resolved = resolveManagedAssetPath(body && body.src);
+  if (!resolved) {
+    sendJson(res, 400, { ok: false, error: 'Ungueltiger Asset-Pfad (erlaubt: assets/... oder shared-assets/...)' });
+    return;
+  }
+  if (!fs.existsSync(resolved.candidate)) {
+    sendJson(res, 404, { ok: false, error: 'Asset nicht gefunden' });
+    return;
+  }
+  const realBase = fs.realpathSync(resolved.baseDir);
+  const realTarget = fs.realpathSync(resolved.candidate);
+  if (!realTarget.startsWith(realBase + path.sep)) {
+    sendJson(res, 403, { ok: false, error: 'Pfad ausserhalb des Asset-Ordners' });
+    return;
+  }
+  fs.unlinkSync(realTarget);
+  sendJson(res, 200, { ok: true, deleted: body.src, scope: resolved.scope });
+}
+
+async function handleAssetPromote(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err.message });
+    return;
+  }
+  const resolved = resolveManagedAssetPath(body && body.src);
+  if (!resolved || !fs.existsSync(resolved.candidate)) {
+    sendJson(res, 404, { ok: false, error: 'Quell-Asset nicht gefunden' });
+    return;
+  }
+  const targetScope = body && body.targetScope
+    ? (body.targetScope === 'shared' ? 'shared' : 'deck')
+    : (resolved.scope === 'deck' ? 'shared' : 'deck');
+  const ext = path.extname(resolved.candidate).toLowerCase();
+  const mime = MIME[ext] || 'application/octet-stream';
+  const buf = fs.readFileSync(resolved.candidate);
+  const newSrc = saveAssetBufferToDeck(path.basename(resolved.candidate), mime, buf, targetScope);
+  if (!newSrc) {
+    sendJson(res, 400, { ok: false, error: 'Asset konnte nicht kopiert werden' });
+    return;
+  }
+  sendJson(res, 200, {
+    ok: true,
+    src: newSrc,
+    scope: targetScope,
+    kind: MEDIA_VIDEO_EXTS.has(ext) ? 'video' : 'image',
+    bytes: buf.length
+  });
+}
+
+function handleAssetUploadRaw(req, res, urlObj) {
+  const MAX_RAW_BYTES = 100 * 1024 * 1024;
+  const origName = String(urlObj.searchParams.get('filename') || 'media.mp4').trim();
+  const scope = urlObj.searchParams.get('scope') === 'shared' ? 'shared' : 'deck';
+  const ext = path.extname(origName).toLowerCase();
+  const isImg = MEDIA_IMAGE_EXTS.has(ext);
+  const isVid = MEDIA_VIDEO_EXTS.has(ext);
+  if (!isImg && !isVid) {
+    sendJson(res, 400, { ok: false, error: 'Dateityp nicht erlaubt (Bilder: PNG/JPG/WebP/SVG/GIF, Videos: MP4/WebM/MOV)' });
+    return;
+  }
+  const chunks = [];
+  let total = 0;
+  let tooBig = false;
+  req.on('data', (c) => {
+    total += c.length;
+    if (total > MAX_RAW_BYTES) {
+      tooBig = true;
+      req.destroy();
+      return;
+    }
+    chunks.push(c);
+  });
+  req.on('end', () => {
+    if (tooBig) {
+      sendJson(res, 413, { ok: false, error: 'Datei zu gross (max. 100 MB)' });
+      return;
+    }
+    const buf = Buffer.concat(chunks);
+    if (!buf.length) {
+      sendJson(res, 400, { ok: false, error: 'Leere Datei' });
+      return;
+    }
+    const mime = MIME[ext] || (isVid ? 'video/mp4' : 'image/png');
+    const savedSrc = saveAssetBufferToDeck(origName, mime, buf, scope);
+    if (!savedSrc) {
+      sendJson(res, 400, { ok: false, error: 'Asset konnte nicht gespeichert werden' });
+      return;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      src: savedSrc,
+      name: path.basename(savedSrc),
+      kind: isVid ? 'video' : 'image',
+      scope,
+      bytes: buf.length,
+      mime
+    });
+  });
 }
 
 function handleOoxmlImport(req, res) {
@@ -1951,14 +2196,14 @@ function handleAssetUpload(req, res) {
   let tooBig = false;
   req.on('data', (c) => {
     raw += c;
-    if (raw.length > 14 * 1024 * 1024) {
+    if (raw.length > 26 * 1024 * 1024) {
       tooBig = true;
       req.destroy();
     }
   });
   req.on('end', () => {
     if (tooBig) {
-      sendJson(res, 413, { ok: false, error: 'Datei zu gross (max. 10 MB)' });
+      sendJson(res, 413, { ok: false, error: 'Datei zu gross (fuer Videos > 18 MB bitte Binaer-Upload nutzen)' });
       return;
     }
     let body;
@@ -1968,65 +2213,124 @@ function handleAssetUpload(req, res) {
       sendJson(res, 400, { ok: false, error: 'Ungueltiges JSON' });
       return;
     }
+    const scope = body.scope === 'shared' ? 'shared' : 'deck';
     const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl.trim() : '';
-    const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|svg\+xml|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+    const m = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|svg\+xml|gif)|video\/(?:mp4|webm|quicktime));base64,([A-Za-z0-9+/=\s]+)$/i);
     if (!m) {
-      sendJson(res, 400, { ok: false, error: 'Erlaubt sind nur Base64-Bilder (PNG, JPG, WebP, SVG, GIF)' });
+      sendJson(res, 400, { ok: false, error: 'Erlaubt sind Base64-Bilder (PNG, JPG, WebP, SVG, GIF) oder Videos (MP4, WebM, MOV)' });
       return;
     }
-    const ext = ASSET_EXT_BY_MIME[m[1].toLowerCase()];
+    const mimeFull = m[1].toLowerCase();
+    const isVideo = mimeFull.startsWith('video/');
     const buf = Buffer.from(m[2].replace(/\s+/g, ''), 'base64');
-    if (!buf.length || buf.length > 10 * 1024 * 1024) {
-      sendJson(res, 413, { ok: false, error: 'Bild groesser als 10 MB oder leer' });
+    const maxBytes = isVideo ? 18 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (!buf.length || buf.length > maxBytes) {
+      sendJson(res, 413, { ok: false, error: 'Datei leer oder groesser als erlaubt' });
       return;
     }
-    const origName = typeof body.filename === 'string' ? body.filename : 'image';
-    const rawBase = path.basename(origName, path.extname(origName));
-    const slug = slugifyDeckName(rawBase);
-    const assetsDir = path.join(deckDir, 'assets');
-    fs.mkdirSync(assetsDir, { recursive: true });
-    let fileName = slug + ext;
-    let counter = 2;
-    while (fs.existsSync(path.join(assetsDir, fileName))) {
-      fileName = slug + '-' + counter + ext;
-      counter += 1;
-    }
-    const targetPath = path.join(assetsDir, fileName);
-    if (path.dirname(targetPath) !== assetsDir) {
-      sendJson(res, 403, { ok: false, error: 'Ungueltiger Zielpfad' });
+    const origName = typeof body.filename === 'string' ? body.filename : (isVideo ? 'video' : 'image');
+    const savedSrc = saveAssetBufferToDeck(origName, mimeFull, buf, scope);
+    if (!savedSrc) {
+      sendJson(res, 400, { ok: false, error: 'Asset konnte nicht gespeichert werden' });
       return;
     }
-    fs.writeFileSync(targetPath, buf);
-    sendJson(res, 200, { ok: true, src: 'assets/' + fileName, bytes: buf.length });
+
+    let posterSrc = null;
+    if (typeof body.posterDataUrl === 'string' && body.posterDataUrl.trim()) {
+      const pm = body.posterDataUrl.trim().match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+      if (pm) {
+        const pBuf = Buffer.from(pm[2].replace(/\s+/g, ''), 'base64');
+        const posterName = path.basename(savedSrc, path.extname(savedSrc)) + '-poster.jpg';
+        posterSrc = saveAssetBufferToDeck(posterName, pm[1].toLowerCase(), pBuf, scope);
+      }
+    }
+
+    sendJson(res, 200, {
+      ok: true,
+      src: savedSrc,
+      name: path.basename(savedSrc),
+      kind: isVideo ? 'video' : 'image',
+      scope,
+      bytes: buf.length,
+      mime: mimeFull,
+      ...(posterSrc ? { poster: posterSrc } : {})
+    });
   });
 }
 
-function handleAssetGet(res, urlPath) {
-  const rel = urlPath.slice('/assets/'.length).replace(/^\/+/, '');
+function handleAssetGet(req, res, urlPath, scope = 'deck') {
+  const prefix = scope === 'shared' ? '/shared-assets/' : '/assets/';
+  const rel = urlPath.slice(prefix.length).replace(/^\/+/, '');
   if (!rel || rel.includes('..') || rel.includes('\\')) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('403 Forbidden');
     return;
   }
-  const assetsDir = path.join(deckDir, 'assets');
+  const assetsDir = getAssetsTargetDir(scope);
   const candidate = path.resolve(assetsDir, rel);
-  if (!isInsideDir(candidate, assetsDir)) {
+  if (!isInsideDir(candidate, assetsDir) || !fs.existsSync(candidate)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('404 Asset nicht gefunden');
     return;
   }
-  const st = fs.statSync(candidate);
+  let st;
+  try {
+    st = fs.statSync(candidate);
+  } catch (_) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404 Asset nicht gefunden');
+    return;
+  }
   if (!st.isFile()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('404 Not a file');
     return;
   }
   const ext = path.extname(candidate).toLowerCase();
+  const contentType = MIME[ext] || 'application/octet-stream';
+  const totalSize = st.size;
+  const rangeHeader = req && req.headers ? req.headers.range : null;
+
+  if (typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=') && totalSize > 0) {
+    const parts = rangeHeader.replace(/^bytes=/, '').split(',')[0].trim().split('-');
+    let start = parts[0] ? parseInt(parts[0], 10) : 0;
+    let end = parts[1] ? parseInt(parts[1], 10) : totalSize - 1;
+    if (!Number.isFinite(start) || start < 0) start = 0;
+    if (!Number.isFinite(end) || end >= totalSize) end = totalSize - 1;
+    if (start > end || start >= totalSize) {
+      res.writeHead(416, {
+        'Content-Range': 'bytes */' + totalSize,
+        'Accept-Ranges': 'bytes'
+      });
+      res.end();
+      return;
+    }
+    const chunkSize = (end - start) + 1;
+    res.writeHead(206, {
+      'Content-Type': contentType,
+      'Content-Range': 'bytes ' + start + '-' + end + '/' + totalSize,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(chunkSize),
+      'Cache-Control': 'public, max-age=3600'
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    fs.createReadStream(candidate, { start, end }).pipe(res);
+    return;
+  }
+
   res.writeHead(200, {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Content-Length': String(st.size),
+    'Content-Type': contentType,
+    'Content-Length': String(totalSize),
+    'Accept-Ranges': 'bytes',
     'Cache-Control': 'public, max-age=3600'
   });
+  if (req && req.method === 'HEAD') {
+    res.end();
+    return;
+  }
   fs.createReadStream(candidate).pipe(res);
 }
 
