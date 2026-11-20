@@ -7226,10 +7226,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (isAnyDialogOpen()) return;
 
     if (previewCtrl.isModalOpen()) {
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+      if (e.key === ' ') {
+        e.preventDefault();
+        previewCtrl.stepModal(e.shiftKey ? -1 : 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
         e.preventDefault();
         previewCtrl.stepModal(-1);
-      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') {
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
         e.preventDefault();
         previewCtrl.stepModal(1);
       } else if (!mod && e.key.toLowerCase() === 'f') {

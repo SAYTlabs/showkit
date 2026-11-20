@@ -844,6 +844,57 @@ setTimeout(() => {
           initState && afterStep1 && afterStep2 && advancedSlide && backAtMaxStep && backToStep1
           && (docListeners.get('keydown')?.size || 0) === 0);
 
+        // 16b) Leertaste navigiert chronologisch ueber Schritte, Detailfolien & Themen (+ Shift+Space rueckwaerts)
+        {
+          const showChron = createShow({ brand: 'Chrono', fitDelay: 1800 });
+          const ct0 = showChron.topic('Thema 1');
+          ct0.slide('T1-F1', (b) => {
+            const st = document.createElement('div');
+            st.dataset.step = '1';
+            b.appendChild(st);
+          });
+          ct0.slide('T1-F2', () => {});
+          const ct1 = showChron.topic('Thema 2');
+          ct1.slide('T2-F1', () => {});
+          const ct2 = showChron.topic('Thema 3');
+          ct2.slide('T3-F1', () => {});
+          const rootChron = enhanceEl(document.createElement('div'));
+          showChron.mount(rootChron);
+          showChron.go(0, 0, 'R');
+
+          const kdChron = [...(docListeners.get('keydown') || [])];
+          const fireSpace = (shiftKey = false) => {
+            kdChron.forEach((fn) => fn({
+              key: ' ',
+              shiftKey,
+              ctrlKey: false,
+              metaKey: false,
+              altKey: false,
+              target: { tagName: 'BODY' },
+              preventDefault() {}
+            }));
+          };
+
+          const trace = [showChron.globalIdx() + ':' + showChron.getStep()];
+          for (let i = 0; i < 4; i++) {
+            fireSpace(false);
+            trace.push(showChron.globalIdx() + ':' + showChron.getStep());
+          }
+          const fwdOk = trace.join(' -> ') === '0:0 -> 0:1 -> 1:0 -> 2:0 -> 3:0';
+
+          const backTrace = [];
+          for (let i = 0; i < 4; i++) {
+            fireSpace(true);
+            backTrace.push(showChron.globalIdx() + ':' + showChron.getStep());
+          }
+          const backOk = backTrace.join(' -> ') === '2:0 -> 1:0 -> 0:1 -> 0:0';
+          showChron.dispose();
+
+          A('16b Leertaste navigiert chronologisch ueber Schritte, Detailfolien & Themen (+ Shift+Leertaste rueckwaerts)',
+            fwdOk && backOk && (docListeners.get('keydown')?.size || 0) === 0,
+            JSON.stringify({ trace, backTrace }));
+        }
+
         // 17) Smartphone-Remote UI-Schalter & remoteCommand (nur bei opts.remote active)
         const showRem = createShow({ brand: 'RemoteTest', fitDelay: 1800, remote: true });
         const rt1 = showRem.topic('Deck');

@@ -449,7 +449,7 @@ export function createShow(o = {}) {
       bTopics.appendChild(b);
       return b;
     });
-    const bDown = mkNavBtn('down', '\u2193', 'Detail weiter (Pfeil runter / Leertaste)');
+    const bDown = mkNavBtn('down', '\u2193', 'Detail weiter (Pfeil runter) \u00B7 Leertaste: chronologisch weiter');
     const bNext = mkNavBtn('next', '\u2192', 'N\u00E4chstes Thema (Pfeil rechts)');
     const bDots = document.createElement('div');
     bDots.id = 'rowdots';
@@ -1826,7 +1826,11 @@ export function createShow(o = {}) {
       switch (e.key) {
         case 'ArrowRight': nextTopic(); break;
         case 'ArrowLeft': prevTopic(); break;
-        case 'ArrowDown': case ' ': case 'PageDown': e.preventDefault(); detailDown(); break;
+        case ' ':
+          e.preventDefault();
+          stepGlobal(e.shiftKey ? -1 : 1);
+          break;
+        case 'ArrowDown': case 'PageDown': e.preventDefault(); detailDown(); break;
         case 'ArrowUp': case 'PageUp': e.preventDefault(); detailUp(); break;
         case 'Home': e.preventDefault(); go(0, 0); break;
         case 'End': e.preventDefault(); go(TOPICS.length - 1, 0); break;
