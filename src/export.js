@@ -279,6 +279,44 @@ const ASSET_MIME = {
 };
 
 /**
+ * Filtert eine Deck-Spec auf ausgewaehlte globale 0-basierte Folien-Indizes
+ * und entfernt dabei leere Kapitel.
+ * @param {Object} rawSpec
+ * @param {Array<number>|Set<number>|null|undefined} slideIndices
+ * @returns {Object}
+ */
+export function filterSpecBySlideIndices(rawSpec, slideIndices) {
+  if (!rawSpec || typeof rawSpec !== 'object') return rawSpec;
+  const spec = JSON.parse(JSON.stringify(rawSpec));
+  if (!slideIndices) return spec;
+  const idxSet = slideIndices instanceof Set
+    ? slideIndices
+    : new Set(
+      (Array.isArray(slideIndices) ? slideIndices : [])
+        .map((n) => parseInt(String(n), 10))
+        .filter((n) => Number.isFinite(n) && n >= 0)
+    );
+  if (!idxSet.size) return spec;
+  let globalIdx = 0;
+  const nextTopics = [];
+  (Array.isArray(spec.topics) ? spec.topics : []).forEach((topic) => {
+    const slides = Array.isArray(topic && topic.slides) ? topic.slides : [];
+    const kept = [];
+    slides.forEach((s) => {
+      if (idxSet.has(globalIdx)) kept.push(s);
+      globalIdx += 1;
+    });
+    if (kept.length) {
+      nextTopics.push({ ...topic, slides: kept });
+    }
+  });
+  if (nextTopics.length) {
+    spec.topics = nextTopics;
+  }
+  return spec;
+}
+
+/**
  * Betten lokale Deck-Assets (`assets/...`) als Data-URIs in eine geklonte Spec ein,
  * sodass HTML/PDF/PPTX vollstaendig offline/self-contained funktionieren.
  * @param {Object} rawSpec
@@ -858,7 +896,7 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function buildZipBuffer(entries) {
+export function buildZipBuffer(entries) {
   const localParts = [];
   const centralParts = [];
   let offset = 0;

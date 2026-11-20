@@ -17,6 +17,7 @@
 
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
@@ -26,8 +27,12 @@ import {
   exportDeckPptx,
   exportSpecHtml,
   exportSpecPdf,
-  exportSpecPptx
+  exportSpecPptx,
+  inlineSpecAssets,
+  filterSpecBySlideIndices,
+  buildZipBuffer
 } from '../src/export.js';
+import { renderSlidePreviews } from '../src/sdk/visual.js';
 import {
   createRemoteSession,
   buildRemoteHtml,
@@ -499,36 +504,85 @@ function handleSave(req, res, urlObj) {
 /* --------------------------------------------------------------- Export */
 
 /**
- * GET /__export?format=html|pdf|pptx: exportiert das aktive Deck on-demand.
+ * GET/POST /__export: exportiert das aktive Deck (oder eine Folienauswahl) on-demand
+ * als HTML, PDF (16:9 / Handout), PPTX oder PNG (Einzelbild / ZIP).
  */
 async function handleExport(req, res, urlObj) {
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' && req.method !== 'POST') {
     res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '405 nur GET erlaubt' }));
+    res.end(JSON.stringify({ error: '405 nur GET oder POST erlaubt' }));
     return;
   }
-  const format = (urlObj.searchParams.get('format') || 'html').toLowerCase();
+
+  let postBody = null;
+  if (req.method === 'POST') {
+    try {
+      postBody = await readJsonBody(req);
+    } catch (err) {
+      sendJson(res, err && err.statusCode ? err.statusCode : 400, { error: err && err.message ? err.message : 'Ungueltiges JSON' });
+      return;
+    }
+  }
+
+  const format = String((postBody && postBody.format) || urlObj.searchParams.get('format') || 'html').toLowerCase();
   const isSpec = fs.existsSync(specFile);
   const entryFile = isSpec ? specFile : path.join(deckDir, 'deck.js');
-  if (!fs.existsSync(entryFile)) {
+  if (!postBody?.spec && !fs.existsSync(entryFile)) {
     res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Deck-Einstiegsdatei nicht gefunden' }));
     return;
   }
 
   const baseName = path.basename(deckDir).replace(/[^a-zA-Z0-9._-]+/g, '-') || 'showkit-deck';
-  const title = path.basename(deckDir) + ' (showkit)';
-  const stepSlides = urlObj.searchParams.get('stepSlides') === '1' || urlObj.searchParams.get('stepSlides') === 'true';
+  const title = (postBody && typeof postBody.title === 'string' && postBody.title.trim())
+    ? postBody.title.trim()
+    : (path.basename(deckDir) + ' (showkit)');
+  const stepSlides = Boolean(postBody?.stepSlides)
+    || urlObj.searchParams.get('stepSlides') === '1'
+    || urlObj.searchParams.get('stepSlides') === 'true';
+
+  const rawSlidesParam = postBody && Array.isArray(postBody.slides)
+    ? postBody.slides
+    : (urlObj.searchParams.get('slides')
+      ? urlObj.searchParams.get('slides').split(',').map((s) => parseInt(s.trim(), 10)).filter((n) => Number.isFinite(n) && n >= 0)
+      : null);
+  const hasSlideFilter = Array.isArray(rawSlidesParam) && rawSlidesParam.length > 0;
+  const selSuffix = hasSlideFilter ? '-auswahl' : '';
+
+  let tmpSpecDir = null;
+  let effectiveEntry = entryFile;
+  let effectiveIsSpec = isSpec;
 
   try {
+    if (postBody?.spec || (isSpec && hasSlideFilter)) {
+      let workingSpec = postBody?.spec
+        ? JSON.parse(JSON.stringify(postBody.spec))
+        : JSON.parse(fs.readFileSync(specFile, 'utf8'));
+      if (hasSpecImports(workingSpec)) {
+        workingSpec = resolveSpecImports(workingSpec, {
+          baseDir: deckDir,
+          sourceFile: isSpec ? specFile : undefined,
+          allowRoots: [ROOT, DECKS_DIR, deckDir]
+        }).spec;
+      }
+      if (hasSlideFilter) {
+        workingSpec = filterSpecBySlideIndices(workingSpec, rawSlidesParam);
+      }
+      workingSpec = inlineSpecAssets(workingSpec, deckDir);
+      tmpSpecDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-dev-exp-'));
+      effectiveEntry = path.join(tmpSpecDir, 'deck-spec.json');
+      fs.writeFileSync(effectiveEntry, JSON.stringify(workingSpec, null, 2), 'utf8');
+      effectiveIsSpec = true;
+    }
+
     if (format === 'html') {
-      const out = isSpec
-        ? exportSpecHtml(entryFile, { title })
-        : exportDeckHtml(entryFile, { title });
+      const out = effectiveIsSpec
+        ? exportSpecHtml(effectiveEntry, { title })
+        : exportDeckHtml(effectiveEntry, { title });
       const buf = Buffer.from(out.html, 'utf8');
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="' + baseName + '.html"',
+        'Content-Disposition': 'attachment; filename="' + baseName + selSuffix + '.html"',
         'Content-Length': String(buf.length),
         'Cache-Control': 'no-store'
       });
@@ -536,16 +590,19 @@ async function handleExport(req, res, urlObj) {
       return;
     }
     if (format === 'pdf') {
-      const layout = urlObj.searchParams.get('layout') || urlObj.searchParams.get('handout') || 'slides';
-      const out = isSpec
-        ? await exportSpecPdf(entryFile, { title, stepSlides, layout })
-        : await exportDeckPdf(entryFile, { title, stepSlides, layout });
+      const layout = (postBody && (postBody.layout || postBody.handout))
+        || urlObj.searchParams.get('layout')
+        || urlObj.searchParams.get('handout')
+        || 'slides';
+      const out = effectiveIsSpec
+        ? await exportSpecPdf(effectiveEntry, { title, stepSlides, layout })
+        : await exportDeckPdf(effectiveEntry, { title, stepSlides, layout });
       const suffix = layout === 'handout-notes' || layout === 'notes'
         ? '-handout-notizen'
         : (layout === 'handout-grid4' || layout === 'grid4' ? '-handout-4er' : '');
       res.writeHead(200, {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': 'attachment; filename="' + baseName + suffix + '.pdf"',
+        'Content-Disposition': 'attachment; filename="' + baseName + selSuffix + suffix + '.pdf"',
         'Content-Length': String(out.buffer.length),
         'Cache-Control': 'no-store'
       });
@@ -553,26 +610,75 @@ async function handleExport(req, res, urlObj) {
       return;
     }
     if (format === 'pptx') {
-      const out = isSpec
-        ? await exportSpecPptx(entryFile, { title, stepSlides })
-        : await exportDeckPptx(entryFile, { title, stepSlides });
+      const out = effectiveIsSpec
+        ? await exportSpecPptx(effectiveEntry, { title, stepSlides })
+        : await exportDeckPptx(effectiveEntry, { title, stepSlides });
       res.writeHead(200, {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'Content-Disposition': 'attachment; filename="' + baseName + '.pptx"',
+        'Content-Disposition': 'attachment; filename="' + baseName + selSuffix + '.pptx"',
         'Content-Length': String(out.buffer.length),
         'Cache-Control': 'no-store'
       });
       res.end(out.buffer);
       return;
     }
+    if (format === 'png') {
+      if (!effectiveIsSpec) {
+        sendJson(res, 400, { error: 'PNG-Stapel-Export wird fuer deck-spec.json unterstuetzt' });
+        return;
+      }
+      const preview = await renderSlidePreviews(effectiveEntry, {
+        width: 1920,
+        height: 1080,
+        includeBase64: true
+      });
+      const rendered = preview.rendered || [];
+      if (!rendered.length) {
+        sendJson(res, 400, { error: 'Keine Folien zum Rendern gefunden' });
+        return;
+      }
+      if (rendered.length === 1) {
+        const pngBuf = Buffer.from(rendered[0].base64, 'base64');
+        const idxLabel = hasSlideFilter ? (rawSlidesParam[0] + 1) : 1;
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Content-Disposition': 'attachment; filename="' + baseName + '-folie-' + idxLabel + '.png"',
+          'Content-Length': String(pngBuf.length),
+          'Cache-Control': 'no-store'
+        });
+        res.end(pngBuf);
+        return;
+      }
+      const zipEntries = rendered.map((r, i) => {
+        const num = String(i + 1).padStart(2, '0');
+        const safeTitle = slugifyDeckName(r.title || ('folie-' + num));
+        return {
+          name: `${num}-${safeTitle}.png`,
+          data: Buffer.from(r.base64, 'base64')
+        };
+      });
+      const zipBuf = buildZipBuffer(zipEntries);
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': 'attachment; filename="' + baseName + selSuffix + '-png.zip"',
+        'Content-Length': String(zipBuf.length),
+        'Cache-Control': 'no-store'
+      });
+      res.end(zipBuf);
+      return;
+    }
     res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: 'Unbekanntes Export-Format "' + format + '" (erlaubt: html, pdf, pptx)' }));
+    res.end(JSON.stringify({ error: 'Unbekanntes Export-Format "' + format + '" (erlaubt: html, pdf, pptx, png)' }));
   } catch (err) {
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: err && err.message ? err.message : String(err) }));
     } else {
       res.end();
+    }
+  } finally {
+    if (tmpSpecDir) {
+      try { fs.rmSync(tmpSpecDir, { recursive: true, force: true }); } catch (_) {}
     }
   }
 }

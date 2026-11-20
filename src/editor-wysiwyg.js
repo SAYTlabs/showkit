@@ -244,7 +244,7 @@ const EDITOR_CSS = `
 
   .ed-export-wrap { position: relative; display: inline-flex; }
   .ed-export-menu {
-    position: fixed; min-width: 170px; background: #0f172a; border: 1px solid #334155;
+    position: fixed; min-width: 230px; background: #0f172a; border: 1px solid #334155;
     border-radius: 8px; padding: 4px; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
     display: none; flex-direction: column; gap: 2px; z-index: 400;
   }
@@ -254,6 +254,8 @@ const EDITOR_CSS = `
     padding: 7px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;
   }
   .ed-export-item:hover { background: #1e293b; color: #38bdf8; }
+  .ed-export-sep { height: 1px; background: #1e293b; margin: 3px 6px; }
+  .ed-export-item-accent { color: #38bdf8; font-weight: 600; }
 
   .ed-theme-wrap { position: relative; display: inline-flex; }
   .ed-theme-menu {
@@ -1359,8 +1361,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <button type="button" id="btn-present" class="ed-btn" title="Präsentationsmodus starten">▶ Präsentieren</button>
         <div class="ed-sep"></div>
         <div class="ed-export-wrap">
-          <button type="button" id="btn-export-png" class="ed-btn" title="Aktuelle Folie als PNG exportieren">PNG</button>
-          <button type="button" id="btn-export-more" class="ed-btn" title="Weitere Export-Formate">Export ▾</button>
+          <button type="button" id="btn-export-more" class="ed-btn" title="Exportieren (HTML, PDF, PPTX, PNG, JSON oder Folien-Auswahl)">Export ▾</button>
         </div>
         <button type="button" id="btn-help" class="ed-btn" title="Tastenkürzel (?)">?</button>
         <button type="button" id="btn-save" class="ed-btn ed-primary" title="Speichern (Ctrl+S)">Speichern</button>
@@ -1454,6 +1455,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     <div id="find-replace-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="md-import-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
     <div id="deck-lint-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
+    <div id="export-select-modal" class="ed-dialog-backdrop" aria-hidden="true"></div>
   `;
 
   document.body.innerHTML = '';
@@ -1471,7 +1473,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     <button type="button" class="ed-export-item" data-fmt="pdf-notes">PDF Handout (Folien + Notizen)</button>
     <button type="button" class="ed-export-item" data-fmt="pdf-grid4">PDF Handout (4er-Übersicht)</button>
     <button type="button" class="ed-export-item" data-fmt="pptx">PowerPoint Export (.pptx)</button>
+    <button type="button" id="btn-export-png" class="ed-export-item" data-fmt="png">Aktuelle Folie als PNG (.png)</button>
     <button type="button" class="ed-export-item" data-fmt="json">Deck-Spec JSON (.json)</button>
+    <div class="ed-export-sep"></div>
+    <button type="button" id="btn-export-select" class="ed-export-item ed-export-item-accent" data-fmt="select">✂️ Folien-Auswahl exportieren…</button>
   `;
   root.appendChild(exportMenu);
 
@@ -1512,6 +1517,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const findReplaceModalEl = root.querySelector('#find-replace-modal');
   const mdImportModalEl = root.querySelector('#md-import-modal');
   const deckLintModalEl = root.querySelector('#deck-lint-modal');
+  const exportSelectModalEl = root.querySelector('#export-select-modal');
   const btnAutoSave = root.querySelector('#btn-autosave');
 
   function updateDeckBadge(meta = deckMeta) {
@@ -2847,26 +2853,101 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     }
   }
 
-  async function exportFormat(fmt) {
+  function exportCurrentSlidePng() {
+    const dataUrl = canvasCtrl.exportPngDataUrl(2);
+    if (!dataUrl) return false;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `slide-${getGlobalSlideIndex(spec, curTopic, curSlide) + 1}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('PNG exportiert ✓');
+    return true;
+  }
+
+  function buildFilteredSpecForSelection(selectedKeys) {
+    syncCanvasToSlide(slideHasEditor);
+    const cloned = deepClone(spec);
+    const nextTopics = [];
+    const slideIndices = [];
+    let gIdx = 0;
+    (cloned.topics || []).forEach((t, ti) => {
+      const kept = [];
+      (t?.slides || []).forEach((s, si) => {
+        if (selectedKeys.has(`${ti}:${si}`)) {
+          kept.push(s);
+          slideIndices.push(gIdx);
+        }
+        gIdx += 1;
+      });
+      if (kept.length) nextTopics.push({ ...t, slides: kept });
+    });
+    cloned.topics = nextTopics;
+    return { filteredSpec: cloned, slideIndices };
+  }
+
+  async function exportFormat(fmt, opts = {}) {
+    if (fmt === 'select') {
+      openSelectiveExportModal();
+      return;
+    }
+
+    const hasSelection = Array.isArray(opts.slideIndices) && opts.slideIndices.length > 0 && opts.filteredSpec;
+
+    if (fmt === 'png' && !hasSelection) {
+      exportCurrentSlidePng();
+      return;
+    }
+
     if (fmt === 'json') {
       syncCanvasToSlide(slideHasEditor);
-      const fileName = (specUrl || 'deck-spec.json').split('/').pop() || 'deck-spec.json';
-      triggerBlobDownload(new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' }), fileName);
-      showToast('JSON exportiert ✓');
+      const exportObj = hasSelection ? opts.filteredSpec : spec;
+      const baseFile = (specUrl || 'deck-spec.json').split('/').pop() || 'deck-spec.json';
+      const fileName = hasSelection ? baseFile.replace(/\.json$/i, '') + '-auswahl.json' : baseFile;
+      triggerBlobDownload(new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' }), fileName);
+      showToast(hasSelection ? `JSON-Auswahl (${opts.slideIndices.length} Folien) exportiert ✓` : 'JSON exportiert ✓');
+      return;
+    }
+
+    if (fmt === 'png' && hasSelection && window.location?.protocol === 'file:') {
+      if (opts.slideIndices.length === 1 && opts.slideIndices[0] === getGlobalSlideIndex(spec, curTopic, curSlide)) {
+        exportCurrentSlidePng();
+        return;
+      }
+      showToast('PNG-Stapel-Export benötigt den lokalen ShowKit Dev-Server', 3500);
       return;
     }
 
     try {
       const isHandoutNotes = fmt === 'pdf-notes';
       const isHandoutGrid4 = fmt === 'pdf-grid4';
-      const label = isHandoutNotes
+      const serverFmt = (isHandoutNotes || isHandoutGrid4) ? 'pdf' : fmt;
+      const layout = isHandoutNotes ? 'handout-notes' : (isHandoutGrid4 ? 'handout-grid4' : 'slides');
+      const labelBase = isHandoutNotes
         ? 'PDF-Handout (Notizen)'
         : (isHandoutGrid4 ? 'PDF-Handout (4er-Übersicht)' : fmt.toUpperCase());
-      const query = isHandoutNotes
-        ? 'format=pdf&layout=handout-notes'
-        : (isHandoutGrid4 ? 'format=pdf&layout=handout-grid4' : `format=${encodeURIComponent(fmt)}`);
+      const label = hasSelection ? `${labelBase} (${opts.slideIndices.length} Folien)` : labelBase;
       showToast(`Exportiere ${label}...`);
-      const res = await fetch(`/__export?${query}`);
+
+      let res;
+      if (hasSelection) {
+        res = await fetch('/__export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            format: serverFmt,
+            layout,
+            slides: opts.slideIndices,
+            spec: opts.filteredSpec
+          })
+        });
+      } else {
+        const query = isHandoutNotes
+          ? 'format=pdf&layout=handout-notes'
+          : (isHandoutGrid4 ? 'format=pdf&layout=handout-grid4' : `format=${encodeURIComponent(fmt)}`);
+        res = await fetch(`/__export?${query}`);
+      }
       if (!res.ok) {
         const msg = await res.text().catch(() => res.statusText);
         showToast(`${label}-Export fehlgeschlagen: ${msg || res.status}`, 3500);
@@ -2875,8 +2956,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       const blob = await res.blob();
       const disp = res.headers.get('content-disposition') || '';
       const match = /filename="?([^";]+)"?/i.exec(disp);
-      const fallbackExt = (isHandoutNotes || isHandoutGrid4) ? 'pdf' : fmt;
-      const filename = match ? match[1] : `presentation.${fallbackExt}`;
+      const fallbackExt = (isHandoutNotes || isHandoutGrid4)
+        ? 'pdf'
+        : (fmt === 'png' && hasSelection && opts.slideIndices.length > 1 ? 'zip' : fmt);
+      const filename = match ? match[1] : `presentation${hasSelection ? '-auswahl' : ''}.${fallbackExt}`;
       triggerBlobDownload(blob, filename);
       showToast(`${label} exportiert ✓`);
     } catch (err) {
@@ -3390,25 +3473,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     window.location.href = `/?s=${getGlobalSlideIndex(spec, curTopic, curSlide)}`;
   });
 
-  root.querySelector('#btn-export-png').addEventListener('click', () => {
-    const dataUrl = canvasCtrl.exportPngDataUrl(2);
-    if (!dataUrl) return;
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = `slide-${getGlobalSlideIndex(spec, curTopic, curSlide) + 1}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    showToast('PNG exportiert ✓');
-  });
-
   const btnExportMore = root.querySelector('#btn-export-more');
   btnExportMore.addEventListener('click', (e) => {
     e.stopPropagation();
     themeMenu.classList.remove('open');
     ctxMenu.classList.remove('open');
     const rect = btnExportMore.getBoundingClientRect();
-    exportMenu.style.left = Math.max(8, rect.right - 170) + 'px';
+    exportMenu.style.left = Math.max(8, Math.min(window.innerWidth - 240, rect.right - 230)) + 'px';
     exportMenu.style.top = rect.bottom + 4 + 'px';
     exportMenu.classList.toggle('open');
   });
@@ -3518,6 +3589,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     mdImportModalEl.innerHTML = '';
   }
 
+  function closeExportSelectModal() {
+    if (!exportSelectModalEl) return;
+    exportSelectModalEl.classList.remove('open');
+    exportSelectModalEl.setAttribute('aria-hidden', 'true');
+    exportSelectModalEl.innerHTML = '';
+  }
+
   function closeAllDialogs() {
     closeStartModal();
     closeTemplateModal();
@@ -3527,6 +3605,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     closeFindReplaceModal();
     closeMdImportModal();
     closeDeckLintModal();
+    closeExportSelectModal();
   }
 
   function isAnyDialogOpen() {
@@ -4625,7 +4704,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:save-snippet', category: 'Bearbeiten', title: 'Auswahl als wiederverwendbares Snippet speichern', keywords: 'snippet block vorlage speichern wiederverwenden', run: () => promptSaveSelectionAsSnippet() },
       { id: 'act:merge-charts', category: 'Diagramme', title: '2 Diagramme auf Folie zu Kombi-Chart zusammenführen', keywords: 'chart diagramm combo kombinieren zusammenfuehren merge', run: () => mergeChartsOnSlide() },
       { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() },
-      { id: 'act:export-json', category: 'Export', title: 'Export: Deck-Spec JSON (.json)', keywords: 'export json spec', run: () => root.querySelector('[data-fmt="json"]')?.click() }
+      { id: 'act:export-png', category: 'Export', title: 'Export: Aktuelle Folie als PNG (.png)', keywords: 'export png bild screenshot folie', run: () => exportFormat('png') },
+      { id: 'act:export-json', category: 'Export', title: 'Export: Deck-Spec JSON (.json)', keywords: 'export json spec', run: () => root.querySelector('[data-fmt="json"]')?.click() },
+      { id: 'act:export-select', category: 'Export', title: 'Export: Folien-Auswahl exportieren (HTML, PDF, PPTX, PNG, JSON)', keywords: 'export auswahl folien selektiv teil deck pdf html pptx png', run: () => openSelectiveExportModal() }
     );
     getAllDeckThemes().forEach((th) => {
       actions.push({
@@ -5864,6 +5945,248 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     updateSummary();
     renderImagesGrid();
     switchImportTab(activeTab);
+  }
+
+  function openSelectiveExportModal(initialFmt = 'pdf') {
+    closePopups();
+    closeAllDialogs();
+    if (!exportSelectModalEl) return;
+    syncCanvasToSlide(slideHasEditor);
+
+    const FORMAT_LIST = [
+      { id: 'html', label: 'HTML (Single-File .html)' },
+      { id: 'pdf', label: 'PDF (16:9 Folien .pdf)' },
+      { id: 'pdf-notes', label: 'PDF Handout (Folien + Notizen, A4)' },
+      { id: 'pdf-grid4', label: 'PDF Handout (4er-Übersicht, A4)' },
+      { id: 'pptx', label: 'PowerPoint (.pptx)' },
+      { id: 'png', label: 'PNG (Einzelbild oder ZIP bei mehreren Folien)' },
+      { id: 'json', label: 'Deck-Spec JSON (.json)' }
+    ];
+
+    const selectedKeys = new Set();
+    // Standardmaessig aktuelle Folie vorselektieren fuer 1-Klick-Export der aktuellen Folie
+    selectedKeys.add(`${curTopic}:${curSlide}`);
+    const totalSlidesCount = (spec.topics || []).reduce((a, t) => a + (t?.slides?.length || 0), 0);
+
+    const modal = document.createElement('div');
+    modal.className = 'ed-dialog-modal ed-md-modal';
+
+    const head = document.createElement('div');
+    head.className = 'ed-dialog-head';
+    const title = document.createElement('span');
+    title.className = 'ed-dialog-title';
+    title.textContent = 'Folien-Auswahl exportieren';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'export-sel-close';
+    closeBtn.className = 'ed-btn ed-btn-sm';
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', closeExportSelectModal);
+    head.append(title, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'ed-dialog-body';
+    body.style.cssText = 'display:flex;flex-direction:column;gap:10px;overflow-y:auto;';
+
+    const topBar = document.createElement('div');
+    topBar.className = 'ed-import-deck-bar';
+
+    const btnOnlyCur = document.createElement('button');
+    btnOnlyCur.type = 'button';
+    btnOnlyCur.id = 'export-sel-current';
+    btnOnlyCur.className = 'ed-btn ed-btn-sm';
+    btnOnlyCur.textContent = 'Nur aktuelle Folie';
+
+    const btnCurTopic = document.createElement('button');
+    btnCurTopic.type = 'button';
+    btnCurTopic.id = 'export-sel-topic';
+    btnCurTopic.className = 'ed-btn ed-btn-sm';
+    btnCurTopic.textContent = 'Aktuelles Kapitel';
+
+    const btnAll = document.createElement('button');
+    btnAll.type = 'button';
+    btnAll.id = 'export-sel-all';
+    btnAll.className = 'ed-btn ed-btn-sm';
+    btnAll.textContent = 'Alle';
+
+    const btnNone = document.createElement('button');
+    btnNone.type = 'button';
+    btnNone.id = 'export-sel-none';
+    btnNone.className = 'ed-btn ed-btn-sm';
+    btnNone.textContent = 'Keine';
+
+    const filterInp = document.createElement('input');
+    filterInp.type = 'search';
+    filterInp.id = 'export-sel-filter';
+    filterInp.className = 'ed-input';
+    filterInp.placeholder = 'Folien filtern...';
+    filterInp.style.cssText = 'flex:1;min-width:140px;';
+
+    topBar.append(btnOnlyCur, btnCurTopic, btnAll, btnNone, filterInp);
+
+    const treeEl = document.createElement('div');
+    treeEl.id = 'export-sel-tree';
+    treeEl.className = 'ed-import-deck-tree';
+
+    const fmtRow = document.createElement('div');
+    fmtRow.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
+    const fmtLbl = document.createElement('label');
+    fmtLbl.textContent = 'Export-Format:';
+    fmtLbl.style.cssText = 'font-size:12px;font-weight:600;color:#cbd5e1;';
+    fmtLbl.setAttribute('for', 'export-sel-format');
+    const fmtSel = document.createElement('select');
+    fmtSel.id = 'export-sel-format';
+    fmtSel.className = 'ed-input';
+    fmtSel.style.flex = '1';
+    FORMAT_LIST.forEach((f) => {
+      const opt = document.createElement('option');
+      opt.value = f.id;
+      opt.textContent = f.label;
+      if (f.id === initialFmt) opt.selected = true;
+      fmtSel.appendChild(opt);
+    });
+    fmtRow.append(fmtLbl, fmtSel);
+
+    const summaryEl = document.createElement('div');
+    summaryEl.id = 'export-sel-summary';
+    summaryEl.style.cssText = 'font-size:12px;color:#38bdf8;';
+
+    const btnRun = document.createElement('button');
+    btnRun.type = 'button';
+    btnRun.id = 'btn-export-sel-run';
+    btnRun.className = 'ed-btn ed-primary';
+    btnRun.textContent = 'Auswahl exportieren';
+
+    const btnCancel = document.createElement('button');
+    btnCancel.type = 'button';
+    btnCancel.className = 'ed-btn';
+    btnCancel.textContent = 'Abbrechen';
+    btnCancel.addEventListener('click', closeExportSelectModal);
+
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
+    btnRow.append(btnCancel, btnRun);
+
+    const updateSummary = () => {
+      const cnt = selectedKeys.size;
+      btnRun.disabled = cnt === 0;
+      btnRun.style.opacity = cnt === 0 ? '0.45' : '';
+      const fmtObj = FORMAT_LIST.find((f) => f.id === fmtSel.value) || FORMAT_LIST[0];
+      summaryEl.textContent = cnt > 0
+        ? `${cnt} von ${totalSlidesCount} Folie(n) ausgewählt · Format: ${fmtObj.label}`
+        : 'Mindestens eine Folie zum Exportieren auswählen.';
+    };
+
+    const renderTree = () => {
+      treeEl.innerHTML = '';
+      const q = filterInp.value.trim().toLowerCase();
+      let globalNr = 0;
+      (spec.topics || []).forEach((topic, ti) => {
+        const slides = Array.isArray(topic?.slides) ? topic.slides : [];
+        const indexed = slides.map((s, si) => ({ s, si, num: ++globalNr }));
+        const visible = indexed.filter(({ s }) =>
+          !q || String(s?.title || '').toLowerCase().includes(q) || String(topic?.name || '').toLowerCase().includes(q)
+        );
+        if (!visible.length) return;
+
+        const box = document.createElement('div');
+        box.className = 'ed-import-topic-box';
+
+        const topicHead = document.createElement('label');
+        topicHead.className = 'ed-import-topic-head';
+        const topicCb = document.createElement('input');
+        topicCb.type = 'checkbox';
+        topicCb.checked = visible.every(({ si }) => selectedKeys.has(`${ti}:${si}`));
+        topicCb.addEventListener('change', () => {
+          visible.forEach(({ si }) => {
+            if (topicCb.checked) selectedKeys.add(`${ti}:${si}`);
+            else selectedKeys.delete(`${ti}:${si}`);
+          });
+          renderTree();
+        });
+        const topicName = document.createElement('span');
+        topicName.textContent = `${topic.name || `Kapitel ${ti + 1}`} (${slides.length} Folien)`;
+        topicHead.append(topicCb, topicName);
+        box.appendChild(topicHead);
+
+        visible.forEach(({ s, si, num }) => {
+          const row = document.createElement('label');
+          row.className = 'ed-import-slide-row';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.className = 'ed-export-slide-cb';
+          cb.dataset.ti = String(ti);
+          cb.dataset.si = String(si);
+          cb.checked = selectedKeys.has(`${ti}:${si}`);
+          cb.addEventListener('change', () => {
+            if (cb.checked) selectedKeys.add(`${ti}:${si}`);
+            else selectedKeys.delete(`${ti}:${si}`);
+            topicCb.checked = visible.every((item) => selectedKeys.has(`${ti}:${item.si}`));
+            updateSummary();
+          });
+          const sTitle = document.createElement('span');
+          const isCur = ti === curTopic && si === curSlide;
+          sTitle.textContent = `${num}. ${s?.title || `Folie ${si + 1}`}${isCur ? ' (aktuell)' : ''}`;
+          const meta = document.createElement('span');
+          meta.className = 'ed-import-slide-meta';
+          meta.textContent = `${(s?.modules || []).length} Module`;
+          row.append(cb, sTitle, meta);
+          box.appendChild(row);
+        });
+        treeEl.appendChild(box);
+      });
+      if (!treeEl.children.length) {
+        const empty = document.createElement('div');
+        empty.className = 'ed-import-hint';
+        empty.textContent = 'Keine Folien passen zum Filter.';
+        treeEl.appendChild(empty);
+      }
+      updateSummary();
+    };
+
+    btnOnlyCur.addEventListener('click', () => {
+      selectedKeys.clear();
+      selectedKeys.add(`${curTopic}:${curSlide}`);
+      renderTree();
+    });
+    btnCurTopic.addEventListener('click', () => {
+      selectedKeys.clear();
+      (spec.topics?.[curTopic]?.slides || []).forEach((_, si) => selectedKeys.add(`${curTopic}:${si}`));
+      renderTree();
+    });
+    btnAll.addEventListener('click', () => {
+      (spec.topics || []).forEach((t, ti) => {
+        (t?.slides || []).forEach((_, si) => selectedKeys.add(`${ti}:${si}`));
+      });
+      renderTree();
+    });
+    btnNone.addEventListener('click', () => {
+      selectedKeys.clear();
+      renderTree();
+    });
+    filterInp.addEventListener('input', renderTree);
+    fmtSel.addEventListener('change', updateSummary);
+
+    btnRun.addEventListener('click', async () => {
+      if (!selectedKeys.size) return;
+      const { filteredSpec, slideIndices } = buildFilteredSpecForSelection(selectedKeys);
+      const chosenFmt = fmtSel.value;
+      closeExportSelectModal();
+      await exportFormat(chosenFmt, { filteredSpec, slideIndices });
+    });
+
+    body.append(topBar, treeEl, fmtRow, summaryEl, btnRow);
+    modal.append(head, body);
+    modal.addEventListener('click', (e) => e.stopPropagation());
+
+    exportSelectModalEl.innerHTML = '';
+    exportSelectModalEl.appendChild(modal);
+    exportSelectModalEl.onclick = (e) => {
+      if (e.target === exportSelectModalEl) closeExportSelectModal();
+    };
+    exportSelectModalEl.classList.add('open');
+    exportSelectModalEl.setAttribute('aria-hidden', 'false');
+    renderTree();
   }
 
   function closeDeckLintModal() {

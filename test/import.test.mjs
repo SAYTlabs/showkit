@@ -20,7 +20,7 @@ import {
   buildImageGalleryModules,
   buildImageSlides
 } from '../src/wysiwyg/markdown-import.js';
-import { exportSpecHtml } from '../src/export.js';
+import { exportSpecHtml, filterSpecBySlideIndices } from '../src/export.js';
 import { createDeck, validateAndLint } from '../src/sdk/index.js';
 
 let pass = 0;
@@ -562,6 +562,20 @@ console.log('\n=== 3. LLM-JSON Auto-Repair, Marp/Reveal.js Markdown & Direct-to-
     gallery.length === 4 && !anyOverlap
     && gallery.every((m) => m._editor.x + m._editor.w <= 960 && m._editor.y + m._editor.h <= 540)
     && imgSlides.length === 4 && imgSlides[0].title === '01 dashboard');
+
+  const multiTopicSpec = {
+    brand: '<b>FilterTest</b>',
+    topics: [
+      { name: 'T1', slides: [{ title: 'S0', modules: [] }, { title: 'S1', modules: [] }] },
+      { name: 'T2', slides: [{ title: 'S2', modules: [] }] },
+      { name: 'T3', slides: [{ title: 'S3', modules: [] }, { title: 'S4', modules: [] }] }
+    ]
+  };
+  const filtered = filterSpecBySlideIndices(multiTopicSpec, [1, 4]);
+  A('filterSpecBySlideIndices filtert selektierte Folien und entfernt leere Kapitel',
+    filtered.topics.length === 2
+    && filtered.topics[0].name === 'T1' && filtered.topics[0].slides.length === 1 && filtered.topics[0].slides[0].title === 'S1'
+    && filtered.topics[1].name === 'T3' && filtered.topics[1].slides.length === 1 && filtered.topics[1].slides[0].title === 'S4');
 }
 
 console.log(`\n=== Import Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL\n`);

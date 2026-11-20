@@ -3135,6 +3135,70 @@ async function main() {
       JSON.stringify({ directModOk, deckPickerOk, multiImgOk, xlsxImportOk }));
   }
 
+  // 12v. Konsolidiertes Export-Menue (PNG im Menue statt separatem Button) & Folien-Auswahl Export
+  {
+    await page.goto(`${BASE}/?edit=2&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#btn-export-more', { timeout: 5000 });
+
+    const toolbarHasNoStandalonePng = await page.evaluate(() => (
+      !document.querySelector('.ed-toolbar #btn-export-png')
+      && Boolean(document.querySelector('.ed-export-menu #btn-export-png'))
+      && Boolean(document.querySelector('.ed-export-menu #btn-export-select'))
+    ));
+
+    await page.click('#btn-export-more');
+    await page.waitForSelector('.ed-export-menu.open #btn-export-select', { timeout: 3000 });
+    await page.click('#btn-export-select');
+    await page.waitForSelector('#export-select-modal.open #export-sel-tree .ed-export-slide-cb', { timeout: 4000 });
+
+    const modalState = await page.evaluate(() => ({
+      checkedInitially: document.querySelectorAll('#export-sel-tree .ed-export-slide-cb:checked').length,
+      totalCbs: document.querySelectorAll('#export-sel-tree .ed-export-slide-cb').length,
+      fmtOptions: Array.from(document.querySelectorAll('#export-sel-format option')).map((o) => o.value)
+    }));
+
+    // Klick auf "Alle" & anschliessend "Nur aktuelle Folie" pruefen
+    await page.click('#export-sel-all');
+    const allCheckedCount = await page.locator('#export-sel-tree .ed-export-slide-cb:checked').count();
+    await page.click('#export-sel-current');
+    const curCheckedCount = await page.locator('#export-sel-tree .ed-export-slide-cb:checked').count();
+    await page.click('#export-sel-close');
+
+    // Server-Endpunkt POST /__export mit Folienauswahl (HTML 1 Folie & PNG-ZIP 2 Folien) pruefen
+    const expHtmlRes = await fetch(`${BASE}/__export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ format: 'html', slides: [0] })
+    });
+    const expHtmlText = await expHtmlRes.text();
+    const specMatch = expHtmlText.match(/window\.SHOWKIT_SPEC\s*=\s*(\{[\s\S]*?\});<\/script>/);
+    const exportedSlideCount = specMatch
+      ? JSON.parse(specMatch[1]).topics.reduce((a, t) => a + (t.slides?.length || 0), 0)
+      : -1;
+
+    const expPngZipRes = await fetch(`${BASE}/__export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ format: 'png', slides: [0, 1] })
+    });
+    const expPngZipBuf = Buffer.from(await expPngZipRes.arrayBuffer());
+    const pngZipOk = expPngZipRes.status === 200
+      && (expPngZipRes.headers.get('content-type') || '').includes('application/zip')
+      && expPngZipBuf.length > 200
+      && expPngZipBuf[0] === 0x50 && expPngZipBuf[1] === 0x4b;
+
+    ok('12v: Konsolidiertes Export-Menue (PNG integriert) & Folien-Auswahl Export (Modal + HTML/PNG-ZIP)',
+      toolbarHasNoStandalonePng
+      && modalState.checkedInitially === 1
+      && modalState.totalCbs >= 2
+      && modalState.fmtOptions.includes('png') && modalState.fmtOptions.includes('pdf-notes')
+      && allCheckedCount === modalState.totalCbs
+      && curCheckedCount === 1
+      && expHtmlRes.status === 200 && exportedSlideCount === 1
+      && pngZipOk,
+      JSON.stringify({ toolbarHasNoStandalonePng, modalState, allCheckedCount, curCheckedCount, exportedSlideCount, pngZipStatus: expPngZipRes.status, pngZipBytes: expPngZipBuf.length }));
+  }
+
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
   {
     const blocker = net.createServer();
