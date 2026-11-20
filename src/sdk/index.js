@@ -43,3 +43,10 @@ export {
   resolveSpecImports,
   loadSpecFromFile
 } from '../spec-imports.js';
+
+export {
+  extractZipEntries,
+  parseXlsxBuffer,
+  extractXlsxSheetTable,
+  parsePptxBuffer
+} from '../import-ooxml.js';

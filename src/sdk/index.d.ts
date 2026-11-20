@@ -371,3 +371,14 @@ export declare function loadSpecFromFile(
   specPath: string,
   opts?: { resolveImports?: boolean; allowRoot?: string; allowRoots?: string[]; maxDepth?: number; inlineExternalAssets?: boolean }
 ): { spec: Record<string, unknown>; rawSpec: Record<string, unknown>; filePath: string; resolvedImports: ResolvedImportRecord[]; warnings: string[] };
+
+export declare function extractZipEntries(rawBuf: Buffer | Uint8Array, opts?: { maxEntries?: number; maxTotalBytes?: number; maxEntryBytes?: number }): Map<string, Buffer>;
+export declare function extractXlsxSheetTable(buffer: Buffer | Uint8Array, sheetRef?: string): { sheetName: string; headers: string[]; rows: string[][] };
+export declare function parseXlsxBuffer(
+  buffer: Buffer | Uint8Array,
+  opts?: { filename?: string; title?: string; maxRowsPerSlide?: number }
+): { ok: true; format: 'xlsx'; label: string; spec: Record<string, unknown>; sheets: Array<{ name: string; headers: string[]; rows: string[][]; totalRows: number }>; topicCount: number; slideCount: number; assetCount: number; summary: string };
+export declare function parsePptxBuffer(
+  buffer: Buffer | Uint8Array,
+  opts?: { filename?: string; title?: string; onAsset?: (asset: { filename: string; mime: string; buffer: Buffer }) => string | null }
+): { ok: true; format: 'pptx'; label: string; spec: Record<string, unknown>; topicCount: number; slideCount: number; assetCount: number; summary: string };

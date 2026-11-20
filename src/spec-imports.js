@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDelimitedChartData, applyTabularDataToChartCfg } from './chart-data.js';
+import { extractXlsxSheetTable } from './import-ooxml.js';
 
 const ASSET_MIME = {
   '.png': 'image/png',
@@ -50,7 +51,7 @@ const EXT_TO_LANG = {
   '.xml': 'xml'
 };
 
-let customXlsxTableLoader = null;
+let customXlsxTableLoader = extractXlsxSheetTable;
 
 /**
  * Registriert optional einen synchronen .xlsx-Tabellen-Loader (z. B. aus src/import-ooxml.js).

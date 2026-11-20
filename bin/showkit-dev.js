@@ -36,6 +36,7 @@ import {
   isLoopbackRequest
 } from '../src/remote.js';
 import { hasSpecImports, resolveSpecImports } from '../src/spec-imports.js';
+import { parseXlsxBuffer, parsePptxBuffer } from '../src/import-ooxml.js';
 
 function die(msg) {
   console.error('showkit dev: Fehler: ' + msg);
@@ -1317,7 +1318,7 @@ function listWorkspaceDecks() {
   return items;
 }
 
-async function handleDecks(req, res, pathname) {
+async function handleDecks(req, res, pathname, urlObj) {
   if (pathname === '/__decks' && req.method === 'GET') {
     const decks = listWorkspaceDecks();
     sendJson(res, 200, {
@@ -1325,6 +1326,39 @@ async function handleDecks(req, res, pathname) {
       activeDeck: buildActiveDeckMeta(),
       decks
     });
+    return;
+  }
+
+  if (pathname === '/__decks/spec' && req.method === 'GET') {
+    const relPath = urlObj ? (urlObj.searchParams.get('relPath') || urlObj.searchParams.get('path') || '') : '';
+    const targetDir = resolveAllowedDeckDir(relPath);
+    if (!targetDir) {
+      sendJson(res, 404, { ok: false, error: 'Deck nicht gefunden oder nicht zulaessig' });
+      return;
+    }
+    const targetSpec = path.join(targetDir, 'deck-spec.json');
+    if (!fs.existsSync(targetSpec)) {
+      sendJson(res, 400, { ok: false, error: 'Ausgewaehltes Deck hat keine deck-spec.json' });
+      return;
+    }
+    try {
+      let parsed = JSON.parse(fs.readFileSync(targetSpec, 'utf8'));
+      if (hasSpecImports(parsed)) {
+        parsed = resolveSpecImports(parsed, {
+          baseDir: targetDir,
+          sourceFile: targetSpec,
+          allowRoots: [ROOT, DECKS_DIR, targetDir]
+        }).spec;
+      }
+      const meta = inspectDeckDir(targetDir, isInsideDir(targetDir, EXAMPLES_DIR));
+      sendJson(res, 200, {
+        ok: true,
+        deck: meta,
+        spec: parsed
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: 'Deck-Spec konnte nicht geladen werden: ' + (err && err.message ? err.message : String(err)) });
+    }
     return;
   }
 
@@ -1342,6 +1376,46 @@ async function handleDecks(req, res, pathname) {
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     sendJson(res, 400, { ok: false, error: 'JSON-Objekt erwartet' });
+    return;
+  }
+
+  if (pathname === '/__decks/import-assets') {
+    const sourceDir = resolveAllowedDeckDir(body.sourceRelPath || body.relPath || '');
+    if (!sourceDir) {
+      sendJson(res, 404, { ok: false, error: 'Quell-Deck nicht gefunden' });
+      return;
+    }
+    const srcs = Array.isArray(body.assetSrcs) ? body.assetSrcs : [];
+    const mapping = {};
+    const srcAssetsRoot = path.resolve(sourceDir, 'assets');
+    if (fs.existsSync(srcAssetsRoot) && srcs.length) {
+      let realSrcAssets;
+      try { realSrcAssets = fs.realpathSync(srcAssetsRoot); } catch (_) { realSrcAssets = null; }
+      if (realSrcAssets) {
+        for (const rawSrc of srcs) {
+          if (typeof rawSrc !== 'string') continue;
+          const trimmed = rawSrc.trim();
+          if (!trimmed.startsWith('assets/') && !trimmed.startsWith('./assets/')) continue;
+          const rel = trimmed.replace(/^\.\//, '');
+          const candidate = path.resolve(sourceDir, rel);
+          try {
+            const realFile = fs.realpathSync(candidate);
+            if (!realFile.startsWith(realSrcAssets + path.sep)) continue;
+            const ext = path.extname(realFile).toLowerCase();
+            const mimeKey = ext === '.jpg' || ext === '.jpeg' ? 'jpeg'
+              : ext === '.png' ? 'png'
+                : ext === '.webp' ? 'webp'
+                  : ext === '.svg' ? 'svg+xml'
+                    : ext === '.gif' ? 'gif' : '';
+            if (!mimeKey) continue;
+            const buf = fs.readFileSync(realFile);
+            const savedSrc = saveAssetBufferToDeck(path.basename(realFile), 'image/' + mimeKey, buf);
+            if (savedSrc) mapping[rawSrc] = savedSrc;
+          } catch (_) {}
+        }
+      }
+    }
+    sendJson(res, 200, { ok: true, mapping });
     return;
   }
 
@@ -1577,8 +1651,17 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (p === '/__import/ooxml') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: '405 nur POST' });
+      return;
+    }
+    handleOoxmlImport(req, res);
+    return;
+  }
+
   if (p === '/__decks' || p.startsWith('/__decks/')) {
-    handleDecks(req, res, p).catch((err) => {
+    handleDecks(req, res, p, u).catch((err) => {
       if (!res.headersSent) {
         sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
       } else {
@@ -1639,6 +1722,87 @@ const ASSET_EXT_BY_MIME = {
   'svg+xml': '.svg',
   gif: '.gif'
 };
+
+function saveAssetBufferToDeck(origName, mime, buf) {
+  if (!buf || !buf.length || buf.length > 10 * 1024 * 1024) return null;
+  const sub = String(mime || '').toLowerCase().replace(/^image\//, '');
+  const ext = ASSET_EXT_BY_MIME[sub];
+  if (!ext) return null;
+  const rawBase = path.basename(String(origName || 'image'), path.extname(String(origName || 'image')));
+  const slug = slugifyDeckName(rawBase);
+  const assetsDir = path.join(deckDir, 'assets');
+  fs.mkdirSync(assetsDir, { recursive: true });
+  let fileName = slug + ext;
+  let counter = 2;
+  while (fs.existsSync(path.join(assetsDir, fileName))) {
+    fileName = slug + '-' + counter + ext;
+    counter += 1;
+  }
+  const targetPath = path.join(assetsDir, fileName);
+  if (path.dirname(targetPath) !== assetsDir) return null;
+  fs.writeFileSync(targetPath, buf);
+  return 'assets/' + fileName;
+}
+
+function handleOoxmlImport(req, res) {
+  let raw = '';
+  let tooBig = false;
+  req.on('data', (c) => {
+    raw += c;
+    if (raw.length > 22 * 1024 * 1024) {
+      tooBig = true;
+      req.destroy();
+    }
+  });
+  req.on('end', () => {
+    if (tooBig) {
+      sendJson(res, 413, { ok: false, error: 'Datei zu gross (max. 15 MB)' });
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse(raw || '{}');
+    } catch (_) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltiges JSON' });
+      return;
+    }
+    const filename = typeof body.filename === 'string' ? body.filename.trim() : '';
+    const ext = path.extname(filename).toLowerCase();
+    const rawB64 = typeof body.dataBase64 === 'string' ? body.dataBase64.trim() : '';
+    const cleanedB64 = rawB64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+    if (!cleanedB64) {
+      sendJson(res, 400, { ok: false, error: 'Base64-Daten (dataBase64) fehlen' });
+      return;
+    }
+    const buf = Buffer.from(cleanedB64, 'base64');
+    if (!buf.length || buf.length > 15 * 1024 * 1024) {
+      sendJson(res, 413, { ok: false, error: 'Datei leer oder groesser als 15 MB' });
+      return;
+    }
+    try {
+      if (ext === '.xlsx' || body.format === 'xlsx') {
+        const result = parseXlsxBuffer(buf, { filename, title: body.title });
+        sendJson(res, 200, result);
+        return;
+      }
+      if (ext === '.pptx' || body.format === 'pptx') {
+        const result = parsePptxBuffer(buf, {
+          filename,
+          title: body.title,
+          onAsset: ({ filename: assetName, mime, buffer }) => {
+            if (body.saveAssets === false) return null;
+            return saveAssetBufferToDeck(assetName, mime, buffer);
+          }
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+      sendJson(res, 400, { ok: false, error: 'Unterstuetzt werden nur .xlsx und .pptx Dateien' });
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+  });
+}
 
 function handleAssetUpload(req, res) {
   let raw = '';
