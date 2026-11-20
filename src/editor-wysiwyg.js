@@ -3619,7 +3619,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   root.querySelector('#btn-preview').addEventListener('click', () => previewCtrl.openModal('live'));
   root.querySelector('#btn-presenter')?.addEventListener('click', () => previewCtrl.openModal('presenter'));
   root.querySelector('#btn-fullscreen')?.addEventListener('click', () => previewCtrl.openFullscreen());
-  root.querySelector('#btn-present').addEventListener('click', () => {
+  root.querySelector('#btn-present').addEventListener('click', async () => {
+    if (dirty) {
+      try { await saveDeck(); } catch (_) {}
+    }
     window.location.href = `/?s=${getGlobalSlideIndex(spec, curTopic, curSlide)}`;
   });
 

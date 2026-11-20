@@ -520,7 +520,7 @@ async function main() {
     const obj = window.__showkitCanvas?.getActiveObject();
     const xInp = Number(document.querySelectorAll('.ed-inspector .ed-pos-inp')[0]?.value);
     const liveMatches = [...document.querySelectorAll('.ed-live-stage .wysiwyg-module-runtime')]
-      .map((el) => Number.parseInt(el.style.left, 10));
+      .map((el) => (typeof el._baseX === 'number' ? el._baseX : Math.round(Number.parseInt(el.style.left, 10) * 0.75)));
     return {
       fabricLeft: obj ? Math.round(obj.left) : -1,
       xInp,
@@ -3553,6 +3553,159 @@ async function main() {
       && pillarsInlineEdited
       && !fs.existsSync(planspielDir),
       JSON.stringify({ outlineInfo, agendaInfo, kpiTrendInfo, compInfo, bsBefore, bsAfter, pillarsInlineEdited }));
+  }
+
+  // 12y. Konzeptionelle Clipping-Praevention (1280x720 Paritaet, Auto-Grow, Overflow-Waechter, 21-Vorlagen-Gate) & Theme-Paritaet (SAYT im Praesentationsmodus)
+  {
+    // a) Alle 21 Folienvorlagen im echten Chromium (1280x720 Referenz-Typografie) auf 0 Modul-Clipping pruefen
+    const allTplClipReport = await page.evaluate(async () => {
+      const { SLIDE_TEMPLATES } = await import('/src/wysiwyg/defaults.js');
+      const { renderModule } = await import('/src/modules.js');
+      const host = document.createElement('div');
+      host.className = 'ed-live-stage';
+      host.style.cssText = 'position:fixed; left:-9999px; top:0; width:1280px; height:720px; pointer-events:none; opacity:0;';
+      document.body.appendChild(host);
+      const clipped = [];
+      try {
+        for (const tpl of SLIDE_TEMPLATES) {
+          const slide = tpl.build();
+          host.innerHTML = '';
+          const sec = document.createElement('section');
+          sec.className = 'slide active' + (slide.centered ? ' title-slide' : '');
+          sec.style.cssText = 'position:relative; width:1280px; height:720px; padding:0;';
+          const stage = document.createElement('div');
+          stage.className = 'wysiwyg-stage-runtime ed-live-modules';
+          stage.style.cssText = 'position:relative; width:1280px; height:720px;';
+          sec.appendChild(stage);
+          host.appendChild(sec);
+          (slide.modules || []).forEach((m, mi) => {
+            const ed = m._editor || { x: 40, y: 80, w: 880, h: 120 };
+            const wrap = document.createElement('div');
+            wrap.className = 'wysiwyg-module-runtime';
+            wrap.style.cssText = `position:absolute; left:${Math.round(ed.x * 4 / 3)}px; top:${Math.round(ed.y * 4 / 3)}px; width:${Math.round(ed.w * 4 / 3)}px; height:${Math.round(ed.h * 4 / 3)}px; overflow:hidden;`;
+            const node = renderModule(m, { topics: [{ name: 'Thema 1', slides: [slide] }], topicIdx: 0, slideIdx: 0, staticOnly: true });
+            wrap.appendChild(node);
+            stage.appendChild(wrap);
+            const ch = wrap.firstElementChild;
+            const sh = Math.max(wrap.scrollHeight, ch ? ch.scrollHeight : 0);
+            const sw = Math.max(wrap.scrollWidth, ch ? ch.scrollWidth : 0);
+            if (sh > wrap.clientHeight + 5 || sw > wrap.clientWidth + 8) {
+              clipped.push({ tpl: tpl.id, mi, type: m.type, sh, ch: wrap.clientHeight, sw, cw: wrap.clientWidth });
+            }
+          });
+        }
+      } finally {
+        host.remove();
+      }
+      return { totalTemplates: SLIDE_TEMPLATES.length, clipped };
+    });
+
+    // b) Auto-Grow bei langem Heading-Text + Overflow-Waechter + 1-Klick Anpassen-Button
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="heading"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="heading"]');
+    await page.waitForTimeout(160);
+    const beforeGrow = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const obj = c?.getActiveObject?.();
+      if (!c || !obj) return null;
+      const rect = c.upperCanvasEl.getBoundingClientRect();
+      const z = rect.width / 960;
+      return {
+        h: Math.round(obj.height * (obj.scaleY || 1)),
+        x: rect.left + (obj.left + (obj.width * (obj.scaleX || 1)) / 2) * z,
+        y: rect.top + (obj.top + (obj.height * (obj.scaleY || 1)) / 2) * z
+      };
+    });
+    let autoGrowOk = false;
+    let overflowWarnOk = false;
+    let fitFixOk = false;
+    if (beforeGrow) {
+      await page.mouse.dblclick(beforeGrow.x, beforeGrow.y);
+      await page.waitForSelector('.ed-inline-edit-overlay[data-kind="heading"] .ed-inline-rich', { timeout: 5000 });
+      await page.evaluate(() => {
+        const r = document.querySelector('.ed-inline-edit-overlay[data-kind="heading"] .ed-inline-rich');
+        if (r) r.textContent = 'Strategische Unternehmensentwicklung, Wettbewerbspositionierung, Bilanzanalyse und Kapitalmarkt-Ausblick 2026 bis 2030 im Team';
+      });
+      await page.click('.ed-inline-edit-overlay .ed-inline-actions .ed-float-btn >> nth=0');
+      await page.waitForTimeout(200);
+      const afterGrow = await page.evaluate(() => {
+        const c = window.__showkitCanvas;
+        const obj = c?.getActiveObject?.();
+        const wraps = [...document.querySelectorAll('.ed-live-modules .wysiwyg-module-runtime')];
+        const lastWrap = wraps[wraps.length - 1];
+        return {
+          h: obj ? Math.round(obj.height * (obj.scaleY || 1)) : 0,
+          overflow: Boolean(lastWrap?.classList.contains('ed-mod-overflow'))
+        };
+      });
+      autoGrowOk = afterGrow.h > beforeGrow.h && !afterGrow.overflow;
+
+      // Manuell zu klein stauchen -> Overflow-Warnung + Warn-Button erscheinen -> Klick auf Anpassen behebt es
+      await page.fill('.ed-inspector .ed-pos-inp[data-bound-key="h"]', '28');
+      await page.dispatchEvent('.ed-inspector .ed-pos-inp[data-bound-key="h"]', 'change');
+      await page.waitForTimeout(180);
+      const afterShrink = await page.evaluate(() => ({
+        hasOverflowCls: Boolean(document.querySelector('.ed-live-modules .wysiwyg-module-runtime.ed-mod-overflow')),
+        hasOverflowBadge: Boolean(document.querySelector('.ed-mod-overflow-badge')),
+        fitBtnWarn: Boolean(document.querySelector('.ed-float-btn[data-action="fit-content"].warn'))
+      }));
+      overflowWarnOk = afterShrink.hasOverflowCls && afterShrink.hasOverflowBadge && afterShrink.fitBtnWarn;
+
+      await page.click('.ed-float-btn[data-action="fit-content"]');
+      await page.waitForTimeout(180);
+      const afterFit = await page.evaluate(() => ({
+        stillOverflow: Boolean(document.querySelector('.ed-live-modules .wysiwyg-module-runtime.ed-mod-overflow')),
+        h: Number(document.querySelector('.ed-inspector .ed-pos-inp[data-bound-key="h"]')?.value || 0)
+      }));
+      fitFixOk = !afterFit.stillOverflow && afterFit.h > 40;
+    }
+
+    // c) SAYT Theme waehlen -> direkt auf "#btn-present" klicken (Auto-Save Flush!) -> Praesentationsmodus muss 100% hell (bg=#fff, txt=#09090b, aktiver Tab-Text=#fff) sein!
+    await page.click('#btn-theme-picker');
+    await page.waitForSelector('.ed-theme-menu.open [data-theme-id="sayt"]', { timeout: 5000 });
+    await page.click('.ed-theme-menu [data-theme-id="sayt"]');
+    await page.waitForTimeout(200);
+
+    await Promise.all([
+      page.waitForURL((u) => !u.searchParams.has('edit'), { timeout: 10000 }),
+      page.click('#btn-present')
+    ]);
+    await page.waitForSelector('#deck .slide.active', { timeout: 8000 });
+    await page.waitForTimeout(250);
+
+    const presThemeInfo = await page.evaluate(() => {
+      const bodyCs = getComputedStyle(document.body);
+      const slideCs = getComputedStyle(document.querySelector('#deck .slide.active'));
+      const activeTopicBtn = document.querySelector('#topics button.on');
+      const topicCs = activeTopicBtn ? getComputedStyle(activeTopicBtn) : null;
+      return {
+        bodyBg: bodyCs.backgroundColor,
+        slideBg: slideCs.backgroundColor,
+        slideColor: slideCs.color,
+        topicOnBg: topicCs?.backgroundColor || '',
+        topicOnColor: topicCs?.color || ''
+      };
+    });
+
+    // Theme sauber auf Midnight zuruecksetzen fuer eventuelle Nachfolge-Schritte
+    await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#btn-theme-picker', { timeout: 8000 });
+    await page.click('#btn-theme-picker');
+    await page.waitForSelector('.ed-theme-menu.open [data-theme-id="midnight"]', { timeout: 5000 });
+    await page.click('.ed-theme-menu [data-theme-id="midnight"]');
+    await page.waitForTimeout(150);
+
+    ok('12y: 21-Vorlagen-Clipping-Gate (0 Clipping), Auto-Grow + Overflow-Waechter + Anpassen & SAYT Theme-Paritaet im Praesentationsmodus',
+      allTplClipReport.totalTemplates === 21
+      && allTplClipReport.clipped.length === 0
+      && autoGrowOk && overflowWarnOk && fitFixOk
+      && presThemeInfo.bodyBg === 'rgb(255, 255, 255)'
+      && presThemeInfo.slideBg === 'rgb(255, 255, 255)'
+      && presThemeInfo.slideColor === 'rgb(9, 9, 11)'
+      && presThemeInfo.topicOnBg === 'rgb(17, 19, 21)'
+      && presThemeInfo.topicOnColor === 'rgb(255, 255, 255)',
+      JSON.stringify({ allTplClipReport, autoGrowOk, overflowWarnOk, fitFixOk, presThemeInfo }));
   }
 
   // 14. Abschliessender Fehler-Check

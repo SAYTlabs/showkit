@@ -169,7 +169,7 @@ registerModule('heading', {
   schema: { text: 'string', level: 'select:1,2,3,4' },
   render(spec) {
     const lvl = Math.min(4, Math.max(1, spec.level | 0 || 2));
-    const h = el('h' + lvl);
+    const h = el('h' + lvl, 'mod-heading');
     if (typeof spec.html === 'string' && spec.html !== '') {
       h.innerHTML = spec.html;
     } else if (typeof spec.text === 'string' && HEADING_INLINE_RE.test(spec.text)) {

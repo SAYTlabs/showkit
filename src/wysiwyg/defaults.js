@@ -1442,27 +1442,27 @@ export const SLIDE_TEMPLATES = [
     category: 'structure',
     name: 'Titelfolie / Kapitel',
     icon: '★',
-    description: 'Zentrierte Titelfolie mit Kicker, Haupttitel und Untertitel',
+    description: 'Zentrierte Titelfolie mit Kicker, Untertitel und Fußzeile (ohne doppelte Überschrift)',
     build: () => ({
       title: 'Präsentationstitel',
       centered: true,
       modules: [
         {
           type: 'heading',
-          text: 'KAPITEL / ÜBERBLICK',
+          text: 'ÜBERBLICK · EINSTIEG',
           level: 4,
-          _editor: { x: 140, y: 134, w: 680, h: 44 }
-        },
-        {
-          type: 'heading',
-          text: 'Strategische Roadmap & Kennzahlen',
-          level: 1,
-          _editor: { x: 80, y: 194, w: 800, h: 90 }
+          _editor: { x: 140, y: 152, w: 680, h: 42 }
         },
         {
           type: 'paragraph',
-          html: '<p class="sub">Quartalsbericht, Meilensteine und Ausblick für das nächste Geschäftsjahr</p>',
-          _editor: { x: 120, y: 304, w: 720, h: 100 }
+          html: '<p class="sub">Zentrale Ergebnisse, Analyse und Ausblick auf einen Blick</p>',
+          _editor: { x: 120, y: 214, w: 720, h: 96 }
+        },
+        {
+          type: 'foot',
+          html: 'Team / Autor · Datum',
+          textAlign: 'center',
+          _editor: { x: 140, y: 448, w: 680, h: 40 }
         }
       ]
     })
@@ -2668,6 +2668,31 @@ export const DECK_TEMPLATES = [
           slides: [
             cloneTplSlide('title', title, {
               menuTitle: 'Titel',
+              modules: [
+                {
+                  type: 'heading',
+                  text: 'KURZPRÄSENTATION · UNTERNEHMENSPLANSPIEL',
+                  level: 4,
+                  _editor: { x: 120, y: 148, w: 720, h: 42 }
+                },
+                {
+                  type: 'paragraph',
+                  html: '<p class="sub">Geschäftsverlauf, Wettbewerbsanalyse, Bilanz &amp; 3 strategische Maßnahmen für den Aktienkurs</p>',
+                  _editor: { x: 110, y: 204, w: 740, h: 86 }
+                },
+                {
+                  type: 'tags',
+                  title: 'Präsentationsteam',
+                  style: 'pill',
+                  items: [
+                    { label: 'Tobias', sub: 'Geschäftsverlauf', tone: 'blue' },
+                    { label: 'Anna', sub: 'Wettbewerb', tone: 'green' },
+                    { label: 'Max', sub: 'Bilanzanalyse', tone: 'amber' },
+                    { label: 'Lisa', sub: 'Ausblick & Fazit', tone: 'purple' }
+                  ],
+                  _editor: { x: 80, y: 320, w: 800, h: 112 }
+                }
+              ],
               notes: '### Begrüßung\n- Kurze Vorstellung von Unternehmen und Team\n- [⏱ 0,5 Min] Übergang zur Team-Agenda'
             }),
             cloneTplSlide('agenda-auto', 'Agenda & Team-Aufteilung', {

@@ -7,7 +7,7 @@
  * "Auto-Fit, Fehlergeschichte".
  */
 
-import { BASE_CSS, applyTheme } from './style.js';
+import { BASE_CSS, THEME_DEFAULTS, applyTheme } from './style.js';
 import { renderNotesMarkdown, renderMasterLayer, renderTopicTagContent, resolveTopicTagMode, resolveSlideSpeaker } from './dom.js';
 
 /* =====================================================================
@@ -2113,7 +2113,14 @@ export function createShow(o = {}) {
       styleInjected = true;
     }
     engineActiveMounts++;
-    if (opts.theme) applyTheme(root, opts.theme);
+    const resolvedTheme = opts.theme ? Object.assign({}, THEME_DEFAULTS, opts.theme) : null;
+    if (resolvedTheme) {
+      applyTheme(root, resolvedTheme);
+      if (typeof document !== 'undefined' && document.documentElement && (root.id === 'show' || root === document.body)) {
+        applyTheme(document.documentElement, resolvedTheme);
+        root._appliedDocTheme = true;
+      }
+    }
 
     deckEl = document.createElement('div');
     deckEl.id = 'deck';
@@ -2280,11 +2287,24 @@ export function createShow(o = {}) {
       sl.animUntil = 0;
     }));
 
+    const clearDocTheme = Boolean(rootEl && rootEl._appliedDocTheme);
     if (rootEl) {
+      delete rootEl._appliedDocTheme;
       if (rootEl.classList) rootEl.classList.remove('show-fullscreen', 'show-laser', 'show-draw', 'show-cursor-hidden');
       rootEl.innerHTML = '';
       if (Array.isArray(rootEl.children)) rootEl.children.length = 0;
       rootEl = null;
+    }
+    if (clearDocTheme && engineActiveMounts === 0 && typeof document !== 'undefined' && document.documentElement) {
+      const docEl = document.documentElement;
+      if (docEl.style && typeof docEl.style.removeProperty === 'function') {
+        Object.keys(THEME_DEFAULTS).forEach((k) => docEl.style.removeProperty('--' + k));
+        ['--pattern-alpha', '--pattern-size', '--font-heading', '--font-body', '--font-mono'].forEach((p) => docEl.style.removeProperty(p));
+      }
+      if (docEl.dataset) {
+        delete docEl.dataset.bgPattern;
+        delete docEl.dataset.fontPreset;
+      }
     }
     deckEl = null;
     chrome = {};

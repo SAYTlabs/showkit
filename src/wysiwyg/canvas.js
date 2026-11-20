@@ -36,6 +36,11 @@ export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 4.0;
 export const ZOOM_STEP = 0.1;
 
+const STAGE_REF_W = 1280;
+const STAGE_REF_H = 720;
+const STAGE_REF_SCALE = STAGE_REF_W / STAGE_WIDTH;
+const AUTO_GROW_KINDS = new Set(['heading', 'paragraph', 'list', 'quote', 'callout', 'foot']);
+
 const PALETTE_ACCENTS = ['#38bdf8', '#34d399', '#c084fc', '#fbbf24', '#f87171', '#818cf8'];
 
 /**
@@ -1259,7 +1264,10 @@ const LIVE_STAGE_CSS = `
     font-size: 40px; font-weight: 700; line-height: 1.15; text-align: center;
   }
   .ed-live-stage .ed-live-modules {
-    position: absolute; inset: 0; width: 960px; height: 540px;
+    position: absolute; top: 0; left: 0;
+    width: 1280px; height: 720px;
+    transform: scale(0.75);
+    transform-origin: 0 0;
   }
   .ed-live-stage .ed-live-modules .wysiwyg-module-runtime { overflow: hidden; }
   .ed-live-stage .ed-live-modules .wysiwyg-module-runtime > * { width: 100%; box-sizing: border-box; }
@@ -1270,6 +1278,23 @@ const LIVE_STAGE_CSS = `
   .ed-live-stage .ed-live-modules .wysiwyg-module-runtime h4 { margin: 0; }
   .ed-live-stage .slide.title-slide .ed-live-modules .wysiwyg-module-runtime {
     text-align: center; align-items: center; justify-content: center;
+  }
+  .ed-live-stage .ed-live-modules .wysiwyg-module-runtime.ed-mod-overflow {
+    outline: 2px dashed rgba(251, 191, 36, 0.92);
+    outline-offset: -2px;
+  }
+  .ed-mod-overflow-badge {
+    position: absolute; right: 6px; bottom: 5px; z-index: 8;
+    background: rgba(180, 83, 9, 0.95); color: #fef3c7;
+    border: 1px solid rgba(251, 191, 36, 0.9); border-radius: 999px;
+    padding: 2px 9px; font-size: 12px; font-weight: 700; pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+  .ed-float-btn.warn {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(251, 191, 36, 0.85);
+    color: #fde68a;
+    font-weight: 700;
   }
   .ed-mod-step-badge {
     position: absolute; top: 4px; right: 4px; z-index: 6;
@@ -1636,10 +1661,10 @@ export function createCanvasController(opts = {}) {
       wrap._baseY = by;
       wrap._baseW = bw;
       wrap._baseH = bh;
-      wrap.style.left = bx + 'px';
-      wrap.style.top = by + 'px';
-      wrap.style.width = bw + 'px';
-      wrap.style.height = bh + 'px';
+      wrap.style.left = Math.round(bx * STAGE_REF_SCALE) + 'px';
+      wrap.style.top = Math.round(by * STAGE_REF_SCALE) + 'px';
+      wrap.style.width = Math.round(bw * STAGE_REF_SCALE) + 'px';
+      wrap.style.height = Math.round(bh * STAGE_REF_SCALE) + 'px';
       wrap.style.overflow = 'hidden';
 
       const modSpec = { ...slideModSpecs[idx] };
@@ -1688,7 +1713,107 @@ export function createCanvasController(opts = {}) {
       if (mLayer) sec.appendChild(mLayer);
     }
     liveStageEl.appendChild(sec);
+    syncAllOverflowVisuals();
     syncMultiSelectVisuals();
+  }
+
+  function measureWrapOverflow(wrap) {
+    if (!wrap || !wrap.clientWidth || !wrap.clientHeight) {
+      return { overflowY: 0, overflowX: 0, overflows: false, neededHStage: 0 };
+    }
+    const contentNode = wrap.firstElementChild;
+    const contentScrollH = contentNode ? Math.max(wrap.scrollHeight, contentNode.scrollHeight || 0) : wrap.scrollHeight;
+    const contentScrollW = contentNode ? Math.max(wrap.scrollWidth, contentNode.scrollWidth || 0) : wrap.scrollWidth;
+    const overflowY = Math.max(0, contentScrollH - wrap.clientHeight);
+    const overflowX = Math.max(0, contentScrollW - wrap.clientWidth);
+    const overflows = overflowY > 4 || overflowX > 6;
+    const neededHStage = Math.ceil((contentScrollH + 4) / STAGE_REF_SCALE);
+    return { overflowY, overflowX, overflows, neededHStage };
+  }
+
+  function syncModuleOverflowVisual(item, wrap) {
+    if (!item || !wrap) return false;
+    const oldBadge = wrap.querySelector('.ed-mod-overflow-badge');
+    if (oldBadge) oldBadge.remove();
+    const info = measureWrapOverflow(wrap);
+    wrap.classList.toggle('ed-mod-overflow', info.overflows);
+    if (info.overflows) {
+      const ov = document.createElement('span');
+      ov.className = 'ed-mod-overflow-badge';
+      ov.textContent = '\u26A0 Abgeschnitten';
+      wrap.appendChild(ov);
+    }
+    return info.overflows;
+  }
+
+  function syncAllOverflowVisuals() {
+    objects.forEach((item) => {
+      const wrap = liveModuleEls.get(item.id);
+      if (wrap) syncModuleOverflowVisual(item, wrap);
+    });
+  }
+
+  function fitModuleToContent(id, opts = {}) {
+    const item = objects.find((o) => o.id === id);
+    const wrap = liveModuleEls.get(id);
+    if (!item || !wrap || !canvas || item.locked) return { changed: false };
+    if (!wrap.clientWidth || !wrap.clientHeight) return { changed: false };
+
+    const curDims = calcScaledDimensions(item.fabricObj);
+    const curLeft = Math.round(item.fabricObj.left ?? 0);
+    const curTop = Math.round(item.fabricObj.top ?? 0);
+
+    const prevH = wrap.style.height;
+    const prevOv = wrap.style.overflow;
+    const badge = wrap.querySelector('.ed-mod-overflow-badge');
+    if (badge) badge.style.display = 'none';
+    wrap.style.height = 'auto';
+    wrap.style.overflow = 'visible';
+    const child = wrap.firstElementChild;
+    const measuredRefH = Math.max(wrap.scrollHeight || 0, child ? (child.scrollHeight || 0) : 0);
+    wrap.style.height = prevH;
+    wrap.style.overflow = prevOv;
+    if (badge) badge.style.display = '';
+
+    if (!(measuredRefH > 0)) return { changed: false };
+    const neededStageH = Math.ceil((measuredRefH + 6) / STAGE_REF_SCALE);
+    const maxStageH = Math.max(curDims.h, STAGE_HEIGHT - 16 - curTop);
+    const minStageH = opts.allowShrink ? 28 : curDims.h;
+    const nextH = Math.max(minStageH, Math.min(maxStageH, neededStageH));
+    if (nextH === curDims.h) {
+      syncModuleOverflowVisual(item, wrap);
+      return { changed: false, h: curDims.h };
+    }
+
+    withSuppressedSelection(() => {
+      const stackIdx = canvas.getObjects().indexOf(item.fabricObj);
+      const wasSelected = selectedId === id;
+      const prevObj = item.fabricObj;
+      const rebuilt = createLiveModuleHandle(fabricLib, item.kind, curDims.w, nextH, themeColors, { left: curLeft, top: curTop });
+      item.fabricObj = rebuilt;
+      if (item.locked) applyLockToFabricObj(item);
+      canvas.remove(prevObj);
+      canvas.add(rebuilt);
+      if (stackIdx >= gridLines.length) canvas.moveTo(rebuilt, stackIdx);
+      if (wasSelected) canvas.setActiveObject(rebuilt);
+    });
+    syncLiveModuleRect(item, false);
+    canvas.renderAll();
+    updateFloatToolbar();
+    return { changed: true, h: nextH };
+  }
+
+  function getOverflowingModules() {
+    const out = [];
+    objects.forEach((item) => {
+      const wrap = liveModuleEls.get(item.id);
+      if (!wrap) return;
+      const info = measureWrapOverflow(wrap);
+      if (info.overflows) {
+        out.push({ id: item.id, kind: item.kind, overflowY: info.overflowY, overflowX: info.overflowX });
+      }
+    });
+    return out;
   }
 
   function refreshSingleLiveModule(item) {
@@ -1742,6 +1867,7 @@ export function createCanvasController(opts = {}) {
       badge.textContent = 'Schritt ' + Number(item.cfg.step);
       wrap.appendChild(badge);
     }
+    syncModuleOverflowVisual(item, wrap);
     syncMultiSelectVisuals();
   }
 
@@ -1772,8 +1898,8 @@ export function createCanvasController(opts = {}) {
     if (useTransformDuringDrag) {
       const bx = el._baseX ?? 0;
       const by = el._baseY ?? 0;
-      const dx = Math.round(item.fabricObj.left ?? 0) - bx;
-      const dy = Math.round(item.fabricObj.top ?? 0) - by;
+      const dx = Math.round((Math.round(item.fabricObj.left ?? 0) - bx) * STAGE_REF_SCALE);
+      const dy = Math.round((Math.round(item.fabricObj.top ?? 0) - by) * STAGE_REF_SCALE);
       el.style.willChange = 'transform';
       el.style.transform = (dx || dy) ? `translate3d(${dx}px, ${dy}px, 0)` : '';
       return;
@@ -1789,10 +1915,11 @@ export function createCanvasController(opts = {}) {
     el._baseY = ny;
     el._baseW = nw;
     el._baseH = nh;
-    el.style.left = nx + 'px';
-    el.style.top = ny + 'px';
-    el.style.width = nw + 'px';
-    el.style.height = nh + 'px';
+    el.style.left = Math.round(nx * STAGE_REF_SCALE) + 'px';
+    el.style.top = Math.round(ny * STAGE_REF_SCALE) + 'px';
+    el.style.width = Math.round(nw * STAGE_REF_SCALE) + 'px';
+    el.style.height = Math.round(nh * STAGE_REF_SCALE) + 'px';
+    syncModuleOverflowVisual(item, el);
   }
 
   function updateFloatToolbar() {
@@ -1821,6 +1948,16 @@ export function createCanvasController(opts = {}) {
         const sBtn = textGroup.querySelector('[data-action="text-style:strike"]');
         if (sBtn) sBtn.classList.toggle('active', hasDecorationToken(item.cfg, 'line-through'));
       }
+    }
+    const fitBtn = floatToolbarEl.querySelector('[data-action="fit-content"]');
+    if (fitBtn) {
+      const domEl = liveModuleEls.get(item.id);
+      const isOv = Boolean(domEl && domEl.classList.contains('ed-mod-overflow'));
+      fitBtn.style.display = (isOv || AUTO_GROW_KINDS.has(item.kind) || item.kind === 'table' || item.kind === 'pillars' || item.kind === 'balanceSheet') ? '' : 'none';
+      fitBtn.classList.toggle('warn', isOv);
+      fitBtn.textContent = isOv ? '\u26A0 Anpassen' : '\u2922 Höhe';
+      fitBtn.title = isOv ? 'Inhalt ist abgeschnitten: Box-Höhe automatisch anpassen' : 'Box-Höhe an Inhalt anpassen';
+      fitBtn.disabled = Boolean(item.locked);
     }
     const lockBtn = floatToolbarEl.querySelector('[data-action="lock"]');
     if (lockBtn) {
@@ -2968,6 +3105,9 @@ export function createCanvasController(opts = {}) {
       if ('html' in patch) delete item.cfg.text;
       if ('text' in patch) delete item.cfg.html;
       renderLiveStage();
+      if (AUTO_GROW_KINDS.has(item.kind) && !item.locked) {
+        fitModuleToContent(item.id, { allowShrink: false });
+      }
       if (hasCallback.onInlineEdit) callbacks.onInlineEdit(item.id, deepClone(patch));
       else callbacks.onChange({ reason: 'inline-edit', item });
     };
@@ -3366,6 +3506,7 @@ export function createCanvasController(opts = {}) {
       { action: 'align:center', icon: 'boxCenter', label: 'Mitte', title: 'Box horizontal zentrieren' },
       { action: 'align:right', icon: 'boxRight', label: 'Rechts', title: 'Box rechts ausrichten' },
       { action: 'align:fullWidth', icon: 'boxWide', label: 'Breit', title: 'Box volle Breite (880 px)' },
+      { action: 'fit-content', label: '\u2922 Höhe', title: 'Box-Höhe an Inhalt anpassen' },
       { action: 'dist:horizontal', icon: 'distHoriz', label: 'Verteilen H', title: 'Module horizontal gleichmäßig verteilen' },
       { action: 'dist:vertical', icon: 'distVert', label: 'Verteilen V', title: 'Module vertikal gleichmäßig verteilen' },
       { action: 'z:front', label: 'Vor', title: 'In den Vordergrund' },
@@ -3397,6 +3538,12 @@ export function createCanvasController(opts = {}) {
           else {
             const aligned = alignModule(selectedId, alignKind);
             if (aligned) callbacks.onChange({ reason: 'align', item: aligned });
+          }
+        } else if (b.action === 'fit-content') {
+          const res = fitModuleToContent(selectedId, { allowShrink: false });
+          if (res.changed) {
+            const cur = objects.find((o) => o.id === selectedId);
+            if (cur) callbacks.onChange({ reason: 'fit-content', item: cur });
           }
         } else if (b.action.startsWith('dist:')) {
           const axis = b.action.slice(5);
@@ -4056,6 +4203,9 @@ export function createCanvasController(opts = {}) {
     }
     if (sizeChanged || contentChanged) {
       refreshSingleLiveModule(item);
+      if (contentChanged && !sizeChanged && AUTO_GROW_KINDS.has(item.kind) && !item.locked) {
+        fitModuleToContent(item.id, { allowShrink: false });
+      }
     } else {
       syncLiveModuleRect(item, false);
     }
@@ -4434,6 +4584,8 @@ export function createCanvasController(opts = {}) {
     groupSelected,
     ungroupSelected,
     alignModule,
+    fitModuleToContent,
+    getOverflowingModules,
     distributeModules,
     reorderZ,
     bringToFront,
