@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -2959,6 +2960,179 @@ async function main() {
       && Boolean(lintScoreText && lintScoreText.includes('/ 100'))
       && handoutItems.notes && handoutItems.grid4,
       JSON.stringify({ fontAfterEditorial, stepTimelineCount, quoteInlineOk, panelInlineOk, mergedChartCount, layersBefore, layersAfter, hasDottedLineInStage, lintScoreText, handoutItems }));
+  }
+
+  // 12u. Unified Studio Import Hub: Direct-to-Slide LLM-JSON, Deck-Picker, Multi-Image Galerie & OOXML (.xlsx) Upload
+  {
+    await page.goto(`${BASE}/?edit=2&s=0`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#btn-import-md', { timeout: 5000 });
+
+    // 1) Direct-to-Slide: LLM ```json``` Codeblock mit Alias "barchart" -> direkt als Modul auf aktueller Folie
+    const slidesBeforeMod = await page.locator('.ed-outline .ed-slide-item').count();
+    const svgsBeforeMod = await page.locator('.ed-live-stage svg').count();
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open #md-import-textarea', { timeout: 4000 });
+    await page.fill('#md-import-textarea', [
+      'Hier ist dein Diagramm:',
+      '```json',
+      '{ "type": "barchart", "cfg": { "title": "E2E Direct Chart", "data": [{ "label": "A", "value": "12" }, { "label": "B", "value": "24" },] } }',
+      '```'
+    ].join('\n'));
+    await page.waitForFunction(
+      () => (document.querySelector('#md-import-summary')?.textContent || '').includes('Auto-Repairs'),
+      null,
+      { timeout: 4000 }
+    );
+    await page.click('#btn-import-to-slide');
+    await page.waitForFunction(
+      (prev) => document.querySelectorAll('.ed-live-stage svg').length > prev,
+      svgsBeforeMod,
+      { timeout: 4000 }
+    );
+    const slidesAfterMod = await page.locator('.ed-outline .ed-slide-item').count();
+    const directModOk = slidesAfterMod === slidesBeforeMod
+      && await page.evaluate(() => (document.querySelector('.ed-live-stage')?.textContent || '').includes('E2E Direct Chart'));
+
+    // 2) Deck-Picker Tab: Folie aus einem anderen Deck per Checkbox nach aktueller Folie einfuegen
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open [data-import-tab="deck"]', { timeout: 4000 });
+    await page.click('#md-import-modal [data-import-tab="deck"]');
+    await page.waitForSelector('#import-deck-tree .ed-import-slide-cb', { timeout: 5000 });
+    const deckPickerCountBefore = await page.locator('.ed-outline .ed-slide-item').count();
+    await page.click('#btn-deck-import-slides');
+    await page.waitForFunction(
+      (prev) => document.querySelectorAll('.ed-outline .ed-slide-item').length > prev,
+      deckPickerCountBefore,
+      { timeout: 4000 }
+    );
+    const deckPickerCountAfter = await page.locator('.ed-outline .ed-slide-item').count();
+    const deckPickerOk = deckPickerCountAfter === deckPickerCountBefore + 1;
+
+    // 3) Multi-Image Tab: 2 PNG-Dateien gleichzeitig als Galerie auf aktueller Folie
+    const tinyPngBuf = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      'base64'
+    );
+    const imgsBefore = await page.locator('.ed-live-stage img').count();
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open [data-import-tab="images"]', { timeout: 4000 });
+    await page.click('#md-import-modal [data-import-tab="images"]');
+    await page.waitForSelector('#import-images-file', { state: 'attached', timeout: 4000 });
+    await page.setInputFiles('#import-images-file', [
+      { name: 'galerie-1.png', mimeType: 'image/png', buffer: tinyPngBuf },
+      { name: 'galerie-2.png', mimeType: 'image/png', buffer: tinyPngBuf }
+    ]);
+    await page.waitForFunction(
+      () => document.querySelectorAll('#import-images-list .ed-import-img-card').length === 2,
+      null,
+      { timeout: 5000 }
+    );
+    await page.click('#btn-images-gallery');
+    await page.waitForFunction(
+      (prev) => document.querySelectorAll('.ed-live-stage img').length >= prev + 2,
+      imgsBefore,
+      { timeout: 5000 }
+    );
+    const multiImgOk = (await page.locator('.ed-live-stage img').count()) >= imgsBefore + 2;
+
+    // 4) OOXML Excel (.xlsx) Upload ueber Studio #md-import-file -> POST /__import/ooxml -> Tabelle + Chart auf neuer Folie
+    const makeStoreZip = (files) => {
+      const crcTable = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        crcTable[i] = c >>> 0;
+      }
+      const crc32 = (b) => {
+        let c = 0xffffffff;
+        for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+        return (c ^ 0xffffffff) >>> 0;
+      };
+      const locals = [];
+      const centrals = [];
+      let off = 0;
+      for (const f of files) {
+        const nb = Buffer.from(f.name, 'utf8');
+        const rb = Buffer.from(f.content, 'utf8');
+        const cb = zlib.deflateRawSync(rb);
+        const cr = crc32(rb);
+        const lh = Buffer.alloc(30);
+        lh.writeUInt32LE(0x04034b50, 0);
+        lh.writeUInt16LE(20, 4);
+        lh.writeUInt16LE(0x0800, 6);
+        lh.writeUInt16LE(8, 8);
+        lh.writeUInt32LE(cr, 14);
+        lh.writeUInt32LE(cb.length, 18);
+        lh.writeUInt32LE(rb.length, 22);
+        lh.writeUInt16LE(nb.length, 26);
+        const ch = Buffer.alloc(46);
+        ch.writeUInt32LE(0x02014b50, 0);
+        ch.writeUInt16LE(20, 4);
+        ch.writeUInt16LE(20, 6);
+        ch.writeUInt16LE(0x0800, 8);
+        ch.writeUInt16LE(8, 10);
+        ch.writeUInt32LE(cr, 16);
+        ch.writeUInt32LE(cb.length, 20);
+        ch.writeUInt32LE(rb.length, 24);
+        ch.writeUInt16LE(nb.length, 28);
+        ch.writeUInt32LE(off, 42);
+        locals.push(lh, nb, cb);
+        centrals.push(ch, nb);
+        off += lh.length + nb.length + cb.length;
+      }
+      const cd = Buffer.concat(centrals);
+      const eo = Buffer.alloc(22);
+      eo.writeUInt32LE(0x06054b50, 0);
+      eo.writeUInt16LE(files.length, 8);
+      eo.writeUInt16LE(files.length, 10);
+      eo.writeUInt32LE(cd.length, 12);
+      eo.writeUInt32LE(off, 16);
+      return Buffer.concat([...locals, cd, eo]);
+    };
+
+    const xlsxFixture = makeStoreZip([
+      {
+        name: 'xl/workbook.xml',
+        content: '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="UmsatzE2E" sheetId="1" r:id="rId1"/></sheets></workbook>'
+      },
+      {
+        name: 'xl/_rels/workbook.xml.rels',
+        content: '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'
+      },
+      {
+        name: 'xl/worksheets/sheet1.xml',
+        content: '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Monat</t></is></c><c r="B1" t="inlineStr"><is><t>Euro</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Jan</t></is></c><c r="B2"><v>120</v></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>Feb</t></is></c><c r="B3"><v>195</v></c></row></sheetData></worksheet>'
+      }
+    ]);
+
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open #md-import-file', { timeout: 4000 });
+    await page.setInputFiles('#md-import-file', {
+      name: 'e2e-report.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: xlsxFixture
+    });
+    await page.waitForFunction(
+      () => (document.querySelector('#md-import-summary')?.textContent || '').includes('Excel .xlsx'),
+      null,
+      { timeout: 5000 }
+    );
+    await page.click('#btn-import-append');
+    await page.waitForFunction(
+      () => (document.querySelector('.ed-live-stage')?.textContent || '').includes('195')
+        && document.querySelectorAll('.ed-live-stage svg').length > 0,
+      null,
+      { timeout: 5000 }
+    );
+    const xlsxImportOk = await page.evaluate(() =>
+      (document.querySelector('.ed-live-stage')?.textContent || '').includes('195')
+      && document.querySelectorAll('.ed-live-stage table').length > 0
+      && document.querySelectorAll('.ed-live-stage svg').length > 0
+    );
+
+    ok('12u: Unified Import Hub (Direct-to-Slide LLM-JSON, Deck-Picker, Multi-Image Galerie, Excel .xlsx Upload)',
+      directModOk && deckPickerOk && multiImgOk && xlsxImportOk,
+      JSON.stringify({ directModOk, deckPickerOk, multiImgOk, xlsxImportOk }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js
