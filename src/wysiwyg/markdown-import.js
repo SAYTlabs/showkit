@@ -1,11 +1,16 @@
 /**
  * @file markdown-import.js: Zero-dependency Multi-Format-Importer fuer ShowKit
- * (Markdown .md, ShowKit/Daten JSON .json, CSV/TSV .csv und ShowKit HTML .html).
+ * (Markdown .md inkl. Marp/Reveal.js/Obsidian, LLM-JSON & Code-Fences mit Auto-Repair,
+ * CSV/TSV .csv, ShowKit HTML .html sowie Direct-to-Slide Modul- & Bildergalerie-Builder).
  */
 
 import { DECK_THEMES } from './defaults.js';
 import { validateSpec } from '../spec.js';
 import { parseDelimitedChartData, parseChartNumber, applyTabularDataToChartCfg } from '../chart-data.js';
+import { normalizeSpec as repairLlmSpec } from '../sdk/repair.js';
+import { clampBoxToStage, STAGE_W, STAGE_H } from '../sdk/layouts.js';
+
+const VALID_TRANSITIONS = new Set(['slide', 'fade', 'zoom', 'none']);
 
 function escHtml(s) {
   return String(s ?? '')
@@ -26,7 +31,7 @@ function extractLeadingFrontmatter(lines) {
   const meta = {};
   if (!lines.length || lines[0].trim() !== '---') return { meta, rest: lines };
   let end = -1;
-  for (let i = 1; i < Math.min(lines.length, 30); i++) {
+  for (let i = 1; i < Math.min(lines.length, 40); i++) {
     if (lines[i].trim() === '---') {
       end = i;
       break;
@@ -54,7 +59,10 @@ function splitSlideChunks(lines) {
       cur.push(line);
       continue;
     }
-    if (!inFence && (trimmed === '---' || trimmed === '***')) {
+    const prevBlank = i === 0 || !lines[i - 1].trim();
+    const nextBlank = i === lines.length - 1 || !lines[i + 1].trim();
+    const isRevealVertical = trimmed === '===' || (trimmed === '--' && prevBlank && nextBlank);
+    if (!inFence && (trimmed === '---' || trimmed === '***' || isRevealVertical)) {
       if (cur.some((l) => l.trim().length > 0)) {
         chunks.push(cur);
       }
@@ -69,14 +77,60 @@ function splitSlideChunks(lines) {
   return chunks;
 }
 
+function splitPipeRow(line) {
+  const stripped = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return stripped.split('|').map((c) => c.trim());
+}
+
+function isMarkdownTableSeparator(line) {
+  const t = line.trim();
+  if (!t.includes('|') || !t.includes('-')) return false;
+  const cells = splitPipeRow(t);
+  return cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
 function parseSingleSlideChunk(chunkLines, state) {
   const rawChunk = chunkLines.join('\n');
   const notes = [];
+  let forceCentered = false;
+  let slideTransition = '';
+  let slideFooter = '';
 
-  // Extract <!-- ... --> HTML comment speaker notes
+  // Extract <!-- ... --> HTML comments: distinguish Marp/Reveal directives from speaker notes
   const withoutComments = rawChunk.replace(/<!--([\s\S]*?)-->/g, (_, inner) => {
-    const cleaned = String(inner || '').replace(/^\s*(?:notes?|notizen)\s*:\s*/i, '').trim();
-    if (cleaned) notes.push(cleaned);
+    const rawInner = String(inner || '').trim();
+    if (!rawInner) return '';
+
+    // Explicit note prefix always wins as speaker note
+    if (/^(?:notes?|notizen|sprecher(?:notizen)?)\s*:/i.test(rawInner)) {
+      const cleaned = rawInner.replace(/^(?:notes?|notizen|sprecher(?:notizen)?)\s*:\s*/i, '').trim();
+      if (cleaned) notes.push(cleaned);
+      return '';
+    }
+
+    // Marp / Reveal directives (e.g. _class: lead, _transition: fade, _paginate: false, _footer: ...)
+    const dirLines = rawInner.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const allDirectives = dirLines.length > 0 && dirLines.every((l) =>
+      /^_?(?:class|theme|paginate|backgroundColor|backgroundImage|color|header|footer|transition|marp|style|size)\s*:/i.test(l)
+    );
+    if (allDirectives) {
+      dirLines.forEach((l) => {
+        const dm = l.match(/^_?([a-zA-Z]+)\s*:\s*(.+)$/);
+        if (!dm) return;
+        const key = dm[1].toLowerCase();
+        const val = dm[2].trim().replace(/^["']|["']$/g, '');
+        if (key === 'class' && /\b(?:lead|title|invert|hero|center)\b/i.test(val)) {
+          forceCentered = true;
+        } else if (key === 'transition' && VALID_TRANSITIONS.has(val.toLowerCase())) {
+          slideTransition = val.toLowerCase();
+        } else if (key === 'footer' && val) {
+          slideFooter = val;
+        }
+      });
+      return '';
+    }
+
+    notes.push(rawInner);
     return '';
   });
 
@@ -95,7 +149,7 @@ function parseSingleSlideChunk(chunkLines, state) {
       continue;
     }
 
-    // Speaker notes marker `Notes:` or `???` -> rest of slide goes into notes
+    // Speaker notes marker `Notes:` or `Note:` or `???` -> rest of slide goes into notes
     if (/^(?:Notes?|Sprechernotizen)\s*:\s*/i.test(trimmed) || trimmed === '???') {
       const firstPart = trimmed === '???' ? '' : trimmed.replace(/^(?:Notes?|Sprechernotizen)\s*:\s*/i, '').trim();
       const rest = bodyLines.slice(i + 1).map((l) => l.trimEnd()).join('\n').trim();
@@ -120,6 +174,25 @@ function parseSingleSlideChunk(chunkLines, state) {
         title: `Code (${lang})`,
         lineNumbers: true,
         code: codeLines.join('\n')
+      });
+      continue;
+    }
+
+    // Markdown Pipe Table (| A | B | \n |---|---| \n | 1 | 2 |)
+    if (trimmed.includes('|') && i + 1 < bodyLines.length && isMarkdownTableSeparator(bodyLines[i + 1])) {
+      const headers = splitPipeRow(trimmed);
+      i += 2;
+      const rows = [];
+      while (i < bodyLines.length && bodyLines[i].trim().includes('|') && !bodyLines[i].trim().startsWith('#')) {
+        const rowCells = splitPipeRow(bodyLines[i]);
+        while (rowCells.length < headers.length) rowCells.push('');
+        rows.push(rowCells.slice(0, headers.length));
+        i += 1;
+      }
+      modules.push({
+        type: 'table',
+        headers,
+        rows
       });
       continue;
     }
@@ -165,14 +238,15 @@ function parseSingleSlideChunk(chunkLines, state) {
       continue;
     }
 
-    // Image ![alt](src)
-    const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    // Image ![alt](src) (supports Marp sizing like ![w:400 alt](url))
+    const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/);
     if (imgMatch) {
+      const rawAlt = imgMatch[1].replace(/\b(?:w|h|width|height|bg|left|right|fit)\s*:\s*\S+/gi, '').trim();
       modules.push({
         type: 'image',
-        alt: imgMatch[1].trim() || 'Bild',
+        alt: rawAlt || 'Bild',
         src: imgMatch[2].trim(),
-        caption: imgMatch[1].trim() || '',
+        caption: rawAlt || '',
         fit: 'contain',
         rounded: true
       });
@@ -231,6 +305,7 @@ function parseSingleSlideChunk(chunkLines, state) {
         || /^!\[[^\]]*\]\([^)]+\)$/.test(curT)
         || /^(?:Notes?|Sprechernotizen)\s*:/i.test(curT)
         || curT === '???'
+        || (curT.includes('|') && i + 1 < bodyLines.length && isMarkdownTableSeparator(bodyLines[i + 1]))
       ) {
         break;
       }
@@ -245,6 +320,10 @@ function parseSingleSlideChunk(chunkLines, state) {
     }
   }
 
+  if (slideFooter) {
+    modules.push({ type: 'foot', html: formatInlineMd(slideFooter) });
+  }
+
   state.slideCounter += 1;
   const finalTitle = slideTitle || `Folie ${state.slideCounter}`;
   if (!modules.length) {
@@ -255,7 +334,8 @@ function parseSingleSlideChunk(chunkLines, state) {
     title: finalTitle,
     modules
   };
-  if (explicitCentered && state.slideCounter === 1) slide.centered = true;
+  if (forceCentered || (explicitCentered && state.slideCounter === 1)) slide.centered = true;
+  if (slideTransition) slide.transition = slideTransition;
   if (notes.length) slide.notes = notes.join('\n\n');
 
   return { topicBreakName, slide };
@@ -265,22 +345,43 @@ function cloneSafe(val) {
   return val == null ? val : JSON.parse(JSON.stringify(val));
 }
 
+function resolveFrontmatterTheme(meta, opts) {
+  if (meta.theme && typeof meta.theme === 'object') return cloneSafe(meta.theme);
+  const rawId = String(opts.themeId || meta.theme || 'midnight').trim().toLowerCase();
+  const aliasMap = {
+    default: 'paper',
+    gaia: 'ocean',
+    uncover: 'paper',
+    light: 'paper',
+    dark: 'midnight'
+  };
+  const lookup = aliasMap[rawId] || rawId;
+  const found = DECK_THEMES.find((t) => t.id === lookup) || DECK_THEMES[0];
+  return cloneSafe(found.theme);
+}
+
 function buildDeckShell(topics, opts = {}, meta = {}) {
-  const themeEntry = DECK_THEMES.find((t) => t.id === (opts.themeId || 'midnight')) || DECK_THEMES[0];
   const fallbackName = topics[0]?.name || topics[0]?.slides?.[0]?.title || 'ShowKit Deck';
   const deckTitle = opts.title || meta.title || fallbackName;
-  return {
+  const master = cloneSafe(meta.master && typeof meta.master === 'object' ? meta.master : {
+    showSlideNumbers: meta.paginate === 'false' ? false : true,
+    slideNumberPos: 'bottom-right',
+    hideOnTitleSlides: true,
+    logoPos: 'top-right'
+  });
+  if (meta.footer && !master.footer) master.footer = String(meta.footer);
+
+  const shell = {
     brand: meta.brand || `<b>${escHtml(deckTitle)}</b>`,
     menuTitle: meta.menuTitle || 'Inhalt',
-    theme: cloneSafe(meta.theme && typeof meta.theme === 'object' ? meta.theme : themeEntry.theme),
-    master: cloneSafe(meta.master && typeof meta.master === 'object' ? meta.master : {
-      showSlideNumbers: true,
-      slideNumberPos: 'bottom-right',
-      hideOnTitleSlides: true,
-      logoPos: 'top-right'
-    }),
+    theme: resolveFrontmatterTheme(meta, opts),
+    master,
     topics
   };
+  if (typeof meta.transition === 'string' && VALID_TRANSITIONS.has(meta.transition.toLowerCase())) {
+    shell.transition = meta.transition.toLowerCase();
+  }
+  return shell;
 }
 
 function assertValidSpec(spec) {
@@ -332,7 +433,7 @@ function buildTabularSlide(headers, rows, opts = {}) {
 }
 
 /**
- * Konvertiert Markdown-Text in eine valide ShowKit deck-spec.json.
+ * Konvertiert Markdown-Text (inkl. Marp, Reveal.js & Obsidian Slides) in eine valide ShowKit deck-spec.json.
  * @param {string} rawMarkdown
  * @param {{ title?: string, themeId?: string }} [opts]
  * @returns {Object} Deck-Spec
@@ -376,25 +477,79 @@ export function parseMarkdownToSpec(rawMarkdown, opts = {}) {
 }
 
 /**
- * Parst ShowKit Deck-JSON, einzelnes Thema, Folien-Array, Einzelfolie oder flache Daten-Datensaetze.
- * @param {string|Object|Array} rawJson
- * @param {{ title?: string, themeId?: string }} [opts]
- * @returns {Object} Valide ShowKit Deck-Spec
+ * Extrahiert einen JSON-Block aus rohem LLM-Text (z. B. ```json ... ``` Codeblock)
+ * und entfernt harmlose Trailing Commas.
+ * @param {string} rawText
+ * @returns {{ jsonText: string, fromFence: boolean }}
  */
-export function parseJsonToSpec(rawJson, opts = {}) {
+export function extractJsonFromText(rawText) {
+  const trimmed = String(rawText ?? '').trim();
+  if (!trimmed) return { jsonText: '', fromFence: false };
+
+  // Explicit ```json / ```jsonc fence
+  const jsonFence = trimmed.match(/```(?:jsonc?|javascript|js)?\s*\r?\n([\s\S]*?)```/i);
+  if (jsonFence) {
+    const inner = jsonFence[1].trim();
+    if (inner.startsWith('{') || inner.startsWith('[')) {
+      return { jsonText: inner, fromFence: true };
+    }
+  }
+  return { jsonText: trimmed, fromFence: false };
+}
+
+function parseJsonLenient(rawText) {
+  const { jsonText, fromFence } = extractJsonFromText(rawText);
+  if (!jsonText) throw new Error('JSON-Eingabe ist leer.');
+  try {
+    return { data: JSON.parse(jsonText), fromFence, strippedTrailingCommas: false };
+  } catch (err) {
+    // Attempt forgiving parse: strip trailing commas before } or ]
+    const cleaned = jsonText.replace(/,\s*([}\]])/g, '$1');
+    if (cleaned !== jsonText) {
+      try {
+        return { data: JSON.parse(cleaned), fromFence, strippedTrailingCommas: true };
+      } catch (_) {}
+    }
+    throw new Error('Ungueltiges JSON: ' + (err && err.message ? err.message : String(err)));
+  }
+}
+
+function looksLikeSingleModule(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  if (typeof obj.type === 'string' && obj.type.trim().length > 0) return true;
+  if (typeof obj.kind === 'string' && obj.cfg && typeof obj.cfg === 'object') return true;
+  return false;
+}
+
+function repairOrValidateSpec(candidate, opts = {}) {
+  const repaired = repairLlmSpec(candidate, {
+    mode: 'repair',
+    applyAutoFixes: opts.applyAutoFixes !== false
+  });
+  if (repaired.ok) {
+    return { spec: repaired.spec, repairs: repaired.repairs || [] };
+  }
+  assertValidSpec(repaired.spec);
+  return { spec: repaired.spec, repairs: repaired.repairs || [] };
+}
+
+function parseJsonDetailed(rawJson, opts = {}) {
   let data = rawJson;
+  const extraRepairs = [];
+
   if (typeof rawJson === 'string') {
-    const trimmed = rawJson.trim();
-    if (!trimmed) throw new Error('JSON-Eingabe ist leer.');
-    try {
-      data = JSON.parse(trimmed);
-    } catch (err) {
-      throw new Error('Ungueltiges JSON: ' + (err && err.message ? err.message : String(err)));
+    const parsed = parseJsonLenient(rawJson);
+    data = parsed.data;
+    if (parsed.fromFence) {
+      extraRepairs.push({ path: '$', action: 'JSON aus Markdown-Codeblock extrahiert' });
+    }
+    if (parsed.strippedTrailingCommas) {
+      extraRepairs.push({ path: '$', action: 'Trailing Commas aus JSON entfernt' });
     }
   }
 
   if (!data || typeof data !== 'object') {
-    throw new Error('JSON muss ein Objekt (Deck/Thema/Folie) oder ein Array sein.');
+    throw new Error('JSON muss ein Objekt (Deck/Thema/Folie/Modul) oder ein Array sein.');
   }
 
   // 1) Vollstaendige ShowKit Deck-Spec ({ topics: [...] })
@@ -404,10 +559,12 @@ export function parseJsonToSpec(rawJson, opts = {}) {
       brand: cloned.brand,
       menuTitle: cloned.menuTitle,
       theme: cloned.theme,
-      master: cloned.master
+      master: cloned.master,
+      transition: cloned.transition
     });
     if (cloned.fitDelay != null) shell.fitDelay = cloned.fitDelay;
-    return assertValidSpec(shell);
+    const out = repairOrValidateSpec(shell, opts);
+    return { spec: out.spec, repairs: [...extraRepairs, ...out.repairs] };
   }
 
   // 2) Einzelnes ShowKit Thema ({ name, slides: [...] })
@@ -416,7 +573,8 @@ export function parseJsonToSpec(rawJson, opts = {}) {
       ? data.name.trim()
       : (opts.title || 'Importiertes Thema');
     const topic = { name: topicName, slides: cloneSafe(data.slides) };
-    return assertValidSpec(buildDeckShell([topic], opts));
+    const out = repairOrValidateSpec(buildDeckShell([topic], opts), opts);
+    return { spec: out.spec, repairs: [...extraRepairs, ...out.repairs] };
   }
 
   // 3) Einzelne ShowKit Folie ({ title?, modules: [...] })
@@ -424,10 +582,21 @@ export function parseJsonToSpec(rawJson, opts = {}) {
     const slide = cloneSafe(data);
     if (!slide.title) slide.title = opts.title || 'Importierte Folie';
     const topic = { name: opts.title || slide.title || 'Importiertes Thema', slides: [slide] };
-    return assertValidSpec(buildDeckShell([topic], opts));
+    const out = repairOrValidateSpec(buildDeckShell([topic], opts), opts);
+    return { spec: out.spec, repairs: [...extraRepairs, ...out.repairs] };
   }
 
-  // 4) Array von Folien oder flachen Datenobjekten
+  // 3b) Einzelnes ShowKit- oder LLM-Modul ({ type: "barchart" | "kpis" | "bullets" | ... })
+  if (!Array.isArray(data) && looksLikeSingleModule(data)) {
+    const mod = cloneSafe(data);
+    if (!mod.type && mod.kind) mod.type = 'chart';
+    const slideTitle = opts.title || mod.title || 'Importiertes Modul';
+    const topic = { name: slideTitle, slides: [{ title: slideTitle, modules: [mod] }] };
+    const out = repairOrValidateSpec(buildDeckShell([topic], opts), opts);
+    return { spec: out.spec, repairs: [...extraRepairs, ...out.repairs] };
+  }
+
+  // 4) Array von Folien, Themen, Modulen oder flachen Datenobjekten
   if (Array.isArray(data)) {
     if (!data.length) throw new Error('JSON-Array ist leer.');
     const looksLikeSlides = data.every((item) => item && typeof item === 'object' && !Array.isArray(item) && Array.isArray(item.modules));
@@ -436,7 +605,8 @@ export function parseJsonToSpec(rawJson, opts = {}) {
         ...s,
         title: s.title || `Importierte Folie ${idx + 1}`
       }));
-      return assertValidSpec(buildDeckShell([{ name: opts.title || 'Importierte Folien', slides }], opts));
+      const out = repairOrValidateSpec(buildDeckShell([{ name: opts.title || 'Importierte Folien', slides }], opts), opts);
+      return { spec: out.spec, repairs: [...extraRepairs, ...out.repairs] };
     }
 
     const looksLikeTopics = data.every((item) => item && typeof item === 'object' && !Array.isArray(item) && Array.isArray(item.slides));
@@ -445,7 +615,16 @@ export function parseJsonToSpec(rawJson, opts = {}) {
         ...t,
         name: t.name || `Thema ${idx + 1}`
       }));
-      return assertValidSpec(buildDeckShell(topics, opts));
+      const out = repairOrValidateSpec(buildDeckShell(topics, opts), opts);
+      return { spec: out.spec, repairs: [...extraRepairs, ...out.repairs] };
+    }
+
+    const looksLikeModules = data.every((item) => looksLikeSingleModule(item));
+    if (looksLikeModules) {
+      const mods = cloneSafe(data).map((m) => (!m.type && m.kind ? { ...m, type: 'chart' } : m));
+      const slideTitle = opts.title || 'Importierte Module';
+      const out = repairOrValidateSpec(buildDeckShell([{ name: slideTitle, slides: [{ title: slideTitle, modules: mods }] }], opts), opts);
+      return { spec: out.spec, repairs: [...extraRepairs, ...out.repairs] };
     }
 
     const flatRecords = data.every((item) => item && typeof item === 'object' && !Array.isArray(item));
@@ -460,10 +639,13 @@ export function parseJsonToSpec(rawJson, opts = {}) {
       if (!headers.length) throw new Error('JSON-Objekte enthalten keine Felder.');
       const rows = data.map((row) => headers.map((h) => (row[h] == null ? '' : String(row[h]))));
       const slide = buildTabularSlide(headers, rows, opts);
-      return assertValidSpec(buildDeckShell([{ name: opts.title || 'JSON-Daten', slides: [slide] }], opts));
+      return {
+        spec: assertValidSpec(buildDeckShell([{ name: opts.title || 'JSON-Daten', slides: [slide] }], opts)),
+        repairs: extraRepairs
+      };
     }
 
-    throw new Error('JSON-Array hat weder Folien (`modules`), Themen (`slides`) noch Datensaetze.');
+    throw new Error('JSON-Array hat weder Folien (`modules`), Themen (`slides`), Module (`type`) noch Datensaetze.');
   }
 
   // 5) Flaches Key-Value JSON-Objekt ({ "Umsatz": 120, ... }) -> KPI/Tabellen-Folie
@@ -471,10 +653,23 @@ export function parseJsonToSpec(rawJson, opts = {}) {
   if (keys.length && keys.every((k) => data[k] == null || ['string', 'number', 'boolean'].includes(typeof data[k]))) {
     const rows = keys.map((k) => [k, data[k] == null ? '' : String(data[k])]);
     const slide = buildTabularSlide(['Feld', 'Wert'], rows, opts);
-    return assertValidSpec(buildDeckShell([{ name: opts.title || 'JSON-Daten', slides: [slide] }], opts));
+    return {
+      spec: assertValidSpec(buildDeckShell([{ name: opts.title || 'JSON-Daten', slides: [slide] }], opts)),
+      repairs: extraRepairs
+    };
   }
 
-  throw new Error('JSON hat kein gueltiges ShowKit-Schema (`topics`, `slides`, `modules` oder flache Daten).');
+  throw new Error('JSON hat kein gueltiges ShowKit-Schema (`topics`, `slides`, `modules`, `type` oder flache Daten).');
+}
+
+/**
+ * Parst ShowKit Deck-JSON, einzelnes Thema, Folien-Array, Einzelfolie, Einzel-Modul (inkl. LLM-Auto-Repair & ```json```-Codebloecke) oder flache Datensaetze.
+ * @param {string|Object|Array} rawJson
+ * @param {{ title?: string, themeId?: string }} [opts]
+ * @returns {Object} Valide ShowKit Deck-Spec
+ */
+export function parseJsonToSpec(rawJson, opts = {}) {
+  return parseJsonDetailed(rawJson, opts).spec;
 }
 
 /**
@@ -614,13 +809,15 @@ export function parseHtmlToSpec(rawHtml, opts = {}) {
 }
 
 /**
- * Erkennt das Importformat anhand Dateiendung oder Inhalt.
+ * Erkennt das Importformat anhand Dateiendung oder Inhalt (inkl. LLM-```json```-Codebloecke).
  * @param {string} rawText
  * @param {string} [filename]
- * @returns {'json'|'csv'|'html'|'markdown'}
+ * @returns {'json'|'csv'|'html'|'markdown'|'xlsx'|'pptx'}
  */
 export function detectImportFormat(rawText, filename = '') {
   const lower = String(filename || '').trim().toLowerCase();
+  if (lower.endsWith('.xlsx')) return 'xlsx';
+  if (lower.endsWith('.pptx')) return 'pptx';
   if (lower.endsWith('.json')) return 'json';
   if (lower.endsWith('.csv') || lower.endsWith('.tsv')) return 'csv';
   if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
@@ -629,6 +826,14 @@ export function detectImportFormat(rawText, filename = '') {
   const trimmed = String(rawText ?? '').trim();
   if (!trimmed) return 'markdown';
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return 'json';
+
+  // LLM-Antwort mit ```json ... ``` Codeblock (ohne Multi-Slide-Markdown-Struktur)
+  const hasMarkdownSlides = /(?:^|\n)(?:---|\*\*\*|===)\s*(?:\n|$)/.test(trimmed) || /(?:^|\n)#{1,2}\s+\S/.test(trimmed);
+  if (!hasMarkdownSlides) {
+    const fenced = extractJsonFromText(trimmed);
+    if (fenced.fromFence) return 'json';
+  }
+
   if (/window\.SHOWKIT_SPEC\s*=/.test(trimmed) || /^(?:<!doctype\s+html|<html\b|<section\b)/i.test(trimmed)) {
     return 'html';
   }
@@ -636,7 +841,7 @@ export function detectImportFormat(rawText, filename = '') {
   const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length >= 2) {
     const first = lines[0];
-    if (!/^(?:#|---|>|\*\*\*|```|[-*+]\s|\d+\.\s)/.test(first)) {
+    if (!/^(?:#|---|>|\*\*\*|===|```|[-*+]\s|\d+\.\s|\|)/.test(first)) {
       for (const sep of ['\t', ';', ',']) {
         const c0 = first.split(sep).length;
         const c1 = lines[1].split(sep).length;
@@ -651,8 +856,176 @@ const FORMAT_LABELS = {
   json: 'JSON',
   markdown: 'Markdown',
   csv: 'CSV/TSV',
-  html: 'HTML'
+  html: 'HTML',
+  xlsx: 'Excel (.xlsx)',
+  pptx: 'PowerPoint (.pptx)'
 };
+
+/**
+ * Extrahiert platzierbare Module aus einer importierten Deck-Spec fuer den direkten
+ * Einfuege-Modus "Auf aktuelle Folie (als Modul)" mit sauberer Positionierung.
+ * @param {Object} spec
+ * @param {{ maxModules?: number, allSlides?: boolean, offsetX?: number, offsetY?: number }} [opts]
+ * @returns {Array<Object>}
+ */
+export function extractModulesFromImport(spec, opts = {}) {
+  if (!spec || typeof spec !== 'object') return [];
+  const maxModules = typeof opts.maxModules === 'number' && opts.maxModules > 0 ? opts.maxModules : 12;
+  const collected = [];
+  const topics = Array.isArray(spec.topics) ? spec.topics : [];
+
+  for (const t of topics) {
+    const slides = Array.isArray(t?.slides) ? t.slides : [];
+    for (const s of slides) {
+      const mods = Array.isArray(s?.modules) ? s.modules : [];
+      for (const m of mods) {
+        if (!m || typeof m !== 'object') continue;
+        const copy = cloneSafe(m);
+        if (copy._editor && typeof copy._editor === 'object') {
+          delete copy._editor.groupId;
+        }
+        collected.push(copy);
+        if (collected.length >= maxModules) break;
+      }
+      if (!opts.allSlides && collected.length > 0) break;
+      if (collected.length >= maxModules) break;
+    }
+    if (!opts.allSlides && collected.length > 0) break;
+    if (collected.length >= maxModules) break;
+  }
+
+  const allHaveBoxes = collected.length > 0 && collected.every(
+    (m) => m._editor && typeof m._editor.x === 'number' && typeof m._editor.w === 'number'
+  );
+  const dx = Number(opts.offsetX) || 0;
+  const dy = Number(opts.offsetY) || 0;
+
+  if (allHaveBoxes) {
+    return collected.map((m) => ({
+      ...m,
+      _editor: clampBoxToStage({
+        x: m._editor.x + dx,
+        y: m._editor.y + dy,
+        w: m._editor.w,
+        h: m._editor.h
+      })
+    }));
+  }
+
+  // Sauberes Auto-Raster / Stapel-Layout fuer Module ohne explizite Koordinaten
+  const count = collected.length;
+  if (count === 1) {
+    const m = collected[0];
+    const h = ['chart', 'table', 'image', 'code', 'pricing', 'funnel', 'compare', 'timeline'].includes(m.type) ? 340 : 180;
+    return [{ ...m, _editor: clampBoxToStage({ x: 60 + dx, y: 100 + dy, w: 840, h }) }];
+  }
+  if (count === 2) {
+    return collected.map((m, idx) => ({
+      ...m,
+      _editor: clampBoxToStage({
+        x: (idx === 0 ? 40 : 492) + dx,
+        y: 96 + dy,
+        w: 428,
+        h: 360
+      })
+    }));
+  }
+  const cols = 2;
+  const rows = Math.ceil(count / cols);
+  const cellW = 428;
+  const gapX = 24;
+  const gapY = 16;
+  const availH = Math.max(160, STAGE_H - 130 - gapY * (rows - 1));
+  const cellH = Math.max(96, Math.min(200, Math.floor(availH / rows)));
+  return collected.map((m, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    return {
+      ...m,
+      _editor: clampBoxToStage({
+        x: 40 + col * (cellW + gapX) + dx,
+        y: 92 + row * (cellH + gapY) + dy,
+        w: cellW,
+        h: cellH
+      })
+    };
+  });
+}
+
+/**
+ * Erzeugt ein ueberlappungsfreies Bildergalerie-Layout fuer den Multi-Image-Import
+ * auf die aktuelle Folie (1, 2, 3, 4 oder N Bilder im Raster auf 960x540).
+ * @param {Array<{ src: string, alt?: string, caption?: string, filename?: string }>} images
+ * @returns {Array<Object>}
+ */
+export function buildImageGalleryModules(images) {
+  const list = (Array.isArray(images) ? images : []).filter((img) => img && typeof img.src === 'string' && img.src.trim());
+  if (!list.length) return [];
+
+  const toTitle = (img, idx) => {
+    if (img.caption) return String(img.caption);
+    if (img.alt) return String(img.alt);
+    if (img.filename) return String(img.filename).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+    return `Bild ${idx + 1}`;
+  };
+
+  const count = list.length;
+  const cols = count === 1 ? 1 : count === 3 ? 3 : count <= 4 ? 2 : 3;
+  const rows = Math.ceil(count / cols);
+  const padX = 40;
+  const padTop = 88;
+  const padBottom = 36;
+  const gapX = 18;
+  const gapY = 16;
+  const cellW = Math.floor((STAGE_W - padX * 2 - gapX * (cols - 1)) / cols);
+  const cellH = Math.max(110, Math.floor((STAGE_H - padTop - padBottom - gapY * (rows - 1)) / rows));
+
+  return list.map((img, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const label = toTitle(img, idx);
+    return {
+      type: 'image',
+      src: img.src.trim(),
+      alt: label,
+      caption: count <= 6 ? label : '',
+      fit: 'contain',
+      rounded: true,
+      _editor: clampBoxToStage({
+        x: padX + col * (cellW + gapX),
+        y: padTop + row * (cellH + gapY),
+        w: cellW,
+        h: cellH
+      })
+    };
+  });
+}
+
+/**
+ * Erzeugt pro Bild eine eigene ShowKit-Folie (Multi-Image-Import Modus "1 Bild pro Folie").
+ * @param {Array<{ src: string, alt?: string, caption?: string, filename?: string }>} images
+ * @returns {Array<Object>}
+ */
+export function buildImageSlides(images) {
+  const list = (Array.isArray(images) ? images : []).filter((img) => img && typeof img.src === 'string' && img.src.trim());
+  return list.map((img, idx) => {
+    const label = img.caption || img.alt || (img.filename ? String(img.filename).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() : '') || `Bild ${idx + 1}`;
+    return {
+      title: label,
+      modules: [
+        {
+          type: 'image',
+          src: img.src.trim(),
+          alt: label,
+          caption: label,
+          fit: 'contain',
+          rounded: true,
+          _editor: { x: 48, y: 84, w: 864, h: 410 }
+        }
+      ]
+    };
+  });
+}
 
 /**
  * Einheitlicher Multi-Format-Importer fuer ShowKit (.json, .md, .csv/.tsv, .html).
@@ -669,27 +1042,39 @@ export function parseImportSource(rawText, opts = {}) {
     return {
       ok: false,
       format,
-      error: 'Inhalt einfuegen oder Datei (.json, .md, .csv, .html) auswaehlen.'
+      error: 'Inhalt einfuegen oder Datei (.json, .md, .csv, .html, .xlsx, .pptx) auswaehlen.'
     };
   }
   try {
     let spec;
-    if (format === 'json') spec = parseJsonToSpec(text, opts);
-    else if (format === 'csv') spec = parseCsvToSpec(text, opts);
-    else if (format === 'html') spec = parseHtmlToSpec(text, opts);
-    else spec = parseMarkdownToSpec(text, opts);
+    let repairs = [];
+    if (format === 'json') {
+      const detailed = parseJsonDetailed(text, opts);
+      spec = detailed.spec;
+      repairs = detailed.repairs;
+    } else if (format === 'csv') {
+      spec = parseCsvToSpec(text, opts);
+    } else if (format === 'html') {
+      spec = parseHtmlToSpec(text, opts);
+    } else {
+      spec = parseMarkdownToSpec(text, opts);
+    }
 
     const topicCount = spec.topics.length;
     const slideCount = spec.topics.reduce((a, t) => a + (t.slides?.length || 0), 0);
+    const moduleCount = extractModulesFromImport(spec).length;
     const label = FORMAT_LABELS[format] || format;
+    const repairSuffix = repairs.length ? ` (${repairs.length} Auto-Repairs)` : '';
     return {
       ok: true,
       format,
       label,
       spec,
+      repairs,
       topicCount,
       slideCount,
-      summary: `Erkannt (${label}): ${topicCount} Themen, ${slideCount} Folien.`
+      moduleCount,
+      summary: `Erkannt (${label}): ${topicCount} Themen, ${slideCount} Folien${repairSuffix}.`
     };
   } catch (err) {
     return {
