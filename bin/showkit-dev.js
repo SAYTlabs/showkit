@@ -554,6 +554,42 @@ async function handleExport(req, res, urlObj) {
   let effectiveIsSpec = isSpec;
 
   try {
+    if (format === 'json') {
+      const inlineAssets = Boolean(postBody?.inlineAssets)
+        || urlObj.searchParams.get('inlineAssets') === '1'
+        || urlObj.searchParams.get('inlineAssets') === 'true';
+      let workingSpec = postBody?.spec
+        ? JSON.parse(JSON.stringify(postBody.spec))
+        : (isSpec ? JSON.parse(fs.readFileSync(specFile, 'utf8')) : null);
+      if (!workingSpec) {
+        sendJson(res, 400, { error: 'JSON-Export benoetigt eine deck-spec.json' });
+        return;
+      }
+      if (hasSpecImports(workingSpec)) {
+        workingSpec = resolveSpecImports(workingSpec, {
+          baseDir: deckDir,
+          sourceFile: isSpec ? specFile : undefined,
+          allowRoots: [ROOT, DECKS_DIR, deckDir]
+        }).spec;
+      }
+      if (hasSlideFilter && !postBody?.spec) {
+        workingSpec = filterSpecBySlideIndices(workingSpec, rawSlidesParam);
+      }
+      if (inlineAssets) {
+        workingSpec = inlineSpecAssets(workingSpec, deckDir);
+      }
+      const jsonBuf = Buffer.from(JSON.stringify(workingSpec, null, 2) + '\n', 'utf8');
+      const portableSuffix = inlineAssets ? '-portabel' : '';
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="' + baseName + selSuffix + portableSuffix + '.json"',
+        'Content-Length': String(jsonBuf.length),
+        'Cache-Control': 'no-store'
+      });
+      res.end(jsonBuf);
+      return;
+    }
+
     if (postBody?.spec || (isSpec && hasSlideFilter)) {
       let workingSpec = postBody?.spec
         ? JSON.parse(JSON.stringify(postBody.spec))
@@ -565,7 +601,7 @@ async function handleExport(req, res, urlObj) {
           allowRoots: [ROOT, DECKS_DIR, deckDir]
         }).spec;
       }
-      if (hasSlideFilter) {
+      if (hasSlideFilter && !postBody?.spec) {
         workingSpec = filterSpecBySlideIndices(workingSpec, rawSlidesParam);
       }
       workingSpec = inlineSpecAssets(workingSpec, deckDir);
@@ -668,7 +704,7 @@ async function handleExport(req, res, urlObj) {
       return;
     }
     res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: 'Unbekanntes Export-Format "' + format + '" (erlaubt: html, pdf, pptx, png)' }));
+    res.end(JSON.stringify({ error: 'Unbekanntes Export-Format "' + format + '" (erlaubt: html, pdf, pptx, png, json)' }));
   } catch (err) {
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });

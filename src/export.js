@@ -355,8 +355,9 @@ export function inlineSpecAssets(rawSpec, baseDir) {
     }
   };
 
-  if (spec.master && typeof spec.master === 'object' && spec.master.logoSrc) {
-    spec.master.logoSrc = resolveAssetUri(spec.master.logoSrc);
+  if (spec.master && typeof spec.master === 'object') {
+    if (spec.master.logoSrc) spec.master.logoSrc = resolveAssetUri(spec.master.logoSrc);
+    if (spec.master.logo) spec.master.logo = resolveAssetUri(spec.master.logo);
   }
   const walkMods = (list) => {
     if (!Array.isArray(list)) return;

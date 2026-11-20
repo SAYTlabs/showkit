@@ -3143,6 +3143,7 @@ async function main() {
     const toolbarHasNoStandalonePng = await page.evaluate(() => (
       !document.querySelector('.ed-toolbar #btn-export-png')
       && Boolean(document.querySelector('.ed-export-menu #btn-export-png'))
+      && Boolean(document.querySelector('.ed-export-menu #btn-export-json-portable'))
       && Boolean(document.querySelector('.ed-export-menu #btn-export-select'))
     ));
 
@@ -3154,8 +3155,16 @@ async function main() {
     const modalState = await page.evaluate(() => ({
       checkedInitially: document.querySelectorAll('#export-sel-tree .ed-export-slide-cb:checked').length,
       totalCbs: document.querySelectorAll('#export-sel-tree .ed-export-slide-cb').length,
-      fmtOptions: Array.from(document.querySelectorAll('#export-sel-format option')).map((o) => o.value)
+      fmtOptions: Array.from(document.querySelectorAll('#export-sel-format option')).map((o) => o.value),
+      inlineRowHiddenForPdf: getComputedStyle(document.querySelector('#export-sel-inline-assets-row')).display === 'none'
     }));
+
+    // Format auf JSON wechseln -> Checkbox "Bilder einbetten" wird sichtbar
+    await page.selectOption('#export-sel-format', 'json');
+    const inlineCbVisibleForJson = await page.evaluate(() => (
+      getComputedStyle(document.querySelector('#export-sel-inline-assets-row')).display === 'flex'
+      && document.querySelector('#export-sel-inline-assets')?.checked === true
+    ));
 
     // Klick auf "Alle" & anschliessend "Nur aktuelle Folie" pruefen
     await page.click('#export-sel-all');
@@ -3163,6 +3172,56 @@ async function main() {
     await page.click('#export-sel-current');
     const curCheckedCount = await page.locator('#export-sel-tree .ed-export-slide-cb:checked').count();
     await page.click('#export-sel-close');
+
+    // Portables JSON vs. kompaktes JSON via POST /__export + Re-Import mit automatischer Auslagerung nach assets/
+    const tinyPngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+    const upAssetRes = await fetch(`${BASE}/__assets/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 'portable-test.png', dataUrl: tinyPngDataUrl })
+    });
+    const upAssetJson = await upAssetRes.json();
+    const specWithLocalImg = {
+      brand: '<b>Portabel</b>',
+      topics: [{ name: 'Img', slides: [{ title: 'Bildfolie', modules: [{ type: 'image', src: upAssetJson.src, alt: 'Portabel' }] }] }]
+    };
+
+    const portableJsonRes = await fetch(`${BASE}/__export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ format: 'json', inlineAssets: true, spec: specWithLocalImg })
+    });
+    const portableJsonObj = await portableJsonRes.json();
+    const portableEmbeddedOk = portableJsonRes.status === 200
+      && String(portableJsonObj.topics?.[0]?.slides?.[0]?.modules?.[0]?.src || '').startsWith('data:image/png;base64,');
+
+    const compactJsonRes = await fetch(`${BASE}/__export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ format: 'json', inlineAssets: false, spec: specWithLocalImg })
+    });
+    const compactJsonObj = await compactJsonRes.json();
+    const compactKeptPathOk = compactJsonRes.status === 200
+      && compactJsonObj.topics?.[0]?.slides?.[0]?.modules?.[0]?.src === upAssetJson.src;
+
+    // Re-Import des portablen JSONs -> Data-URI wird sauber nach assets/ ausgelagert
+    await page.click('#btn-import-md');
+    await page.waitForSelector('#md-import-modal.open #md-import-textarea', { timeout: 4000 });
+    await page.fill('#md-import-textarea', JSON.stringify(portableJsonObj));
+    await page.waitForFunction(
+      () => (document.querySelector('#md-import-summary')?.textContent || '').includes('Erkannt (JSON)'),
+      null,
+      { timeout: 4000 }
+    );
+    await page.click('#btn-import-to-slide');
+    await page.waitForFunction(
+      () => Array.from(document.querySelectorAll('.ed-live-stage img')).some((img) => (img.getAttribute('src') || '').startsWith('assets/')),
+      null,
+      { timeout: 5000 }
+    );
+    const reimportExternalizedOk = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.ed-live-stage img')).some((img) => (img.getAttribute('src') || '').startsWith('assets/'))
+    );
 
     // Server-Endpunkt POST /__export mit Folienauswahl (HTML 1 Folie & PNG-ZIP 2 Folien) pruefen
     const expHtmlRes = await fetch(`${BASE}/__export`, {
@@ -3187,16 +3246,18 @@ async function main() {
       && expPngZipBuf.length > 200
       && expPngZipBuf[0] === 0x50 && expPngZipBuf[1] === 0x4b;
 
-    ok('12v: Konsolidiertes Export-Menue (PNG integriert) & Folien-Auswahl Export (Modal + HTML/PNG-ZIP)',
+    ok('12v: Konsolidiertes Export-Menue (PNG + portables JSON), Folien-Auswahl & Base64-Reimport nach assets/',
       toolbarHasNoStandalonePng
       && modalState.checkedInitially === 1
       && modalState.totalCbs >= 2
       && modalState.fmtOptions.includes('png') && modalState.fmtOptions.includes('pdf-notes')
+      && modalState.inlineRowHiddenForPdf && inlineCbVisibleForJson
       && allCheckedCount === modalState.totalCbs
       && curCheckedCount === 1
+      && portableEmbeddedOk && compactKeptPathOk && reimportExternalizedOk
       && expHtmlRes.status === 200 && exportedSlideCount === 1
       && pngZipOk,
-      JSON.stringify({ toolbarHasNoStandalonePng, modalState, allCheckedCount, curCheckedCount, exportedSlideCount, pngZipStatus: expPngZipRes.status, pngZipBytes: expPngZipBuf.length }));
+      JSON.stringify({ toolbarHasNoStandalonePng, modalState, inlineCbVisibleForJson, portableEmbeddedOk, compactKeptPathOk, reimportExternalizedOk, exportedSlideCount, pngZipStatus: expPngZipRes.status }));
   }
 
   // 13. Isolierter EADDRINUSE Port-Fallback Test fuer bin/showkit-dev.js

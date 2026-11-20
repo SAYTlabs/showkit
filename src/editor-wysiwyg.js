@@ -1475,6 +1475,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     <button type="button" class="ed-export-item" data-fmt="pptx">PowerPoint Export (.pptx)</button>
     <button type="button" id="btn-export-png" class="ed-export-item" data-fmt="png">Aktuelle Folie als PNG (.png)</button>
     <button type="button" class="ed-export-item" data-fmt="json">Deck-Spec JSON (.json)</button>
+    <button type="button" id="btn-export-json-portable" class="ed-export-item" data-fmt="json-portable">Deck-Spec JSON portabel (inkl. Bilder)</button>
     <div class="ed-export-sep"></div>
     <button type="button" id="btn-export-select" class="ed-export-item ed-export-item-accent" data-fmt="select">✂️ Folien-Auswahl exportieren…</button>
   `;
@@ -2900,12 +2901,47 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       return;
     }
 
-    if (fmt === 'json') {
+    if (fmt === 'json' || fmt === 'json-portable') {
       syncCanvasToSlide(slideHasEditor);
+      const wantInlineAssets = fmt === 'json-portable' || Boolean(opts.inlineAssets);
       const exportObj = hasSelection ? opts.filteredSpec : spec;
       const baseFile = (specUrl || 'deck-spec.json').split('/').pop() || 'deck-spec.json';
-      const fileName = hasSelection ? baseFile.replace(/\.json$/i, '') + '-auswahl.json' : baseFile;
-      triggerBlobDownload(new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' }), fileName);
+      const stem = baseFile.replace(/\.json$/i, '');
+      const fallbackName = stem + (hasSelection ? '-auswahl' : '') + (wantInlineAssets ? '-portabel' : '') + '.json';
+
+      if (wantInlineAssets && window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+        try {
+          showToast('Bette Bilder in portables JSON ein...');
+          const res = await fetch('/__export', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              format: 'json',
+              inlineAssets: true,
+              slides: hasSelection ? opts.slideIndices : undefined,
+              spec: exportObj
+            })
+          });
+          if (!res.ok) {
+            const msg = await res.text().catch(() => res.statusText);
+            showToast(`Portabler JSON-Export fehlgeschlagen: ${msg || res.status}`, 3500);
+            return;
+          }
+          const blob = await res.blob();
+          const disp = res.headers.get('content-disposition') || '';
+          const match = /filename="?([^";]+)"?/i.exec(disp);
+          triggerBlobDownload(blob, match ? match[1] : fallbackName);
+          showToast(hasSelection
+            ? `Portables JSON (${opts.slideIndices.length} Folien, inkl. Bilder) exportiert ✓`
+            : 'Portables JSON (inkl. Bilder) exportiert ✓');
+          return;
+        } catch (err) {
+          showToast(`Portabler JSON-Export fehlgeschlagen: ${err.message}`, 3500);
+          return;
+        }
+      }
+
+      triggerBlobDownload(new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' }), fallbackName);
       showToast(hasSelection ? `JSON-Auswahl (${opts.slideIndices.length} Folien) exportiert ✓` : 'JSON exportiert ✓');
       return;
     }
@@ -4706,6 +4742,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:export-pptx', category: 'Export', title: 'Export: PowerPoint PPTX', keywords: 'export pptx powerpoint', run: () => root.querySelector('[data-fmt="pptx"]')?.click() },
       { id: 'act:export-png', category: 'Export', title: 'Export: Aktuelle Folie als PNG (.png)', keywords: 'export png bild screenshot folie', run: () => exportFormat('png') },
       { id: 'act:export-json', category: 'Export', title: 'Export: Deck-Spec JSON (.json)', keywords: 'export json spec', run: () => root.querySelector('[data-fmt="json"]')?.click() },
+      { id: 'act:export-json-portable', category: 'Export', title: 'Export: Deck-Spec JSON portabel (inkl. eingebetteter Bilder)', keywords: 'export json portabel bilder base64 backup assets', run: () => exportFormat('json-portable') },
       { id: 'act:export-select', category: 'Export', title: 'Export: Folien-Auswahl exportieren (HTML, PDF, PPTX, PNG, JSON)', keywords: 'export auswahl folien selektiv teil deck pdf html pptx png', run: () => openSelectiveExportModal() }
     );
     getAllDeckThemes().forEach((th) => {
@@ -5049,6 +5086,61 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     });
   }
 
+  async function externalizeDataUriImagesInSpec(targetSpec) {
+    if (!targetSpec || typeof targetSpec !== 'object') return targetSpec;
+    if (window.location?.protocol === 'file:' || typeof fetch !== 'function') return targetSpec;
+    const DATA_IMG_RE = /^data:image\/(png|jpeg|jpg|webp|svg\+xml|gif);base64,/i;
+    const targets = [];
+
+    const collectTarget = (obj, prop, hintName) => {
+      if (obj && typeof obj[prop] === 'string' && DATA_IMG_RE.test(obj[prop].trim())) {
+        targets.push({ obj, prop, dataUrl: obj[prop].trim(), hintName: hintName || 'import-image' });
+      }
+    };
+    if (targetSpec.master && typeof targetSpec.master === 'object') {
+      collectTarget(targetSpec.master, 'logoSrc', 'logo');
+      collectTarget(targetSpec.master, 'logo', 'logo');
+    }
+    const walkMod = (m) => {
+      if (!m || typeof m !== 'object') return;
+      if (typeof m.src === 'string') collectTarget(m, 'src', m.alt || m.caption || 'import-image');
+      if (Array.isArray(m.modules)) m.modules.forEach(walkMod);
+      if (Array.isArray(m.columns)) m.columns.forEach((c) => (c?.modules || []).forEach(walkMod));
+    };
+    if (Array.isArray(targetSpec.topics)) {
+      targetSpec.topics.forEach((t) => (t?.slides || []).forEach((s) => (s?.modules || []).forEach(walkMod)));
+    } else if (Array.isArray(targetSpec.modules)) {
+      targetSpec.modules.forEach(walkMod);
+    } else if (Array.isArray(targetSpec)) {
+      targetSpec.forEach((item) => {
+        if (item && Array.isArray(item.modules)) item.modules.forEach(walkMod);
+        else walkMod(item);
+      });
+    }
+
+    if (!targets.length) return targetSpec;
+    const uploadedCache = new Map();
+    for (const t of targets) {
+      if (uploadedCache.has(t.dataUrl)) {
+        t.obj[t.prop] = uploadedCache.get(t.dataUrl);
+        continue;
+      }
+      try {
+        const resp = await fetch('/__assets/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: t.hintName, dataUrl: t.dataUrl })
+        });
+        const json = await resp.json().catch(() => ({}));
+        if (resp.ok && json?.ok && json.src) {
+          uploadedCache.set(t.dataUrl, json.src);
+          t.obj[t.prop] = json.src;
+        }
+      } catch (_) {}
+    }
+    return targetSpec;
+  }
+
   function insertImportedModulesOntoCurrentSlide(modList, label = 'Import') {
     if (!Array.isArray(modList) || !modList.length || !canvasCtrl) return 0;
     const addedIds = [];
@@ -5386,10 +5478,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     const btnRow = document.createElement('div');
     btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
 
-    btnToSlide.addEventListener('click', () => {
+    btnToSlide.addEventListener('click', async () => {
       const res = updateSummary();
       if (!res) return;
-      const mods = extractModulesFromImport(res.spec, { maxModules: 12 });
+      const clonedSpec = deepClone(res.spec);
+      await externalizeDataUriImagesInSpec(clonedSpec);
+      const mods = extractModulesFromImport(clonedSpec, { maxModules: 12 });
       if (!mods.length) {
         showToast('Keine einfuegbaren Module erkannt', true);
         return;
@@ -5398,11 +5492,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       if (count > 0) closeMdImportModal();
     });
 
-    btnAppendCur.addEventListener('click', () => {
+    btnAppendCur.addEventListener('click', async () => {
       const res = updateSummary();
       if (!res) return;
+      const clonedSpec = deepClone(res.spec);
+      await externalizeDataUriImagesInSpec(clonedSpec);
       const incomingSlides = [];
-      (res.spec.topics || []).forEach((t) => {
+      (clonedSpec.topics || []).forEach((t) => {
         (t.slides || []).forEach((s) => incomingSlides.push(deepClone(s)));
       });
       if (!incomingSlides.length) return;
@@ -5410,19 +5506,23 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       closeMdImportModal();
     });
 
-    btnNewTopic.addEventListener('click', () => {
+    btnNewTopic.addEventListener('click', async () => {
       const res = updateSummary();
       if (!res) return;
-      appendTopicsToDeck(res.spec.topics || [], res.label);
+      const clonedSpec = deepClone(res.spec);
+      await externalizeDataUriImagesInSpec(clonedSpec);
+      appendTopicsToDeck(clonedSpec.topics || [], res.label);
       closeMdImportModal();
     });
 
-    btnApplyCur.addEventListener('click', () => {
+    btnApplyCur.addEventListener('click', async () => {
       const res = updateSummary();
       if (!res) return;
+      const clonedSpec = deepClone(res.spec);
+      await externalizeDataUriImagesInSpec(clonedSpec);
       runDeckUndoable(`${res.label}-Import`, () => {
         Object.keys(spec).forEach((k) => delete spec[k]);
-        Object.assign(spec, normalizeSpec(res.spec));
+        Object.assign(spec, normalizeSpec(clonedSpec));
         historyBySlide.clear();
         canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
         setDirty(true);
@@ -6047,6 +6147,17 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     });
     fmtRow.append(fmtLbl, fmtSel);
 
+    const inlineAssetsRow = document.createElement('label');
+    inlineAssetsRow.id = 'export-sel-inline-assets-row';
+    inlineAssetsRow.style.cssText = 'display:none;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;padding:6px 10px;background:#0f172a;border:1px solid #1e293b;border-radius:7px;cursor:pointer;';
+    const inlineAssetsCb = document.createElement('input');
+    inlineAssetsCb.type = 'checkbox';
+    inlineAssetsCb.id = 'export-sel-inline-assets';
+    inlineAssetsCb.checked = true;
+    const inlineAssetsText = document.createElement('span');
+    inlineAssetsText.textContent = 'Bilder direkt im JSON einbetten (portabel / Base64, ideal zum Weitergeben oder Re-Import in andere Decks)';
+    inlineAssetsRow.append(inlineAssetsCb, inlineAssetsText);
+
     const summaryEl = document.createElement('div');
     summaryEl.id = 'export-sel-summary';
     summaryEl.style.cssText = 'font-size:12px;color:#38bdf8;';
@@ -6071,9 +6182,12 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       const cnt = selectedKeys.size;
       btnRun.disabled = cnt === 0;
       btnRun.style.opacity = cnt === 0 ? '0.45' : '';
+      const isJsonFmt = fmtSel.value === 'json';
+      inlineAssetsRow.style.display = isJsonFmt ? 'flex' : 'none';
       const fmtObj = FORMAT_LIST.find((f) => f.id === fmtSel.value) || FORMAT_LIST[0];
+      const extraJsonNote = isJsonFmt ? (inlineAssetsCb.checked ? ' (inkl. eingebetteter Bilder)' : ' (kompakt mit assets/-Pfaden)') : '';
       summaryEl.textContent = cnt > 0
-        ? `${cnt} von ${totalSlidesCount} Folie(n) ausgewählt · Format: ${fmtObj.label}`
+        ? `${cnt} von ${totalSlidesCount} Folie(n) ausgewählt · Format: ${fmtObj.label}${extraJsonNote}`
         : 'Mindestens eine Folie zum Exportieren auswählen.';
     };
 
@@ -6166,16 +6280,18 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     });
     filterInp.addEventListener('input', renderTree);
     fmtSel.addEventListener('change', updateSummary);
+    inlineAssetsCb.addEventListener('change', updateSummary);
 
     btnRun.addEventListener('click', async () => {
       if (!selectedKeys.size) return;
       const { filteredSpec, slideIndices } = buildFilteredSpecForSelection(selectedKeys);
       const chosenFmt = fmtSel.value;
+      const inlineAssets = chosenFmt === 'json' && inlineAssetsCb.checked;
       closeExportSelectModal();
-      await exportFormat(chosenFmt, { filteredSpec, slideIndices });
+      await exportFormat(chosenFmt, { filteredSpec, slideIndices, inlineAssets });
     });
 
-    body.append(topBar, treeEl, fmtRow, summaryEl, btnRow);
+    body.append(topBar, treeEl, fmtRow, inlineAssetsRow, summaryEl, btnRow);
     modal.append(head, body);
     modal.addEventListener('click', (e) => e.stopPropagation());
 
