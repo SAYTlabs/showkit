@@ -6,7 +6,7 @@
  */
 
 import { BASE_CSS, THEME_DEFAULTS, applyTheme } from './style.js';
-import { renderNotesMarkdown } from './dom.js';
+import { renderNotesMarkdown, resolveSlideSpeaker } from './dom.js';
 import {
   STAGE_WIDTH,
   STAGE_HEIGHT,
@@ -350,6 +350,11 @@ const EDITOR_CSS = `
   .ed-topic-header.active { border-color: #38bdf8; color: #38bdf8; }
   .ed-topic-header.ed-drop-into { border-color: #38bdf8; background: rgba(56,189,248,0.16); }
   .ed-topic-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ed-topic-speaker {
+    flex: none; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.38); color: #bae6fd;
+    max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .ed-slide-item {
     display: flex; flex-direction: column; gap: 5px; padding: 6px; margin: 4px 0 7px 6px;
     border-radius: 7px; cursor: pointer; font-size: 12px; color: #cbd5e1;
@@ -1385,18 +1390,25 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const getTopic = (ti = curTopic) => spec.topics[ti] || spec.topics[0];
   const getSlide = (ti = curTopic, si = curSlide) => getTopic(ti)?.slides?.[si] || getTopic(0)?.slides?.[0];
   const getTotalSlideCount = () => Math.max(1, (spec.topics || []).reduce((a, t) => a + (t.slides?.length || 0), 0));
-  const getSlideMeta = () => ({
-    topicName: getTopic(curTopic)?.name || `Thema ${curTopic + 1}`,
-    topicIndex: curTopic + 1,
-    topicCount: Math.max(1, (spec.topics || []).length),
-    slideNum: getGlobalSlideIndex(spec, curTopic, curSlide) + 1,
-    totalSlides: getTotalSlideCount(),
-    theme: spec.theme,
-    master: spec.master || null,
-    topics: spec.topics,
-    topicIdx: curTopic,
-    slideIdx: curSlide
-  });
+  const getSlideMeta = () => {
+    const t = getTopic(curTopic);
+    const s = getSlide(curTopic, curSlide);
+    const sp = resolveSlideSpeaker(t, s);
+    return {
+      topicName: t?.name || `Thema ${curTopic + 1}`,
+      topicIndex: curTopic + 1,
+      topicCount: Math.max(1, (spec.topics || []).length),
+      slideNum: getGlobalSlideIndex(spec, curTopic, curSlide) + 1,
+      totalSlides: getTotalSlideCount(),
+      theme: spec.theme,
+      master: spec.master || null,
+      topics: spec.topics,
+      topicIdx: curTopic,
+      slideIdx: curSlide,
+      speaker: sp.speaker,
+      speakerColor: sp.speakerColor
+    };
+  };
 
   // Build root layout
   const root = document.createElement('div');
@@ -2374,10 +2386,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           Object.assign(slide, patch);
           if (patch.menuTitle === undefined && 'menuTitle' in patch) delete slide.menuTitle;
           if (patch.notes === undefined && 'notes' in patch) delete slide.notes;
+          if ((patch.speaker === undefined || patch.speaker === '') && 'speaker' in patch) delete slide.speaker;
+          if ((patch.speakerColor === undefined || patch.speakerColor === '') && 'speakerColor' in patch) delete slide.speakerColor;
+          const sp = resolveSlideSpeaker(getTopic(curTopic), slide);
           canvasCtrl.updateSlideMeta?.({
             title: slide.title,
             centered: !!slide.centered,
-            topics: (patch.title !== undefined || patch.menuTitle !== undefined) ? spec.topics : undefined
+            speaker: sp.speaker,
+            speakerColor: sp.speakerColor,
+            topics: (patch.title !== undefined || patch.menuTitle !== undefined || patch.speaker !== undefined) ? spec.topics : undefined
           });
           setDirty(true);
           refreshOutlinePanel();
@@ -2395,6 +2412,28 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           setDirty(true);
           refreshOutlinePanel();
           if (commit) previewCtrl.refresh();
+        },
+        onUpdateTopicProps: (ti, patch, commit = true) => {
+          const topic = spec.topics[ti];
+          if (!topic || !patch) return;
+          for (const [k, v] of Object.entries(patch)) {
+            if (v === undefined || v === '' || (k === 'durationMin' && !(Number(v) > 0))) {
+              delete topic[k];
+            } else {
+              topic[k] = k === 'durationMin' ? Number(v) : v;
+            }
+          }
+          const sp = resolveSlideSpeaker(getTopic(curTopic), getSlide(curTopic, curSlide));
+          canvasCtrl.updateSlideMeta?.({
+            topicName: ti === curTopic ? topic.name : undefined,
+            speaker: sp.speaker,
+            speakerColor: sp.speakerColor,
+            topics: spec.topics
+          });
+          setDirty(true);
+          refreshOutlinePanel();
+          if (commit) previewCtrl.refresh();
+          else refreshPreviewAndStatus();
         },
         onOpenTemplates: () => openTemplateModal(),
         onOpenNotesDock: () => openAndExpandNotesDock(),

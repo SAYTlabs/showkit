@@ -26,11 +26,13 @@ export const MODULE_KINDS = [
   'kpiCards',
   'chart',
   'table',
+  'balanceSheet',
   'timeline',
   'funnel',
   'panel',
   'grid2',
   'compare',
+  'pillars',
   'pricing',
   'tags',
   'stackRow',
@@ -55,11 +57,13 @@ export const MODULE_SIZES = {
   kpiCards: { w: 420, h: 120 },
   chart: { w: 480, h: 280 },
   table: { w: 520, h: 200 },
+  balanceSheet: { w: 860, h: 370 },
   timeline: { w: 720, h: 190 },
   funnel: { w: 720, h: 320 },
   panel: { w: 440, h: 240 },
   grid2: { w: 840, h: 280 },
   compare: { w: 860, h: 300 },
+  pillars: { w: 880, h: 350 },
   pricing: { w: 880, h: 340 },
   tags: { w: 760, h: 160 },
   stackRow: { w: 640, h: 60 },
@@ -84,11 +88,13 @@ export const MODULE_ICONS = {
   kpiCards: '⊞',
   chart: '◔',
   table: '▦',
+  balanceSheet: '⚖️',
   timeline: '⇢',
   funnel: '▽',
   panel: '▢',
   grid2: '◫',
   compare: '⚖',
+  pillars: '🏛',
   pricing: '💎',
   tags: '✦',
   stackRow: '▬',
@@ -113,11 +119,13 @@ export const MODULE_NAMES = {
   kpiCards: 'KPI-Karten',
   chart: 'Diagramm',
   table: 'Tabelle',
+  balanceSheet: 'Bilanz (Aktiva/Passiva)',
   timeline: 'Timeline',
   funnel: 'Conversion-Funnel',
   panel: 'Panel',
   grid2: '2-Spalten',
   compare: 'Vorher / Nachher',
+  pillars: 'Maßnahmen-Karten',
   pricing: 'Preise & Pakete',
   tags: 'Tech-Stack / Badges',
   stackRow: 'Stapelzeile',
@@ -142,11 +150,13 @@ export const MODULE_COLORS = {
   kpiCards: '#f472b6',
   chart: '#c084fc',
   table: '#2dd4bf',
+  balanceSheet: '#38bdf8',
   timeline: '#38bdf8',
   funnel: '#fb7185',
   panel: '#fbbf24',
   grid2: '#a78bfa',
   compare: '#34d399',
+  pillars: '#34d399',
   pricing: '#c084fc',
   tags: '#22d3ee',
   stackRow: '#38bdf8',
@@ -161,8 +171,8 @@ export const MODULE_COLORS = {
 
 export const MODULE_CATEGORIES = {
   Text: ['heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda'],
-  Data: ['kpiCards', 'chart', 'table', 'timeline', 'funnel', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
-  Layout: ['panel', 'grid2', 'compare', 'pricing', 'tags', 'image', 'video', 'qr']
+  Data: ['kpiCards', 'chart', 'table', 'balanceSheet', 'timeline', 'funnel', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
+  Layout: ['panel', 'grid2', 'compare', 'pillars', 'pricing', 'tags', 'image', 'video', 'qr']
 };
 
 export const CHART_KINDS = [
@@ -715,6 +725,63 @@ const MODULE_DEFAULTS = {
       { label: 'Playwright E2E', sub: 'QA', tone: 'green' },
       { label: 'REST & Webhooks', sub: 'API', tone: 'purple' },
       { label: 'Zero Lock-In', sub: 'JSON', tone: 'amber' }
+    ]
+  },
+  balanceSheet: {
+    title: 'Bilanzanalyse Periode 6',
+    unit: 'Mio. EUR',
+    mode: 'bars',
+    aktivaTitle: 'Aktiva',
+    passivaTitle: 'Passiva',
+    aktiva: [
+      { label: 'Anlagevermögen', value: 42.5, delta: '+18 %', highlight: true, note: 'Werkserweiterung P3', color: '#38bdf8' },
+      { label: 'Vorräte', value: 11.2, delta: '-12 %', highlight: true, note: 'Aktiver Lagerabbau', color: '#60a5fa' },
+      { label: 'Forderungen', value: 9.8, delta: '+4 %', highlight: false, note: '', color: '#818cf8' },
+      { label: 'Liquide Mittel', value: 14.5, delta: '+45 %', highlight: true, note: 'Hoher Free Cashflow', color: '#34d399' }
+    ],
+    passiva: [
+      { label: 'Eigenkapital', value: 46.8, delta: '+24 %', highlight: true, note: 'Gewinnthesaurierung', color: '#34d399' },
+      { label: 'Rückstellungen', value: 7.2, delta: '+3 %', highlight: false, note: '', color: '#fbbf24' },
+      { label: 'Bankverbindlichkeiten', value: 18.0, delta: '-20 %', highlight: true, note: 'Sondertilgung P5', color: '#f87171' },
+      { label: 'Sonstige Verb.', value: 6.0, delta: '-5 %', highlight: false, note: '', color: '#94a3b8' }
+    ],
+    ratios: [
+      { label: 'Bilanzsumme', value: '78,0 Mio. EUR', tone: 'blue' },
+      { label: 'EK-Quote', value: '60,0 %', tone: 'green' },
+      { label: 'Anlagendeckung I', value: '110 %', tone: 'green' }
+    ]
+  },
+  pillars: {
+    title: '3 Maßnahmen zur Steigerung des Aktienkurses',
+    columns: 3,
+    items: [
+      {
+        num: '01',
+        title: 'F&E-Offensive Premium-Linie',
+        badge: 'Hoher Kurshebel',
+        tone: 'blue',
+        summary: 'Technologieführerschaft sichert Preissetzungsmacht und schützt die Bruttomarge im Kernmarkt.',
+        bullets: ['+4 % Technologie-Index je Periode', 'Differenzierung gegen Preiskampf'],
+        metric: 'Erwarteter Effekt: +8 bis +12 % Aktienkurs'
+      },
+      {
+        num: '02',
+        title: 'Automatisierung & Auslastung',
+        badge: 'EBIT-Marge +2,5 pp',
+        tone: 'green',
+        summary: 'Abbau von Überstunden und gezielte Investition in moderne Fertigungslinien senken die Stückkosten.',
+        bullets: ['Stückkosten -9 % ab Periode 7', 'Kapazitätsauslastung stabil bei 94 %'],
+        metric: 'Erwarteter Effekt: +3,2 Mio. EUR EBIT'
+      },
+      {
+        num: '03',
+        title: 'Kontinuierliche Dividendenpolitik',
+        badge: 'Kapitalmarkt-Vertrauen',
+        tone: 'purple',
+        summary: 'Planbare Ausschüttungsquote kombiniert mit Schuldenabbau erhöht die Attraktivität für Investoren.',
+        bullets: ['Ausschüttung von 35 % des Überschusses', 'Eigenkapitalquote bleibt > 55 %'],
+        metric: 'Erwarteter Effekt: Rating AAA stabil'
+      }
     ]
   }
 };
@@ -2136,6 +2203,214 @@ export const SLIDE_TEMPLATES = [
         }
       ]
     })
+  },
+  {
+    id: 'geschaeftsverlauf-5kpi',
+    category: 'data',
+    name: 'Geschäftsverlauf (5 KPIs + Trend)',
+    icon: '📈',
+    description: '5 kompakte Kennzahlen in einer Zeile plus Perioden-Kombi-Chart mit Entscheidungs-Pins',
+    build: () => ({
+      title: 'Geschäftsverlauf: Strategie & 5 Kernkennzahlen',
+      countUp: true,
+      modules: [
+        {
+          type: 'kpiCards',
+          columns: 5,
+          items: [
+            { label: 'Umsatz P6', value: 84.2, dec: 1, unit: 'Mio.', delta: 24.5, deltaUnit: '%' },
+            { label: 'EBIT-Marge', value: 14.8, dec: 1, unit: '%', delta: 3.6, deltaUnit: 'pp' },
+            { label: 'Aktienkurs', value: 248, dec: 0, unit: 'EUR', delta: 42.0, deltaUnit: '%' },
+            { label: 'Marktanteil', value: 28.4, dec: 1, unit: '%', delta: 5.2, deltaUnit: 'pp' },
+            { label: 'F&E-Quote', value: 7.5, dec: 1, unit: '%', delta: 1.5, deltaUnit: 'pp' }
+          ],
+          _editor: { x: 40, y: 68, w: 880, h: 112 }
+        },
+        {
+          type: 'chart',
+          kind: 'combo',
+          cfg: {
+            labels: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'],
+            unitLeft: 'Mio.',
+            unitRight: 'EUR',
+            series: [
+              { name: 'Umsatz', type: 'bar', axis: 'left', color: '#38bdf8', values: [58, 63, 69, 75, 79, 84.2], showVals: true },
+              { name: 'Aktienkurs', type: 'line', axis: 'right', color: '#34d399', values: [175, 184, 198, 214, 232, 248], showVals: true, smooth: true }
+            ],
+            annotations: [
+              { axis: 'x', at: 'P3', label: 'Werk 2 + F&E-Boost', color: '#fbbf24' },
+              { axis: 'x', at: 'P5', label: 'Schuldentilgung', color: '#c084fc' },
+              { axis: 'y', value: 70, label: 'Branchenschnitt Umsatz', color: '#94a3b8' }
+            ]
+          },
+          _editor: { x: 40, y: 192, w: 880, h: 274 }
+        },
+        {
+          type: 'foot',
+          html: 'Qualitätsführerschaft konsequent umgesetzt: Hohe F&E-Investitionen zahlen sich ab Periode 3 aus.',
+          _editor: { x: 40, y: 476, w: 880, h: 38 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'wettbewerb-matrix',
+    category: 'data',
+    name: 'Wettbewerbs-Vergleich & Positionierung',
+    icon: '◎',
+    description: '2x2-Positionierungs-Matrix mit eigenem Highlight-Ring plus Wettbewerbs-Tabelle mit Auto-Badges',
+    build: () => ({
+      title: 'Wettbewerbsanalyse: Positionierung & Vergleich',
+      modules: [
+        {
+          type: 'chart',
+          kind: 'bubble',
+          cfg: {
+            title: 'Marktpositionierung (Preis vs. Technologie)',
+            xLabel: 'Preisniveau (Index)',
+            yLabel: 'Technologie-Index',
+            quadrants: {
+              xMid: 100,
+              yMid: 105,
+              tl: 'Preis-Leistungs-Sieger',
+              tr: 'Premium-Führer',
+              bl: 'Preisführer',
+              br: 'Überteuert'
+            },
+            items: [
+              { label: 'Unser Unternehmen', x: 112, y: 122, size: 28, color: '#38bdf8', highlight: true },
+              { label: 'Wettbewerber B', x: 106, y: 110, size: 24, color: '#c084fc' },
+              { label: 'Wettbewerber C', x: 90, y: 98, size: 22, color: '#fbbf24' },
+              { label: 'Wettbewerber D', x: 84, y: 92, size: 15, color: '#f87171' }
+            ]
+          },
+          _editor: { x: 40, y: 68, w: 460, h: 392 }
+        },
+        {
+          type: 'table',
+          headers: ['Unternehmen', 'Umsatz', 'EBIT', 'Kurs-Delta', 'Status'],
+          rows: [
+            ['Unser Unternehmen', '84,2 Mio.', '14,8 %', '+42 %', '✓ Marktführer'],
+            ['Wettbewerber B', '76,5 Mio.', '11,2 %', '+19 %', '✓ Solide'],
+            ['Wettbewerber C', '68,0 Mio.', '7,4 %', '-4 %', '✗ Preisdruck'],
+            ['Wettbewerber D', '54,1 Mio.', '3,1 %', '-18 %', '✗ Lagerstau']
+          ],
+          highlightRow: 0,
+          autoBadges: true,
+          compact: true,
+          _editor: { x: 516, y: 68, w: 404, h: 256 }
+        },
+        {
+          type: 'callout',
+          variant: 'info',
+          title: 'Auswirkung auf unser Unternehmen',
+          text: 'Aggressive Preissenkungen von C & D schmälerten deren Marge, während wir im Premium-Segment Marktanteile gewannen.',
+          _editor: { x: 516, y: 336, w: 404, h: 124 }
+        },
+        {
+          type: 'foot',
+          html: 'Wettbewerbsvergleich Periode 6 | Quelle: Planspiel-Marktbericht',
+          _editor: { x: 40, y: 474, w: 880, h: 38 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'bilanz-analyse',
+    category: 'data',
+    name: 'Bilanzanalyse (Aktiva / Passiva)',
+    icon: '⚖️',
+    description: 'Proportionale Aktiva/Passiva Bilanz-Waage (oder T-Konto) mit 5 hervorgehobenen Kernpositionen & Kennzahlen',
+    build: () => ({
+      title: 'Bilanzanalyse: 5 Kernpositionen im Fokus',
+      modules: [
+        {
+          type: 'balanceSheet',
+          title: 'Bilanz Periode 6 (Aktiva vs. Passiva)',
+          unit: 'Mio. EUR',
+          mode: 'bars',
+          aktivaTitle: 'Aktiva',
+          passivaTitle: 'Passiva',
+          aktiva: [
+            { label: 'Anlagevermögen', value: 42.5, delta: '+18 %', highlight: true, note: 'Werkserweiterung P3', color: '#38bdf8' },
+            { label: 'Vorräte', value: 11.2, delta: '-12 %', highlight: true, note: 'Lagerabbau P4-P6', color: '#60a5fa' },
+            { label: 'Forderungen', value: 9.8, delta: '+4 %', highlight: false, note: '', color: '#818cf8' },
+            { label: 'Liquide Mittel', value: 14.5, delta: '+45 %', highlight: true, note: 'Starker Free Cashflow', color: '#34d399' }
+          ],
+          passiva: [
+            { label: 'Eigenkapital', value: 46.8, delta: '+24 %', highlight: true, note: 'Thesaurierte Gewinne', color: '#34d399' },
+            { label: 'Rückstellungen', value: 7.2, delta: '+3 %', highlight: false, note: '', color: '#fbbf24' },
+            { label: 'Bankverbindlichkeiten', value: 18.0, delta: '-20 %', highlight: true, note: 'Tilgung P5 reduziert Zinsen', color: '#f87171' },
+            { label: 'Sonstige Verb.', value: 6.0, delta: '-5 %', highlight: false, note: '', color: '#94a3b8' }
+          ],
+          ratios: [
+            { label: 'Bilanzsumme', value: '78,0 Mio. EUR', tone: 'blue' },
+            { label: 'EK-Quote', value: '60,0 %', tone: 'green' },
+            { label: 'Anlagendeckung I', value: '110 %', tone: 'green' },
+            { label: 'Liquidität 1. Grades', value: '60,4 %', tone: 'blue' }
+          ],
+          _editor: { x: 40, y: 68, w: 880, h: 392 }
+        },
+        {
+          type: 'foot',
+          html: '★ 5 analysierte Kernpositionen: Anlagevermögen, Vorräte, Liquide Mittel, Eigenkapital & Bankverbindlichkeiten.',
+          _editor: { x: 40, y: 474, w: 880, h: 38 }
+        }
+      ]
+    })
+  },
+  {
+    id: 'massnahmen-3',
+    category: 'strategy',
+    name: '3 Maßnahmen / Ausblick',
+    icon: '🏛',
+    description: '3 ausführliche strategische Maßnahmen-Karten mit Impact-Badge, Begründung und erwartetem Effekt',
+    build: () => ({
+      title: 'Ausblick: 3 Maßnahmen zur Steigerung des Aktienkurses',
+      modules: [
+        {
+          type: 'pillars',
+          columns: 3,
+          items: [
+            {
+              num: '01',
+              title: 'F&E-Offensive Premium-Linie',
+              badge: 'Hoher Kurshebel',
+              tone: 'blue',
+              summary: 'Ausbau der Technologieführerschaft sichert höhere Zahlungsbereitschaft und stabile Bruttomargen.',
+              bullets: ['+4 % Technologie-Index je Periode', 'Schutz vor Preiskampf im Massenmarkt'],
+              metric: 'Effekt: +8 bis +12 % Aktienkurs'
+            },
+            {
+              num: '02',
+              title: 'Fertigung automatisieren',
+              badge: 'EBIT +2,5 pp',
+              tone: 'green',
+              summary: 'Ersatz veralteter Anlagen senkt Stückkosten und eliminiert teure Überstundenzuschläge dauerhaft.',
+              bullets: ['Stückkosten -9 % ab nächster Periode', 'Optimale Auslastung von 94 %'],
+              metric: 'Effekt: +3,2 Mio. EUR EBIT p.a.'
+            },
+            {
+              num: '03',
+              title: 'Dividende & Schuldenabbau',
+              badge: 'Investoren-Vertrauen',
+              tone: 'purple',
+              summary: 'Verlässliche Ausschüttungsquote und weitere Tilgung steigern Attraktivität am Kapitalmarkt.',
+              bullets: ['35 % Ausschüttung aus Free Cashflow', 'EK-Quote bleibt stabil über 55 %'],
+              metric: 'Effekt: Rating AAA & niedrigere Zinsen'
+            }
+          ],
+          _editor: { x: 40, y: 68, w: 880, h: 334 }
+        },
+        {
+          type: 'callout',
+          variant: 'tip',
+          title: 'Umsetzungs-Fazit',
+          text: 'Alle drei Maßnahmen sind vollständig aus dem laufenden Cashflow finanzierbar und erhöhen den Unternehmenswert nachhaltig.',
+          _editor: { x: 40, y: 414, w: 880, h: 98 }
+        }
+      ]
+    })
   }
 ];
 
@@ -2358,6 +2633,98 @@ export const DECK_TEMPLATES = [
             cloneTplSlide('blank', 'Überblick', {
               menuTitle: 'Überblick',
               notes: '### Kernaussagen\n- Hauptpunkt 1\n- Hauptpunkt 2'
+            })
+          ]
+        }
+      ]
+    })
+  },
+  {
+    id: 'planspiel',
+    category: 'business',
+    name: 'Unternehmens- & Planspiel-Bericht',
+    icon: '⚖️',
+    badge: '7 Folien',
+    description: 'Team-Präsentation mit Sprecher-Badges, 5 KPIs & Trend-Pins, 2x2-Wettbewerb, Bilanz-Waage und 3 Ausblick-Maßnahmen.',
+    defaultThemeId: 'midnight',
+    build: (title = 'Unternehmensbericht') => ({
+      brand: `<b>${title}</b> · Team-Präsentation`,
+      menuTitle: 'Bericht',
+      master: {
+        showSlideNumbers: true,
+        slideNumberPos: 'bottom-right',
+        hideOnTitleSlides: true,
+        logoPos: 'top-left',
+        showSpeakerBadge: true,
+        speakerBadgePos: 'top-right',
+        targetDurationMin: 10
+      },
+      topics: [
+        {
+          name: 'Überblick & Team',
+          speaker: 'Tobias',
+          speakerColor: '#38bdf8',
+          durationMin: 1.5,
+          slides: [
+            cloneTplSlide('title', title, {
+              menuTitle: 'Titel',
+              notes: '### Begrüßung\n- Kurze Vorstellung von Unternehmen und Team\n- [⏱ 0,5 Min] Übergang zur Team-Agenda'
+            }),
+            cloneTplSlide('agenda-auto', 'Agenda & Team-Aufteilung', {
+              menuTitle: 'Team-Agenda',
+              notes: '### Team-Aufteilung\n- Jedes Mitglied stellt seinen Abschnitt namentlich vor\n- Zielzeit insgesamt: 10 Minuten'
+            })
+          ]
+        },
+        {
+          name: 'Geschäftsverlauf',
+          speaker: 'Tobias',
+          speakerColor: '#38bdf8',
+          durationMin: 2.5,
+          slides: [
+            cloneTplSlide('geschaeftsverlauf-5kpi', 'Geschäftsverlauf: Strategie & 5 Kennzahlen', {
+              menuTitle: '5 Kennzahlen & Trend',
+              notes: '### Geschäftsverlauf\n- Qualitätsführerschaft konsequent verfolgt\n- 5 Entscheidungen/Kennzahlen im Überblick\n- Übergabe an **Anna** für den Wettbewerbsvergleich'
+            })
+          ]
+        },
+        {
+          name: 'Wettbewerb',
+          speaker: 'Anna',
+          speakerColor: '#34d399',
+          durationMin: 2,
+          slides: [
+            cloneTplSlide('wettbewerb-matrix', 'Wettbewerb: Positionierung & Vergleich', {
+              menuTitle: 'Wettbewerbsanalyse',
+              notes: '### Wettbewerb\n- Was Wettbewerber besser/schlechter machten\n- Auswirkungen auf unseren Marktanteil & Preisdurchsetzung\n- Übergabe an **Max** für die Bilanzanalyse'
+            })
+          ]
+        },
+        {
+          name: 'Bilanzanalyse',
+          speaker: 'Max',
+          speakerColor: '#fbbf24',
+          durationMin: 2,
+          slides: [
+            cloneTplSlide('bilanz-analyse', 'Bilanzanalyse: 5 Positionen im Fokus', {
+              menuTitle: 'Bilanz (5 Positionen)',
+              notes: '### Bilanzanalyse\n- 5 hervorgehobene Bilanzpositionen erläutern\n- Hohe EK-Quote (60 %) und starke Liquidität\n- Übergabe an **Lisa** für den Ausblick'
+            })
+          ]
+        },
+        {
+          name: 'Ausblick & Fazit',
+          speaker: 'Lisa',
+          speakerColor: '#c084fc',
+          durationMin: 2,
+          slides: [
+            cloneTplSlide('massnahmen-3', 'Ausblick: 3 Maßnahmen für den Aktienkurs', {
+              menuTitle: '3 Kurs-Maßnahmen',
+              notes: '### Ausblick\n- Alle 3 Maßnahmen ausführlich begründen und erwarteten Kurseffekt benennen'
+            }),
+            cloneTplSlide('executive-summary', 'Fazit & Diskussion (Q&A)', {
+              menuTitle: 'Fazit & Q&A',
+              notes: '### Abschluss\n- Kernbotschaft zusammenfassen und für Fragen öffnen'
             })
           ]
         }

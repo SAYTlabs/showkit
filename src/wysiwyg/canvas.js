@@ -26,7 +26,7 @@ import {
   computeEqualSpacingSnap
 } from './history.js';
 import { renderModule } from '../modules.js';
-import { renderMasterLayer, renderTopicTagContent, resolveTopicTagMode } from '../dom.js';
+import { renderMasterLayer, renderTopicTagContent, resolveTopicTagMode, resolveSlideSpeaker } from '../dom.js';
 import { THEME_DEFAULTS, applyTheme } from '../style.js';
 import { openChartStudioOverlay } from './chart-overlay.js';
 
@@ -1064,6 +1064,7 @@ const INLINE_EDITABLE_KINDS = new Set([
   'quote',
   'callout',
   'compare',
+  'pillars',
   'pricing',
   'funnel',
   'agenda',
@@ -1674,11 +1675,13 @@ export function createCanvasController(opts = {}) {
     body.appendChild(stage);
     fit.append(header, body);
     sec.appendChild(fit);
-    if (currentMeta.master) {
-      const mLayer = renderMasterLayer(currentMeta.master, {
+    if (currentMeta.master || currentMeta.speaker) {
+      const mLayer = renderMasterLayer(currentMeta.master || {}, {
         slideNum: currentMeta.slideNum || 1,
         totalSlides: currentMeta.totalSlides || 1,
-        isTitleSlide: currentSlideCentered
+        isTitleSlide: currentSlideCentered,
+        speaker: currentMeta.speaker || '',
+        speakerColor: currentMeta.speakerColor || ''
       });
       if (mLayer) sec.appendChild(mLayer);
     }
@@ -2029,8 +2032,8 @@ export function createCanvasController(opts = {}) {
     const stageH = STAGE_HEIGHT * zoom;
     const rawLeft = Math.round((item.fabricObj.left ?? 0) * zoom);
     const rawTop = Math.round((item.fabricObj.top ?? 0) * zoom);
-    const minW = item.kind === 'kpiCards' || item.kind === 'table' || item.kind === 'panel' || item.kind === 'grid2' || item.kind === 'compare'
-      ? 380
+    const minW = item.kind === 'kpiCards' || item.kind === 'table' || item.kind === 'panel' || item.kind === 'grid2' || item.kind === 'compare' || item.kind === 'pillars'
+      ? 400
       : 240;
     const ovW = Math.min(Math.max(minW, Math.round(dims.w * zoom)), Math.max(minW, stageW - 16));
     const ovLeft = Math.max(8, Math.min(Math.max(8, stageW - ovW - 8), rawLeft));
@@ -2856,6 +2859,50 @@ export function createCanvasController(opts = {}) {
             return { ...deepClone(prev), title: t.trim(), sub: rest.join('|').trim() };
           })
       });
+    } else if (item.kind === 'pillars') {
+      multiline = true;
+      const grid = document.createElement('div');
+      grid.className = 'ed-inline-grid';
+      const origItems = Array.isArray(item.cfg.items) ? item.cfg.items : [];
+      const cardReaders = origItems.map((it, idx) => {
+        const box = document.createElement('div');
+        box.style.cssText = 'border:1px solid rgba(148,163,184,0.28); border-radius:8px; padding:6px; display:flex; flex-direction:column; gap:4px;';
+        const rowTop = document.createElement('div');
+        rowTop.style.cssText = 'display:grid; grid-template-columns:1.3fr 1fr; gap:4px;';
+        const tInp = document.createElement('input');
+        tInp.type = 'text';
+        tInp.className = 'ed-inline-input';
+        tInp.placeholder = `Maßnahme ${idx + 1}`;
+        tInp.value = it?.title ?? '';
+        const bInp = document.createElement('input');
+        bInp.type = 'text';
+        bInp.className = 'ed-inline-input';
+        bInp.placeholder = 'Badge / Hebel';
+        bInp.value = it?.badge ?? '';
+        rowTop.append(tInp, bInp);
+        const sTa = document.createElement('textarea');
+        sTa.rows = 2;
+        sTa.className = 'ed-inline-textarea';
+        sTa.placeholder = 'Begründung';
+        sTa.value = it?.summary ?? '';
+        const mInp = document.createElement('input');
+        mInp.type = 'text';
+        mInp.className = 'ed-inline-input';
+        mInp.placeholder = 'Erwarteter Effekt / Kennzahl';
+        mInp.value = it?.metric ?? '';
+        box.append(rowTop, sTa, mInp);
+        grid.appendChild(box);
+        if (!primaryInput) primaryInput = tInp;
+        return () => ({
+          ...deepClone(it || {}),
+          title: tInp.value,
+          badge: bInp.value,
+          summary: sTa.value,
+          metric: mInp.value
+        });
+      });
+      overlay.appendChild(grid);
+      readPatch = () => ({ items: cardReaders.map((r) => r()) });
     } else if (item.kind === 'tags') {
       multiline = false;
       const inp = document.createElement('input');
