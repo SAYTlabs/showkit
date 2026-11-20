@@ -1856,7 +1856,63 @@ svg.chart path.donut-seg:hover {
   font-size: 12px; color: var(--mut);
 }
 
+.mod-video-print-card {
+  display: none;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0b1324 0%, #172554 100%);
+}
+.mod-video-print-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+}
+.mod-video-print-overlay {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: rgba(7, 13, 26, 0.76);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #f8fafc;
+  max-width: 86%;
+  text-align: center;
+}
+.mod-video-play-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--blue, #38bdf8);
+  color: #07101f;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+.mod-video-print-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+  word-break: break-word;
+}
+.showkit-static-export .mod-video-player { display: none !important; }
+.showkit-static-export .mod-video-print-card { display: flex !important; }
+
 @media print {
+  .mod-video-player { display: none !important; }
+  .mod-video-print-card { display: flex !important; }
   .ed-chart-tooltip,
   .ed-param-reset,
   #presBlackout,

@@ -888,6 +888,56 @@ export function createShow(o = {}) {
    * @param {number} r Detail-Index
    * @param {string} [dir]
    */
+  const pauseSlideMedia = (container) => {
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    container.querySelectorAll('video').forEach((v) => {
+      try { if (typeof v.pause === 'function') v.pause(); } catch (_) {}
+    });
+    container.querySelectorAll('iframe[data-video-provider]').forEach((fr) => {
+      try {
+        const prov = fr.dataset?.videoProvider || '';
+        if (prov === 'youtube' && fr.contentWindow?.postMessage) {
+          fr.contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":[]}', '*');
+        } else if (prov === 'vimeo' && fr.contentWindow?.postMessage) {
+          fr.contentWindow.postMessage('{"method":"pause"}', '*');
+        }
+        if (fr.dataset?.autoplay === '1' && fr.dataset?.embedBase && fr.src !== fr.dataset.embedBase) {
+          fr.src = fr.dataset.embedBase;
+        }
+      } catch (_) {}
+    });
+  };
+
+  const activateSlideMedia = (container) => {
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    container.querySelectorAll('video').forEach((v) => {
+      const startSec = Number(v.dataset?.startTime || 0);
+      const applyStart = () => {
+        if (startSec > 0) {
+          try { v.currentTime = startSec; } catch (_) {}
+        }
+        if (v.dataset?.autoplay === '1' && typeof v.play === 'function') {
+          try {
+            const pr = v.play();
+            if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+          } catch (_) {}
+        }
+      };
+      if (startSec > 0 && typeof v.readyState === 'number' && v.readyState < 1 && typeof v.addEventListener === 'function') {
+        v.addEventListener('loadedmetadata', applyStart, { once: true });
+      } else {
+        applyStart();
+      }
+    });
+    container.querySelectorAll('iframe[data-autoplay="1"]').forEach((fr) => {
+      try {
+        if (fr.dataset?.embedAutoplay && fr.src !== fr.dataset.embedAutoplay) {
+          fr.src = fr.dataset.embedAutoplay;
+        }
+      } catch (_) {}
+    });
+  };
+
   function go(t, r, dir, skipBroadcast = false, initialStep = 0) {
     const ti = Math.max(0, Math.min(TOPICS.length - 1, t | 0));
     const tp = TOPICS[ti];
@@ -929,6 +979,7 @@ export function createShow(o = {}) {
       if (typeof old.onCleanup === 'function') {
         try { old.onCleanup(old.sec); } catch (_) {}
       }
+      pauseSlideMedia(old.sec);
       old.sec.classList.remove('active');
       if (old.sec.dataset) old.sec.dataset.transition = effTransition;
       if (effTransition !== 'none') {
@@ -962,6 +1013,7 @@ export function createShow(o = {}) {
       const cleanup = sl.onShow(sl.sec);
       if (typeof cleanup === 'function') sl._cleanup = cleanup;
     }
+    activateSlideMedia(sl.sec);
     updateChrome();
     renderAnnotations();
     if (presModeOpen) renderPresenterMode();
@@ -2071,6 +2123,7 @@ export function createShow(o = {}) {
     if (!mounted) return;
     mounted = false;
     engineActiveMounts = Math.max(0, engineActiveMounts - 1);
+    pauseSlideMedia(rootEl);
 
     if (presTimerId) {
       clearInterval(presTimerId);

@@ -1099,6 +1099,224 @@ registerModule('image', {
   }
 });
 
+/**
+ * Parst eine Video-Quelle (lokale MP4/WebM/MOV, direkte URL oder YouTube/Vimeo/Loom-Link)
+ * in normalisierte Provider-, Embed- und Poster-Metadaten (zero-dependency, browser-safe).
+ */
+export function parseVideoSource(rawSrc, opts = {}) {
+  const src = typeof rawSrc === 'string' ? rawSrc.trim() : '';
+  if (!src) {
+    return { provider: 'empty', id: '', src: '', embedUrl: '', autoplayEmbedUrl: '', posterFallback: '', label: 'Video' };
+  }
+
+  const startSec = Math.max(0, Math.floor(Number(opts.startTime) || 0));
+  const muted = Boolean(opts.muted);
+  const loop = Boolean(opts.loop);
+  const controls = opts.controls !== false;
+
+  // 1) YouTube (watch?v=, youtu.be/, embed/, shorts/)
+  const ytMatch = src.match(/(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/)|youtube-nocookie\.com\/embed\/|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+  if (ytMatch) {
+    const id = ytMatch[1];
+    const buildYt = (auto) => {
+      const q = ['rel=0', 'modestbranding=1', 'enablejsapi=1'];
+      if (startSec > 0) q.push('start=' + startSec);
+      if (!controls) q.push('controls=0');
+      if (muted || auto) q.push('mute=1');
+      if (loop) q.push('loop=1', 'playlist=' + id);
+      if (auto) q.push('autoplay=1');
+      return 'https://www.youtube-nocookie.com/embed/' + id + '?' + q.join('&');
+    };
+    return {
+      provider: 'youtube',
+      id,
+      src,
+      embedUrl: buildYt(false),
+      autoplayEmbedUrl: buildYt(true),
+      posterFallback: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg',
+      label: 'YouTube'
+    };
+  }
+
+  // 2) Vimeo (vimeo.com/<id>, player.vimeo.com/video/<id>)
+  const vimMatch = src.match(/(?:player\.vimeo\.com\/video\/|vimeo\.com\/(?:channels\/[^/]+\/|groups\/[^/]+\/videos\/|video\/)?)(\d{6,12})/i);
+  if (vimMatch) {
+    const id = vimMatch[1];
+    const hash = startSec > 0 ? '#t=' + startSec + 's' : '';
+    const buildVim = (auto) => {
+      const q = ['dnt=1'];
+      if (muted || auto) q.push('muted=1');
+      if (loop) q.push('loop=1');
+      if (!controls) q.push('controls=0');
+      if (auto) q.push('autoplay=1');
+      return 'https://player.vimeo.com/video/' + id + '?' + q.join('&') + hash;
+    };
+    return {
+      provider: 'vimeo',
+      id,
+      src,
+      embedUrl: buildVim(false),
+      autoplayEmbedUrl: buildVim(true),
+      posterFallback: '',
+      label: 'Vimeo'
+    };
+  }
+
+  // 3) Loom (loom.com/share/<id>, loom.com/embed/<id>)
+  const loomMatch = src.match(/loom\.com\/(?:share|embed)\/([a-zA-Z0-9]{16,40})/i);
+  if (loomMatch) {
+    const id = loomMatch[1];
+    const qBase = 'hide_owner=true&hide_share=true' + (startSec > 0 ? '&t=' + startSec : '');
+    return {
+      provider: 'loom',
+      id,
+      src,
+      embedUrl: 'https://www.loom.com/embed/' + id + '?' + qBase,
+      autoplayEmbedUrl: 'https://www.loom.com/embed/' + id + '?' + qBase + '&autoplay=1',
+      posterFallback: '',
+      label: 'Loom'
+    };
+  }
+
+  // 4) Lokale Datei (assets/..., shared-assets/...), data:video/* oder direkte Video-URL
+  const extMatch = src.split('?')[0].split('#')[0].match(/\.([a-z0-9]+)$/i);
+  const label = extMatch ? extMatch[1].toUpperCase() : (src.startsWith('data:video/') ? 'VIDEO' : 'MP4');
+  return {
+    provider: 'html5',
+    id: '',
+    src,
+    embedUrl: '',
+    autoplayEmbedUrl: '',
+    posterFallback: '',
+    label
+  };
+}
+
+registerModule('video', {
+  category: 'Layout',
+  schema: {
+    src: 'string',
+    poster: 'string',
+    caption: 'string',
+    autoplay: 'boolean',
+    loop: 'boolean',
+    muted: 'boolean',
+    controls: 'boolean',
+    startTime: 'number',
+    endTime: 'number',
+    fit: 'string',
+    rounded: 'boolean'
+  },
+  render(spec) {
+    const wrap = el('figure', 'mod-video');
+    wrap.style.cssText = 'margin:0;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:140px;border-radius:' + (spec.rounded === false ? '0' : '10px') + ';overflow:hidden;background:rgba(7,13,26,0.88);border:1px solid var(--line, #22304d);box-sizing:border-box;';
+
+    const mediaBox = el('div', 'mod-video-media');
+    mediaBox.style.cssText = 'position:relative;flex:1;min-height:110px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#020617;';
+
+    const parsed = parseVideoSource(spec.src, spec);
+    const posterUrl = (typeof spec.poster === 'string' && spec.poster.trim())
+      ? spec.poster.trim()
+      : parsed.posterFallback;
+    const startSec = Math.max(0, Number(spec.startTime) || 0);
+    const endSec = Math.max(0, Number(spec.endTime) || 0);
+
+    const playerHost = el('div', 'mod-video-player');
+    playerHost.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
+
+    if (parsed.provider === 'html5') {
+      const vid = el('video', 'mod-video-el');
+      vid.src = parsed.src;
+      vid.controls = spec.controls !== false;
+      vid.loop = Boolean(spec.loop);
+      vid.muted = Boolean(spec.muted || spec.autoplay);
+      vid.playsInline = true;
+      vid.setAttribute('playsinline', '');
+      vid.preload = 'metadata';
+      if (posterUrl) vid.poster = posterUrl;
+      if (spec.autoplay) vid.dataset.autoplay = '1';
+      if (startSec > 0) vid.dataset.startTime = String(startSec);
+      if (endSec > startSec) vid.dataset.endTime = String(endSec);
+      vid.style.cssText = 'width:100%;height:100%;display:block;object-fit:' + (spec.fit === 'cover' ? 'cover' : 'contain') + ';background:#020617;';
+      if (endSec > startSec && typeof vid.addEventListener === 'function') {
+        vid.addEventListener('timeupdate', () => {
+          if (vid.currentTime >= endSec) {
+            if (spec.loop) {
+              vid.currentTime = startSec;
+            } else {
+              vid.pause();
+            }
+          }
+        });
+      }
+      playerHost.appendChild(vid);
+    } else if (parsed.provider === 'youtube' || parsed.provider === 'vimeo' || parsed.provider === 'loom') {
+      const iframe = el('iframe', 'mod-video-iframe');
+      iframe.src = parsed.embedUrl;
+      iframe.title = spec.caption || (parsed.label + ' Video');
+      iframe.setAttribute('frameborder', '0');
+      iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen');
+      iframe.setAttribute('allowfullscreen', '');
+      iframe.setAttribute('loading', 'lazy');
+      iframe.dataset.videoProvider = parsed.provider;
+      iframe.dataset.embedBase = parsed.embedUrl;
+      iframe.dataset.embedAutoplay = parsed.autoplayEmbedUrl;
+      if (spec.autoplay) iframe.dataset.autoplay = '1';
+      iframe.style.cssText = 'width:100%;height:100%;border:0;display:block;background:#020617;';
+      playerHost.appendChild(iframe);
+    } else {
+      const placeholder = el('div', 'mod-video-placeholder');
+      placeholder.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;color:var(--mut, #93a4bf);text-align:center;font-size:13px;';
+      placeholder.innerHTML =
+        '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color:var(--blue, #38bdf8);opacity:0.9"><rect x="2" y="4" width="20" height="16" rx="2.5"/><polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none"/></svg>' +
+        '<span>Video (MP4 / WebM / YouTube / Vimeo / Loom)</span>';
+      playerHost.appendChild(placeholder);
+    }
+    mediaBox.appendChild(playerHost);
+
+    // Print / PDF / PPTX statische Poster-Karte (nur bei @media print oder .showkit-static-export sichtbar)
+    const printCard = el('div', 'mod-video-print-card');
+    if (posterUrl) {
+      const pImg = el('img', 'mod-video-print-poster');
+      pImg.src = posterUrl;
+      pImg.alt = spec.caption || 'Video-Vorschau';
+      printCard.appendChild(pImg);
+    }
+    const overlay = el('div', 'mod-video-print-overlay');
+    const playPill = el('span', 'mod-video-play-pill', '▶ ' + (parsed.label || 'Video'));
+    overlay.appendChild(playPill);
+    const metaLabel = (spec.caption && String(spec.caption).trim())
+      ? String(spec.caption).trim()
+      : (parsed.src ? parsed.src.replace(/^https?:\/\//i, '').slice(0, 56) : 'Video');
+    const metaEl = el('span', 'mod-video-print-title', metaLabel);
+    overlay.appendChild(metaEl);
+    printCard.appendChild(overlay);
+    mediaBox.appendChild(printCard);
+
+    wrap.appendChild(mediaBox);
+
+    if (spec.caption && String(spec.caption).trim()) {
+      const cap = el('figcaption', 'mod-video-caption', String(spec.caption).trim());
+      cap.style.cssText = 'padding:6px 10px;font-size:12px;color:var(--mut, #93a4bf);background:rgba(7,13,26,0.78);border-top:1px solid var(--line, #22304d);text-align:center;';
+      wrap.appendChild(cap);
+    }
+
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'video') {
+    const errs = [];
+    if (spec.src != null && typeof spec.src !== 'string') errs.push(path + ': video.src muss ein String sein');
+    if (spec.poster != null && typeof spec.poster !== 'string') errs.push(path + ': video.poster muss ein String sein');
+    if (spec.startTime != null && (typeof spec.startTime !== 'number' || !Number.isFinite(spec.startTime) || spec.startTime < 0)) {
+      errs.push(path + ': video.startTime muss eine nicht-negative Zahl sein');
+    }
+    if (spec.endTime != null && (typeof spec.endTime !== 'number' || !Number.isFinite(spec.endTime) || spec.endTime < 0)) {
+      errs.push(path + ': video.endTime muss eine nicht-negative Zahl sein');
+    }
+    return errs;
+  }
+});
+
 function escCodeHtml(s) {
   return String(s ?? '')
     .replace(/&/g, '&amp;')
