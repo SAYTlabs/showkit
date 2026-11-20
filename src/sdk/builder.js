@@ -1,8 +1,8 @@
 /**
  * @file src/sdk/builder.js: Ergonomische Fluent-Builder-API (`createDeck`, `TopicBuilder`,
  * `SlideBuilder`, `PanelBuilder`) fuer LLMs, Coding-Agenten & Skripte.
- * Unterstuetzt alle 25 Module, alle 17 Diagrammtypen, alle 6 Linienstile,
- * 9 semantische Layout-Presets, 17 Folienvorlagen sowie Save/HTML/PDF/PNG-Export.
+ * Unterstuetzt alle 28 Module, alle 17 Diagrammtypen, alle 6 Linienstile,
+ * 9 semantische Layout-Presets, 21 Folienvorlagen sowie Save/HTML/PDF/PNG-Export.
  */
 
 import fs from 'node:fs';
@@ -175,7 +175,7 @@ class ModuleContainerBuilder {
     return this;
   }
 
-  /** Tabelle mit Kopfzeile und Datenzeilen. */
+  /** Tabelle mit Kopfzeile und Datenzeilen (inkl. Highlighting & Auto-Badges). */
   table(headers, rows, opts = {}) {
     const mod = {
       type: 'table',
@@ -183,6 +183,39 @@ class ModuleContainerBuilder {
       rows: Array.isArray(rows) ? rows.map((r) => (Array.isArray(r) ? r.slice() : [])) : []
     };
     if (opts.refId) mod.refId = opts.refId;
+    if (opts.highlightRow != null) mod.highlightRow = Number(opts.highlightRow);
+    if (opts.highlightCol != null) mod.highlightCol = Number(opts.highlightCol);
+    if (opts.autoBadges) mod.autoBadges = true;
+    if (opts.compact) mod.compact = true;
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Bilanz-Waage oder klassisches T-Konto (Aktiva / Passiva + Kennzahlen). */
+  balanceSheet(cfg = {}, opts = {}) {
+    const mod = {
+      type: 'balanceSheet',
+      mode: cfg.mode === 'taccount' ? 'taccount' : 'bars',
+      aktiva: structuredClone(Array.isArray(cfg.aktiva) ? cfg.aktiva : []),
+      passiva: structuredClone(Array.isArray(cfg.passiva) ? cfg.passiva : [])
+    };
+    if (cfg.title) mod.title = String(cfg.title);
+    if (cfg.unit) mod.unit = String(cfg.unit);
+    if (cfg.aktivaTitle) mod.aktivaTitle = String(cfg.aktivaTitle);
+    if (cfg.passivaTitle) mod.passivaTitle = String(cfg.passivaTitle);
+    if (Array.isArray(cfg.ratios)) mod.ratios = structuredClone(cfg.ratios);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Strategische Massnahmen- / Saeulen-Karten (2-4 Spalten). */
+  pillars(items, opts = {}) {
+    const mod = {
+      type: 'pillars',
+      items: structuredClone(Array.isArray(items) ? items : [])
+    };
+    if (opts.title) mod.title = String(opts.title);
+    if (opts.columns != null) mod.columns = Math.max(2, Math.min(4, Math.floor(Number(opts.columns) || 3)));
     this._modules.push(applyModCommonOpts(mod, opts));
     return this;
   }
@@ -445,6 +478,14 @@ export class SlideBuilder extends ModuleContainerBuilder {
     this._slide.countUp = Boolean(val);
     return this;
   }
+
+  /** Setzt einen Folien-spezifischen Sprecher-Override (optional mit Farbe). */
+  speaker(name, color) {
+    if (name) this._slide.speaker = String(name);
+    else delete this._slide.speaker;
+    if (color) this._slide.speakerColor = String(color);
+    return this;
+  }
 }
 
 export class TopicBuilder {
@@ -474,6 +515,8 @@ export class TopicBuilder {
     if (opts.centered) slideObj.centered = true;
     if (opts.countUp) slideObj.countUp = true;
     if (opts.transition) slideObj.transition = opts.transition;
+    if (opts.speaker) slideObj.speaker = String(opts.speaker);
+    if (opts.speakerColor) slideObj.speakerColor = String(opts.speakerColor);
     if (typeof opts.notes === 'string') slideObj.notes = opts.notes;
     if (opts.layout) {
       const resolved = resolveLayoutPresetId(opts.layout);
@@ -592,11 +635,25 @@ export class DeckBuilder {
     return this;
   }
 
-  /** Fuegt ein Kapitel / Thema hinzu. */
-  topic(name, fn) {
+  /**
+   * Fuegt ein Kapitel / Thema hinzu.
+   * Akzeptiert: topic(name, fn) oder topic(name, { speaker, speakerColor, durationMin }, fn)
+   */
+  topic(name, optsOrFn, maybeFn) {
+    let opts = {};
+    let fn = null;
+    if (typeof optsOrFn === 'function') {
+      fn = optsOrFn;
+    } else if (optsOrFn && typeof optsOrFn === 'object') {
+      opts = optsOrFn;
+      if (typeof maybeFn === 'function') fn = maybeFn;
+    }
     const topicObj = { name: String(name || `Thema ${this._spec.topics.length + 1}`), slides: [] };
+    if (opts.speaker) topicObj.speaker = String(opts.speaker);
+    if (opts.speakerColor) topicObj.speakerColor = String(opts.speakerColor);
+    if (opts.durationMin != null && Number(opts.durationMin) > 0) topicObj.durationMin = Number(opts.durationMin);
     const tb = new TopicBuilder(topicObj);
-    if (typeof fn === 'function') fn(tb);
+    if (fn) fn(tb);
     this._spec.topics.push(topicObj);
     return this;
   }

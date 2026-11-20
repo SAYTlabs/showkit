@@ -186,8 +186,8 @@ console.log('\n=== 1. parseVideoSource (YouTube, Vimeo, Loom & HTML5) ===\n');
 console.log('\n=== 2. Video-Modul Rendering, Poster-Karte & Engine Slide-Lifecycle ===\n');
 
 {
-  A('video ist als 26. Modul in moduleKinds() & SDK Catalog/Schema registriert',
-    moduleKinds().includes('video') && moduleKinds().length === 26
+  A('video ist in moduleKinds() & SDK Catalog/Schema registriert',
+    moduleKinds().includes('video') && moduleKinds().length >= 26
     && getCatalog().modules.some((m) => m.type === 'video')
     && getJsonSchema().$defs.module.properties.type.enum.includes('video'));
 

@@ -1533,7 +1533,9 @@ export function createCanvasController(opts = {}) {
     master: null,
     topics: null,
     topicIdx: -1,
-    slideIdx: -1
+    slideIdx: -1,
+    speaker: '',
+    speakerColor: ''
   };
   let headerEl = null;
   let nextId = 1;
@@ -3893,7 +3895,9 @@ export function createCanvasController(opts = {}) {
         master: meta.master !== undefined ? meta.master : currentMeta.master,
         topics: meta.topics !== undefined ? meta.topics : currentMeta.topics,
         topicIdx: meta.topicIdx !== undefined ? meta.topicIdx : currentMeta.topicIdx,
-        slideIdx: meta.slideIdx !== undefined ? meta.slideIdx : currentMeta.slideIdx
+        slideIdx: meta.slideIdx !== undefined ? meta.slideIdx : currentMeta.slideIdx,
+        speaker: meta.speaker !== undefined ? meta.speaker : '',
+        speakerColor: meta.speakerColor !== undefined ? meta.speakerColor : ''
       };
     }
     currentSlideTitle = slide?.title || 'Ohne Titel';
@@ -3944,6 +3948,8 @@ export function createCanvasController(opts = {}) {
     if (meta.topics !== undefined) currentMeta.topics = meta.topics;
     if (meta.topicIdx !== undefined) currentMeta.topicIdx = meta.topicIdx;
     if (meta.slideIdx !== undefined) currentMeta.slideIdx = meta.slideIdx;
+    if (meta.speaker !== undefined) currentMeta.speaker = meta.speaker;
+    if (meta.speakerColor !== undefined) currentMeta.speakerColor = meta.speakerColor;
     renderLiveStage();
   }
 

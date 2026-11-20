@@ -6,7 +6,7 @@
 
 import { renderModule, buildAgendaItemsFromTopics } from '../modules.js';
 import { applyTheme } from '../style.js';
-import { renderNotesMarkdown, renderMasterLayer, renderTopicTagContent, resolveTopicTagMode } from '../dom.js';
+import { renderNotesMarkdown, renderMasterLayer, renderTopicTagContent, resolveTopicTagMode, resolveSlideSpeaker } from '../dom.js';
 import { STAGE_WIDTH, STAGE_HEIGHT } from './defaults.js';
 
 const PREVIEW_W = 1280;
@@ -282,7 +282,8 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
   fit.appendChild(h1);
   fit.appendChild(body);
   sec.appendChild(fit);
-  if (spec?.master) {
+  const sp = resolveSlideSpeaker(topic, slide);
+  if (spec?.master || sp.name) {
     let totalSlides = 0;
     let slideNum = 1;
     let pos = 0;
@@ -293,10 +294,12 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
         if (tIdx === topicIdx && sIdx === slideIdx) slideNum = pos;
       });
     });
-    const mLayer = renderMasterLayer(spec.master, {
+    const mLayer = renderMasterLayer(spec?.master || {}, {
       slideNum,
       totalSlides: Math.max(1, totalSlides),
-      isTitleSlide: Boolean(slide.centered)
+      isTitleSlide: Boolean(slide.centered),
+      speaker: sp.name,
+      speakerColor: sp.color
     });
     if (mLayer) sec.appendChild(mLayer);
   }

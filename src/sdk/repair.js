@@ -95,7 +95,23 @@ const MODULE_TYPE_ALIASES = {
   codeblock: 'code',
   snippet: 'code',
   sliders: 'paramControls',
-  params: 'paramControls'
+  params: 'paramControls',
+  bilanz: 'balanceSheet',
+  balance: 'balanceSheet',
+  balancesheet: 'balanceSheet',
+  balance_sheet: 'balanceSheet',
+  taccount: 'balanceSheet',
+  tkonto: 'balanceSheet',
+  aktiva: 'balanceSheet',
+  measures: 'pillars',
+  massnahmen: 'pillars',
+  actioncards: 'pillars',
+  action_cards: 'pillars',
+  actions: 'pillars',
+  grid3: 'pillars',
+  columns3: 'pillars',
+  threecol: 'pillars',
+  saeulen: 'pillars'
 };
 
 const IMPLICIT_CHART_KIND_FROM_TYPE = {

@@ -60,6 +60,7 @@ export type ModuleKind =
   | 'agenda'
   | 'kpiCards'
   | 'table'
+  | 'balanceSheet'
   | 'chart'
   | 'paramControls'
   | 'timeline'
@@ -67,6 +68,7 @@ export type ModuleKind =
   | 'panel'
   | 'grid2'
   | 'compare'
+  | 'pillars'
   | 'pricing'
   | 'tags'
   | 'image'
@@ -128,6 +130,9 @@ export interface MasterConfig {
   slideNumberPos?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
   hideOnTitleSlides?: boolean;
   topicTagMode?: 'subtle' | 'titleOnly' | 'hidden';
+  showSpeakerBadge?: boolean;
+  speakerBadgePos?: 'top-right' | 'top-left' | 'bottom-left' | 'header';
+  targetDurationMin?: number;
 }
 
 export interface KpiItem {
@@ -240,13 +245,40 @@ export interface DeckOptions {
   detailHint?: boolean;
 }
 
+export interface TopicOptions {
+  speaker?: string;
+  speakerColor?: string;
+  durationMin?: number;
+}
+
 export interface SlideOptions {
   layout?: LayoutPreset | 'canvas';
   menuTitle?: string;
   centered?: boolean;
   countUp?: boolean;
+  speaker?: string;
+  speakerColor?: string;
   transition?: SlideTransition;
   notes?: string;
+}
+
+export interface BalanceSheetItem {
+  label: string;
+  value: number;
+  delta?: string;
+  highlight?: boolean;
+  note?: string;
+  color?: string;
+}
+
+export interface PillarItem {
+  num?: string;
+  title: string;
+  badge?: string;
+  tone?: 'blue' | 'green' | 'purple' | 'amber' | 'red' | 'neutral';
+  summary?: string;
+  bullets?: string[];
+  metric?: string;
 }
 
 export declare class SlideBuilder {
@@ -264,7 +296,9 @@ export declare class SlideBuilder {
   callout(title: string, text: string, opts?: ModuleCommonOptions & { variant?: 'info' | 'success' | 'warning' | 'tip' }): this;
   agenda(opts?: ModuleCommonOptions & { mode?: 'auto' | 'semi' | 'manual'; title?: string; includeSlides?: boolean; items?: Array<{ title: string; sub?: string }> }): this;
   kpiCards(items: KpiItem[], opts?: ModuleCommonOptions & { columns?: number }): this;
-  table(headers: string[], rows: Array<Array<string | number>>, opts?: ModuleCommonOptions & { refId?: string }): this;
+  table(headers: string[], rows: Array<Array<string | number>>, opts?: ModuleCommonOptions & { refId?: string; highlightRow?: number; highlightCol?: number; autoBadges?: boolean; compact?: boolean }): this;
+  balanceSheet(cfg: { title?: string; unit?: string; mode?: 'bars' | 'taccount'; aktivaTitle?: string; passivaTitle?: string; aktiva: BalanceSheetItem[]; passiva: BalanceSheetItem[]; ratios?: Array<{ label: string; value: string; tone?: string }> }, opts?: ModuleCommonOptions): this;
+  pillars(items: PillarItem[], opts?: ModuleCommonOptions & { title?: string; columns?: 2 | 3 | 4 }): this;
   chart(kind: ChartKind, cfg: Record<string, unknown>, opts?: ModuleCommonOptions & { legend?: Array<{ label: string; color: string }> }): this;
   barChart(cfg: Record<string, unknown>, opts?: ModuleCommonOptions): this;
   hbarsChart(cfg: Record<string, unknown>, opts?: ModuleCommonOptions): this;
@@ -307,6 +341,7 @@ export declare class SlideBuilder {
   transition(id: SlideTransition): this;
   centered(val?: boolean): this;
   countUp(val?: boolean): this;
+  speaker(name: string, color?: string): this;
 }
 
 export declare class TopicBuilder {
@@ -324,6 +359,7 @@ export declare class DeckBuilder {
   transition(id: SlideTransition): this;
   master(cfg: MasterConfig): this;
   topic(name: string, fn: (t: TopicBuilder) => void): this;
+  topic(name: string, opts: TopicOptions, fn?: (t: TopicBuilder) => void): this;
   importTopic(ref: string, overrides?: Record<string, unknown>): this;
   build(opts?: { mode?: 'repair' | 'strict'; applyAutoFixes?: boolean; baseDir?: string; resolveImports?: boolean }): BuildResult;
   toJSON(pretty?: boolean): string;

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://showkit.dev/schemas/deck-spec.schema.json",
   "title": "ShowKit Deck Spec v2.1",
-  "description": "Deklarative Praesentations-Spezifikation fuer ShowKit (25 Module, 17 Diagramme, 6 Linienstile, 9 semantische Layouts).",
+  "description": "Deklarative Praesentations-Spezifikation fuer ShowKit (28 Module, 17 Diagramme, 6 Linienstile, 9 semantische Layouts, Team-Sprecher-System).",
   "type": "object",
   "required": [
     "topics"
@@ -190,6 +190,22 @@
             "titleOnly",
             "hidden"
           ]
+        },
+        "showSpeakerBadge": {
+          "type": "boolean"
+        },
+        "speakerBadgePos": {
+          "type": "string",
+          "enum": [
+            "top-right",
+            "top-left",
+            "bottom-left",
+            "header"
+          ]
+        },
+        "targetDurationMin": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": true
@@ -208,6 +224,19 @@
           "name": {
             "type": "string",
             "minLength": 1
+          },
+          "speaker": {
+            "type": "string",
+            "description": "Optionaler Sprecher-Name fuer alle Folien dieses Kapitels."
+          },
+          "speakerColor": {
+            "type": "string",
+            "description": "Optionale Akzentfarbe fuer das Sprecher-Badge."
+          },
+          "durationMin": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Optionale Zielzeit in Minuten fuer diesen Abschnitt."
           },
           "slides": {
             "type": "array",
@@ -231,6 +260,13 @@
                 },
                 "countUp": {
                   "type": "boolean"
+                },
+                "speaker": {
+                  "type": "string",
+                  "description": "Optionaler Folien-spezifischer Sprecher-Override."
+                },
+                "speakerColor": {
+                  "type": "string"
                 },
                 "transition": {
                   "type": "string",
@@ -391,7 +427,9 @@
             "agenda",
             "pricing",
             "funnel",
-            "tags"
+            "tags",
+            "balanceSheet",
+            "pillars"
           ]
         },
         "step": {
@@ -460,6 +498,38 @@
         "rows": {
           "type": "array"
         },
+        "highlightRow": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "highlightCol": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "autoBadges": {
+          "type": "boolean"
+        },
+        "compact": {
+          "type": "boolean"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "aktivaTitle": {
+          "type": "string"
+        },
+        "passivaTitle": {
+          "type": "string"
+        },
+        "aktiva": {
+          "type": "array"
+        },
+        "passiva": {
+          "type": "array"
+        },
+        "ratios": {
+          "type": "array"
+        },
         "kind": {
           "$ref": "#/$defs/chartKind"
         },
@@ -524,7 +594,9 @@
           "enum": [
             "auto",
             "semi",
-            "manual"
+            "manual",
+            "bars",
+            "taccount"
           ]
         },
         "includeSlides": {

@@ -111,13 +111,13 @@ function A(name, cond) {
 
 const EXPECTED_13 = [
   'heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda',
-  'kpiCards', 'chart', 'table', 'timeline', 'funnel', 'panel', 'grid2', 'compare', 'pricing', 'tags',
+  'kpiCards', 'chart', 'table', 'balanceSheet', 'timeline', 'funnel', 'panel', 'grid2', 'compare', 'pillars', 'pricing', 'tags',
   'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'video', 'qr', 'paramControls'
 ];
 
 A('def  STAGE_WIDTH=960, STAGE_HEIGHT=540', STAGE_WIDTH === 960 && STAGE_HEIGHT === 540);
-A('def  MODULE_KINDS deckt alle 26 Module ab',
-  MODULE_KINDS.length === 26 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
+A('def  MODULE_KINDS deckt alle 28 Module ab',
+  MODULE_KINDS.length === 28 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
 A('def  MODULE_KINDS entspricht src/modules.js moduleKinds()',
   moduleKinds().every((k) => MODULE_KINDS.includes(k)));
 
@@ -165,10 +165,10 @@ A('def  getDefaultConfig gibt tiefe Klone zurueck',
     return !b.items.includes('Mutiert');
   })());
 
-A('def  MODULE_CATEGORIES enthaelt alle 26 Module ohne Luecke',
+A('def  MODULE_CATEGORIES enthaelt alle 28 Module ohne Luecke',
   (() => {
     const flat = Object.values(MODULE_CATEGORIES).flat();
-    return flat.length === 26 && EXPECTED_13.every((k) => flat.includes(k));
+    return flat.length === 28 && EXPECTED_13.every((k) => flat.includes(k));
   })());
 
 // Alle 12 Chart-Typen
@@ -435,13 +435,14 @@ A('def  MODULE_CATEGORIES enthaelt alle 26 Module ohne Luecke',
   A('prv  renderSlideMiniPreview rendert skalierte 16:9 Live-Miniatur',
     !!miniWrapper && miniWrapper.style.transform === 'scale(0.2000)' && miniSvgCount === 1);
 
-  // Alle 17 SLIDE_TEMPLATES & createSlideFromTemplate
+  // Alle 21 SLIDE_TEMPLATES & createSlideFromTemplate
   const expectedTplIds = [
     'blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture',
     'executive-summary', 'donut-breakdown', 'roadmap-timeline', 'quote-spotlight', 'gauge-health',
-    'agenda-auto', 'problem-solution', 'testimonial-quote', 'pricing-tiers', 'sales-funnel'
+    'agenda-auto', 'problem-solution', 'testimonial-quote', 'pricing-tiers', 'sales-funnel',
+    'geschaeftsverlauf-5kpi', 'wettbewerb-matrix', 'bilanz-analyse', 'massnahmen-3'
   ];
-  let tplValid = SLIDE_TEMPLATES.length === 17 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
+  let tplValid = SLIDE_TEMPLATES.length === 21 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
   let tplRender = true;
   for (const tpl of SLIDE_TEMPLATES) {
     const slide = createSlideFromTemplate(tpl.id);
@@ -464,7 +465,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 26 Module ohne Luecke',
   tplA.modules[0]._editor.x = 999;
   const tplB = createSlideFromTemplate('kpi-dashboard');
   const tplFallback = createSlideFromTemplate('unbekannt');
-  A('tpl  alle 17 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
+  A('tpl  alle 21 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
     tplValid && tplRender && tplB.modules[0]._editor.x !== 999
     && tplFallback.title === createSlideFromTemplate('blank').title);
 
@@ -473,9 +474,9 @@ A('def  MODULE_CATEGORIES enthaelt alle 26 Module ohne Luecke',
     const minY = s.centered ? 120 : 62;
     return (s.modules || []).every((m) => m._editor && m._editor.y >= minY && (m._editor.y + m._editor.h) <= 530);
   });
-  A('tpl  alle 17 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
+  A('tpl  alle 21 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
 
-  const deckTplsOk = DECK_TEMPLATES.length === 6
+  const deckTplsOk = DECK_TEMPLATES.length === 7
     && DECK_THEMES.length === 8
     && DECK_THEMES.some((th) => th.id === 'sayt' && th.theme?.bg === '#ffffff' && th.theme?.txt === '#09090b' && th.theme?.accentInk === '#ffffff')
     && DECK_TEMPLATES.every((dt) => {
@@ -487,7 +488,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 26 Module ohne Luecke',
       }));
       return errs.length === 0 && modsOk && ds.theme?.bg === '#ffffff';
     });
-  A('dtpl alle 6 DECK_TEMPLATES + 8 DECK_THEMES (inkl. SAYT Monochrome) bestehen validateSpec() & Kopfbereich-Pruefung', deckTplsOk);
+  A('dtpl alle 7 DECK_TEMPLATES + 8 DECK_THEMES (inkl. SAYT Monochrome) bestehen validateSpec() & Kopfbereich-Pruefung', deckTplsOk);
 
   // alignModuleBounds & reorderModuleZ
   const baseBounds = { x: 120, y: 90, w: 200, h: 100 };

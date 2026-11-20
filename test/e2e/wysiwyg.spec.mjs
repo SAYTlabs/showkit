@@ -576,10 +576,10 @@ async function main() {
     hasSvg: Boolean(document.querySelector('.ed-live-stage svg.chart')),
     hasPanel: Boolean([...document.querySelectorAll('.ed-live-stage .panel .p-title')].some((h) => h.textContent.includes('Kernaussagen')))
   }));
-  ok('Slide Template Picker (#btn-template) zeigt 17 Vorlagen + eigene Vorlagen & Auto-Save ist standardmaessig aktiv',
+  ok('Slide Template Picker (#btn-template) zeigt 21 Vorlagen + eigene Vorlagen & Auto-Save ist standardmaessig aktiv',
     autoSaveDefaultOn
-    && tplModalInfo.cardCount === 17 && tplModalInfo.thumbCount === 17
-    && tplModalInfo.hasSaveCustomBtn && cardCountAfterCustom === 18
+    && tplModalInfo.cardCount === 21 && tplModalInfo.thumbCount === 21
+    && tplModalInfo.hasSaveCustomBtn && cardCountAfterCustom === 22
     && afterTplInfo.slideCount === slideCountBeforeTpl + 1
     && afterTplInfo.liveTitle === 'Entwicklung & Kernaussagen'
     && afterTplInfo.hasSvg && afterTplInfo.hasPanel,
@@ -1260,8 +1260,8 @@ async function main() {
 
     ok('Startbildschirm (?home=1), Vorlage -> neues Deck mit Auto-Git, Auto-Snapshot, Loeschen & /__git init funktionieren',
       startInitial.isOpen
-      && startInitial.tplCount === 6
-      && startInitial.thumbCount === 6
+      && startInitial.tplCount === 7
+      && startInitial.thumbCount === 7
       && startInitial.themeCount === 8
       && startInitial.autoGitChecked === true
       && startInitial.deckCount >= 1
@@ -3410,6 +3410,149 @@ async function main() {
       }
       await new Promise((r) => blocker.close(() => r()));
     }
+  }
+
+  // 12x. Business-, Planspiel- & Team-Praesentationspaket (Speaker-Badges, Auto-Agenda, balanceSheet, pillars, 2x2-Quadranten, Table-Highlight & Chart-Pins)
+  {
+    const planspielDir = path.join(tmpDir, 'decks', 'e2e-planspiel-bericht');
+    await page.click('#btn-start-screen');
+    await page.waitForSelector('#start-modal.open [data-create-deck-tpl="planspiel"]', { timeout: 8000 });
+    await page.fill('#start-new-title', 'E2E Planspiel Bericht');
+    await page.waitForTimeout(80);
+
+    const createPsPromise = page.waitForResponse(
+      (res) => res.url().includes('/__decks/create') && res.request().method() === 'POST',
+      { timeout: 10000 }
+    );
+    await page.click('#start-modal [data-create-deck-tpl="planspiel"]');
+    const createPsRes = await createPsPromise;
+    await page.waitForTimeout(300);
+
+    // Gliederung links: 7 Folien & 4 Team-Sprecher-Badges
+    await page.click('.ed-tab[data-tab="outline"]');
+    await page.waitForTimeout(120);
+    const outlineInfo = await page.evaluate(() => ({
+      slideCount: document.querySelectorAll('.ed-slide-item').length,
+      speakerBadges: [...document.querySelectorAll('.ed-topic-speaker')].map((el) => el.textContent.trim())
+    }));
+
+    // Folie 2 (Team-Agenda): Auto-Agenda Sprecher-Pills + Master-Speaker-Badge auf Buehne
+    await page.locator('.ed-slide-item').nth(1).click();
+    await page.waitForTimeout(200);
+    const agendaInfo = await page.evaluate(() => ({
+      agendaSpeakers: [...document.querySelectorAll('.ed-live-stage .mod-agenda-speaker')].map((el) => el.textContent.trim()),
+      stageSpeakerBadge: document.querySelector('.ed-live-stage .slide-speaker-badge')?.textContent?.trim() || ''
+    }));
+
+    // Folie 3 (Geschaeftsverlauf): 5 KPIs in 1 Zeile + Combo-Chart mit Entscheidungs-Pins (X) & Benchmark (Y)
+    await page.locator('.ed-slide-item').nth(2).click();
+    await page.waitForTimeout(220);
+    const kpiTrendInfo = await page.evaluate(() => ({
+      kpiCols: document.querySelector('.ed-live-stage .cards')?.dataset?.cols || '',
+      kpiCount: document.querySelectorAll('.ed-live-stage .cards .card').length,
+      annotX: document.querySelectorAll('.ed-live-stage svg.chart .chart-annot-x').length,
+      annotY: document.querySelectorAll('.ed-live-stage svg.chart .chart-annot-y').length,
+      svgText: document.querySelector('.ed-live-stage svg.chart')?.textContent || ''
+    }));
+
+    // Folie 4 (Wettbewerb): 2x2-Quadranten + Highlight-Halo + hervorgehobene Tabelle mit Auto-Badges
+    await page.locator('.ed-slide-item').nth(3).click();
+    await page.waitForTimeout(220);
+    const compInfo = await page.evaluate(() => ({
+      quadLines: document.querySelectorAll('.ed-live-stage svg.chart .chart-quadrant-line').length,
+      quadLabels: document.querySelectorAll('.ed-live-stage svg.chart .chart-quadrant-label').length,
+      haloCount: document.querySelectorAll('.ed-live-stage svg.chart .bubble-highlight-halo').length,
+      hlRows: document.querySelectorAll('.ed-live-stage table.tbl tbody tr.is-hl-row').length,
+      posBadges: document.querySelectorAll('.ed-live-stage table.tbl .tbl-badge-pos').length,
+      negBadges: document.querySelectorAll('.ed-live-stage table.tbl .tbl-badge-neg').length,
+      okBadges: document.querySelectorAll('.ed-live-stage table.tbl .tbl-badge-ok').length,
+      noBadges: document.querySelectorAll('.ed-live-stage table.tbl .tbl-badge-no').length
+    }));
+
+    // Folie 5 (Bilanzanalyse): Waage -> im Inspector auf T-Konto umschalten
+    await page.locator('.ed-slide-item').nth(4).click();
+    await page.waitForTimeout(220);
+    const bsBefore = await page.evaluate(() => ({
+      isBars: Boolean(document.querySelector('.ed-live-stage .mod-balance-bars')),
+      hlCount: document.querySelectorAll('.ed-live-stage .mod-bs-item.is-highlight').length,
+      ratiosText: document.querySelector('.ed-live-stage .mod-bs-ratios')?.textContent || ''
+    }));
+    const bsPt = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const obj = c?.getObjects?.().find((o) => o.type === 'group' && o.selectable !== false);
+      if (!c || !obj) return null;
+      const rect = c.upperCanvasEl.getBoundingClientRect();
+      const z = rect.width / 960;
+      return {
+        x: rect.left + (obj.left + (obj.width * (obj.scaleX || 1)) / 2) * z,
+        y: rect.top + (obj.top + (obj.height * (obj.scaleY || 1)) / 2) * z
+      };
+    });
+    if (bsPt) await page.mouse.click(bsPt.x, bsPt.y);
+    await page.waitForSelector('#inp-bs-mode', { timeout: 5000 });
+    await page.selectOption('#inp-bs-mode', 'taccount');
+    await page.waitForTimeout(180);
+    const bsAfter = await page.evaluate(() => ({
+      isTAccount: Boolean(document.querySelector('.ed-live-stage .mod-balance-taccount')),
+      tHlCount: document.querySelectorAll('.ed-live-stage .mod-bs-t-row.is-highlight').length,
+      hasSum: (document.querySelector('.ed-live-stage .mod-bs-t-foot')?.textContent || '').includes('Bilanzsumme')
+    }));
+
+    // Folie 6 (Ausblick: 3 Massnahmen / pillars): Doppelklick Inline-Editing
+    await page.locator('.ed-slide-item').nth(5).click();
+    await page.waitForTimeout(220);
+    const pillarsPt = await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const obj = c?.getObjects?.().find((o) => o.type === 'group' && o.selectable !== false);
+      if (!c || !obj) return null;
+      const rect = c.upperCanvasEl.getBoundingClientRect();
+      const z = rect.width / 960;
+      return {
+        x: rect.left + (obj.left + (obj.width * (obj.scaleX || 1)) / 2) * z,
+        y: rect.top + (obj.top + (obj.height * (obj.scaleY || 1)) / 2) * z
+      };
+    });
+    let pillarsInlineEdited = false;
+    if (pillarsPt) {
+      await page.mouse.dblclick(pillarsPt.x, pillarsPt.y);
+      await page.waitForSelector('.ed-inline-edit-overlay[data-kind="pillars"]', { timeout: 5000 });
+      await page.fill('.ed-inline-edit-overlay[data-kind="pillars"] input.ed-inline-input >> nth=0', 'F&E-Turbo 2027');
+      await page.click('.ed-inline-edit-overlay[data-kind="pillars"] .ed-inline-actions .ed-float-btn >> nth=0');
+      await page.waitForTimeout(180);
+      pillarsInlineEdited = await page.evaluate(() =>
+        (document.querySelector('.ed-live-stage .mod-pillars')?.textContent || '').includes('F&E-Turbo 2027')
+      );
+    }
+
+    // Aufraeumen: Planspiel-Testdeck wieder loeschen
+    await page.click('#btn-start-screen');
+    await page.waitForSelector('#start-modal.open .ed-start-deck-grid .ed-start-card.active button.danger', { timeout: 8000 });
+    await page.click('#start-modal .ed-start-deck-grid .ed-start-card.active button.danger');
+    await page.waitForTimeout(80);
+    const delPsPromise = page.waitForResponse(
+      (res) => res.url().includes('/__decks/delete') && res.request().method() === 'POST',
+      { timeout: 8000 }
+    );
+    await page.click('#start-modal .ed-start-deck-grid .ed-start-card.active button.danger');
+    await delPsPromise;
+    await page.waitForTimeout(150);
+    await page.click('#start-modal-close');
+    await page.waitForTimeout(100);
+
+    ok('12x: Planspiel-Deckvorlage, Speaker-Badges & Auto-Agenda, balanceSheet (Waage/T-Konto), pillars Inline-Edit, 2x2-Quadranten, Table-Highlight & Chart-Pins',
+      createPsRes.status() === 200
+      && outlineInfo.slideCount === 7
+      && outlineInfo.speakerBadges.includes('Tobias') && outlineInfo.speakerBadges.includes('Lisa')
+      && agendaInfo.agendaSpeakers.length >= 4 && agendaInfo.stageSpeakerBadge.includes('Tobias')
+      && kpiTrendInfo.kpiCols === '5' && kpiTrendInfo.kpiCount === 5
+      && kpiTrendInfo.annotX >= 2 && kpiTrendInfo.annotY >= 1 && kpiTrendInfo.svgText.includes('Werk 2')
+      && compInfo.quadLines === 2 && compInfo.quadLabels === 4 && compInfo.haloCount === 1
+      && compInfo.hlRows === 1 && compInfo.posBadges >= 1 && compInfo.negBadges >= 1 && compInfo.okBadges >= 1 && compInfo.noBadges >= 1
+      && bsBefore.isBars && bsBefore.hlCount === 5 && bsBefore.ratiosText.includes('60,0 %')
+      && bsAfter.isTAccount && bsAfter.tHlCount === 5 && bsAfter.hasSum
+      && pillarsInlineEdited
+      && !fs.existsSync(planspielDir),
+      JSON.stringify({ outlineInfo, agendaInfo, kpiTrendInfo, compInfo, bsBefore, bsAfter, pillarsInlineEdited }));
   }
 
   // 14. Abschliessender Fehler-Check

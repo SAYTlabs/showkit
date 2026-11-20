@@ -1405,8 +1405,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       topics: spec.topics,
       topicIdx: curTopic,
       slideIdx: curSlide,
-      speaker: sp.speaker,
-      speakerColor: sp.speakerColor
+      speaker: sp.name,
+      speakerColor: sp.color
     };
   };
 
@@ -2392,8 +2392,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           canvasCtrl.updateSlideMeta?.({
             title: slide.title,
             centered: !!slide.centered,
-            speaker: sp.speaker,
-            speakerColor: sp.speakerColor,
+            speaker: sp.name,
+            speakerColor: sp.color,
             topics: (patch.title !== undefined || patch.menuTitle !== undefined || patch.speaker !== undefined) ? spec.topics : undefined
           });
           setDirty(true);
@@ -2426,8 +2426,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           const sp = resolveSlideSpeaker(getTopic(curTopic), getSlide(curTopic, curSlide));
           canvasCtrl.updateSlideMeta?.({
             topicName: ti === curTopic ? topic.name : undefined,
-            speaker: sp.speaker,
-            speakerColor: sp.speakerColor,
+            speaker: sp.name,
+            speakerColor: sp.color,
             topics: spec.topics
           });
           setDirty(true);

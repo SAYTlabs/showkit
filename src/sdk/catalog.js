@@ -28,7 +28,9 @@ const MODULE_DESCRIPTIONS = {
   callout: 'Hervorgehobene Hinweis-Box (Kernaussage, Tipp, Warnung). Felder: "variant" (info|success|warning|tip), "title", "text".',
   agenda: 'Automatisches, semi-automatisches oder manuelles Inhaltsverzeichnis. Felder: "mode" (auto|semi|manual), "title", "includeSlides", "items".',
   kpiCards: 'Kennzahlen-Karten in einer dynamischen Reihe. Felder: "items" ([{label, value, unit?, delta?, color?, valueText?}]), optional "columns".',
-  table: 'Strukturierte Vergleichs- oder Datentabelle. Felder: "headers" (string[]), "rows" (string[][]).',
+  table: 'Strukturierte Vergleichs- oder Datentabelle mit optionalem Zeilen-/Spalten-Highlight und Auto-Delta-Badges. Felder: "headers" (string[]), "rows" (string[][]), optional "highlightRow", "highlightCol", "autoBadges", "compact".',
+  balanceSheet: 'Aktiva/Passiva Bilanz-Waage oder klassisches T-Konto mit 5 Analyse-Highlights, Bilanzsummen-Pruefung und Kennzahlen-Streifen (EK-Quote). Felder: "mode" (bars|taccount), "unit", "aktiva", "passiva", optional "ratios".',
+  pillars: 'Strategische Massnahmen- / Saeulen-Karten (2-4 Spalten) mit Nummer, Impact-Badge, Begruendung, Argumenten und Wirkung. Felder: "columns" (2-4), "items" ([{num?, title, badge?, tone?, summary?, bullets?, metric?}]).',
   chart: 'Inline-SVG-Diagramm (17 Typen inkl. modularem combo-Baukasten & 6 Linienstilen). Felder: "kind", "cfg", optional "legend".',
   paramControls: 'Interaktive Parameter-Slider auf der Folie fuer Live-Simulationen (verbunden mit xyPlot/Charts). Felder: "title", "params".',
   timeline: 'Roadmap / Zeitstrahl horizontal oder vertikal. Felder: "title", "direction" (horizontal|vertical), "steps" ([{date, title, desc, color?}]).',
@@ -58,6 +60,8 @@ const MODULE_REQUIRED_FIELDS = {
   agenda: ['mode'],
   kpiCards: ['items'],
   table: ['headers', 'rows'],
+  balanceSheet: ['aktiva', 'passiva'],
+  pillars: ['items'],
   chart: ['kind', 'cfg'],
   paramControls: ['params'],
   timeline: ['steps'],
@@ -172,7 +176,7 @@ export function getJsonSchema(opts = {}) {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://showkit.dev/schemas/deck-spec.schema.json',
     title: 'ShowKit Deck Spec v2.1',
-    description: 'Deklarative Praesentations-Spezifikation fuer ShowKit (25 Module, 17 Diagramme, 6 Linienstile, 9 semantische Layouts).',
+    description: 'Deklarative Praesentations-Spezifikation fuer ShowKit (28 Module, 17 Diagramme, 6 Linienstile, 9 semantische Layouts, Team-Sprecher-System).',
     type: 'object',
     required: ['topics'],
     properties: {
@@ -209,7 +213,10 @@ export function getJsonSchema(opts = {}) {
           showSlideNumbers: { type: 'boolean' },
           slideNumberPos: { type: 'string', enum: ['top-left', 'top-right', 'bottom-left', 'bottom-right'] },
           hideOnTitleSlides: { type: 'boolean' },
-          topicTagMode: { type: 'string', enum: ['subtle', 'titleOnly', 'hidden'] }
+          topicTagMode: { type: 'string', enum: ['subtle', 'titleOnly', 'hidden'] },
+          showSpeakerBadge: { type: 'boolean' },
+          speakerBadgePos: { type: 'string', enum: ['top-right', 'top-left', 'bottom-left', 'header'] },
+          targetDurationMin: { type: 'number', minimum: 0 }
         },
         additionalProperties: !strict
       },
@@ -222,6 +229,9 @@ export function getJsonSchema(opts = {}) {
           required: ['name', 'slides'],
           properties: {
             name: { type: 'string', minLength: 1 },
+            speaker: { type: 'string', description: 'Optionaler Sprecher-Name fuer alle Folien dieses Kapitels.' },
+            speakerColor: { type: 'string', description: 'Optionale Akzentfarbe fuer das Sprecher-Badge.' },
+            durationMin: { type: 'number', minimum: 0, description: 'Optionale Zielzeit in Minuten fuer diesen Abschnitt.' },
             slides: {
               type: 'array',
               minItems: 1,
@@ -233,6 +243,8 @@ export function getJsonSchema(opts = {}) {
                   menuTitle: { type: 'string' },
                   centered: { type: 'boolean' },
                   countUp: { type: 'boolean' },
+                  speaker: { type: 'string', description: 'Optionaler Folien-spezifischer Sprecher-Override.' },
+                  speakerColor: { type: 'string' },
                   transition: { type: 'string', enum: allTransitions },
                   layout: { type: 'string', enum: allLayouts },
                   layoutPreset: { type: 'string', enum: LAYOUT_PRESETS.map((l) => l.id) },
@@ -276,6 +288,16 @@ export function getJsonSchema(opts = {}) {
           items: { type: 'array' },
           headers: { type: 'array', items: { type: 'string' } },
           rows: { type: 'array' },
+          highlightRow: { type: 'integer', minimum: 0 },
+          highlightCol: { type: 'integer', minimum: 0 },
+          autoBadges: { type: 'boolean' },
+          compact: { type: 'boolean' },
+          unit: { type: 'string' },
+          aktivaTitle: { type: 'string' },
+          passivaTitle: { type: 'string' },
+          aktiva: { type: 'array' },
+          passiva: { type: 'array' },
+          ratios: { type: 'array' },
           kind: { $ref: '#/$defs/chartKind' },
           cfg: { type: 'object' },
           legend: { type: 'array' },
@@ -299,7 +321,7 @@ export function getJsonSchema(opts = {}) {
           author: { type: 'string' },
           role: { type: 'string' },
           style: { type: 'string' },
-          mode: { type: 'string', enum: ['auto', 'semi', 'manual'] },
+          mode: { type: 'string', enum: ['auto', 'semi', 'manual', 'bars', 'taccount'] },
           includeSlides: { type: 'boolean' },
           leftTitle: { type: 'string' },
           leftItems: { type: 'array', items: { type: 'string' } },
@@ -367,7 +389,7 @@ export function getSystemPrompt(opts = {}) {
       `- Available themes: ${themeList}. Patterns: ${patternList}. Font presets: ${fontList}.`,
       `- Transitions: ${cat.transitions.map((t) => t.id).join(', ')}. Step animations: ${cat.stepAnimations.map((a) => a.id).join(', ')}.`,
       `- Charts (17 kinds): ${chartList}. Line styles: ${lineStyleList}.`,
-      `- Modules (25): ${modList}.`
+      `- Modules (28): ${modList}.`
     ];
     if (!compact) {
       header.push(
@@ -395,7 +417,7 @@ export function getSystemPrompt(opts = {}) {
     `- Themes (8): ${themeList}. Muster (7): ${patternList}. Schrift-Paare (6): ${fontList}.`,
     `- Uebergaenge: ${cat.transitions.map((t) => t.id).join(', ')}. Step-Effekte: ${cat.stepAnimations.map((a) => a.id).join(', ')}.`,
     `- Diagramme (17): ${chartList}. Linienstile (6): ${lineStyleList}.`,
-    `- Module (25): ${modList}.`
+    `- Module (28): ${modList}.`
   ];
   if (!compact) {
     lines.push(
