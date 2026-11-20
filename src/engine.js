@@ -8,7 +8,7 @@
  */
 
 import { BASE_CSS, applyTheme } from './style.js';
-import { renderNotesMarkdown, renderMasterLayer, renderTopicTagContent, resolveTopicTagMode } from './dom.js';
+import { renderNotesMarkdown, renderMasterLayer, renderTopicTagContent, resolveTopicTagMode, resolveSlideSpeaker } from './dom.js';
 
 /* =====================================================================
  * Auto-Fit (v5)
@@ -201,15 +201,21 @@ export function createShow(o = {}) {
    * Legt ein Thema an und liefert das Themen-API.
    * @param {string} name
    */
-  function topic(name) {
-    const t = { name, slides: [] };
+  function topic(name, to = {}) {
+    const t = {
+      name,
+      speaker: typeof to.speaker === 'string' ? to.speaker.trim() : '',
+      speakerColor: typeof to.speakerColor === 'string' ? to.speakerColor.trim() : '',
+      durationMin: typeof to.durationMin === 'number' && Number.isFinite(to.durationMin) && to.durationMin > 0 ? to.durationMin : 0,
+      slides: []
+    };
     TOPICS.push(t);
     return {
       /**
        * Haengt eine Folie ans Thema.
        * @param {string} title
        * @param {(body: HTMLElement) => void} builder
-       * @param {{centered?: boolean, menuTitle?: string, onShow?: (sec: HTMLElement) => void}} [so]
+       * @param {{centered?: boolean, menuTitle?: string, speaker?: string, speakerColor?: string, onShow?: (sec: HTMLElement) => void}} [so]
        */
       slide(title, builder, so = {}) {
         const sl = {
@@ -217,6 +223,8 @@ export function createShow(o = {}) {
           centered: !!so.centered, onShow: so.onShow || null,
           notes: typeof so.notes === 'string' ? so.notes : '',
           transition: typeof so.transition === 'string' && so.transition ? so.transition : '',
+          speaker: typeof so.speaker === 'string' ? so.speaker.trim() : '',
+          speakerColor: typeof so.speakerColor === 'string' ? so.speakerColor.trim() : '',
           onCleanup: typeof so.onCleanup === 'function' ? so.onCleanup : null,
           _cleanup: null,
           built: false, sec: null, fit: null, body: null,
@@ -266,11 +274,14 @@ export function createShow(o = {}) {
           sec.appendChild(hint);
         }
 
-        if (opts.master) {
-          const masterEl = renderMasterLayer(opts.master, {
+        const spInfo = resolveSlideSpeaker(t, sl);
+        if (opts.master || spInfo.name) {
+          const masterEl = renderMasterLayer(opts.master || {}, {
             slideNum: gi + 1,
             totalSlides: totalSlides(),
-            isTitleSlide: Boolean(sl.centered)
+            isTitleSlide: Boolean(sl.centered),
+            speaker: spInfo.name,
+            speakerColor: spInfo.color
           });
           if (masterEl) sec.appendChild(masterEl);
         }
@@ -538,7 +549,10 @@ export function createShow(o = {}) {
     const presPos = document.createElement('span');
     presPos.id = 'presPos';
     presPos.classList.add('pm-pos');
-    pmTitle.appendChild(presPos);
+    const presSpeakerBar = document.createElement('span');
+    presSpeakerBar.id = 'presSpeakerBar';
+    presSpeakerBar.classList.add('pm-speaker-bar');
+    pmTitle.append(presPos, presSpeakerBar);
 
     const pmActs = document.createElement('div');
     pmActs.classList.add('pm-actions');
@@ -582,7 +596,10 @@ export function createShow(o = {}) {
     const presClock = document.createElement('span');
     presClock.id = 'presClock';
     presClock.classList.add('pm-clock');
-    pmClockCard.append(presTimer, presTimerToggle, presTimerReset, presClock);
+    const presPacing = document.createElement('span');
+    presPacing.id = 'presPacing';
+    presPacing.classList.add('pm-pacing');
+    pmClockCard.append(presTimer, presTimerToggle, presTimerReset, presPacing, presClock);
 
     const presNextCard = document.createElement('div');
     presNextCard.id = 'presNextCard';
@@ -727,7 +744,7 @@ export function createShow(o = {}) {
       remoteCloseBtn = remoteModal.querySelector ? remoteModal.querySelector('#remoteCloseBtn') : null;
     }
 
-    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmBlackoutBtn, remoteBtn, pmRemoteBtn, remoteModal, remoteQrWrap, remotePinVal, remoteUrlVal, remotePhonesVal, remoteCloseBtn };
+    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presSpeakerBar, presPacing, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmBlackoutBtn, remoteBtn, pmRemoteBtn, remoteModal, remoteQrWrap, remotePinVal, remoteUrlVal, remotePhonesVal, remoteCloseBtn };
   }
 
   function createEditButton() {
@@ -1164,6 +1181,13 @@ export function createShow(o = {}) {
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   }
 
+  function getTargetDurationSec() {
+    const masterMin = Number(opts.master && opts.master.targetDurationMin) || 0;
+    if (masterMin > 0) return Math.round(masterMin * 60);
+    const topicSumMin = TOPICS.reduce((a, t) => a + (Number(t.durationMin) || 0), 0);
+    return topicSumMin > 0 ? Math.round(topicSumMin * 60) : 0;
+  }
+
   function updatePresenterTimerDom() {
     if (chrome.presTimer) chrome.presTimer.textContent = formatPresTimer(presSeconds);
     if (chrome.presClock) {
@@ -1171,6 +1195,22 @@ export function createShow(o = {}) {
     }
     if (chrome.presTimerToggle) {
       chrome.presTimerToggle.textContent = presTimerRunning ? '\u23F8 Pause' : '\u25B6 Start';
+    }
+    if (chrome.presPacing) {
+      const targetSec = getTargetDurationSec();
+      if (targetSec > 0) {
+        const ratio = presSeconds / targetSec;
+        const targetMinTxt = (targetSec / 60).toFixed(targetSec % 60 === 0 ? 0 : 1).replace('.', ',');
+        const stateCls = ratio > 1 ? 'over' : (ratio >= 0.85 ? 'warn' : 'ok');
+        chrome.presPacing.style.display = 'inline-flex';
+        chrome.presPacing.classList.remove('ok', 'warn', 'over');
+        chrome.presPacing.classList.add(stateCls);
+        chrome.presPacing.textContent = stateCls === 'over'
+          ? ('\u26A0 Ziel ' + targetMinTxt + ' Min \u00FCberschritten')
+          : ('Ziel: ' + targetMinTxt + ' Min');
+      } else {
+        chrome.presPacing.style.display = 'none';
+      }
     }
   }
 
@@ -1221,6 +1261,32 @@ export function createShow(o = {}) {
       let posTxt = 'Thema ' + (curT + 1) + '/' + TOPICS.length + ' \u00B7 Folie ' + (curPos + 1) + '/' + Math.max(total, 1);
       if (maxStep > 0) posTxt += ' \u00B7 Schritt ' + curStep + '/' + maxStep;
       chrome.presPos.textContent = posTxt;
+    }
+    if (chrome.presSpeakerBar) {
+      const curSp = curItem ? resolveSlideSpeaker(TOPICS[curItem.ti], curItem.sl) : { name: '', color: '' };
+      let nextSwitch = null;
+      for (let k = curPos + 1; k < flat.length; k++) {
+        const spK = resolveSlideSpeaker(TOPICS[flat[k].ti], flat[k].sl);
+        if (spK.name && spK.name !== curSp.name) {
+          nextSwitch = { name: spK.name, slidesAhead: k - curPos };
+          break;
+        }
+      }
+      if (curSp.name || nextSwitch) {
+        chrome.presSpeakerBar.style.display = 'inline-flex';
+        chrome.presSpeakerBar.classList.toggle('pm-handoff-soon', Boolean(nextSwitch && nextSwitch.slidesAhead === 1));
+        const parts = [];
+        if (curSp.name) parts.push('\uD83D\uDC64 ' + curSp.name);
+        if (nextSwitch) {
+          parts.push(nextSwitch.slidesAhead === 1
+            ? ('\u26A1 \u00DCbergabe an ' + nextSwitch.name + ' auf n\u00E4chster Folie')
+            : ('\u2192 ' + nextSwitch.name + ' in ' + nextSwitch.slidesAhead + ' Folien'));
+        }
+        chrome.presSpeakerBar.textContent = parts.join(' \u00B7 ');
+      } else {
+        chrome.presSpeakerBar.style.display = 'none';
+        chrome.presSpeakerBar.textContent = '';
+      }
     }
     if (chrome.presCurTitle) {
       chrome.presCurTitle.textContent = curItem

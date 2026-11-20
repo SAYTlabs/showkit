@@ -1330,6 +1330,85 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   border: 1px solid var(--line);
   white-space: nowrap;
 }
+.mod-agenda-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.mod-agenda-speaker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, var(--panel2));
+  border: 1px solid color-mix(in srgb, var(--blue) 45%, var(--line));
+  border-radius: 999px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+.slide-speaker-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--line);
+  color: var(--txt);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  z-index: 4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+.slide-speaker-badge.master-pos-top-right.has-logo-offset { top: 44px; }
+.slide-speaker-badge.master-pos-top-left.has-logo-offset { top: 44px; }
+.slide-speaker-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--blue, #38bdf8);
+  color: var(--accent-ink, #061325);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.pm-speaker-bar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.pm-speaker-bar.pm-handoff-soon {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fde68a;
+}
+.pm-pacing {
+  display: none;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.pm-pacing.ok { background: rgba(52, 211, 153, 0.15); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); }
+.pm-pacing.warn { background: rgba(251, 191, 36, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.45); }
+.pm-pacing.over { background: rgba(248, 113, 113, 0.18); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.55); }
 .mod-agenda-item.is-active .mod-agenda-meta {
   color: var(--blue);
   border-color: color-mix(in srgb, var(--blue) 45%, var(--line));

@@ -232,38 +232,68 @@ export function renderNotesMarkdown(md) {
 
 const MASTER_CORNERS = new Set(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
 
+export function getSpeakerInitials(name) {
+  const cleaned = String(name || '').trim();
+  if (!cleaned) return '';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+export function resolveSlideSpeaker(topic, slide) {
+  const sName = slide && typeof slide.speaker === 'string' && slide.speaker.trim()
+    ? slide.speaker.trim()
+    : (topic && typeof topic.speaker === 'string' && topic.speaker.trim() ? topic.speaker.trim() : '');
+  const sColor = (slide && typeof slide.speakerColor === 'string' && slide.speakerColor.trim())
+    || (topic && typeof topic.speakerColor === 'string' && topic.speakerColor.trim())
+    || '';
+  return { name: sName, color: sColor, initials: getSpeakerInitials(sName) };
+}
+
 /**
- * Rendert die Master-Layout-Ebene (.show-master-layer) fuer Logo, Footer und Foliennummern.
+ * Rendert die Master-Layout-Ebene (.show-master-layer) fuer Logo, Footer, Foliennummern & Speaker-Badge.
  * @param {Object|null|undefined} master
- * @param {{ slideNum?: number, totalSlides?: number, isTitleSlide?: boolean }} [opts]
+ * @param {{ slideNum?: number, totalSlides?: number, isTitleSlide?: boolean, speaker?: string, speakerColor?: string }} [opts]
  * @returns {HTMLElement|null}
  */
 export function renderMasterLayer(master, opts = {}) {
-  if (!master || typeof master !== 'object' || Array.isArray(master)) return null;
-  if (master.hideOnTitleSlides !== false && opts.isTitleSlide) return null;
+  const m = (master && typeof master === 'object' && !Array.isArray(master)) ? master : {};
+  const hideOnTitle = m.hideOnTitleSlides !== false && Boolean(opts.isTitleSlide);
 
-  const hasLogo = typeof master.logoSrc === 'string' && master.logoSrc.trim().length > 0;
-  const hasFooter = typeof master.footerText === 'string' && master.footerText.trim().length > 0;
-  const showNum = master.showSlideNumbers === true;
-  if (!hasLogo && !hasFooter && !showNum) return null;
+  const hasLogo = !hideOnTitle && typeof m.logoSrc === 'string' && m.logoSrc.trim().length > 0;
+  const hasFooter = !hideOnTitle && typeof m.footerText === 'string' && m.footerText.trim().length > 0;
+  const showNum = !hideOnTitle && m.showSlideNumbers === true;
+  const speakerName = typeof opts.speaker === 'string' ? opts.speaker.trim() : '';
+  const showSpeaker = Boolean(speakerName) && m.showSpeakerBadge !== false && (!hideOnTitle || m.showSpeakerOnTitle === true);
+
+  if (!hasLogo && !hasFooter && !showNum && !showSpeaker) return null;
 
   const layer = el('div', 'show-master-layer');
+  const lPos = MASTER_CORNERS.has(m.logoPos) ? m.logoPos : 'top-right';
   if (hasLogo) {
-    const lPos = MASTER_CORNERS.has(master.logoPos) ? master.logoPos : 'top-right';
     const imgWrap = el('div', 'show-master-logo master-pos-' + lPos);
     const img = el('img');
-    img.src = master.logoSrc.trim();
+    img.src = m.logoSrc.trim();
     img.alt = 'Logo';
     imgWrap.appendChild(img);
     layer.appendChild(imgWrap);
   }
+  if (showSpeaker) {
+    const sPos = MASTER_CORNERS.has(m.speakerBadgePos) ? m.speakerBadgePos : 'top-right';
+    const spEl = el('div', 'slide-speaker-badge master-pos-' + sPos + (hasLogo && sPos === lPos ? ' has-logo-offset' : ''));
+    const av = el('span', 'slide-speaker-avatar', getSpeakerInitials(speakerName));
+    if (opts.speakerColor) av.style.background = opts.speakerColor;
+    const nm = el('span', 'slide-speaker-name', speakerName);
+    spEl.append(av, nm);
+    layer.appendChild(spEl);
+  }
   if (hasFooter) {
     const f = el('div', 'show-master-footer');
-    f.textContent = master.footerText.trim();
+    f.textContent = m.footerText.trim();
     layer.appendChild(f);
   }
   if (showNum) {
-    const nPos = MASTER_CORNERS.has(master.slideNumberPos) ? master.slideNumberPos : 'bottom-right';
+    const nPos = MASTER_CORNERS.has(m.slideNumberPos) ? m.slideNumberPos : 'bottom-right';
     const numEl = el('div', 'show-master-num master-pos-' + nPos);
     const cur = Math.max(1, Number(opts.slideNum) || 1);
     const tot = Math.max(cur, Number(opts.totalSlides) || cur);

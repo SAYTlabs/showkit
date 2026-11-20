@@ -1533,11 +1533,18 @@ export function buildAgendaItemsFromTopics(topics, includeSlides = true, existin
       ? (slideTitles.slice(0, 4).join(' \u00B7 ') + (slideTitles.length > 4 ? ` +${slideTitles.length - 4}` : ''))
       : '';
     const prev = prevByTitle.get(title.trim().toLowerCase());
+    const speaker = typeof t?.speaker === 'string' && t.speaker.trim() ? t.speaker.trim() : '';
+    const speakerColor = typeof t?.speakerColor === 'string' && t.speakerColor.trim() ? t.speakerColor.trim() : '';
+    const durationMin = typeof t?.durationMin === 'number' && Number.isFinite(t.durationMin) && t.durationMin > 0 ? t.durationMin : 0;
+    const durStr = durationMin > 0 ? `${String(durationMin).replace('.', ',')} Min` : '';
+    const enrichedAutoMeta = durStr ? `${durStr} \u00B7 ${autoMeta}` : autoMeta;
     const out = {
       title,
-      meta: (prev && typeof prev.meta === 'string' && prev.meta.trim()) ? prev.meta : autoMeta,
+      meta: (prev && typeof prev.meta === 'string' && prev.meta.trim()) ? prev.meta : enrichedAutoMeta,
       detail: (prev && typeof prev.detail === 'string' && prev.detail.trim()) ? prev.detail : autoDetail
     };
+    if (speaker || (prev && prev.speaker)) out.speaker = (prev && prev.speaker) || speaker;
+    if (speakerColor || (prev && prev.speakerColor)) out.speakerColor = (prev && prev.speakerColor) || speakerColor;
     if (prev && prev.hidden) out.hidden = true;
     return out;
   });
@@ -1781,10 +1788,23 @@ registerModule('agenda', {
       }
       li.appendChild(body);
 
-      if (item?.meta) {
-        const metaEl = el('div', 'mod-agenda-meta');
-        metaEl.textContent = String(item.meta);
-        li.appendChild(metaEl);
+      if (item?.speaker || item?.meta) {
+        const rightWrap = el('div', 'mod-agenda-right');
+        if (item?.speaker) {
+          const spPill = el('span', 'mod-agenda-speaker');
+          spPill.textContent = String(item.speaker);
+          if (item.speakerColor) {
+            spPill.style.borderColor = item.speakerColor;
+            spPill.style.color = item.speakerColor;
+          }
+          rightWrap.appendChild(spPill);
+        }
+        if (item?.meta) {
+          const metaEl = el('div', 'mod-agenda-meta');
+          metaEl.textContent = String(item.meta);
+          rightWrap.appendChild(metaEl);
+        }
+        li.appendChild(rightWrap);
       }
       list.appendChild(li);
     });

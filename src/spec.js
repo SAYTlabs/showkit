@@ -83,6 +83,12 @@ export function validateSpec(spec) {
       if (spec.master.slideNumberPos != null && !validPos.has(spec.master.slideNumberPos)) {
         add('master.slideNumberPos', 'ungueltige Position "' + spec.master.slideNumberPos + '"');
       }
+      if (spec.master.speakerBadgePos != null && !validPos.has(spec.master.speakerBadgePos)) {
+        add('master.speakerBadgePos', 'ungueltige Position "' + spec.master.speakerBadgePos + '"');
+      }
+      if (spec.master.targetDurationMin != null && (typeof spec.master.targetDurationMin !== 'number' || !Number.isFinite(spec.master.targetDurationMin) || spec.master.targetDurationMin < 0)) {
+        add('master.targetDurationMin', 'targetDurationMin muss eine nicht-negative Zahl sein');
+      }
       const validTopicTagModes = new Set(['subtle', 'titleOnly', 'hidden']);
       if (spec.master.topicTagMode != null && !validTopicTagModes.has(spec.master.topicTagMode)) {
         add('master.topicTagMode', 'ungueltiger Modus "' + spec.master.topicTagMode + '"');
@@ -216,7 +222,11 @@ export function renderSpec(spec) {
     transition: typeof spec.transition === 'string' && spec.transition ? spec.transition : 'slide'
   });
   spec.topics.forEach((td, ti) => {
-    const t = show.topic(td.name);
+    const t = show.topic(td.name, {
+      speaker: typeof td.speaker === 'string' ? td.speaker : '',
+      speakerColor: typeof td.speakerColor === 'string' ? td.speakerColor : '',
+      durationMin: typeof td.durationMin === 'number' && Number.isFinite(td.durationMin) ? td.durationMin : 0
+    });
     td.slides.forEach((sd, ri) => {
       t.slide(sd.title, (body) => {
         renderSlideBody(sd, body, { topics: spec.topics, topicIdx: ti, slideIdx: ri });
@@ -225,6 +235,8 @@ export function renderSpec(spec) {
         menuTitle: sd.menuTitle || sd.title,
         notes: typeof sd.notes === 'string' ? sd.notes : '',
         transition: typeof sd.transition === 'string' && sd.transition ? sd.transition : '',
+        speaker: typeof sd.speaker === 'string' ? sd.speaker : '',
+        speakerColor: typeof sd.speakerColor === 'string' ? sd.speakerColor : '',
         onShow: sd.countUp ? countUp : null
       });
     });
