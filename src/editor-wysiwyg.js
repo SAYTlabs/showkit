@@ -4271,8 +4271,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
                 body: JSON.stringify({ action: 'init', standalone: true })
               });
               const j = await r.json().catch(() => ({}));
-              if (!r.ok || j.ok === false) {
-                showToast(`Git-Initialisierung fehlgeschlagen: ${j.error || r.status}`, 3500);
+              if (!r.ok || j.ok === false || j.isRepo === false) {
+                showToast(`Git-Initialisierung fehlgeschlagen: ${j.error || (j.isRepo === false ? 'Repository nicht erkannt' : r.status)}`, 3500);
                 initBtn.disabled = false;
                 initBtn.textContent = '⚡ Git-Repository initialisieren & Snapshot erstellen';
                 return;

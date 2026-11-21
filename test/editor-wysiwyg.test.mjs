@@ -678,6 +678,15 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && hoNotes.sheets === 3 && hoNotes.html.includes('<strong>Kernpunkt</strong>') && hoNotes.html.includes('ho-notes-lines')
     && hoGrid4.sheets === 2 && hoGrid4.html.includes('A4 landscape') && hoGrid4.html.includes('ho-grid4')
     && cliArgs.handout === 'notes');
+
+  // Git Unicode NFD/NFC Pfad-Normalisierung (macOS Umlaute) & UI Init-Guard
+  const devSrc = fs.readFileSync(path.join(ROOT, 'bin/showkit-dev.js'), 'utf8');
+  const edMainSrc = fs.readFileSync(path.join(ROOT, 'src/editor-wysiwyg.js'), 'utf8');
+  A('showkit-dev normalisiert Unicode-Pfade (NFC/NFD) fuer Git-Kontext & Editor prueft isRepo nach Init',
+    devSrc.includes("p.normalize('NFC')")
+    && devSrc.includes("core.quotepath=false")
+    && devSrc.includes('if (!nextStatus.isRepo)')
+    && edMainSrc.includes('j.isRepo === false'));
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

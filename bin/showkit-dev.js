@@ -759,8 +759,12 @@ function sendJson(res, statusCode, data) {
   res.end(JSON.stringify(data));
 }
 
+function normPath(p) {
+  return typeof p === 'string' ? p.normalize('NFC') : '';
+}
+
 function runGit(cwd, gitArgs) {
-  return execFileSync('git', gitArgs, {
+  return execFileSync('git', ['-c', 'core.quotepath=false', ...gitArgs], {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe']
@@ -783,7 +787,7 @@ function ensureGitIdentity(repoDir) {
 
 function initDeckGitRepo(targetDir, commitMsg = 'Initiale Präsentation erstellt') {
   const realTarget = fs.realpathSync(targetDir);
-  if (realTarget === fs.realpathSync(ROOT)) {
+  if (normPath(realTarget) === normPath(fs.realpathSync(ROOT))) {
     throw new Error('Framework-Wurzelordner kann nicht neu initialisiert werden');
   }
   const hasOwnGit = fs.existsSync(path.join(realTarget, '.git'));
@@ -817,7 +821,7 @@ function resolveGitContext(targetDir = deckDir) {
   const targetSpecFile = path.join(targetDir, 'deck-spec.json');
   const specExists = fs.existsSync(targetSpecFile);
   const fallbackRel = specExists
-    ? path.relative(ROOT, targetSpecFile).split(path.sep).join('/')
+    ? path.relative(normPath(ROOT), normPath(targetSpecFile)).split(path.sep).join('/')
     : '';
   const safeFallbackRel = fallbackRel && !fallbackRel.startsWith('..') && !path.isAbsolute(fallbackRel)
     ? fallbackRel
@@ -841,13 +845,16 @@ function resolveGitContext(targetDir = deckDir) {
   }
   let realGitRoot = gitRoot;
   try { realGitRoot = fs.realpathSync(gitRoot); } catch (_) {}
-  const isOwnRepo = realGitRoot === realDeckDir;
+  const normDeckDir = normPath(realDeckDir);
+  const normGitRoot = normPath(realGitRoot);
+  const isOwnRepo = normGitRoot === normDeckDir;
+  if (isOwnRepo) realGitRoot = realDeckDir;
 
   let specRelPath = '';
   if (specExists) {
     try {
       const realSpec = fs.realpathSync(targetSpecFile);
-      specRelPath = path.relative(realGitRoot, realSpec).split(path.sep).join('/');
+      specRelPath = path.relative(normGitRoot, normPath(realSpec)).split(path.sep).join('/');
     } catch (_) {
       specRelPath = safeFallbackRel;
     }
@@ -1037,7 +1044,7 @@ async function handleGit(req, res) {
   if (bodyAction === 'init') {
     try {
       const realDeckDir = fs.realpathSync(deckDir);
-      if (realDeckDir === fs.realpathSync(ROOT)) {
+      if (normPath(realDeckDir) === normPath(fs.realpathSync(ROOT))) {
         sendJson(res, 400, { ok: false, error: 'Framework-Wurzelordner kann nicht initialisiert werden' });
         return;
       }
@@ -1048,10 +1055,15 @@ async function handleGit(req, res) {
           : 'Initiale Präsentation erstellt';
         initDeckGitRepo(deckDir, msg);
       }
+      const nextStatus = getGitStatusAndLog(resolveGitContext());
+      if (!nextStatus.isRepo) {
+        sendJson(res, 500, { ok: false, error: 'Git-Repository wurde angelegt, konnte aber nicht erkannt werden' });
+        return;
+      }
       sendJson(res, 200, {
         ok: true,
         initialized: true,
-        ...getGitStatusAndLog(resolveGitContext())
+        ...nextStatus
       });
     } catch (err) {
       sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
@@ -1300,8 +1312,8 @@ function uniqueDeckDir(desiredName) {
 function isInsideDir(targetPath, parentDir) {
   try {
     if (!fs.existsSync(targetPath) || !fs.existsSync(parentDir)) return false;
-    const realTarget = fs.realpathSync(targetPath);
-    const realParent = fs.realpathSync(parentDir);
+    const realTarget = normPath(fs.realpathSync(targetPath));
+    const realParent = normPath(fs.realpathSync(parentDir));
     return realTarget !== realParent && realTarget.startsWith(realParent + path.sep);
   } catch (_) {
     return false;
@@ -1312,7 +1324,7 @@ function resolveAllowedDeckDir(relOrPath) {
   if (typeof relOrPath !== 'string' || !relOrPath.trim()) return null;
   const trimmed = relOrPath.trim().replace(/\\/g, '/');
   let candidate = null;
-  if (trimmed === path.basename(initialDeckDir) && !isInsideDir(initialDeckDir, ROOT)) {
+  if (normPath(trimmed) === normPath(path.basename(initialDeckDir)) && !isInsideDir(initialDeckDir, ROOT)) {
     candidate = initialDeckDir;
   } else if (trimmed.startsWith('decks/')) {
     const sub = trimmed.slice('decks/'.length);
@@ -1324,7 +1336,7 @@ function resolveAllowedDeckDir(relOrPath) {
       let realCand = '';
       try { realCand = fs.realpathSync(trimmed); } catch (_) { return null; }
       if (
-        realCand === fs.realpathSync(initialDeckDir) ||
+        normPath(realCand) === normPath(fs.realpathSync(initialDeckDir)) ||
         isInsideDir(realCand, DECKS_DIR) ||
         isInsideDir(realCand, EXAMPLES_DIR)
       ) {
@@ -1415,7 +1427,7 @@ function inspectDeckDir(dirPath, isExample = false) {
     hasDeckJs: hasJsFile,
     isExample: !!isExample,
     deletable: isInsideDir(dirPath, DECKS_DIR),
-    isActive: realDir === realActive,
+    isActive: normPath(realDir) === normPath(realActive),
     topicCount,
     slideCount,
     mtimeMs,
@@ -1433,7 +1445,7 @@ function listWorkspaceDecks() {
   const items = [];
   const pushDir = (d, isExample) => {
     let real = d;
-    try { real = fs.realpathSync(d); } catch (_) { return; }
+    try { real = normPath(fs.realpathSync(d)); } catch (_) { return; }
     if (seen.has(real)) return;
     const info = inspectDeckDir(d, isExample);
     if (!info) return;
@@ -2048,7 +2060,7 @@ async function handleAssetDelete(req, res) {
   }
   const realBase = fs.realpathSync(resolved.baseDir);
   const realTarget = fs.realpathSync(resolved.candidate);
-  if (!realTarget.startsWith(realBase + path.sep)) {
+  if (!normPath(realTarget).startsWith(normPath(realBase) + path.sep)) {
     sendJson(res, 403, { ok: false, error: 'Pfad ausserhalb des Asset-Ordners' });
     return;
   }
