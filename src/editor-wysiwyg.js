@@ -5552,9 +5552,45 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     textarea.className = 'ed-md-textarea';
     textarea.placeholder = PLACEHOLDERS[activeFormat] || PLACEHOLDERS.auto;
 
+    const llmBar = document.createElement('div');
+    llmBar.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;';
+    const copyPrompt = async (url, label) => {
+      try {
+        const r = await fetch(url);
+        const j = await r.json().catch(() => ({}));
+        const txt = j.prompt || JSON.stringify(j, null, 2);
+        await navigator.clipboard.writeText(txt);
+        showToast(`${label} in Zwischenablage kopiert ✓`);
+      } catch (err) {
+        showToast(`Kopieren fehlgeschlagen: ${err?.message || 'Clipboard nicht verfuegbar'}`, 3000);
+      }
+    };
+    const btnPromptCompact = document.createElement('button');
+    btnPromptCompact.type = 'button';
+    btnPromptCompact.id = 'btn-copy-llm-prompt-compact';
+    btnPromptCompact.className = 'ed-btn ed-btn-sm';
+    btnPromptCompact.textContent = '📋 LLM-Prompt kopieren (kompakt)';
+    btnPromptCompact.addEventListener('click', () => copyPrompt('/__sdk/prompt?format=json&compact=1', 'Kompakter LLM-Prompt'));
+
+    const btnPromptFull = document.createElement('button');
+    btnPromptFull.type = 'button';
+    btnPromptFull.id = 'btn-copy-llm-prompt-full';
+    btnPromptFull.className = 'ed-btn ed-btn-sm';
+    btnPromptFull.textContent = '📋 Vollständigen Prompt kopieren';
+    btnPromptFull.addEventListener('click', () => copyPrompt('/__sdk/prompt?format=json&compact=0', 'Vollständiger LLM-Prompt'));
+
+    const btnPromptSchema = document.createElement('button');
+    btnPromptSchema.type = 'button';
+    btnPromptSchema.id = 'btn-copy-llm-schema';
+    btnPromptSchema.className = 'ed-btn ed-btn-sm';
+    btnPromptSchema.textContent = '📄 JSON-Schema kopieren';
+    btnPromptSchema.addEventListener('click', () => copyPrompt('/__sdk/schema', 'JSON-Schema'));
+
+    llmBar.append(btnPromptCompact, btnPromptFull, btnPromptSchema);
+
     const summaryEl = document.createElement('div');
     summaryEl.id = 'md-import-summary';
-    summaryEl.style.cssText = 'font-size:12px;color:#38bdf8;';
+    summaryEl.style.cssText = 'font-size:12px;color:var(--ui-accent,#38bdf8);';
 
     const btnToSlide = document.createElement('button');
     btnToSlide.type = 'button';

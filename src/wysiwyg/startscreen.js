@@ -517,9 +517,51 @@ export function createStartScreenController({
     decksHead.className = 'ed-start-sec-head';
     decksHead.innerHTML = `
       <span class="ed-start-sec-title">📁 Vorhandene Präsentationen &amp; Beispiele</span>
-      <span class="ed-start-sec-note">Direkt öffnen oder als eigene Kopie unter decks/ speichern</span>
+      <span class="ed-start-sec-note">Direkt öffnen, externen Ordner laden oder als Kopie unter decks/ speichern</span>
     `;
     decksSec.appendChild(decksHead);
+
+    const extBar = document.createElement('div');
+    extBar.className = 'ed-start-create-bar';
+    extBar.style.marginBottom = '10px';
+    extBar.innerHTML = `
+      <div class="ed-start-field" style="flex:1 1 360px">
+        <label class="ed-start-label" for="start-ext-path">Externen Deck-Ordner oder deck-spec.json öffnen</label>
+        <input id="start-ext-path" type="text" class="ed-input" placeholder="/Users/.../MeinProjekt/deck-spec.json" />
+      </div>
+      <button type="button" id="start-ext-open" class="ed-btn">Ordner öffnen</button>
+    `;
+    const extInp = extBar.querySelector('#start-ext-path');
+    const extBtn = extBar.querySelector('#start-ext-open');
+    const openExternalPath = async () => {
+      const val = extInp?.value.trim();
+      if (!val) { showToast('Bitte einen Ordner- oder Dateipfad eingeben'); return; }
+      extBtn.disabled = true;
+      try {
+        const r = await fetch('/__decks/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dirPath: val })
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || j.ok === false || !j.spec) {
+          showToast(`Öffnen fehlgeschlagen: ${j.error || r.status}`, 3500);
+          extBtn.disabled = false;
+          return;
+        }
+        if (typeof onOpenDeck === 'function') onOpenDeck(j);
+        close();
+        showToast(`Externes Deck "${j.deck?.name || 'Deck'}" geladen ✓`);
+      } catch (err) {
+        showToast(`Fehler: ${err.message || 'Unbekannt'}`, 3500);
+        extBtn.disabled = false;
+      }
+    };
+    extBtn?.addEventListener('click', openExternalPath);
+    extInp?.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); openExternalPath(); }
+    });
+    decksSec.appendChild(extBar);
 
     const allDecks = Array.isArray(decksData?.decks) ? decksData.decks : [];
     const filteredDecks = allDecks.filter((d) => {

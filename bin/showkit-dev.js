@@ -42,6 +42,7 @@ import {
 } from '../src/remote.js';
 import { hasSpecImports, resolveSpecImports } from '../src/spec-imports.js';
 import { parseXlsxBuffer, parsePptxBuffer } from '../src/import-ooxml.js';
+import { getSystemPrompt, getJsonSchema } from '../src/sdk/index.js';
 
 function die(msg) {
   console.error('showkit dev: Fehler: ' + msg);
@@ -295,6 +296,7 @@ function setActiveDeck(nextDir) {
 
 try {
   setActiveDeck(deckDir);
+  if (isExternalDeckDir(deckDir)) recordRecentDeck(deckDir);
 } catch (err) {
   die(err.message);
 }
@@ -761,6 +763,53 @@ function sendJson(res, statusCode, data) {
 
 function normPath(p) {
   return typeof p === 'string' ? p.normalize('NFC') : '';
+}
+
+function getRecentDecksFile() {
+  return process.env.SHOWKIT_RECENT_FILE
+    ? path.resolve(process.env.SHOWKIT_RECENT_FILE)
+    : path.join(os.homedir(), '.showkit', 'recent-decks.json');
+}
+
+function loadRecentDecks() {
+  const file = getRecentDecksFile();
+  try {
+    if (!fs.existsSync(file)) return [];
+    const arr = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(arr) ? arr.filter((e) => e && typeof e.path === 'string') : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveRecentDecks(list) {
+  const file = getRecentDecksFile();
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(list.slice(0, 20), null, 2) + '\n', 'utf8');
+  } catch (_) {}
+}
+
+function isExternalDeckDir(dirPath) {
+  return !isInsideDir(dirPath, DECKS_DIR) && !isInsideDir(dirPath, EXAMPLES_DIR);
+}
+
+function recordRecentDeck(dirPath) {
+  if (!dirPath || !isExternalDeckDir(dirPath)) return;
+  let real = '';
+  try { real = normPath(fs.realpathSync(dirPath)); } catch (_) { return; }
+  if (!fs.existsSync(path.join(real, 'deck-spec.json'))) return;
+  const list = loadRecentDecks();
+  const existing = list.find((e) => normPath(e.path) === real);
+  const next = [
+    { path: real, pinned: Boolean(existing?.pinned), lastOpenedMs: Date.now() },
+    ...list.filter((e) => normPath(e.path) !== real)
+  ];
+  next.sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    return (b.lastOpenedMs || 0) - (a.lastOpenedMs || 0);
+  });
+  saveRecentDecks(next);
 }
 
 function runGit(cwd, gitArgs) {
@@ -1338,7 +1387,8 @@ function resolveAllowedDeckDir(relOrPath) {
       if (
         normPath(realCand) === normPath(fs.realpathSync(initialDeckDir)) ||
         isInsideDir(realCand, DECKS_DIR) ||
-        isInsideDir(realCand, EXAMPLES_DIR)
+        isInsideDir(realCand, EXAMPLES_DIR) ||
+        loadRecentDecks().some((e) => normPath(e.path) === normPath(realCand))
       ) {
         candidate = realCand;
       } else {
@@ -1480,8 +1530,28 @@ function listWorkspaceDecks() {
     } catch (_) {}
   }
 
+  const recentList = loadRecentDecks();
+  const recentMap = new Map(recentList.map((e) => [normPath(e.path), e]));
+  recentList.forEach((e) => {
+    if (fs.existsSync(e.path) && fs.existsSync(path.join(e.path, 'deck-spec.json'))) {
+      pushDir(e.path, false);
+    }
+  });
+
+  items.forEach((it) => {
+    const absNorm = normPath(path.isAbsolute(it.relPath) ? it.relPath : '');
+    const extEntry = absNorm ? recentMap.get(absNorm) : null;
+    if (extEntry) {
+      it.isExternal = true;
+      it.pinned = Boolean(extEntry.pinned);
+    } else if (!it.isExample && !String(it.relPath).startsWith('decks/') && !String(it.relPath).startsWith('examples/')) {
+      it.isExternal = true;
+    }
+  });
+
   items.sort((a, b) => {
     if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
     if (a.isExample !== b.isExample) return a.isExample ? 1 : -1;
     return (b.mtimeMs || 0) - (a.mtimeMs || 0);
   });
@@ -1720,6 +1790,64 @@ async function handleDecks(req, res, pathname, urlObj) {
     return;
   }
 
+  if (pathname === '/__decks/register') {
+    let rawInput = String(body.dirPath || body.path || '').trim();
+    if (!rawInput) {
+      sendJson(res, 400, { ok: false, error: 'Pfad zum Deck-Ordner oder zur deck-spec.json erforderlich' });
+      return;
+    }
+    let resolved = path.resolve(rawInput);
+    try {
+      if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+        resolved = path.dirname(resolved);
+      }
+      resolved = fs.realpathSync(resolved);
+    } catch (_) {
+      sendJson(res, 404, { ok: false, error: 'Ordner oder Datei nicht gefunden: ' + rawInput });
+      return;
+    }
+    const targetSpec = path.join(resolved, 'deck-spec.json');
+    if (!fs.existsSync(targetSpec)) {
+      sendJson(res, 400, { ok: false, error: 'Keine deck-spec.json in diesem Ordner gefunden' });
+      return;
+    }
+    try {
+      const spec = JSON.parse(fs.readFileSync(targetSpec, 'utf8'));
+      recordRecentDeck(resolved);
+      setActiveDeck(resolved);
+      sendJson(res, 200, {
+        ok: true,
+        deck: buildActiveDeckMeta(),
+        spec,
+        git: getGitStatusAndLog(resolveGitContext())
+      });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: 'Externes Deck konnte nicht geoeffnet werden: ' + (err && err.message ? err.message : String(err)) });
+    }
+    return;
+  }
+
+  if (pathname === '/__decks/pin') {
+    const rawPath = String(body.path || body.relPath || '').trim();
+    const list = loadRecentDecks();
+    let targetNorm = '';
+    try { targetNorm = normPath(fs.realpathSync(rawPath)); } catch (_) { targetNorm = normPath(rawPath); }
+    const next = list.map((e) => (normPath(e.path) === targetNorm ? { ...e, pinned: body.pinned !== false } : e));
+    saveRecentDecks(next);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  if (pathname === '/__decks/forget') {
+    const rawPath = String(body.path || body.relPath || '').trim();
+    const list = loadRecentDecks();
+    let targetNorm = '';
+    try { targetNorm = normPath(fs.realpathSync(rawPath)); } catch (_) { targetNorm = normPath(rawPath); }
+    saveRecentDecks(list.filter((e) => normPath(e.path) !== targetNorm));
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
   sendJson(res, 404, { ok: false, error: 'Unbekannter Deck-Endpunkt' });
 }
 
@@ -1776,6 +1904,20 @@ const server = http.createServer((req, res) => {
         res.end();
       }
     });
+    return;
+  }
+
+  if (p === '/__sdk/prompt' && req.method === 'GET') {
+    const fmt = u.searchParams.get('format') === 'sdk' ? 'sdk' : 'json';
+    const compact = u.searchParams.get('compact') !== '0';
+    const lang = u.searchParams.get('lang') === 'en' ? 'en' : 'de';
+    sendJson(res, 200, { ok: true, prompt: getSystemPrompt({ format: fmt, compact, language: lang }) });
+    return;
+  }
+
+  if (p === '/__sdk/schema' && req.method === 'GET') {
+    const strict = u.searchParams.get('strict') === '1';
+    sendJson(res, 200, getJsonSchema({ strict }));
     return;
   }
 

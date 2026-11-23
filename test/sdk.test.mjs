@@ -335,15 +335,31 @@ try {
       });
       const expPayload = JSON.parse(rExp.result.content[0].text);
 
-      A('MCP-Server Handshake, 8 Tools, 3 Resources & End-to-End Deck-Erstellung/Add/Lint/Export ueber STDIO',
+      const rGet = await rpc(9, 'tools/call', { name: 'showkit_get_deck', arguments: { filePath: mcpDeckPath } });
+      const getPayload = JSON.parse(rGet.result.content[0].text);
+      const rTheme = await rpc(10, 'tools/call', { name: 'showkit_set_theme', arguments: { filePath: mcpDeckPath, theme: 'sayt', transition: 'fade' } });
+      const themePayload = JSON.parse(rTheme.result.content[0].text);
+      const rTeam = await rpc(11, 'tools/call', { name: 'showkit_set_team', arguments: { filePath: mcpDeckPath, team: [{ name: 'Anna', role: 'CFO' }], assignments: [{ topicIndex: 0, speaker: 'Anna' }] } });
+      const teamPayload = JSON.parse(rTeam.result.content[0].text);
+      const rReorder = await rpc(12, 'tools/call', { name: 'showkit_reorder_slides', arguments: { filePath: mcpDeckPath, fromTopic: 0, fromSlide: 1, toTopic: 0, toSlide: 0 } });
+      const reorderPayload = JSON.parse(rReorder.result.content[0].text);
+      const rDel = await rpc(13, 'tools/call', { name: 'showkit_delete_slide', arguments: { filePath: mcpDeckPath, topicIndex: 0, slideIndex: 1 } });
+      const delPayload = JSON.parse(rDel.result.content[0].text);
+
+      A('MCP-Server Handshake, 14 Tools, 3 Resources & End-to-End Deck-Erstellung/Get/Theme/Team/Reorder/Delete/Lint/Export ueber STDIO',
         rInit.result?.serverInfo?.name === 'showkit-mcp'
-        && rTools.result?.tools?.length === 8
+        && rTools.result?.tools?.length === 14
         && rRes.result?.resources?.length === 3
         && rLlms.result?.contents?.[0]?.text?.includes('ShowKit v2.1')
         && createPayload.ok === true && fs.existsSync(mcpDeckPath)
         && addPayload.ok === true && addPayload.slideIndex === 1
         && lintPayload.ok === true && lintPayload.score >= 95
-        && expPayload.ok === true && fs.existsSync(mcpHtmlOut));
+        && expPayload.ok === true && fs.existsSync(mcpHtmlOut)
+        && getPayload.ok === true && getPayload.slideCount === 2
+        && themePayload.ok === true
+        && teamPayload.ok === true
+        && reorderPayload.ok === true
+        && delPayload.ok === true && delPayload.remainingSlides === 1);
     } finally {
       mcpProc.kill('SIGTERM');
     }

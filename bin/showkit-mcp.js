@@ -142,6 +142,113 @@ export const MCP_TOOLS = [
         title: { type: 'string', description: 'Optional document title.' }
       }
     }
+  },
+  {
+    name: 'showkit_get_deck',
+    description: 'Returns a compact outline of a deck-spec.json (topics, slides, layouts, module types, speakers, notes length) or full details for a single slide.',
+    inputSchema: {
+      type: 'object',
+      required: ['filePath'],
+      properties: {
+        filePath: { type: 'string', description: 'Path to deck-spec.json.' },
+        topicIndex: { type: 'integer', minimum: 0, description: 'Optional topic index for single-slide inspection.' },
+        slideIndex: { type: 'integer', minimum: 0, description: 'Optional slide index for single-slide inspection.' },
+        includeNotes: { type: 'boolean', description: 'Include speaker notes text in outline (default: false).' }
+      }
+    }
+  },
+  {
+    name: 'showkit_delete_slide',
+    description: 'Deletes a slide from deck-spec.json by topicIndex + slideIndex (refuses to delete the last remaining slide) and re-validates.',
+    inputSchema: {
+      type: 'object',
+      required: ['filePath', 'topicIndex', 'slideIndex'],
+      properties: {
+        filePath: { type: 'string' },
+        topicIndex: { type: 'integer', minimum: 0 },
+        slideIndex: { type: 'integer', minimum: 0 },
+        removeEmptyTopic: { type: 'boolean', description: 'Remove topic if it becomes empty (default: true).' }
+      }
+    }
+  },
+  {
+    name: 'showkit_reorder_slides',
+    description: 'Moves a slide (when fromSlide/toSlide are given) or an entire topic within deck-spec.json, then normalizes and saves.',
+    inputSchema: {
+      type: 'object',
+      required: ['filePath', 'fromTopic', 'toTopic'],
+      properties: {
+        filePath: { type: 'string' },
+        fromTopic: { type: 'integer', minimum: 0 },
+        fromSlide: { type: 'integer', minimum: 0 },
+        toTopic: { type: 'integer', minimum: 0 },
+        toSlide: { type: 'integer', minimum: 0 }
+      }
+    }
+  },
+  {
+    name: 'showkit_add_media',
+    description: 'Copies a local image or video file into the deck assets/ (or shared-assets/) folder and optionally inserts an image/video module onto a slide.',
+    inputSchema: {
+      type: 'object',
+      required: ['filePath', 'sourcePath'],
+      properties: {
+        filePath: { type: 'string', description: 'Path to deck-spec.json.' },
+        sourcePath: { type: 'string', description: 'Local path to image (.png/.jpg/.webp/.svg/.gif) or video (.mp4/.webm/.mov).' },
+        scope: { type: 'string', enum: ['deck', 'shared'], description: 'Default: "deck".' },
+        insertOnSlide: {
+          type: 'object',
+          properties: {
+            topicIndex: { type: 'integer', minimum: 0 },
+            slideIndex: { type: 'integer', minimum: 0 },
+            kind: { type: 'string', enum: ['image', 'video'] },
+            caption: { type: 'string' },
+            alt: { type: 'string' },
+            title: { type: 'string' }
+          }
+        }
+      }
+    }
+  },
+  {
+    name: 'showkit_set_theme',
+    description: 'Updates theme, background pattern, fontPreset, transition, or master options on an existing deck-spec.json.',
+    inputSchema: {
+      type: 'object',
+      required: ['filePath'],
+      properties: {
+        filePath: { type: 'string' },
+        theme: { description: 'Theme preset id (e.g. "midnight", "sayt") or custom hex object.' },
+        pattern: { type: 'string' },
+        fontPreset: { type: 'string' },
+        transition: { type: 'string' },
+        master: { type: 'object' }
+      }
+    }
+  },
+  {
+    name: 'showkit_set_team',
+    description: 'Sets the deck team[] roster and/or assigns speaker names to specific topics or slides.',
+    inputSchema: {
+      type: 'object',
+      required: ['filePath'],
+      properties: {
+        filePath: { type: 'string' },
+        team: { type: 'array', items: { type: 'object' } },
+        assignments: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['topicIndex', 'speaker'],
+            properties: {
+              topicIndex: { type: 'integer', minimum: 0 },
+              slideIndex: { type: 'integer', minimum: 0 },
+              speaker: { type: 'string' }
+            }
+          }
+        }
+      }
+    }
   }
 ];
 
@@ -385,6 +492,180 @@ export async function handleToolCall(name, args = {}) {
       } finally {
         try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
       }
+    }
+
+    if (name === 'showkit_get_deck') {
+      const abs = path.resolve(args.filePath);
+      const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
+      if (typeof args.topicIndex === 'number' && typeof args.slideIndex === 'number') {
+        const sl = raw.topics?.[args.topicIndex]?.slides?.[args.slideIndex];
+        if (!sl) return errorResult(`Folie topics[${args.topicIndex}].slides[${args.slideIndex}] existiert nicht.`);
+        return textResult({ ok: true, filePath: abs, topicIndex: args.topicIndex, slideIndex: args.slideIndex, slide: sl });
+      }
+      const topics = (raw.topics || []).map((t, ti) => ({
+        index: ti,
+        name: t.name || `Kapitel ${ti + 1}`,
+        speaker: t.speaker || null,
+        slides: (t.slides || []).map((s, si) => ({
+          index: si,
+          title: s.title || `Folie ${si + 1}`,
+          layout: s.layout || s.layoutPreset || 'flow',
+          speaker: s.speaker || t.speaker || null,
+          moduleCount: Array.isArray(s.modules) ? s.modules.length : 0,
+          moduleTypes: Array.isArray(s.modules) ? s.modules.map((m) => m?.type).filter(Boolean) : [],
+          hasNotes: Boolean(s.notes && String(s.notes).trim()),
+          notesChars: s.notes ? String(s.notes).length : 0,
+          ...(args.includeNotes ? { notes: s.notes || '' } : {})
+        }))
+      }));
+      const slideCount = topics.reduce((a, t) => a + t.slides.length, 0);
+      return textResult({
+        ok: true,
+        filePath: abs,
+        brand: raw.brand || '',
+        theme: raw.theme || 'midnight',
+        transition: raw.transition || 'slide',
+        team: raw.team || [],
+        master: raw.master || null,
+        topicCount: topics.length,
+        slideCount,
+        topics
+      });
+    }
+
+    if (name === 'showkit_delete_slide') {
+      const abs = path.resolve(args.filePath);
+      const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
+      const total = (raw.topics || []).reduce((a, t) => a + (t.slides?.length || 0), 0);
+      if (total <= 1) return errorResult('Letzte verbleibende Folie des Decks kann nicht geloescht werden.');
+      const topic = raw.topics?.[args.topicIndex];
+      if (!topic || !Array.isArray(topic.slides) || !topic.slides[args.slideIndex]) {
+        return errorResult(`Folie topics[${args.topicIndex}].slides[${args.slideIndex}] existiert nicht.`);
+      }
+      topic.slides.splice(args.slideIndex, 1);
+      if (topic.slides.length === 0 && args.removeEmptyTopic !== false && raw.topics.length > 1) {
+        raw.topics.splice(args.topicIndex, 1);
+      }
+      const res = normalizeSpec(raw, { mode: 'repair', applyAutoFixes: true });
+      if (res.ok) fs.writeFileSync(abs, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
+      const remainingSlides = (res.spec.topics || []).reduce((a, t) => a + (t.slides?.length || 0), 0);
+      return textResult({ ok: res.ok, filePath: abs, remainingSlides, score: res.score, errors: res.errors });
+    }
+
+    if (name === 'showkit_reorder_slides') {
+      const abs = path.resolve(args.filePath);
+      const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
+      if (!Array.isArray(raw.topics) || !raw.topics[args.fromTopic]) {
+        return errorResult(`Quell-Thema ${args.fromTopic} existiert nicht.`);
+      }
+      if (typeof args.fromSlide === 'number') {
+        const srcTopic = raw.topics[args.fromTopic];
+        if (!srcTopic.slides?.[args.fromSlide]) return errorResult(`Quell-Folie ${args.fromTopic}:${args.fromSlide} existiert nicht.`);
+        const [moved] = srcTopic.slides.splice(args.fromSlide, 1);
+        const dstTi = Math.max(0, Math.min(raw.topics.length - 1, args.toTopic));
+        const dstTopic = raw.topics[dstTi];
+        if (!Array.isArray(dstTopic.slides)) dstTopic.slides = [];
+        const dstSi = typeof args.toSlide === 'number'
+          ? Math.max(0, Math.min(dstTopic.slides.length, args.toSlide))
+          : dstTopic.slides.length;
+        dstTopic.slides.splice(dstSi, 0, moved);
+      } else {
+        const [movedTopic] = raw.topics.splice(args.fromTopic, 1);
+        const dstTi = Math.max(0, Math.min(raw.topics.length, args.toTopic));
+        raw.topics.splice(dstTi, 0, movedTopic);
+      }
+      const res = normalizeSpec(raw, { mode: 'repair', applyAutoFixes: true });
+      if (res.ok) fs.writeFileSync(abs, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
+      return textResult({ ok: res.ok, filePath: abs, score: res.score, errors: res.errors });
+    }
+
+    if (name === 'showkit_add_media') {
+      const abs = path.resolve(args.filePath);
+      const srcAbs = path.resolve(args.sourcePath);
+      if (!fs.existsSync(srcAbs) || !fs.statSync(srcAbs).isFile()) {
+        return errorResult(`Mediendatei nicht gefunden: ${srcAbs}`);
+      }
+      const ext = path.extname(srcAbs).toLowerCase();
+      const imgExts = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif']);
+      const vidExts = new Set(['.mp4', '.m4v', '.webm', '.mov']);
+      if (!imgExts.has(ext) && !vidExts.has(ext)) {
+        return errorResult(`Nicht unterstuetztes Medienformat: ${ext}`);
+      }
+      const mediaKind = vidExts.has(ext) ? 'video' : 'image';
+      const deckDir = path.dirname(abs);
+      const targetDir = args.scope === 'shared'
+        ? path.join(ROOT_DIR, 'decks', '_shared', 'assets')
+        : path.join(deckDir, 'assets');
+      fs.mkdirSync(targetDir, { recursive: true });
+      const baseSlug = path.basename(srcAbs, ext).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'media';
+      let destName = baseSlug + ext;
+      let n = 2;
+      while (fs.existsSync(path.join(targetDir, destName))) {
+        destName = `${baseSlug}-${n}${ext}`;
+        n += 1;
+      }
+      const destPath = path.join(targetDir, destName);
+      fs.copyFileSync(srcAbs, destPath);
+      const relSrc = (args.scope === 'shared' ? 'shared-assets/' : 'assets/') + destName;
+
+      let inserted = false;
+      if (args.insertOnSlide && typeof args.insertOnSlide === 'object') {
+        const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
+        const ti = Number(args.insertOnSlide.topicIndex) || 0;
+        const si = Number(args.insertOnSlide.slideIndex) || 0;
+        const slide = raw.topics?.[ti]?.slides?.[si];
+        if (!slide) return errorResult(`Ziel-Folie ${ti}:${si} existiert nicht.`);
+        if (!Array.isArray(slide.modules)) slide.modules = [];
+        const modKind = args.insertOnSlide.kind || mediaKind;
+        const mod = modKind === 'video'
+          ? { type: 'video', src: relSrc, title: args.insertOnSlide.title || baseSlug, caption: args.insertOnSlide.caption || '' }
+          : { type: 'image', src: relSrc, alt: args.insertOnSlide.alt || baseSlug, caption: args.insertOnSlide.caption || '' };
+        slide.modules.push(mod);
+        const res = normalizeSpec(raw, { mode: 'repair', applyAutoFixes: true });
+        if (res.ok) fs.writeFileSync(abs, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
+        inserted = true;
+      }
+      return textResult({ ok: true, src: relSrc, destPath, kind: mediaKind, inserted });
+    }
+
+    if (name === 'showkit_set_theme') {
+      const abs = path.resolve(args.filePath);
+      const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
+      if (args.theme !== undefined) raw.theme = args.theme;
+      if (args.pattern || args.fontPreset) {
+        if (!raw.theme || typeof raw.theme === 'string') {
+          raw.theme = { preset: typeof raw.theme === 'string' ? raw.theme : 'midnight' };
+        }
+        if (args.pattern) raw.theme.pattern = args.pattern;
+        if (args.fontPreset) raw.theme.fontPreset = args.fontPreset;
+      }
+      if (args.transition) raw.transition = args.transition;
+      if (args.master && typeof args.master === 'object') {
+        raw.master = { ...(raw.master || {}), ...args.master };
+      }
+      const res = normalizeSpec(raw, { mode: 'repair', applyAutoFixes: true });
+      if (res.ok) fs.writeFileSync(abs, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
+      return textResult({ ok: res.ok, filePath: abs, score: res.score, errors: res.errors, warnings: res.warnings });
+    }
+
+    if (name === 'showkit_set_team') {
+      const abs = path.resolve(args.filePath);
+      const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
+      if (Array.isArray(args.team)) raw.team = args.team;
+      if (Array.isArray(args.assignments)) {
+        args.assignments.forEach((a) => {
+          const t = raw.topics?.[a.topicIndex];
+          if (!t) return;
+          if (typeof a.slideIndex === 'number' && t.slides?.[a.slideIndex]) {
+            t.slides[a.slideIndex].speaker = a.speaker;
+          } else {
+            t.speaker = a.speaker;
+          }
+        });
+      }
+      const res = normalizeSpec(raw, { mode: 'repair', applyAutoFixes: true });
+      if (res.ok) fs.writeFileSync(abs, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
+      return textResult({ ok: res.ok, filePath: abs, score: res.score, errors: res.errors });
     }
 
     return errorResult(`Unbekanntes Tool: ${name}`);
