@@ -549,7 +549,7 @@ export function createStartScreenController({
           extBtn.disabled = false;
           return;
         }
-        if (typeof onOpenDeck === 'function') onOpenDeck(j);
+        if (typeof onDeckActivated === 'function') onDeckActivated(j.spec, j.deck, false);
         close();
         showToast(`Externes Deck "${j.deck?.name || 'Deck'}" geladen ✓`);
       } catch (err) {
@@ -657,6 +657,39 @@ export function createStartScreenController({
           dupBtn.textContent = 'Kopie';
           dupBtn.addEventListener('click', () => duplicateDeck(d, titleInputEl?.value || ''));
           actions.appendChild(dupBtn);
+        }
+
+        if (d.isExternal) {
+          const pinBtn = document.createElement('button');
+          pinBtn.type = 'button';
+          pinBtn.className = 'ed-btn';
+          pinBtn.textContent = d.pinned ? '★' : '☆';
+          pinBtn.title = d.pinned ? 'Lösen' : 'Anheften';
+          pinBtn.addEventListener('click', async () => {
+            await fetch('/__decks/pin', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path: d.relPath, pinned: !d.pinned })
+            }).catch(() => {});
+            await fetchDecks();
+            renderContent();
+          });
+
+          const forgetBtn = document.createElement('button');
+          forgetBtn.type = 'button';
+          forgetBtn.className = 'ed-btn';
+          forgetBtn.textContent = '×';
+          forgetBtn.title = 'Aus Verlaufsliste entfernen (Dateien bleiben erhalten)';
+          forgetBtn.addEventListener('click', async () => {
+            await fetch('/__decks/forget', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path: d.relPath })
+            }).catch(() => {});
+            await fetchDecks();
+            renderContent();
+          });
+          actions.append(pinBtn, forgetBtn);
         }
 
         if (d.deletable) {

@@ -169,6 +169,28 @@ export function specToMarkdown(spec) {
       if (m.title) lines.push(`${indent}**${m.title}**`);
       const tTxt = (m.items || []).map((it) => (it && typeof it === 'object' ? (it.label + (it.sub ? ` (${it.sub})` : '')) : String(it))).join(', ');
       lines.push(`${indent}${tTxt}`, '');
+    } else if (m.type === 'diagram') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      if (m.dsl) lines.push(`${indent}\`\`\`\n${indent}${m.dsl}\n${indent}\`\`\``, '');
+      else lines.push(`${indent}[Diagramm: ${(m.nodes || []).map((n) => n.label || n.id).join(' -> ')}]`, '');
+    } else if (m.type === 'formula') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      const eqTxt = m.numerator && m.denominator
+        ? `${m.lhs ? m.lhs + ' = ' : ''}(${m.numerator}) / (${m.denominator})${m.suffix ? ' ' + m.suffix : ''}${m.result ? ' ' + m.result : ''}`
+        : String(m.expr || '');
+      lines.push(`${indent}\`${eqTxt}\``, '');
+    } else if (m.type === 'matrix') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      (m.quadrants || []).forEach((q) => lines.push(`${indent}- **${q.title || ''}**: ${(q.items || []).join(', ')}`));
+      lines.push('');
+    } else if (m.type === 'balanceSheet') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      lines.push(`${indent}- Aktiva: ${(m.aktiva || []).map((a) => `${a.label} (${a.value})`).join(', ')}`);
+      lines.push(`${indent}- Passiva: ${(m.passiva || []).map((p) => `${p.label} (${p.value})`).join(', ')}`, '');
+    } else if (m.type === 'pillars') {
+      if (m.title) lines.push(`${indent}**${m.title}**`);
+      (m.items || []).forEach((p, idx) => lines.push(`${indent}${idx + 1}. **${p.title || ''}**${p.metric ? ' (' + p.metric + ')' : ''}`));
+      lines.push('');
     }
   };
 

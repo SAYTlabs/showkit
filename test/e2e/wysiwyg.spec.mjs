@@ -576,10 +576,10 @@ async function main() {
     hasSvg: Boolean(document.querySelector('.ed-live-stage svg.chart')),
     hasPanel: Boolean([...document.querySelectorAll('.ed-live-stage .panel .p-title')].some((h) => h.textContent.includes('Kernaussagen')))
   }));
-  ok('Slide Template Picker (#btn-template) zeigt 21 Vorlagen + eigene Vorlagen & Auto-Save ist standardmaessig aktiv',
+  ok('Slide Template Picker (#btn-template) zeigt 24 Vorlagen + eigene Vorlagen & Auto-Save ist standardmaessig aktiv',
     autoSaveDefaultOn
     && tplModalInfo.cardCount === 24 && tplModalInfo.thumbCount === 24
-    && tplModalInfo.hasSaveCustomBtn && cardCountAfterCustom === 22
+    && tplModalInfo.hasSaveCustomBtn && cardCountAfterCustom === 25
     && afterTplInfo.slideCount === slideCountBeforeTpl + 1
     && afterTplInfo.liveTitle === 'Entwicklung & Kernaussagen'
     && afterTplInfo.hasSvg && afterTplInfo.hasPanel,

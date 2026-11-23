@@ -1876,6 +1876,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     fabric: fabricLib,
     colors: resolveCanvasColors(spec.theme),
     onSelect: (item) => {
+      if (painterStyle && item && item.id && item.id !== painterSourceId) {
+        const nextCfg = { ...(item.cfg || {}), ...painterStyle };
+        canvasCtrl.updateModuleConfig(item.id, nextCfg);
+        painterStyle = null;
+        painterSourceId = null;
+        root.querySelector('#btn-format-painter')?.classList.remove('active');
+        commitSlideHistory(true);
+        showToast('Format übertragen ✓');
+      }
       if (item) {
         if (inspectorTab !== 'deck') inspectorTab = 'module';
       } else if (inspectorTab === 'module') {
@@ -3815,11 +3824,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   }
 
   let painterStyle = null;
+  let painterSourceId = null;
   const btnFormatPainter = root.querySelector('#btn-format-painter');
   if (btnFormatPainter) {
     btnFormatPainter.addEventListener('click', () => {
       if (painterStyle) {
         painterStyle = null;
+        painterSourceId = null;
         btnFormatPainter.classList.remove('active');
         showToast('Format-Painter beendet');
         return;
@@ -3833,6 +3844,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       const cap = {};
       keys.forEach((k) => { if (sel.cfg[k] !== undefined) cap[k] = sel.cfg[k]; });
       painterStyle = cap;
+      painterSourceId = sel.id;
       btnFormatPainter.classList.add('active');
       showToast('Stil kopiert · Ziel-Modul auf der Bühne anklicken');
     });
@@ -4807,6 +4819,54 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
           meta.append(subjRow, sub);
 
+          const actGroup = document.createElement('div');
+          actGroup.style.cssText = 'display:flex;gap:6px;flex-shrink:0;';
+
+          const diffBtn = document.createElement('button');
+          diffBtn.type = 'button';
+          diffBtn.className = 'ed-btn ed-btn-sm';
+          diffBtn.dataset.diffHash = c.hash;
+          diffBtn.textContent = 'Diff';
+          let diffBox = null;
+          diffBtn.addEventListener('click', async () => {
+            if (diffBox) { diffBox.remove(); diffBox = null; return; }
+            diffBtn.disabled = true;
+            try {
+              const r = await fetch('/__git', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'diff', hash: c.hash })
+              });
+              const dj = await r.json().catch(() => ({}));
+              diffBtn.disabled = false;
+              if (!r.ok || dj.ok === false) { showToast(`Diff-Fehler: ${dj.error || r.status}`, 3000); return; }
+              diffBox = document.createElement('div');
+              diffBox.className = 'ed-git-diff-box';
+              diffBox.style.cssText = 'margin:4px 0 8px 12px;padding:8px 10px;border-radius:8px;background:var(--ui-bg,#070d1a);border:1px solid var(--ui-border-strong,#334155);font-size:11.5px;display:flex;flex-direction:column;gap:4px;';
+              const sum = dj.summary || {};
+              const headLine = document.createElement('div');
+              headLine.style.fontWeight = '700';
+              headLine.textContent = `+${sum.addedSlides || 0} / ~${sum.changedSlides || 0} / -${sum.removedSlides || 0} Folien`;
+              diffBox.appendChild(headLine);
+              const dItems = Array.isArray(dj.items) ? dj.items : [];
+              if (!dItems.length) {
+                const noDiff = document.createElement('div');
+                noDiff.style.color = 'var(--ui-mut,#94a3b8)';
+                noDiff.textContent = 'Keine Unterschiede zum aktuellen Stand.';
+                diffBox.appendChild(noDiff);
+              } else {
+                dItems.slice(0, 8).forEach((it) => {
+                  const row = document.createElement('div');
+                  row.textContent = `${it.label}${it.detail ? ' (' + it.detail + ')' : ''}`;
+                  diffBox.appendChild(row);
+                });
+              }
+              item.insertAdjacentElement('afterend', diffBox);
+            } catch (_) {
+              diffBtn.disabled = false;
+            }
+          });
+
           const restoreBtn = document.createElement('button');
           restoreBtn.type = 'button';
           restoreBtn.className = 'ed-btn ed-btn-sm';
@@ -4838,7 +4898,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             }
           });
 
-          item.append(meta, restoreBtn);
+          actGroup.append(diffBtn, restoreBtn);
+          item.append(meta, actGroup);
           list.appendChild(item);
         });
         graphWrap.appendChild(list);
