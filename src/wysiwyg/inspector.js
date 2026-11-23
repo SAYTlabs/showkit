@@ -29,7 +29,8 @@ import {
   DECK_THEMES,
   THEME_PATTERNS,
   THEME_FONT_PRESETS,
-  getAllDeckThemes
+  getAllDeckThemes,
+  loadBrandKits
 } from './defaults.js';
 import { renderSlideMiniPreview } from './preview.js';
 import { createChartMiniThumb, openChartGalleryModal } from './chart-gallery.js';
@@ -1003,6 +1004,64 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   lPosRow.appendChild(logoPosSel);
   secMaster.appendChild(lPosRow);
 
+  const logoHVal = Number.isFinite(Number(master.logoHeight))
+    ? Math.max(16, Math.min(80, Math.round(Number(master.logoHeight))))
+    : 32;
+  const logoHRow = mk('div', 'ed-field');
+  const logoHLblRow = mk('div');
+  logoHLblRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+  logoHLblRow.appendChild(mk('label', 'ed-field-label', 'Logo-Höhe (px)'));
+  const logoHValSpan = mk('span', '', `${logoHVal} px`);
+  logoHValSpan.id = 'val-master-logo-height';
+  logoHValSpan.style.cssText = 'font-size:11px;color:var(--ui-mut,#94a3b8);font-variant-numeric:tabular-nums;';
+  logoHLblRow.appendChild(logoHValSpan);
+  const logoHInp = document.createElement('input');
+  logoHInp.type = 'range';
+  logoHInp.id = 'inp-master-logo-height';
+  logoHInp.min = '16';
+  logoHInp.max = '80';
+  logoHInp.step = '2';
+  logoHInp.value = String(logoHVal);
+  logoHInp.style.width = '100%';
+  logoHInp.addEventListener('input', () => {
+    logoHValSpan.textContent = `${logoHInp.value} px`;
+    emitMaster({ logoHeight: Number(logoHInp.value) }, false);
+  });
+  logoHInp.addEventListener('change', () => {
+    emitMaster({ logoHeight: Number(logoHInp.value) }, true);
+  });
+  logoHRow.append(logoHLblRow, logoHInp);
+  secMaster.appendChild(logoHRow);
+
+  const logoOVal = Number.isFinite(Number(master.logoOpacity))
+    ? Math.max(10, Math.min(100, Math.round(Number(master.logoOpacity) * 100)))
+    : 100;
+  const logoORow = mk('div', 'ed-field');
+  const logoOLblRow = mk('div');
+  logoOLblRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+  logoOLblRow.appendChild(mk('label', 'ed-field-label', 'Logo-Deckkraft (%)'));
+  const logoOValSpan = mk('span', '', `${logoOVal} %`);
+  logoOValSpan.id = 'val-master-logo-opacity';
+  logoOValSpan.style.cssText = 'font-size:11px;color:var(--ui-mut,#94a3b8);font-variant-numeric:tabular-nums;';
+  logoOLblRow.appendChild(logoOValSpan);
+  const logoOInp = document.createElement('input');
+  logoOInp.type = 'range';
+  logoOInp.id = 'inp-master-logo-opacity';
+  logoOInp.min = '10';
+  logoOInp.max = '100';
+  logoOInp.step = '5';
+  logoOInp.value = String(logoOVal);
+  logoOInp.style.width = '100%';
+  logoOInp.addEventListener('input', () => {
+    logoOValSpan.textContent = `${logoOInp.value} %`;
+    emitMaster({ logoOpacity: Number(logoOInp.value) / 100 }, false);
+  });
+  logoOInp.addEventListener('change', () => {
+    emitMaster({ logoOpacity: Number(logoOInp.value) / 100 }, true);
+  });
+  logoORow.append(logoOLblRow, logoOInp);
+  secMaster.appendChild(logoORow);
+
   const topicTagRow = mk('div', 'ed-field');
   topicTagRow.appendChild(mk('label', 'ed-field-label', 'Kapitel-Anzeige (Thema-Zeile)'));
   const topicModeSel = document.createElement('select');
@@ -1040,6 +1099,75 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   });
   deckTransRow.appendChild(deckTransSel);
   secMaster.appendChild(deckTransRow);
+
+  const bkWrap = mk('div', 'ed-field');
+  bkWrap.id = 'ed-brand-kits-section';
+  bkWrap.style.cssText = 'margin-top:8px;padding-top:8px;border-top:1px solid var(--ui-border,#1e293b);display:flex;flex-direction:column;gap:6px;';
+  bkWrap.appendChild(mk('label', 'ed-field-label', 'Brand-Kits (Theme + Master)'));
+  const bkSaveRow = mk('div', 'ed-custom-theme-row');
+  const bkInp = document.createElement('input');
+  bkInp.type = 'text';
+  bkInp.id = 'inp-brand-kit-name';
+  bkInp.className = 'ed-input';
+  bkInp.placeholder = 'Brand-Kit-Name (z.B. Uni / Kunde)...';
+  const bkBtn = mk('button', 'ed-btn ed-btn-sm', '+ Brand-Kit');
+  bkBtn.type = 'button';
+  bkBtn.id = 'btn-save-brand-kit';
+  bkBtn.title = 'Aktuelles Theme, Logo, Footer & Master als wiederverwendbares Brand-Kit speichern';
+  const submitBrandKit = () => {
+    const nm = bkInp.value.trim();
+    if (!nm) {
+      bkInp.focus();
+      return;
+    }
+    callbacks.onSaveBrandKit?.({
+      name: nm,
+      theme: deepClone(spec?.theme || {}),
+      master: deepClone(master)
+    });
+  };
+  bkBtn.addEventListener('click', submitBrandKit);
+  bkInp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitBrandKit();
+  });
+  bkSaveRow.append(bkInp, bkBtn);
+  bkWrap.appendChild(bkSaveRow);
+
+  const kits = loadBrandKits();
+  if (!kits.length) {
+    const hint = mk('div', '', 'Speichert Theme, Logo, Footer & Master-Einstellungen fuer alle Decks.');
+    hint.style.cssText = 'font-size:11px;color:var(--ui-mut,#94a3b8);';
+    bkWrap.appendChild(hint);
+  } else {
+    const bkList = mk('div');
+    bkList.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+    kits.forEach((kit) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'ed-btn ed-btn-sm';
+      row.dataset.brandKitId = kit.id;
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;';
+      const left = mk('span');
+      left.style.cssText = 'display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;';
+      const sw = mk('span');
+      sw.style.cssText = `display:inline-block;width:14px;height:14px;border-radius:4px;flex-shrink:0;border:1px solid var(--ui-border-strong,#334155);background:linear-gradient(135deg, ${kit.theme?.bg || '#070d1a'} 50%, ${kit.theme?.blue || '#38bdf8'} 50%);`;
+      const nm = mk('span', '', kit.name);
+      nm.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      left.append(sw, nm);
+      const del = mk('span', '', '\u00d7');
+      del.title = 'Brand-Kit entfernen';
+      del.style.cssText = 'padding:0 4px;opacity:0.7;font-weight:700;flex-shrink:0;';
+      del.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        callbacks.onDeleteBrandKit?.(kit.id);
+      });
+      row.append(left, del);
+      row.addEventListener('click', () => callbacks.onApplyBrandKit?.(kit));
+      bkList.appendChild(row);
+    });
+    bkWrap.appendChild(bkList);
+  }
+  secMaster.appendChild(bkWrap);
 
   container.appendChild(secMaster);
 

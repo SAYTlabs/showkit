@@ -1,6 +1,6 @@
 {
   "name": "showkit",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "Zero-dependency framework for animated, auto-fitting 2D web presentations and dashboards with a unified visual studio editor, plug-and-play charts, Git versioning, and HTML/PDF/PPTX export.",
   "type": "module",
   "main": "src/engine.js",

@@ -1291,9 +1291,9 @@ const LIVE_STAGE_CSS = `
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   }
   .ed-float-btn.warn {
-    background: rgba(245, 158, 11, 0.22);
-    border-color: rgba(251, 191, 36, 0.85);
-    color: #fde68a;
+    background: rgba(245, 158, 11, 0.16);
+    border-color: var(--ui-warn, rgba(251, 191, 36, 0.85));
+    color: var(--ui-warn, #fde68a);
     font-weight: 700;
   }
   .ed-mod-step-badge {
@@ -1331,7 +1331,7 @@ const LIVE_STAGE_CSS = `
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   }
   .ed-stage-shell .canvas-container {
-    position: relative !important; z-index: 3; border: 1px solid #334155;
+    position: relative !important; z-index: 3; border: 1px solid var(--ui-border-strong, #334155);
     border-radius: 6px; overflow: hidden;
   }
   .ed-guide-layer {
@@ -1355,19 +1355,19 @@ const LIVE_STAGE_CSS = `
   }
   .ed-title-edit-pill {
     position: absolute; top: 6px; right: 10px; z-index: 14;
-    background: rgba(15, 23, 42, 0.86); color: #cbd5e1; border: 1px solid #334155;
+    background: var(--ui-panel, rgba(15, 23, 42, 0.86)); color: var(--ui-txt, #cbd5e1); border: 1px solid var(--ui-border-strong, #334155);
     border-radius: 999px; padding: 2px 9px; font-size: 11px; cursor: pointer;
   }
-  .ed-title-edit-pill:hover { color: #38bdf8; border-color: #38bdf8; }
+  .ed-title-edit-pill:hover { color: var(--ui-accent, #38bdf8); border-color: var(--ui-accent, #38bdf8); }
   .ed-float-toolbar {
     position: absolute; z-index: 15; display: none; flex-wrap: wrap; align-items: center;
     gap: 3px; row-gap: 4px; max-width: min(920px, calc(100% - 16px));
-    padding: 4px 6px; background: rgba(15, 23, 42, 0.96); border: 1px solid #334155;
-    border-radius: 8px; box-shadow: 0 10px 26px rgba(0,0,0,0.55);
+    padding: 4px 6px; background: var(--ui-panel, rgba(15, 23, 42, 0.96)); border: 1px solid var(--ui-border-strong, #334155);
+    border-radius: 8px; box-shadow: 0 10px 26px var(--ui-shadow, rgba(0,0,0,0.55));
   }
   .ed-float-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-    background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+    background: var(--ui-surface-2, #1e293b); color: var(--ui-txt, #e2e8f0); border: 1px solid var(--ui-border-strong, #334155);
     border-radius: 5px; padding: 3px 6px; min-height: 24px; font-size: 11px; font-weight: 500;
     cursor: pointer; white-space: nowrap;
   }
@@ -1375,34 +1375,34 @@ const LIVE_STAGE_CSS = `
     width: 14px; height: 14px; display: block; stroke: currentColor; fill: none;
     stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
   }
-  .ed-float-btn:hover { background: #334155; border-color: #38bdf8; color: #fff; }
+  .ed-float-btn:hover { background: var(--ui-surface-hover, #334155); border-color: var(--ui-accent, #38bdf8); color: var(--ui-txt-strong, #fff); }
   .ed-float-btn.active, .ed-float-btn.active:hover {
-    background: #0284c7; border-color: #38bdf8; color: #ffffff;
+    background: var(--ui-accent-strong, #0284c7); border-color: var(--ui-accent, #38bdf8); color: var(--ui-accent-ink, #ffffff);
   }
-  .ed-float-btn.danger { color: #fca5a5; }
-  .ed-float-btn.danger:hover { background: #7f1d1d; border-color: #ef4444; color: #fff; }
+  .ed-float-btn.danger { color: var(--ui-danger, #fca5a5); }
+  .ed-float-btn.danger:hover { background: var(--ui-danger, #dc2626); border-color: var(--ui-danger, #ef4444); color: #fff; }
   .ed-float-sep {
     display: inline-block; width: 1px; height: 16px;
-    background: #334155; margin: 0 2px; flex-shrink: 0;
+    background: var(--ui-border-strong, #334155); margin: 0 2px; flex-shrink: 0;
   }
   .ed-inline-edit-overlay {
-    position: absolute; z-index: 30; background: rgba(10, 17, 34, 0.96);
-    border: 2px solid #38bdf8; border-radius: 8px; padding: 8px;
-    box-shadow: 0 14px 36px rgba(0,0,0,0.68); display: flex; flex-direction: column; gap: 6px;
+    position: absolute; z-index: 30; background: var(--ui-panel, rgba(10, 17, 34, 0.96));
+    border: 2px solid var(--ui-accent, #38bdf8); border-radius: 8px; padding: 8px;
+    box-shadow: 0 14px 36px var(--ui-shadow, rgba(0,0,0,0.68)); color: var(--ui-txt, #e2e8f0); display: flex; flex-direction: column; gap: 6px;
   }
   .ed-inline-input, .ed-inline-textarea {
-    width: 100%; background: #070d1a; color: #f8fafc; border: 1px solid #334155;
+    width: 100%; background: var(--ui-input-bg, #070d1a); color: var(--ui-txt-strong, #f8fafc); border: 1px solid var(--ui-border-strong, #334155);
     border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 12px; outline: none;
   }
-  .ed-inline-input:focus, .ed-inline-textarea:focus { border-color: #38bdf8; }
+  .ed-inline-input:focus, .ed-inline-textarea:focus { border-color: var(--ui-accent, #38bdf8); }
   .ed-inline-actions {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 6px; font-size: 11px; color: #94a3b8;
+    gap: 6px; font-size: 11px; color: var(--ui-mut, #94a3b8);
   }
   .ed-inline-grid { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow: auto; }
   .ed-inline-kpi-row { display: grid; grid-template-columns: 1.4fr 1fr 0.7fr; gap: 4px; }
   .ed-inline-table { width: 100%; border-collapse: collapse; }
-  .ed-inline-table th, .ed-inline-table td { padding: 2px; border: 1px solid #1e293b; }
+  .ed-inline-table th, .ed-inline-table td { padding: 2px; border: 1px solid var(--ui-border, #1e293b); }
   .ed-marquee-rect {
     position: fixed; z-index: 1200; pointer-events: none;
     border: 1.5px solid var(--ui-accent, #38bdf8);
@@ -2483,10 +2483,10 @@ export function createCanvasController(opts = {}) {
           box.className = 'ed-inline-nested-item';
           box.dataset.nestedType = mType;
           box.dataset.nestedIdx = String(idx);
-          box.style.cssText = 'display:flex; flex-direction:column; gap:4px; padding:6px 7px; border-radius:6px; background:rgba(15,23,42,0.72); border:1px solid #22304d;';
+          box.style.cssText = 'display:flex; flex-direction:column; gap:4px; padding:6px 7px; border-radius:6px; background:var(--ui-surface,rgba(15,23,42,0.72)); border:1px solid var(--ui-border,#22304d);';
 
           const hdr = document.createElement('div');
-          hdr.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:10.5px; color:#94a3b8; font-weight:600; text-transform:uppercase; letter-spacing:0.04em;';
+          hdr.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:10.5px; color:var(--ui-mut,#94a3b8); font-weight:600; text-transform:uppercase; letter-spacing:0.04em;';
           const lbl = document.createElement('span');
           lbl.textContent = MODULE_NAMES[mType] || mType;
           const delBtn = document.createElement('button');
@@ -2544,7 +2544,7 @@ export function createCanvasController(opts = {}) {
               .join('\n');
             if (idx === focusIdx) focusTarget = ta;
             const ordLbl = document.createElement('label');
-            ordLbl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; font-size:11px; color:#94a3b8; cursor:pointer;';
+            ordLbl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--ui-mut,#94a3b8); cursor:pointer;';
             const ordChk = document.createElement('input');
             ordChk.type = 'checkbox';
             ordChk.checked = Boolean(m.ordered);
@@ -2611,7 +2611,7 @@ export function createCanvasController(opts = {}) {
             });
           } else {
             const note = document.createElement('div');
-            note.style.cssText = 'font-size:11px; color:#94a3b8;';
+            note.style.cssText = 'font-size:11px; color:var(--ui-mut,#94a3b8);';
             note.textContent = `${MODULE_NAMES[mType] || mType} (Detail-Optionen rechts im Inspector)`;
             box.appendChild(note);
             entry.read = () => deepClone(m);
@@ -2963,7 +2963,7 @@ export function createCanvasController(opts = {}) {
         perInp.placeholder = '/Monat';
         perInp.value = t?.period ?? '';
         const featLbl = document.createElement('label');
-        featLbl.style.cssText = 'font-size: 11px; color: #94a3b8; display: inline-flex; align-items: center; gap: 3px;';
+        featLbl.style.cssText = 'font-size: 11px; color: var(--ui-mut, #94a3b8); display: inline-flex; align-items: center; gap: 3px;';
         const fChk = document.createElement('input');
         fChk.type = 'checkbox';
         fChk.checked = Boolean(t?.featured);
@@ -3026,7 +3026,7 @@ export function createCanvasController(opts = {}) {
       const grid = document.createElement('div');
       grid.className = 'ed-inline-grid';
       const modeRow = document.createElement('div');
-      modeRow.style.cssText = 'display: flex; align-items: center; gap: 8px; font-size: 11px; color: #94a3b8;';
+      modeRow.style.cssText = 'display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ui-mut, #94a3b8);';
       const modeSel = document.createElement('select');
       modeSel.className = 'ed-inline-input';
       modeSel.style.width = 'auto';

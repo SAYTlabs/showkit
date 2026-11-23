@@ -730,6 +730,19 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && inspSrc.includes("if (kind === 'diagram')")
     && inspSrc.includes("if (kind === 'formula')")
     && inspSrc.includes("if (kind === 'matrix')"));
+
+  const canvasSrc2 = fs.readFileSync(path.join(ROOT, 'src/wysiwyg/canvas.js'), 'utf8');
+  const startSrc2 = fs.readFileSync(path.join(ROOT, 'src/wysiwyg/startscreen.js'), 'utf8');
+  const edMainSrc2 = fs.readFileSync(path.join(ROOT, 'src/editor-wysiwyg.js'), 'utf8');
+  A('Light-UI-Theme Tokens, Startscreen UI-Button, Master-Logo-Slider & Brand-Kit-UI verdrahtet',
+    canvasSrc2.includes('background: var(--ui-panel,')
+    && startSrc2.includes('start-btn-ui-theme')
+    && startSrc2.includes('onOpenUiTheme')
+    && inspSrc.includes('inp-master-logo-height')
+    && inspSrc.includes('inp-master-logo-opacity')
+    && inspSrc.includes('inp-brand-kit-name')
+    && inspSrc.includes('btn-save-brand-kit')
+    && edMainSrc2.includes('syncDeckThemeUi'));
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

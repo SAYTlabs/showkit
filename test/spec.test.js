@@ -100,17 +100,18 @@ show.topics.forEach((t, ti) => t.slides.forEach((sl, ri) => {
 }));
 A('specR alle Folien baubar', built);
 
-/* ------------------------------------------------ Module API (alle 13 Module) */
+/* ------------------------------------------------ Module API (alle 31 Module) */
 
-const BUILTIN_13 = [
-  'heading', 'paragraph', 'list', 'kpiCards', 'chart', 'table',
-  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot', 'image', 'paramControls',
-  'code', 'timeline', 'qr',
-  'quote', 'callout', 'compare', 'agenda', 'pricing', 'funnel', 'tags'
+const BUILTIN_31 = [
+  'heading', 'paragraph', 'list', 'kpiCards', 'chart', 'paramControls', 'table',
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot',
+  'image', 'video', 'code', 'timeline', 'qr',
+  'quote', 'callout', 'compare', 'agenda', 'pricing', 'funnel', 'tags',
+  'balanceSheet', 'pillars', 'diagram', 'formula', 'matrix'
 ];
 const currentKinds = moduleKinds();
-A('modM alle 25 eingebauten Modultypen registriert',
-  currentKinds.length === 25 && BUILTIN_13.every((k) => currentKinds.includes(k)));
+A('modM alle 31 eingebauten Modultypen registriert',
+  currentKinds.length === 31 && BUILTIN_31.every((k) => currentKinds.includes(k)));
 
 let threw = '';
 try { renderModule({ type: 'gibtsnicht' }); } catch (e) { threw = e.message; }

@@ -1,8 +1,8 @@
-# ShowKit v2.0.0
+# ShowKit v2.2.0
 
-**Zero-Dependency HTML5/SVG Präsentations- und Dashboard-Framework** mit **Auto-Fit v5**, **Hybrid-Layout (Flow & 16:9 Canvas Stage)**, **JSON-Spec-Format** (`deck-spec.json`), **einem einheitlichen Unified Studio Editor** (`/?edit` & `?home=1`), **integrierter Git-Versionierung** (`/__git`), **Vollbild- & Referentenansicht** sowie **Single-File HTML-, PDF- und PPTX-Export**.
+**Zero-Dependency HTML5/SVG Präsentations- und Dashboard-Framework** mit **Auto-Fit v5**, **Hybrid-Layout (Flow & 16:9 Canvas Stage)**, **JSON-Spec-Format** (`deck-spec.json`), **einem einheitlichen Unified Studio Editor** (`/?edit` & `?home=1`) inkl. **7 Studio-UI-Themes**, **integrierter Git-Versionierung** (`/__git`), **Vollbild- & Referentenansicht**, **14 MCP-Tools für KI-Agenten** sowie **Single-File HTML-, PDF-, A4-Handout- und PPTX-Export**.
 
-- **Zero Runtime Dependencies**: Die komplette Präsentations-Engine, alle 12 Chart-Typen, alle 15 Spec-Module, Dev-Server und HTML-Bundler laufen ohne externe Laufzeitabhängigkeiten unter Node.js (`>= 20`).
+- **Zero Runtime Dependencies**: Die komplette Präsentations-Engine, alle 17 Chart-Typen, alle 31 Spec-Module, Dev-Server, MCP-Server, SDK und HTML-Bundler laufen ohne externe Laufzeitabhängigkeiten unter Node.js (`>= 20`).
 - **Offline-fähiger Unified Studio Editor**: Fabric.js `5.3.1` liegt direkt in [`vendor/fabric.min.js`](vendor/fabric.min.js). Alle Editor-URLs (`/?edit`, `/?edit=1`, `/?edit=2`) öffnen denselben Studio Editor; `/?home=1` (`npm run studio`) startet den Startbildschirm mit Deck-Vorlagen.
 - **Optionale DevDependency (`playwright`)**: Wird ausschließlich für die Browser-E2E-Tests (`npm run test:e2e`) sowie den PDF- und PPTX-Export (`--pdf`, `--pptx`, `/__export?format=pdf|pptx`) benötigt.
 
@@ -132,22 +132,38 @@ ShowKit unterstützt in `src/spec.js` nahtlos zwei Layout-Modi pro Folie:
 
 ---
 
-## Alle 15 Spec-Module (`src/modules.js`)
+## Alle 31 Spec-Module (`src/modules.js`)
 
 | Typ | Kategorie (`modules.js`) | Pflicht- & Nutzfelder | Hinweise / Normalisierung |
 |---|---|---|---|
 | `heading` | Text | `text`, `level?` (`1..4`), `html?` | Überschrift auf Folienebene (auch partielles Rich-Text-HTML) |
 | `paragraph` | Text | `html` | Verwendet `html` (inkl. Teiltext-Farben/Formatierung) |
 | `list` | Text | `items` (String-Array), `ordered?` | Geordnete oder ungeordnete Liste |
+| `quote` | Text | `text`, `author?`, `role?` | Zitat-Block mit optionaler Quelle/Rolle |
+| `callout` | Text | `title?`, `text`, `tone?` (`info`/`warn`/`ok`/`danger`) | Hervorgehobener Hinweis-/Takeaway-Kasten |
+| `tags` | Text | `items: string[] \| { label, color? }[]` | Schlagwort-/Badge-Reihe |
 | `kpiCards` | Data | `items: [{ label, value?, valueText?, dec?, unit?, delta?, invert?, extra?, sub?, tone? }]` | Dynamische Spalten- & Containerbreite je Kartenanzahl (`1..4`) |
-| `chart` | Data | `kind`, `cfg`, `legend?`, `fmt?` | Unterstützt alle 12 Chart-Typen, Tabellen-Link & Slider-Parameter |
+| `chart` | Data | `kind`, `cfg`, `legend?`, `fmt?` | Unterstützt alle 17 Chart-Typen, Tabellen-Link & Slider-Parameter |
 | `table` | Data | `headers`, `rows`, `refId?` | Tabellenkopf + Zeilen; per `refId` live mit Charts verknüpfbar |
 | `stackRow` | Data | `name`, `parts: [{ nm?, v, color? }]`, `total?`, `fmt?` | Aliase `label` -> `name`, `items` -> `parts` |
 | `staircase` | Data | `title?`, `steps: [label, wert][] \| { label, value }[]`, `color?`, `total?` | Gestufte Summen-/Aufbau-Visualisierung |
 | `stackCol` | Data | `segs: [{ n?, v, c? }]`, `total?`, `height?` | Gestapelte Einzelsäule (`items` -> `segs`) |
 | `stackLegend` | Data | `segs: [{ n, v?, c? }]` | Legende passend zu `stackCol` (`items` -> `segs`) |
-| `image` | Media | `src`, `alt?`, `caption?`, `badge?`, `badgeColor?`, `fit?`, `rounded?` | Bild-/Illustrationsmodul inkl. Upload/Data-URL & Badge |
 | `paramControls` | Data | `title?`, `params: [{ name, label?, min, max, step?, value }]` | Live-Parameter-Regler zur dynamischen Steuerung von Formeln & Charts |
+| `balanceSheet` | Data | `title?`, `leftTitle?`, `rightTitle?`, `left: []`, `right: []`, `unit?` | T-Konto / Bilanz-Gegenüberstellung |
+| `pricing` | Data | `tiers: [{ name, price, period?, badge?, features[], cta? }]` | Preis-/Paketvergleich mit Highlight-Option |
+| `funnel` | Data | `stages: [{ label, value, color? }]` | Konversions-/Prozess-Trichter |
+| `compare` | Layout | `left: { title, items[] }`, `right: { title, items[] }` | Vorher/Nachher- oder Pro/Contra-Vergleich |
+| `agenda` | Layout | `items: [{ num?, title, sub?, active? }]` | Nummerierte Agenda (auch automatisch aus `topics` generierbar) |
+| `timeline` | Layout | `items: [{ date, title, desc?, status? }]` | Horizontale/vertikale Meilenstein-Zeitleiste |
+| `pillars` | Layout | `items: [{ title, desc?, icon?, badge? }]` | 2-4 strategische Säulen / Kernpunkte |
+| `diagram` | Layout | `direction?` (`LR`/`TD`), `nodes: [{ id, label, tone? }]`, `edges: [{ from, to, label? }]` | Automatisch geroutetes SVG-Flussdiagramm |
+| `formula` | Data | `expr`, `vars?: [{ sym, desc }]`, `caption?` | Mathematische/BWL-Formel mit Variablenerklärung |
+| `matrix` | Layout | `xLabel?`, `yLabel?`, `quadrants: [{ title, items[], tone? }]` | 2x2-Matrix (SWOT, BCG, Eisenhower, Risiko) |
+| `image` | Media | `src`, `alt?`, `caption?`, `badge?`, `badgeColor?`, `fit?`, `rounded?` | Bild-/Illustrationsmodul inkl. Upload/Data-URL & Badge |
+| `video` | Media | `src`, `poster?`, `caption?`, `autoplay?`, `loop?`, `muted?`, `controls?` | Video-Modul (lokal/Data-URL/MP4/WebM) |
+| `code` | Text | `code`, `lang?`, `title?`, `highlight?` | Syntax-gestylter Codeblock mit Zeilenhervorhebung |
+| `qr` | Media | `value`, `label?`, `size?` | Offline-QR-Code-Generator (Zero-Dependency) |
 | `panel` | Layout | `title?`, `modules: Module[]`, `grow?` | Container für verschachtelte Module |
 | `grid2` | Layout | `columns: [{ title?, modules: Module[] }]` | 2-Spalten-Container mit Kindmodulen |
 | `foot` | Layout* | `html` | Fußzeilen-/Quellenhinweis (*im Editor unter Text gruppiert) |
@@ -175,24 +191,13 @@ registerModule('callout', {
 
 ---
 
-## Alle 12 Chart-Typen (`src/charts.js`) & Theme-Variablen
+## Alle 17 Chart-Typen (`src/charts.js`) & Theme-Variablen
 
-### Eingebaute Diagramme (`CHART_KINDS`)
+### Eingebaute Diagramme
 
-1. `bar` - Vertikales Säulendiagramm (`data[]` oder `categories + values/series`)
-2. `groupedBars` - Gruppierte Säulen über mehrere Serien
-3. `stackedBar` - Gestapeltes Säulendiagramm (`categories + series` oder `data`)
-4. `hbars` - Horizontale Ranking-Balken
-5. `line` - Einfaches Liniendiagramm
-6. `lineMulti` - Mehrfach-Liniendiagramm
-7. `comboBarLine` - Kombinierte Balken- und Linienreihe (Dual-Achse)
-8. `donut` - Ringdiagramm mit optionalem `centerLabel` / `centerSub`
-9. `pie` - Kreisdiagramm (`innerRadius: 0`)
-10. `gauge` - Halbkreis-Tachometer
-11. `waterfall` - Wasserfalldiagramm (Basiswert über Zu-/Abgänge bis Ergebnis)
-12. `xyPlot` - Dynamischer XY-, Streu-, Spline-, Regressions- und Funktionsplot (`f(x)` per `src/math-expr.js`, Log-Achsen & Live-Slider via `paramControls`)
+Neben den 12 Basis-Diagrammen (`bar`, `groupedBars`, `stackedBar`, `hbars`, `line`, `lineMulti`, `comboBarLine`, `donut`, `pie`, `gauge`, `waterfall`, `xyPlot`) stehen 5 weitere spezialisierte Typen bereit: `radar`, `heatmap`, `treemap`, `bullet` und `scatter` (bzw. `bubble`).
 
-Alle 12 Chart-Renderer nutzen die CSS-Theme-Variablen (`--line`, `--mut`, `--txt`, `--blue`, `--purple`, `--green`, `--amber`, `--red`, `--lime`, `--slate`) direkt in ihren SVG-Elementen.
+Alle Chart-Renderer nutzen die CSS-Theme-Variablen (`--line`, `--mut`, `--txt`, `--blue`, `--purple`, `--green`, `--amber`, `--red`, `--lime`, `--slate`) direkt in ihren SVG-Elementen.
 
 ### CSS-Theme-System (`src/style.js`)
 
@@ -215,14 +220,21 @@ registerChart('sparkline', (cfg) => {
 
 ## Unified Studio Editor (`/?edit`, `?home=1`)
 
-In ShowKit v2.0.0 gibt es einen einheitlichen Studio Editor (`src/editor-wysiwyg.js` + `src/wysiwyg/*`), basierend auf dem lokal vendorierten [`vendor/fabric.min.js`](vendor/fabric.min.js) (`5.3.1`):
+In ShowKit v2.2.0 gibt es einen einheitlichen Studio Editor (`src/editor-wysiwyg.js` + `src/wysiwyg/*`), basierend auf dem lokal vendorierten [`vendor/fabric.min.js`](vendor/fabric.min.js) (`5.3.1`):
 
-- **Startbildschirm (`?home=1` / `npm run studio`)**: Dokument-Manager für eigene Decks unter `decks/` und Beispiele mit **6 Deck-Vorlagen (`DECK_TEMPLATES`)**, **4 Themes (`DECK_THEMES`)**, Auto-Git-Initialisierung beim Erstellen, Duplizieren und Löschen (`/__decks/*`).
-- **Live-Slide Hauptbühne & GPU-Drag (`src/wysiwyg/canvas.js`)**: `.ed-live-stage` (`960x540`) rendert die echte HTML/SVG-Folie unter dem transparenten Fabric-Layer; Dragging läuft per `translate3d` mit CSS-Raster/Snap-Linien und gezielten In-Place-Updates, Multi-Selektion inkl. Verteilen (`Distribute H/V`) und Z-Reihenfolge.
-- **Visuelle 12-Typen Diagramm-Galerie & Plot-Studio**: Live-Mini-SVGs in Palette (`Diagramm-Galerie (12)`), Inspector und Doppelklick-Plot-Studio (`src/wysiwyg/chart-overlay.js`) mit interaktivem Punkte-Drag/Klick, Formel-Editor `f(x)`, CSV-/Excel-Import (`src/chart-data.js`) und Live-Tabellenverknüpfung.
-- **Rich-Text- & Inline-Bearbeitung**: Doppelklick direkt auf Text, Listen, KPIs, Tabellen oder Folientitel; partielle Textfarbe nur für die aktive Textauswahl (`applyRichSelectionColor`), Blocksatz, Fett/Kursiv/Unter-/Durchstreichen und flexible SVG-Toolbar.
-- **Sprechernotizen, Referentenansicht & Vollbild**: Markdown-Notizdock unter der Bühne, Vorschau-Modal mit `Live-Folie`, `🎙 Referentenansicht` (aktuelle + nächste Folie, Timer, Uhrzeit, Notizen, Dual-Screen `🖥 Beamer`), `⛶ Vollbild` (`openFullscreen()`, ohne Werkzeugleisten) und `▶ Präsentieren`.
-- **12 Folien-Vorlagen (`SLIDE_TEMPLATES`)**, **Git-Versionen & SVG-Branch-Graph (`#btn-git`)**, Auto-Save (`PUT /__save`), Undo/Redo (bis zu 50 Schritte pro Folie) und flexible Panel-Resizer.
+- **Studio UI-Themes (`◐ UI`, `src/wysiwyg/ui-themes.js`)**: 7 isolierte Oberflächen-Themes (*Midnight Studio*, *Graphite Pro*, *Daylight Paper*, *SAYT Minimal*, *Nord Frost*, *Forest Studio*, *Warm Espresso*) plus `System folgen`, `Folien-Theme folgen` (`match-deck`) und Akzent-Presets — komplett getrennt von den Folienfarben.
+- **Startbildschirm (`?home=1` / `npm run studio`)**: Dokument-Manager für eigene Decks unter `decks/`, externe Deck-Ordner (`~/.showkit/recent-decks.json`), Pin/Forget, **6 Deck-Vorlagen (`DECK_TEMPLATES`)**, **Themes**, Auto-Git-Initialisierung, Duplizieren und Löschen (`/__decks/*`).
+- **Live-Slide Hauptbühne & GPU-Drag (`src/wysiwyg/canvas.js`)**: `.ed-live-stage` (`960x540`) rendert die echte HTML/SVG-Folie unter dem transparenten Fabric-Layer; Dragging läuft per `translate3d` mit CSS-Raster/Snap-Linien, zoom-sicherem Rechteck-Lasso, **Auto-Tidy** (`#btn-auto-tidy`), **Format-Painter** (`#btn-format-painter`), Verteilen (`Distribute H/V`) und Z-Reihenfolge.
+- **Visuelle 17-Typen Diagramm-Galerie & Plot-Studio**: Live-Mini-SVGs in Palette, Inspector und Doppelklick-Plot-Studio (`src/wysiwyg/chart-overlay.js`) mit interaktivem Punkte-Drag/Klick, Formel-Editor `f(x)`, CSV-/Excel-Import (`src/chart-data.js`) und Live-Tabellenverknüpfung.
+- **Master, Branding & Brand-Kits**: Foliennummern, Logo-Position/-Höhe/-Deckkraft, Sprecher-Badges, Team-Verwaltung und wiederverwendbare **Brand-Kits** (Theme + Master).
+- **24 Folien-Vorlagen (`SLIDE_TEMPLATES`)**, **Git-Versionen mit Folien-Diff & SVG-Branch-Graph (`#btn-git`)**, Auto-Save (`PUT /__save`), Undo/Redo, Medien-Galerie und **1-Klick LLM-Prompt/Schema-Kopie** im Import-Modal.
+
+---
+
+## KI-Agenten: MCP-Server (`bin/showkit-mcp.js`) & SDK (`src/sdk/`)
+
+- **14 MCP-Tools** (`npm run mcp`): `showkit_get_catalog`, `showkit_get_schema`, `showkit_create_deck`, `showkit_get_deck`, `showkit_add_slide`, `showkit_update_slide`, `showkit_delete_slide`, `showkit_reorder_slides`, `showkit_add_media`, `showkit_set_theme`, `showkit_set_team`, `showkit_validate_and_lint`, `showkit_preview_slides` (inkl. DOM-Overflow-/Overlap-Check aller Folien), `showkit_export`.
+- **Programmatisches SDK (`showkit/sdk`)**: `createDeck()`, `autoLayoutSlide()`, `lintDeckSpec()` (inkl. Storytelling-Checks wie `wall-of-text`, `visual-density`, `monotonous-layout`, `missing-notes`), `repairDeckSpec()`, `renderPreviewScreenshots()` (`src/sdk/visual.js`).
 
 ---
 
@@ -238,13 +250,18 @@ Sowohl in der Live-Präsentation (`/?`) als auch in exportierten Standalone-HTML
 | Taste | Aktion |
 |---|---|
 | `→` / `←` | Nächstes / vorheriges Thema |
-| `↓` / `Space` / `Bild↓` | Nächste Detail-Folie |
+| `Space` / `Shift+Space` | Chronologisch vor / zurück (Click-Steps, Detailfolien, Themen) |
+| `↓` / `Bild↓` | Nächste Detail-Folie |
 | `↑` / `Bild↑` | Vorherige Detail-Folie |
+| `0–9` + `Enter` | Direkt-Sprung zu Foliennummer |
 | `Pos1` / `Ende` | Erstes / letztes Thema |
 | `F` | Reinen Vollbildmodus ohne Leisten umschalten |
 | `R` | Referentenansicht (Presenter Mode) ein-/ausschalten |
 | `N` | Sprechernotizen-Overlay ein-/ausblenden |
-| `O` | Inhaltsverzeichnis / Themenmenü öffnen oder schließen |
+| `O` / `G` | Inhaltsverzeichnis / Grid-Übersicht öffnen oder schließen |
+| `B` / `L` / `D` | Blackout / Laserpointer / Freihand-Zeichnen |
+| `Alt+Klick` | Spotlight-Zoom auf Diagramm, Tabelle oder Modul |
+| `?` | Tastenkürzel-Hilfe ein-/ausblenden |
 | `E` | Aktuelle Folie im Unified Studio Editor öffnen (bei Spec-Decks) |
 | `Esc` | Aktives Overlay schließen / Vollbild oder Referentenansicht beenden |
 

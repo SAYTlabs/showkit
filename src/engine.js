@@ -144,6 +144,7 @@ export function createShow(o = {}) {
   let menuSearchQuery = '';
   let menuCards = [];
   let cursorIdleTimer = null;
+  let jumpTimer = null;
   let curStep = 0;
   let maxStep = 0;
   let bc = null;
@@ -1111,6 +1112,7 @@ export function createShow(o = {}) {
 
   function resetCursorIdle() {
     clearCursorIdle();
+    jumpTimer = null;
     const menuIsOpen = Boolean(chrome.menu && chrome.menu.classList && chrome.menu.classList.contains('open'));
     if (!mounted || !fullscreenMode || drawMode || blackoutMode || menuIsOpen) return;
     cursorIdleTimer = setManagedTimeout(() => {
@@ -1130,6 +1132,7 @@ export function createShow(o = {}) {
       resetCursorIdle();
     } else {
       clearCursorIdle();
+    jumpTimer = null;
     }
     if (mounted) {
       refitAll();
@@ -1757,6 +1760,7 @@ export function createShow(o = {}) {
     if (!chrome.menu) return;
     chrome.menu.classList.add('open');
     clearCursorIdle();
+    jumpTimer = null;
     renderOverviewGrid();
     setMenuView(menuView);
     filterMenu(chrome.menuSearch ? chrome.menuSearch.value : '');
@@ -1841,10 +1845,9 @@ export function createShow(o = {}) {
 
   function wireTriggers() {
     let jumpBuf = '';
-    let jumpTimer = null;
     const clearJump = () => {
       jumpBuf = '';
-      if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; }
+      if (jumpTimer) { clearTimeout(jumpTimer); timers.delete(jumpTimer); jumpTimer = null; }
       chrome.jumpPill.classList.remove('open');
       chrome.jumpPill.textContent = '';
     };
@@ -1855,8 +1858,8 @@ export function createShow(o = {}) {
         jumpBuf = (jumpBuf + e.key).slice(0, 3);
         chrome.jumpPill.textContent = 'Gehe zu Folie ' + jumpBuf + ' (Enter)';
         chrome.jumpPill.classList.add('open');
-        if (jumpTimer) clearTimeout(jumpTimer);
-        jumpTimer = setTimeout(clearJump, 2500);
+        if (jumpTimer) { clearTimeout(jumpTimer); timers.delete(jumpTimer); }
+        jumpTimer = setManagedTimeout(clearJump, 2500);
         return true;
       }
       return false;
@@ -2343,6 +2346,7 @@ export function createShow(o = {}) {
       bc = null;
     }
     clearCursorIdle();
+    jumpTimer = null;
     fullscreenMode = false;
     fsRequestInFlight = false;
     fsCancelledWhilePending = false;

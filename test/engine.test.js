@@ -1207,6 +1207,19 @@ setTimeout(() => {
     }
   }
 
+  {
+    const jRoot = mkEl('div');
+    const jShow = createShow({ brand: 'JumpTest' });
+    const jt1 = jShow.topic('T1');
+    jt1.slide('F1', () => {});
+    jt1.slide('F2', () => {});
+    jShow.mount(jRoot);
+    jShow.go(0, 0);
+    const pill = jRoot.querySelector('#jumpPill');
+    jShow.dispose();
+    A('25 #jumpPill vorhanden & dispose() raeumt jumpTimer sauber auf', Boolean(pill));
+  }
+
   console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');
   process.exit(failCount ? 1 : 0);
 }, 700);

@@ -68,7 +68,7 @@ export const START_SCREEN_CSS = `
   }
   .ed-start-theme-btn:hover { border-color: var(--ui-dim, #64748b); }
   .ed-start-theme-btn.active {
-    border-color: var(--ui-accent, #38bdf8); background: rgba(56, 189, 248, 0.14); color: #fff;
+    border-color: var(--ui-accent, #38bdf8); background: var(--ui-accent-soft, rgba(56, 189, 248, 0.14)); color: var(--ui-txt-strong, #fff);
   }
   .ed-start-theme-dot {
     width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.28);
@@ -128,7 +128,7 @@ export const START_SCREEN_CSS = `
     display: flex; flex-direction: column; gap: 4px;
   }
   .ed-start-path {
-    font-family: ui-monospace, monospace; font-size: 10.5px; color: #7dd3fc;
+    font-family: ui-monospace, monospace; font-size: 10.5px; color: var(--ui-accent, #7dd3fc);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .ed-start-pills { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -136,7 +136,7 @@ export const START_SCREEN_CSS = `
   .ed-start-card-actions .ed-btn { flex: 1; text-align: center; }
   .ed-start-banner {
     padding: 10px 12px; border-radius: 8px; font-size: 12px; line-height: 1.45;
-    background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: #fde68a;
+    background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: var(--ui-warn, #fde68a);
   }
 `;
 
@@ -160,6 +160,7 @@ export function createStartScreenController({
   onDeckActivated,
   onLocalFallbackSpec,
   onOpenMarkdownImport,
+  onOpenUiTheme,
   showToast
 }) {
   let activeThemeId = 'midnight';
@@ -770,7 +771,21 @@ export function createStartScreenController({
     closeBtn.textContent = '✕ Zurück zum Editor';
     closeBtn.addEventListener('click', close);
 
-    headRight.append(searchInp, mdBtn, closeBtn);
+    if (typeof onOpenUiTheme === 'function') {
+      const uiBtn = document.createElement('button');
+      uiBtn.type = 'button';
+      uiBtn.id = 'start-btn-ui-theme';
+      uiBtn.className = 'ed-btn';
+      uiBtn.textContent = '◐ UI';
+      uiBtn.title = 'ShowKit Studio-Oberfläche (UI-Theme wechseln)';
+      uiBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onOpenUiTheme(uiBtn);
+      });
+      headRight.append(searchInp, mdBtn, uiBtn, closeBtn);
+    } else {
+      headRight.append(searchInp, mdBtn, closeBtn);
+    }
     head.append(brand, headRight);
 
     bodyEl = document.createElement('div');

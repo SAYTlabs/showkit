@@ -37,7 +37,9 @@ import {
   addCustomSnippet,
   removeCustomSnippet,
   DECK_TEMPLATES,
-  createDeckFromTemplate
+  createDeckFromTemplate,
+  saveBrandKit,
+  removeBrandKit
 } from './wysiwyg/defaults.js';
 import { openChartGalleryModal } from './wysiwyg/chart-gallery.js';
 import {
@@ -1231,7 +1233,7 @@ const EDITOR_CSS = `
     background: var(--ui-border-strong, #334155); margin: 0 2px; flex-shrink: 0;
   }
   .ed-float-btn.active {
-    background: var(--ui-accent-strong, #0284c7); border-color: var(--ui-accent, #38bdf8); color: #ffffff;
+    background: var(--ui-accent-strong, #0284c7); border-color: var(--ui-accent, #38bdf8); color: var(--ui-accent-ink, #ffffff);
   }
   .ed-inline-rt-bar {
     display: flex; flex-wrap: wrap; align-items: center; gap: 3px;
@@ -1251,7 +1253,7 @@ const EDITOR_CSS = `
   }
   .ed-inline-rich:focus { border-color: var(--ui-accent, #38bdf8); }
   .ed-deck-badge {
-    font-size: 10.5px; font-weight: 600; color: var(--ui-mut, #94a3b8); background: #162033;
+    font-size: 10.5px; font-weight: 600; color: var(--ui-mut, #94a3b8); background: var(--ui-surface, #162033);
     border: 1px solid var(--ui-border, #1e293b); border-radius: 999px; padding: 2px 8px;
     max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
@@ -1560,6 +1562,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     deckTheme: spec?.theme,
     customAccent: uiThemePref.customAccent
   });
+  const syncDeckThemeUi = () => {
+    if (uiThemePref.modeId === 'match-deck') syncStudioUiTheme();
+  };
   syncStudioUiTheme();
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     try {
@@ -1574,92 +1579,109 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
   const uiThemeBtn = root.querySelector('#btn-ui-theme');
   let uiThemePopover = null;
+  let uiThemePopoverAnchor = null;
   const closeUiThemePopover = () => {
     if (uiThemePopover) {
       uiThemePopover.remove();
       uiThemePopover = null;
+      uiThemePopoverAnchor = null;
     }
+  };
+  const toggleUiThemePopover = (anchorEl) => {
+    if (uiThemePopover && uiThemePopoverAnchor === anchorEl) {
+      closeUiThemePopover();
+      return;
+    }
+    closePopups();
+    closeUiThemePopover();
+    const pop = document.createElement('div');
+    pop.id = 'ui-theme-popover';
+    pop.className = 'ed-menu-pop';
+    let posCss = 'right:14px;top:46px;';
+    if (anchorEl && typeof anchorEl.getBoundingClientRect === 'function') {
+      const r = anchorEl.getBoundingClientRect();
+      const topPx = Math.min(window.innerHeight - 360, Math.max(8, Math.round(r.bottom + 6)));
+      const rightPx = Math.max(8, Math.round(window.innerWidth - r.right));
+      posCss = `right:${rightPx}px;top:${topPx}px;`;
+    }
+    pop.style.cssText = `position:fixed;${posCss}z-index:3200;width:270px;padding:10px;background:var(--ui-panel,#0f172a);border:1px solid var(--ui-border-strong,#334155);border-radius:10px;box-shadow:0 16px 40px var(--ui-shadow,rgba(0,0,0,0.65));display:flex;flex-direction:column;gap:6px;`;
+    const hd = document.createElement('div');
+    hd.style.cssText = 'font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ui-mut,#94a3b8);margin-bottom:2px;';
+    hd.textContent = 'ShowKit UI-Theme';
+    pop.appendChild(hd);
+
+    const addChoice = (id, label, desc, preview) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ed-btn';
+      b.dataset.uiThemePick = id;
+      const active = uiThemePref.modeId === id;
+      b.style.cssText = `justify-content:flex-start;gap:8px;padding:6px 8px;width:100%;text-align:left;${active ? 'border-color:var(--ui-accent,#38bdf8);background:var(--ui-accent-soft,rgba(56,189,248,0.14));' : ''}`;
+      if (preview) {
+        const sw = document.createElement('span');
+        sw.style.cssText = `display:inline-flex;width:22px;height:14px;border-radius:4px;overflow:hidden;border:1px solid var(--ui-border-strong,#334155);flex-shrink:0;background:linear-gradient(135deg, ${preview[0]} 50%, ${preview[2]} 50%);`;
+        b.appendChild(sw);
+      } else {
+        const ic = document.createElement('span');
+        ic.textContent = id === 'system' ? '💻' : '🎨';
+        b.appendChild(ic);
+      }
+      const tx = document.createElement('span');
+      tx.style.cssText = 'display:flex;flex-direction:column;line-height:1.2;';
+      const nm = document.createElement('strong');
+      nm.style.fontSize = '12px';
+      nm.textContent = label;
+      const ds = document.createElement('span');
+      ds.style.cssText = 'font-size:10px;color:var(--ui-mut,#94a3b8);font-weight:400;';
+      ds.textContent = desc;
+      tx.append(nm, ds);
+      b.appendChild(tx);
+      b.addEventListener('click', () => {
+        uiThemePref.modeId = id;
+        saveStudioUiThemePref(id, uiThemePref.customAccent);
+        syncStudioUiTheme();
+        closeUiThemePopover();
+        showToast(`Studio-UI: ${label}`);
+      });
+      pop.appendChild(b);
+    };
+
+    STUDIO_UI_THEMES.forEach((t) => addChoice(t.id, t.name, t.description, t.preview));
+    const sep = document.createElement('div');
+    sep.style.cssText = 'height:1px;background:var(--ui-border,#1e293b);margin:2px 0;';
+    pop.appendChild(sep);
+    STUDIO_UI_DYNAMIC_MODES.forEach((m) => addChoice(m.id, m.name, m.description, null));
+
+    const accRow = document.createElement('div');
+    accRow.style.cssText = 'display:flex;align-items:center;gap:6px;padding-top:4px;border-top:1px solid var(--ui-border,#1e293b);';
+    const accLbl = document.createElement('span');
+    accLbl.style.cssText = 'font-size:10.5px;color:var(--ui-mut,#94a3b8);margin-right:auto;';
+    accLbl.textContent = 'Akzent:';
+    accRow.appendChild(accLbl);
+    STUDIO_UI_ACCENT_PRESETS.forEach((ap) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.title = ap.label;
+      dot.style.cssText = `width:16px;height:16px;border-radius:50%;border:1px solid var(--ui-border-strong,#334155);cursor:pointer;padding:0;background:${ap.color || 'transparent'};${uiThemePref.customAccent === ap.color ? 'outline:2px solid var(--ui-accent,#38bdf8);outline-offset:1px;' : ''}`;
+      if (!ap.color) { dot.textContent = '↺'; dot.style.fontSize = '10px'; dot.style.color = 'var(--ui-mut,#94a3b8)'; }
+      dot.addEventListener('click', () => {
+        uiThemePref.customAccent = ap.color;
+        saveStudioUiThemePref(uiThemePref.modeId, ap.color);
+        syncStudioUiTheme();
+        closeUiThemePopover();
+      });
+      accRow.appendChild(dot);
+    });
+    pop.appendChild(accRow);
+    pop.addEventListener('click', (ev) => ev.stopPropagation());
+    document.body.appendChild(pop);
+    uiThemePopover = pop;
+    uiThemePopoverAnchor = anchorEl || null;
   };
   if (uiThemeBtn) {
     uiThemeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (uiThemePopover) { closeUiThemePopover(); return; }
-      closePopups();
-      const pop = document.createElement('div');
-      pop.id = 'ui-theme-popover';
-      pop.className = 'ed-menu-pop';
-      pop.style.cssText = 'position:fixed;right:14px;top:46px;z-index:2600;width:270px;padding:10px;background:var(--ui-panel,#0f172a);border:1px solid var(--ui-border-strong,#334155);border-radius:10px;box-shadow:0 16px 40px var(--ui-shadow,rgba(0,0,0,0.65));display:flex;flex-direction:column;gap:6px;';
-      const hd = document.createElement('div');
-      hd.style.cssText = 'font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ui-mut,#94a3b8);margin-bottom:2px;';
-      hd.textContent = 'ShowKit UI-Theme';
-      pop.appendChild(hd);
-
-      const addChoice = (id, label, desc, preview) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'ed-btn';
-        b.dataset.uiThemePick = id;
-        const active = uiThemePref.modeId === id;
-        b.style.cssText = `justify-content:flex-start;gap:8px;padding:6px 8px;width:100%;text-align:left;${active ? 'border-color:var(--ui-accent,#38bdf8);background:var(--ui-accent-soft,rgba(56,189,248,0.14));' : ''}`;
-        if (preview) {
-          const sw = document.createElement('span');
-          sw.style.cssText = `display:inline-flex;width:22px;height:14px;border-radius:4px;overflow:hidden;border:1px solid var(--ui-border-strong,#334155);flex-shrink:0;background:linear-gradient(135deg, ${preview[0]} 50%, ${preview[2]} 50%);`;
-          b.appendChild(sw);
-        } else {
-          const ic = document.createElement('span');
-          ic.textContent = id === 'system' ? '💻' : '🎨';
-          b.appendChild(ic);
-        }
-        const tx = document.createElement('span');
-        tx.style.cssText = 'display:flex;flex-direction:column;line-height:1.2;';
-        const nm = document.createElement('strong');
-        nm.style.fontSize = '12px';
-        nm.textContent = label;
-        const ds = document.createElement('span');
-        ds.style.cssText = 'font-size:10px;color:var(--ui-mut,#94a3b8);font-weight:400;';
-        ds.textContent = desc;
-        tx.append(nm, ds);
-        b.appendChild(tx);
-        b.addEventListener('click', () => {
-          uiThemePref.modeId = id;
-          saveStudioUiThemePref(id, uiThemePref.customAccent);
-          syncStudioUiTheme();
-          closeUiThemePopover();
-          showToast(`Studio-UI: ${label}`);
-        });
-        pop.appendChild(b);
-      };
-
-      STUDIO_UI_THEMES.forEach((t) => addChoice(t.id, t.name, t.description, t.preview));
-      const sep = document.createElement('div');
-      sep.style.cssText = 'height:1px;background:var(--ui-border,#1e293b);margin:2px 0;';
-      pop.appendChild(sep);
-      STUDIO_UI_DYNAMIC_MODES.forEach((m) => addChoice(m.id, m.name, m.description, null));
-
-      const accRow = document.createElement('div');
-      accRow.style.cssText = 'display:flex;align-items:center;gap:6px;padding-top:4px;border-top:1px solid var(--ui-border,#1e293b);';
-      const accLbl = document.createElement('span');
-      accLbl.style.cssText = 'font-size:10.5px;color:var(--ui-mut,#94a3b8);margin-right:auto;';
-      accLbl.textContent = 'Akzent:';
-      accRow.appendChild(accLbl);
-      STUDIO_UI_ACCENT_PRESETS.forEach((ap) => {
-        const dot = document.createElement('button');
-        dot.type = 'button';
-        dot.title = ap.label;
-        dot.style.cssText = `width:16px;height:16px;border-radius:50%;border:1px solid var(--ui-border-strong,#334155);cursor:pointer;padding:0;background:${ap.color || 'transparent'};${uiThemePref.customAccent === ap.color ? 'outline:2px solid var(--ui-accent,#38bdf8);outline-offset:1px;' : ''}`;
-        if (!ap.color) { dot.textContent = '↺'; dot.style.fontSize = '10px'; dot.style.color = 'var(--ui-mut,#94a3b8)'; }
-        dot.addEventListener('click', () => {
-          uiThemePref.customAccent = ap.color;
-          saveStudioUiThemePref(uiThemePref.modeId, ap.color);
-          syncStudioUiTheme();
-          closeUiThemePopover();
-        });
-        accRow.appendChild(dot);
-      });
-      pop.appendChild(accRow);
-      pop.addEventListener('click', (ev) => ev.stopPropagation());
-      document.body.appendChild(pop);
-      uiThemePopover = pop;
+      toggleUiThemePopover(uiThemeBtn);
     });
     document.addEventListener('click', closeUiThemePopover);
   }
@@ -2683,6 +2705,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             }
             canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
             canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+            syncDeckThemeUi();
           };
           if (commit) {
             runDeckUndoable('Theme-Design', applyMeta);
@@ -2709,10 +2732,36 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             showToast('Eigenes Theme entfernt');
           }
         },
+        onSaveBrandKit: (kit) => {
+          saveBrandKit(kit);
+          refreshInspectorPanel();
+          showToast(`Brand-Kit "${kit.name}" gespeichert ★`);
+        },
+        onApplyBrandKit: (kit) => {
+          if (!kit) return;
+          runDeckUndoable(`Brand-Kit: ${kit.name}`, () => {
+            spec.theme = deepClone(kit.theme || {});
+            spec.master = deepClone(kit.master || {});
+            canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+            canvasCtrl.updateSlideMeta?.(getSlideMeta());
+            syncDeckThemeUi();
+          });
+          setDirty(true);
+          refreshOutlinePanel();
+          refreshInspectorPanel();
+          previewCtrl.refresh();
+          showToast(`Brand-Kit "${kit.name}" angewendet ✓`);
+        },
+        onDeleteBrandKit: (id) => {
+          removeBrandKit(id);
+          refreshInspectorPanel();
+          showToast('Brand-Kit entfernt');
+        },
         onUpdateThemeColor: (key, val, commit) => {
           spec.theme[key] = val;
           canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
           canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+          syncDeckThemeUi();
           setDirty(true);
           if (commit) refreshOutlinePanel();
           previewCtrl.refresh();
@@ -2721,6 +2770,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           spec.theme = {};
           canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
           canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+          syncDeckThemeUi();
           setDirty(true);
           refreshOutlinePanel();
           refreshInspectorPanel();
@@ -2894,6 +2944,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     Object.assign(spec, nextSpec);
     historyBySlide.clear();
     canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
+    syncDeckThemeUi();
     const maxTi = Math.max(0, (spec.topics?.length || 1) - 1);
     const nextTi = Math.max(0, Math.min(maxTi, snap.curTopic ?? 0));
     const maxSi = Math.max(0, (spec.topics?.[nextTi]?.slides?.length || 1) - 1);
@@ -3310,6 +3361,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     exportMenu.classList.remove('open');
     themeMenu.classList.remove('open');
     ctxMenu.classList.remove('open');
+    closeUiThemePopover();
   }
 
   function applyThemePresetById(themeId) {
@@ -3319,6 +3371,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       spec.theme = deepClone(entry.theme);
       canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
       canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+      syncDeckThemeUi();
     });
     setDirty(true);
     refreshOutlinePanel();
@@ -3357,7 +3410,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     const customBtn = document.createElement('button');
     customBtn.type = 'button';
     customBtn.className = 'ed-theme-item';
-    customBtn.style.borderTop = '1px solid #1e293b';
+    customBtn.style.borderTop = '1px solid var(--ui-border, #1e293b)';
     customBtn.style.marginTop = '3px';
     customBtn.textContent = '★ Struktur, Farben & eigenes Theme...';
     customBtn.addEventListener('click', () => {
@@ -3892,6 +3945,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     onOpenMarkdownImport: () => {
       openMdImportModal();
     },
+    onOpenUiTheme: (btn) => {
+      toggleUiThemePopover(btn);
+    },
     showToast
   });
 
@@ -3980,6 +4036,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     autoSaveTimer = null;
     setDirty(false);
     canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
+    syncDeckThemeUi();
     const nextTi = resetPosition ? 0 : Math.max(0, Math.min(spec.topics.length - 1, curTopic));
     const nextSlides = spec.topics[nextTi]?.slides || [];
     const nextSi = resetPosition ? 0 : Math.max(0, Math.min(nextSlides.length - 1, curSlide));
@@ -5091,6 +5148,18 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           showToast(`Studio-UI: ${ut.name}`);
         }
       })),
+      ...STUDIO_UI_DYNAMIC_MODES.map((dm) => ({
+        id: `act:ui-theme:${dm.id}`,
+        category: 'Studio-UI',
+        title: `UI-Theme: ${dm.name}`,
+        keywords: `ui theme studio oberflaeche ${dm.id} ${dm.name}`,
+        run: () => {
+          uiThemePref.modeId = dm.id;
+          saveStudioUiThemePref(dm.id, uiThemePref.customAccent);
+          syncStudioUiTheme();
+          showToast(`Studio-UI: ${dm.name}`);
+        }
+      })),
       { id: 'act:json-import', category: 'Import', title: 'JSON / LLM-Codeblock importieren (mit Auto-Repair)', keywords: 'json spec deck folie modul llm repair daten import', run: () => openMdImportModal('json', 'text') },
       { id: 'act:csv-import', category: 'Import', title: 'CSV / Excel-Tabelle als Modul oder Daten-Folie importieren', keywords: 'csv tsv excel xlsx tabelle diagramm import', run: () => openMdImportModal('csv', 'text') },
       { id: 'act:html-import', category: 'Import', title: 'ShowKit HTML-Export (.html) re-importieren', keywords: 'html reimport showkit spec import', run: () => openMdImportModal('html', 'text') },
@@ -5926,6 +5995,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         Object.assign(spec, normalizeSpec(clonedSpec));
         historyBySlide.clear();
         canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
+        syncDeckThemeUi();
         setDirty(true);
         selectSlide(0, 0);
       });
