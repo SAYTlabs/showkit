@@ -2576,6 +2576,61 @@ svg.chart path.donut-seg:hover {
   .foot { padding-right: 0 }
   .detail-hint { right: 22px; bottom: 66px }
 }
+/* Phase 3: Shortcut Help Overlay, Numeric Jump Pill & Spotlight Zoom */
+#helpOverlay, #spotlightOverlay {
+  position: fixed; inset: 0; z-index: 950;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(8px);
+  padding: 24px;
+}
+#helpOverlay.open, #spotlightOverlay.open { display: flex; }
+.pres-help-card {
+  width: min(560px, 94vw); max-height: 86vh; overflow-y: auto;
+  background: var(--panel); color: var(--txt);
+  border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 20px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+}
+.pres-help-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
+}
+.pres-help-title { font-size: 15px; font-weight: 800; }
+.pres-help-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 14px;
+}
+.pres-help-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 12.5px; padding: 5px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--panel2) 70%, transparent);
+}
+.pres-help-key {
+  font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700;
+  padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--blue); white-space: nowrap;
+}
+#jumpPill {
+  position: fixed; right: 20px; bottom: 64px; z-index: 920;
+  display: none; align-items: center; gap: 8px;
+  padding: 8px 14px; border-radius: 999px;
+  background: var(--panel); color: var(--txt);
+  border: 1px solid var(--blue); font-size: 13px; font-weight: 700;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+#jumpPill.open { display: inline-flex; }
+.pres-spotlight-card {
+  position: relative; max-width: 92vw; max-height: 88vh; overflow: auto;
+  background: var(--panel); color: var(--txt);
+  border: 1px solid var(--line); border-radius: 16px;
+  padding: 24px 28px; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+}
+.pres-spotlight-card .chart, .pres-spotlight-card svg {
+  width: min(82vw, 1080px) !important; height: auto !important; max-height: 76vh !important;
+}
+.pres-spotlight-close {
+  position: absolute; top: 10px; right: 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--txt);
+  border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 13px; font-weight: 700;
+}
 `;
 
 const THEME_ALIASES = {
@@ -2594,7 +2649,62 @@ function normalizeFontStack(raw, fallback) {
   if (!s) return fallback;
   if (s.includes(',')) return s;
   const quoted = /\s/.test(s) && !/^["'].*["']$/.test(s) ? `"${s.replace(/"/g, '')}"` : s;
-  return `${quoted}, ${fallback}`;
+  return `${quoted}, ${fallback}/* Phase 3: Shortcut Help Overlay, Numeric Jump Pill & Spotlight Zoom */
+#helpOverlay, #spotlightOverlay {
+  position: fixed; inset: 0; z-index: 950;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(8px);
+  padding: 24px;
+}
+#helpOverlay.open, #spotlightOverlay.open { display: flex; }
+.pres-help-card {
+  width: min(560px, 94vw); max-height: 86vh; overflow-y: auto;
+  background: var(--panel); color: var(--txt);
+  border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 20px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+}
+.pres-help-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
+}
+.pres-help-title { font-size: 15px; font-weight: 800; }
+.pres-help-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 14px;
+}
+.pres-help-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 12.5px; padding: 5px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--panel2) 70%, transparent);
+}
+.pres-help-key {
+  font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700;
+  padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--blue); white-space: nowrap;
+}
+#jumpPill {
+  position: fixed; right: 20px; bottom: 64px; z-index: 920;
+  display: none; align-items: center; gap: 8px;
+  padding: 8px 14px; border-radius: 999px;
+  background: var(--panel); color: var(--txt);
+  border: 1px solid var(--blue); font-size: 13px; font-weight: 700;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+#jumpPill.open { display: inline-flex; }
+.pres-spotlight-card {
+  position: relative; max-width: 92vw; max-height: 88vh; overflow: auto;
+  background: var(--panel); color: var(--txt);
+  border: 1px solid var(--line); border-radius: 16px;
+  padding: 24px 28px; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+}
+.pres-spotlight-card .chart, .pres-spotlight-card svg {
+  width: min(82vw, 1080px) !important; height: auto !important; max-height: 76vh !important;
+}
+.pres-spotlight-close {
+  position: absolute; top: 10px; right: 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--txt);
+  border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 13px; font-weight: 700;
+}
+`;
 }
 
 /**

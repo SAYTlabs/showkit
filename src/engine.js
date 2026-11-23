@@ -537,6 +537,40 @@ export function createShow(o = {}) {
     menu.appendChild(menuPanel);
     rootEl.appendChild(menu);
 
+    const helpOverlay = document.createElement('div');
+    helpOverlay.id = 'helpOverlay';
+    helpOverlay.innerHTML =
+      '<div class="pres-help-card">' +
+      '<div class="pres-help-head"><span class="pres-help-title">Tastenk\u00FCrzel im Pr\u00E4sentationsmodus</span>' +
+      '<button type="button" id="helpOverlayClose" class="pres-ov-close">\u2715</button></div>' +
+      '<div class="pres-help-grid">' +
+      [
+        ['Leertaste', 'Chronologisch weiter'],
+        ['Shift + Leertaste', 'Chronologisch zur\u00FCck'],
+        ['\u2192 / \u2190', 'N\u00E4chstes / vorheriges Thema'],
+        ['\u2193 / \u2191', 'Detailfolie weiter / zur\u00FCck'],
+        ['O / G', '\u00DCbersicht (Liste / Grid)'],
+        ['0-9 + Enter', 'Direkt zu Folie springen'],
+        ['Alt + Klick', 'Diagramm / Tabelle zoomen'],
+        ['F', 'Vollbild umschalten'],
+        ['R', 'Referentenansicht'],
+        ['N', 'Sprechernotizen'],
+        ['L / D / C', 'Laser / Stift / L\u00F6schen'],
+        ['B / .', 'Blackout (Schwarzbild)'],
+        ['E', 'Im Studio bearbeiten'],
+        ['? / Esc', 'Hilfe / Schlie\u00DFen']
+      ].map(([k, v]) => '<div class="pres-help-row"><span class="pres-help-key">' + k + '</span><span>' + v + '</span></div>').join('') +
+      '</div></div>';
+    rootEl.appendChild(helpOverlay);
+
+    const jumpPill = document.createElement('div');
+    jumpPill.id = 'jumpPill';
+    rootEl.appendChild(jumpPill);
+
+    const spotlightOverlay = document.createElement('div');
+    spotlightOverlay.id = 'spotlightOverlay';
+    rootEl.appendChild(spotlightOverlay);
+
     // Presenter Mode Overlay (#presMode)
     const presMode = document.createElement('div');
     presMode.id = 'presMode';
@@ -744,7 +778,7 @@ export function createShow(o = {}) {
       remoteCloseBtn = remoteModal.querySelector ? remoteModal.querySelector('#remoteCloseBtn') : null;
     }
 
-    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presSpeakerBar, presPacing, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmBlackoutBtn, remoteBtn, pmRemoteBtn, remoteModal, remoteQrWrap, remotePinVal, remoteUrlVal, remotePhonesVal, remoteCloseBtn };
+    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presSpeakerBar, presPacing, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmBlackoutBtn, remoteBtn, pmRemoteBtn, remoteModal, remoteQrWrap, remotePinVal, remoteUrlVal, remotePhonesVal, remoteCloseBtn, helpOverlay, jumpPill, spotlightOverlay };
   }
 
   function createEditButton() {
@@ -1806,14 +1840,69 @@ export function createShow(o = {}) {
   }
 
   function wireTriggers() {
+    let jumpBuf = '';
+    let jumpTimer = null;
+    const clearJump = () => {
+      jumpBuf = '';
+      if (jumpTimer) { clearTimeout(jumpTimer); jumpTimer = null; }
+      chrome.jumpPill.classList.remove('open');
+      chrome.jumpPill.textContent = '';
+    };
+    const noModCheckDigit = (e) => {
+      if (isTypingTarget(e) || e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        jumpBuf = (jumpBuf + e.key).slice(0, 3);
+        chrome.jumpPill.textContent = 'Gehe zu Folie ' + jumpBuf + ' (Enter)';
+        chrome.jumpPill.classList.add('open');
+        if (jumpTimer) clearTimeout(jumpTimer);
+        jumpTimer = setTimeout(clearJump, 2500);
+        return true;
+      }
+      return false;
+    };
+    on(chrome.helpOverlay, 'click', (e) => {
+      if (e.target === chrome.helpOverlay || e.target.id === 'helpOverlayClose') chrome.helpOverlay.classList.remove('open');
+    });
+    on(chrome.spotlightOverlay, 'click', (e) => {
+      if (e.target === chrome.spotlightOverlay || e.target.classList?.contains('pres-spotlight-close')) {
+        chrome.spotlightOverlay.classList.remove('open');
+        chrome.spotlightOverlay.innerHTML = '';
+      }
+    });
+    on(deckEl, 'click', (e) => {
+      if (!e.altKey) return;
+      const target = e.target && typeof e.target.closest === 'function'
+        ? e.target.closest('.chart, table, .mod-bs, .mod-diagram, .mod-matrix, .mod-formula, figure')
+        : null;
+      if (!target) return;
+      e.preventDefault();
+      e.stopPropagation();
+      chrome.spotlightOverlay.innerHTML = '';
+      const card = document.createElement('div');
+      card.className = 'pres-spotlight-card';
+      const closeB = document.createElement('button');
+      closeB.type = 'button';
+      closeB.className = 'pres-spotlight-close';
+      closeB.textContent = '\u2715';
+      card.appendChild(closeB);
+      card.appendChild(target.cloneNode(true));
+      chrome.spotlightOverlay.appendChild(card);
+      chrome.spotlightOverlay.classList.add('open');
+    });
+
     // Tastatur
     on(document, 'keydown', (e) => {
+      if (noModCheckDigit(e)) return;
       if (e.key === 'Escape') {
         if (remoteModalOpen) { closeRemoteModal(); return; }
         if (blackoutMode) { setBlackout(false); return; }
         if (drawMode) { setDrawMode(false); return; }
         if (laserMode) { setLaserMode(false); return; }
         if (chrome.menu && chrome.menu.classList && chrome.menu.classList.contains('open')) { closeMenu(); return; }
+        if (chrome.helpOverlay.classList.contains('open')) { chrome.helpOverlay.classList.remove('open'); return; }
+        if (chrome.spotlightOverlay.classList.contains('open')) { chrome.spotlightOverlay.classList.remove('open'); chrome.spotlightOverlay.innerHTML = ''; return; }
+        if (jumpBuf) { clearJump(); return; }
         closeMenu();
         closeNotes();
         if (presModeOpen) setPresenter(false);
@@ -1835,6 +1924,39 @@ export function createShow(o = {}) {
         case 'Home': e.preventDefault(); go(0, 0); break;
         case 'End': e.preventDefault(); go(TOPICS.length - 1, 0); break;
         case 'o': case 'O': if (noMod) { e.preventDefault(); toggleMenu(); } break;
+        case 'g': case 'G':
+          if (noMod) {
+            e.preventDefault();
+            if (chrome.menu.classList.contains('open') && menuView === 'grid') closeMenu();
+            else { setMenuView('grid'); openMenu(); }
+          }
+          break;
+        case '?':
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            chrome.helpOverlay.classList.toggle('open');
+          }
+          break;
+        case 'Enter':
+          if (jumpBuf) {
+            e.preventDefault();
+            const n = parseInt(jumpBuf, 10);
+            clearJump();
+            const flat = getFlatSlides();
+            if (n >= 1 && n <= flat.length) {
+              const target = flat[n - 1];
+              go(target.ti, target.ri, 'R');
+            }
+          }
+          break;
+        case 'Backspace':
+          if (jumpBuf) {
+            e.preventDefault();
+            jumpBuf = jumpBuf.slice(0, -1);
+            if (!jumpBuf) clearJump();
+            else chrome.jumpPill.textContent = 'Gehe zu Folie ' + jumpBuf + ' (Enter)';
+          }
+          break;
         case 'l': case 'L': if (noMod) { e.preventDefault(); setLaserMode(!laserMode); } break;
         case 'd': case 'D': if (noMod) { e.preventDefault(); setDrawMode(!drawMode); } break;
         case 'c': case 'C': if (noMod) { e.preventDefault(); clearAnnotations(); } break;

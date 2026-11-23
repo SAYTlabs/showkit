@@ -873,7 +873,15 @@ async function renderHtmlToPptx(html, opts = {}) {
       }
     }
 
-    const buffer = buildPptxBuffer(pngs);
+    const slideNotes = await page.evaluate(() => {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      return slides.map((s) => {
+        const sp = s.dataset.speaker ? ('Referent: ' + s.dataset.speaker + '\n\n') : '';
+        const n = s.dataset.notes || '';
+        return (n.trim() ? sp + n.trim() : (sp ? sp.trim() : ''));
+      });
+    });
+    const buffer = buildPptxBuffer(pngs, { notes: slideNotes });
     return { buffer, slides: pngs.length };
   } finally {
     await browser.close();
@@ -1030,12 +1038,41 @@ export function buildZipBuffer(entries) {
   return Buffer.concat([...localParts, centralDir, eocd]);
 }
 
-function xmlContentTypes(count) {
+function escXml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function cleanNoteLine(line) {
+  return String(line ?? '')
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/==([^=]+)==/g, '$1')
+    .trimEnd();
+}
+
+function xmlContentTypes(count, notesIndices = []) {
   const slideOverrides = [];
   for (let i = 1; i <= count; i++) {
     slideOverrides.push(
       '  <Override PartName="/ppt/slides/slide' + i + '.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
     );
+  }
+  if (notesIndices.length > 0) {
+    slideOverrides.push(
+      '  <Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/>'
+    );
+    notesIndices.forEach((idx) => {
+      slideOverrides.push(
+        '  <Override PartName="/ppt/notesSlides/notesSlide' + idx + '.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>'
+      );
+    });
   }
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n' +
@@ -1060,11 +1097,14 @@ function xmlRootRels() {
     '</Relationships>\n';
 }
 
-function xmlPresentation(count) {
+function xmlPresentation(count, hasNotes = false) {
   const sldIds = [];
   for (let i = 1; i <= count; i++) {
     sldIds.push('    <p:sldId id="' + (255 + i) + '" r:id="rId' + (i + 1) + '"/>');
   }
+  const notesMasterXml = hasNotes
+    ? '  <p:notesMasterIdLst>\n    <p:notesMasterId r:id="rId' + (count + 5) + '"/>\n  </p:notesMasterIdLst>\n'
+    : '';
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
@@ -1072,6 +1112,7 @@ function xmlPresentation(count) {
     '  <p:sldMasterIdLst>\n' +
     '    <p:sldMasterId id="2147483648" r:id="rId1"/>\n' +
     '  </p:sldMasterIdLst>\n' +
+    notesMasterXml +
     '  <p:sldIdLst>\n' +
     sldIds.join('\n') + '\n' +
     '  </p:sldIdLst>\n' +
@@ -1080,7 +1121,7 @@ function xmlPresentation(count) {
     '</p:presentation>\n';
 }
 
-function xmlPresentationRels(count) {
+function xmlPresentationRels(count, hasNotes = false) {
   const rels = [
     '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>'
   ];
@@ -1094,6 +1135,11 @@ function xmlPresentationRels(count) {
     '  <Relationship Id="rId' + (count + 3) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps" Target="viewProps.xml"/>',
     '  <Relationship Id="rId' + (count + 4) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/>'
   );
+  if (hasNotes) {
+    rels.push(
+      '  <Relationship Id="rId' + (count + 5) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="notesMasters/notesMaster1.xml"/>'
+    );
+  }
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n' +
     rels.join('\n') + '\n' +
@@ -1209,30 +1255,94 @@ function xmlSlide(index) {
     '</p:sld>\n';
 }
 
-function xmlSlideRels(index) {
+function xmlSlideRels(index, hasNote = false) {
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n' +
     '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>\n' +
     '  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image' + index + '.png"/>\n' +
+    (hasNote ? '  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide' + index + '.xml"/>\n' : '') +
+    '</Relationships>\n';
+}
+
+function xmlNotesMaster() {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<p:notesMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+    'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">\n' +
+    '  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+    '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld>\n' +
+    '  <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>\n' +
+    '</p:notesMaster>\n';
+}
+
+function xmlNotesMasterRels() {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n' +
+    '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>\n' +
+    '</Relationships>\n';
+}
+
+function xmlNotesSlide(noteText) {
+  const lines = String(noteText || '').split(/\r?\n/).map(cleanNoteLine);
+  const paras = lines.map((line) => (line
+    ? '          <a:p><a:r><a:rPr lang="de-DE"/><a:t>' + escXml(line) + '</a:t></a:r></a:p>'
+    : '          <a:p><a:endParaRPr lang="de-DE"/></a:p>'));
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+    'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">\n' +
+    '  <p:cSld>\n' +
+    '    <p:spTree>\n' +
+    '      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>\n' +
+    '      <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>\n' +
+    '      <p:sp>\n' +
+    '        <p:nvSpPr><p:cNvPr id="2" name="Notes Placeholder"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>\n' +
+    '        <p:spPr/>\n' +
+    '        <p:txBody>\n' +
+    '          <a:bodyPr/><a:lstStyle/>\n' +
+    paras.join('\n') + '\n' +
+    '        </p:txBody>\n' +
+    '      </p:sp>\n' +
+    '    </p:spTree>\n' +
+    '  </p:cSld>\n' +
+    '  <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>\n' +
+    '</p:notes>\n';
+}
+
+function xmlNotesSlideRels(index) {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n' +
+    '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="../notesMasters/notesMaster1.xml"/>\n' +
+    '  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="../slides/slide' + index + '.xml"/>\n' +
     '</Relationships>\n';
 }
 
 /**
  * Erstellt aus einer Liste von PNG-Slide-Buffern eine valide OpenXML-PPTX-Datei (ZIP-Buffer)
  * im 16:9-Breitbildformat (12192000 x 6858000 EMUs), komplett ohne externe Dependencies.
+ * Optional koennen Sprechernotizen (`opts.notes`) eingebettet werden.
  * @param {Array<Buffer|Uint8Array>} pngBuffers
+ * @param {{ notes?: string[] }} [opts]
  * @returns {Buffer}
  */
-export function buildPptxBuffer(pngBuffers) {
+export function buildPptxBuffer(pngBuffers, opts = {}) {
   if (!Array.isArray(pngBuffers) || !pngBuffers.length) {
     throw new Error('showkit-export: mindestens ein Slide-PNG fuer PPTX erforderlich');
   }
   const count = pngBuffers.length;
+  const rawNotes = Array.isArray(opts?.notes) ? opts.notes : [];
+  const notesIndices = [];
+  for (let i = 0; i < count; i++) {
+    if (typeof rawNotes[i] === 'string' && rawNotes[i].trim()) {
+      notesIndices.push(i + 1);
+    }
+  }
+  const hasNotes = notesIndices.length > 0;
   const entries = [
-    { name: '[Content_Types].xml', data: xmlContentTypes(count) },
+    { name: '[Content_Types].xml', data: xmlContentTypes(count, notesIndices) },
     { name: '_rels/.rels', data: xmlRootRels() },
-    { name: 'ppt/presentation.xml', data: xmlPresentation(count) },
-    { name: 'ppt/_rels/presentation.xml.rels', data: xmlPresentationRels(count) },
+    { name: 'ppt/presentation.xml', data: xmlPresentation(count, hasNotes) },
+    { name: 'ppt/_rels/presentation.xml.rels', data: xmlPresentationRels(count, hasNotes) },
     { name: 'ppt/slideMasters/slideMaster1.xml', data: xmlSlideMaster() },
     { name: 'ppt/slideMasters/_rels/slideMaster1.xml.rels', data: xmlSlideMasterRels() },
     { name: 'ppt/slideLayouts/slideLayout1.xml', data: xmlSlideLayout() },
@@ -1252,11 +1362,23 @@ export function buildPptxBuffer(pngBuffers) {
     }
   ];
 
+  if (hasNotes) {
+    entries.push(
+      { name: 'ppt/notesMasters/notesMaster1.xml', data: xmlNotesMaster() },
+      { name: 'ppt/notesMasters/_rels/notesMaster1.xml.rels', data: xmlNotesMasterRels() }
+    );
+  }
+
   for (let i = 0; i < count; i++) {
     const idx = i + 1;
+    const noteText = typeof rawNotes[i] === 'string' && rawNotes[i].trim() ? rawNotes[i].trim() : '';
     entries.push({ name: 'ppt/slides/slide' + idx + '.xml', data: xmlSlide(idx) });
-    entries.push({ name: 'ppt/slides/_rels/slide' + idx + '.xml.rels', data: xmlSlideRels(idx) });
+    entries.push({ name: 'ppt/slides/_rels/slide' + idx + '.xml.rels', data: xmlSlideRels(idx, Boolean(noteText)) });
     entries.push({ name: 'ppt/media/image' + idx + '.png', data: Buffer.from(pngBuffers[i]) });
+    if (noteText) {
+      entries.push({ name: 'ppt/notesSlides/notesSlide' + idx + '.xml', data: xmlNotesSlide(noteText) });
+      entries.push({ name: 'ppt/notesSlides/_rels/notesSlide' + idx + '.xml.rels', data: xmlNotesSlideRels(idx) });
+    }
   }
 
   return buildZipBuffer(entries);
