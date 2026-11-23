@@ -1403,7 +1403,47 @@ const LIVE_STAGE_CSS = `
   .ed-inline-kpi-row { display: grid; grid-template-columns: 1.4fr 1fr 0.7fr; gap: 4px; }
   .ed-inline-table { width: 100%; border-collapse: collapse; }
   .ed-inline-table th, .ed-inline-table td { padding: 2px; border: 1px solid #1e293b; }
+  .ed-marquee-rect {
+    position: fixed; z-index: 1200; pointer-events: none;
+    border: 1.5px solid var(--ui-accent, #38bdf8);
+    background: rgba(56, 189, 248, 0.14);
+    border-radius: 3px; display: none;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
+  }
+  .ed-live-mod.ed-marquee-hit {
+    outline: 2px solid var(--ui-accent, #38bdf8) !important;
+    outline-offset: 1px;
+  }
 `;
+
+export function computeMarqueeHitIds(marqueeRect, items, opts = {}) {
+  if (!marqueeRect || !Array.isArray(items)) return [];
+  const minX = Math.min(Number(marqueeRect.x1) || 0, Number(marqueeRect.x2) || 0);
+  const maxX = Math.max(Number(marqueeRect.x1) || 0, Number(marqueeRect.x2) || 0);
+  const minY = Math.min(Number(marqueeRect.y1) || 0, Number(marqueeRect.y2) || 0);
+  const maxY = Math.max(Number(marqueeRect.y1) || 0, Number(marqueeRect.y2) || 0);
+  const skipLocked = opts.skipLocked !== false;
+  const hit = [];
+  if (opts.additive && opts.baseIds) {
+    for (const id of opts.baseIds) {
+      if (id) hit.push(id);
+    }
+  }
+  const seen = new Set(hit);
+  items.forEach((it) => {
+    if (!it || !it.id) return;
+    if (skipLocked && it.locked) return;
+    const x = Number(it.x) || 0;
+    const y = Number(it.y) || 0;
+    const w = Number(it.w) || 0;
+    const h = Number(it.h) || 0;
+    if (x < maxX && x + w > minX && y < maxY && y + h > minY && !seen.has(it.id)) {
+      seen.add(it.id);
+      hit.push(it.id);
+    }
+  });
+  return hit;
+}
 
 function ensureLiveStageCss() {
   if (typeof document === 'undefined' || !document.head || typeof document.getElementById !== 'function') return;
@@ -1567,6 +1607,9 @@ export function createCanvasController(opts = {}) {
   let isPanning = false;
   let panLast = { x: 0, y: 0 };
   let spaceDown = false;
+  let marqueeEl = null;
+  let marqueeState = null;
+  let pendingMultiCollapseId = null;
   let touchState = null;
   let suppressSelection = 0;
 
@@ -1980,9 +2023,27 @@ export function createCanvasController(opts = {}) {
     });
 
     const dims = calcScaledDimensions(item.fabricObj);
-    const modLeft = (item.fabricObj.left ?? 0) * zoom;
-    const modTop = (item.fabricObj.top ?? 0) * zoom;
-    const modBottom = ((item.fabricObj.top ?? 0) + dims.h) * zoom;
+    let modLeft = (item.fabricObj.left ?? 0) * zoom;
+    let modTop = (item.fabricObj.top ?? 0) * zoom;
+    let modBottom = ((item.fabricObj.top ?? 0) + dims.h) * zoom;
+    if (selectedIds.size > 1) {
+      let minX = Infinity, minY = Infinity, maxY = -Infinity;
+      selectedIds.forEach((sid) => {
+        const so = objects.find((o) => o.id === sid);
+        if (!so || !so.fabricObj) return;
+        const sd = calcScaledDimensions(so.fabricObj);
+        const sx = so.fabricObj.left ?? 0;
+        const sy = so.fabricObj.top ?? 0;
+        if (sx < minX) minX = sx;
+        if (sy < minY) minY = sy;
+        if (sy + sd.h > maxY) maxY = sy + sd.h;
+      });
+      if (Number.isFinite(minX)) {
+        modLeft = minX * zoom;
+        modTop = minY * zoom;
+        modBottom = maxY * zoom;
+      }
+    }
     const stageW = STAGE_WIDTH * zoom;
     const stageH = STAGE_HEIGHT * zoom;
 
@@ -3252,6 +3313,7 @@ export function createCanvasController(opts = {}) {
   }
 
   function handleObjectMoving(e) {
+    pendingMultiCollapseId = null;
     const obj = e.target;
     if (!obj) return;
     if (!isInteracting) {
@@ -3315,7 +3377,7 @@ export function createCanvasController(opts = {}) {
 
     // Object edge & center snapping
     for (const other of objects) {
-      if (other.fabricObj === obj) continue;
+      if (other.fabricObj === obj || (multiDragOrigin && selectedIds.has(other.id))) continue;
       const od = calcScaledDimensions(other.fabricObj);
       const oL = other.fabricObj.left;
       const oC = oL + od.w / 2;
@@ -3363,7 +3425,7 @@ export function createCanvasController(opts = {}) {
     if (!multiDragOrigin && objects.length >= 3) {
       const siblingBoxes = [];
       for (const other of objects) {
-        if (other.fabricObj === obj) continue;
+        if (other.fabricObj === obj || (multiDragOrigin && selectedIds.has(other.id))) continue;
         const od = calcScaledDimensions(other.fabricObj);
         siblingBoxes.push({ x: other.fabricObj.left ?? 0, y: other.fabricObj.top ?? 0, w: od.w, h: od.h });
       }
@@ -3436,8 +3498,9 @@ export function createCanvasController(opts = {}) {
       obj.set({ left, top });
       obj.setCoords();
       syncLiveModuleRect(item, false);
-      if (multiDragOrigin && multiDragOrigin.primaryId === item.id && selectedIds.size > 1) {
-        multiDragOrigin.peers.forEach((_, peerId) => {
+      if (selectedIds.size > 1 && selectedIds.has(item.id)) {
+        selectedIds.forEach((peerId) => {
+          if (peerId === item.id) return;
           const peer = objects.find((o) => o.id === peerId);
           if (peer) syncLiveModuleRect(peer, false);
         });
@@ -3664,10 +3727,16 @@ export function createCanvasController(opts = {}) {
       width: STAGE_WIDTH,
       height: STAGE_HEIGHT,
       backgroundColor: 'rgba(0,0,0,0)',
-      selection: true,
+      selection: false,
       preserveObjectStacking: true,
       enableRetinaScaling: false
     });
+    if (!marqueeEl && typeof document !== 'undefined' && document.body) {
+      marqueeEl = document.createElement('div');
+      marqueeEl.id = 'ed-marquee-rect';
+      marqueeEl.className = 'ed-marquee-rect';
+      document.body.appendChild(marqueeEl);
+    }
     if (canvas.wrapperEl) {
       canvas.wrapperEl.style.position = 'relative';
       canvas.wrapperEl.style.zIndex = '3';
@@ -3709,11 +3778,16 @@ export function createCanvasController(opts = {}) {
       }
 
       if (found && selectedIds.has(found.id) && selectedIds.size > 1) {
+        if (!e?.e?.shiftKey && !e?.e?.altKey) {
+          lastShiftHandledAt = Date.now();
+          selectedId = found.id;
+          pendingMultiCollapseId = found.id;
+        }
         const peers = new Map();
         selectedIds.forEach((peerId) => {
           if (peerId === found.id) return;
           const peerObj = objects.find((o) => o.id === peerId);
-          if (peerObj && peerObj.fabricObj) {
+          if (peerObj && peerObj.fabricObj && !peerObj.locked) {
             peers.set(peerId, {
               x: Math.round(peerObj.fabricObj.left ?? 0),
               y: Math.round(peerObj.fabricObj.top ?? 0)
@@ -3727,6 +3801,7 @@ export function createCanvasController(opts = {}) {
           peers
         };
       } else {
+        pendingMultiCollapseId = null;
         multiDragOrigin = null;
       }
     });
@@ -3794,6 +3869,12 @@ export function createCanvasController(opts = {}) {
     canvas.on('mouse:up', () => {
       multiDragOrigin = null;
       clearSnapLines();
+      if (pendingMultiCollapseId) {
+        const collapseId = pendingMultiCollapseId;
+        pendingMultiCollapseId = null;
+        const item = objects.find((o) => o.id === collapseId);
+        if (item && !item.groupId) selectModuleById(collapseId);
+      }
       if (isInteracting) {
         isInteracting = false;
         updateFloatToolbar();
@@ -3912,17 +3993,36 @@ export function createCanvasController(opts = {}) {
       setZoom(zoom + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP));
     }, { passive: false });
 
-    // Spacebar or middle-button scroll panning
+    // Spacebar or middle-button scroll panning, or marquee lasso selection
     areaEl.addEventListener('mousedown', (e) => {
       if (e.button === 1 || (e.button === 0 && spaceDown)) {
         isPanning = true;
         panLast = { x: e.clientX, y: e.clientY };
         areaEl.style.cursor = 'grabbing';
         e.preventDefault();
+        return;
       }
+      if (e.button !== 0 || inlineOverlayEl) return;
+      if (e.target && typeof e.target.closest === 'function' && e.target.closest('.ed-float-toolbar, .ed-title-pill, .ed-inline-edit-overlay, button, input, textarea, select')) {
+        return;
+      }
+      if (canvas && e.target === canvas.upperCanvasEl && (canvas.findTarget(e, false) || canvas._currentTransform)) {
+        return;
+      }
+      const startStage = clientToStageCoords(e.clientX, e.clientY);
+      marqueeState = {
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startStage,
+        active: false,
+        additive: Boolean(e.shiftKey),
+        baseIds: new Set(selectedIds),
+        lastHitIds: []
+      };
     });
     window.addEventListener('mousemove', onWindowMouseMove);
     window.addEventListener('mouseup', onWindowMouseUp);
+    window.addEventListener('blur', onWindowBlur);
     window.addEventListener('keydown', onWindowKeyDown);
     window.addEventListener('keyup', onWindowKeyUp);
 
@@ -3976,20 +4076,106 @@ export function createCanvasController(opts = {}) {
     fitToView();
   }
 
+  function clientToStageCoords(clientX, clientY) {
+    if (!stageShellEl) return { x: 0, y: 0 };
+    const rect = stageShellEl.getBoundingClientRect();
+    const z = Math.max(0.01, zoom);
+    return { x: (clientX - rect.left) / z, y: (clientY - rect.top) / z };
+  }
+
+  function getModuleStageBoxes() {
+    return objects.map((o) => {
+      const dims = calcScaledDimensions(o.fabricObj);
+      return {
+        id: o.id,
+        x: Math.round(o.fabricObj.left ?? 0),
+        y: Math.round(o.fabricObj.top ?? 0),
+        w: Math.max(40, dims.w),
+        h: Math.max(28, dims.h),
+        locked: Boolean(o.locked)
+      };
+    });
+  }
+
+  function finishMarquee(commit = true) {
+    if (!marqueeState) return;
+    const st = marqueeState;
+    marqueeState = null;
+    if (marqueeEl) marqueeEl.style.display = 'none';
+    if (areaEl) areaEl.style.userSelect = '';
+    liveModuleEls.forEach((el) => el.classList.remove('ed-marquee-hit'));
+    if (st.active) {
+      isInteracting = false;
+      if (commit) {
+        const hitIds = Array.isArray(st.lastHitIds) ? st.lastHitIds : [];
+        if (hitIds.length > 0) selectModules(hitIds);
+        else if (!st.additive) selectModuleById(null);
+      } else {
+        updateFloatToolbar();
+      }
+    } else if (commit && !st.additive && !pendingMultiCollapseId) {
+      selectModuleById(null);
+    }
+  }
+
   function onWindowMouseMove(e) {
-    if (!isPanning || !areaEl) return;
-    areaEl.scrollLeft -= e.clientX - panLast.x;
-    areaEl.scrollTop -= e.clientY - panLast.y;
-    panLast = { x: e.clientX, y: e.clientY };
+    if (isPanning && areaEl) {
+      areaEl.scrollLeft -= e.clientX - panLast.x;
+      areaEl.scrollTop -= e.clientY - panLast.y;
+      panLast = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (!marqueeState) return;
+    const dist = Math.hypot(e.clientX - marqueeState.startClientX, e.clientY - marqueeState.startClientY);
+    if (!marqueeState.active && dist >= 4) {
+      marqueeState.active = true;
+      isInteracting = true;
+      if (floatToolbarEl) floatToolbarEl.style.display = 'none';
+      if (areaEl) areaEl.style.userSelect = 'none';
+      if (headerEl) headerEl.classList.remove('ed-header-hover');
+    }
+    if (!marqueeState.active) return;
+    if (marqueeEl) {
+      const left = Math.min(marqueeState.startClientX, e.clientX);
+      const top = Math.min(marqueeState.startClientY, e.clientY);
+      const width = Math.abs(e.clientX - marqueeState.startClientX);
+      const height = Math.abs(e.clientY - marqueeState.startClientY);
+      marqueeEl.style.left = Math.round(left) + 'px';
+      marqueeEl.style.top = Math.round(top) + 'px';
+      marqueeEl.style.width = Math.round(width) + 'px';
+      marqueeEl.style.height = Math.round(height) + 'px';
+      marqueeEl.style.display = 'block';
+    }
+    const curStage = clientToStageCoords(e.clientX, e.clientY);
+    const hitIds = computeMarqueeHitIds(
+      { x1: marqueeState.startStage.x, y1: marqueeState.startStage.y, x2: curStage.x, y2: curStage.y },
+      getModuleStageBoxes(),
+      { skipLocked: true, additive: marqueeState.additive, baseIds: marqueeState.baseIds }
+    );
+    marqueeState.lastHitIds = hitIds;
+    const hitSet = new Set(hitIds);
+    liveModuleEls.forEach((el, id) => {
+      el.classList.toggle('ed-marquee-hit', hitSet.has(id));
+    });
   }
 
   function onWindowMouseUp() {
-    if (!isPanning) return;
-    isPanning = false;
-    if (areaEl) areaEl.style.cursor = '';
+    if (isPanning) {
+      isPanning = false;
+      if (areaEl) areaEl.style.cursor = '';
+    }
+    if (marqueeState) finishMarquee(true);
+  }
+
+  function onWindowBlur() {
+    if (marqueeState) finishMarquee(false);
   }
 
   function onWindowKeyDown(e) {
+    if (e.key === 'Escape' && marqueeState) {
+      finishMarquee(false);
+      return;
+    }
     if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
       spaceDown = true;
     }
@@ -4546,8 +4732,10 @@ export function createCanvasController(opts = {}) {
     closeInlineOverlay();
     window.removeEventListener('mousemove', onWindowMouseMove);
     window.removeEventListener('mouseup', onWindowMouseUp);
+    window.removeEventListener('blur', onWindowBlur);
     window.removeEventListener('keydown', onWindowKeyDown);
     window.removeEventListener('keyup', onWindowKeyUp);
+    if (marqueeEl) { marqueeEl.remove(); marqueeEl = null; }
     if (canvas) {
       canvas.dispose();
       canvas = null;
