@@ -2631,6 +2631,62 @@ svg.chart path.donut-seg:hover {
   border: 1px solid var(--line); background: var(--bg); color: var(--txt);
   border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 13px; font-weight: 700;
 }
+/* Phase 4: diagram, formula & matrix */
+.mod-diagram, .mod-formula, .mod-matrix {
+  display: flex; flex-direction: column; gap: 10px; width: 100%;
+}
+.mod-diagram-title, .mod-formula-title, .mod-matrix-title {
+  font-size: 16px; font-weight: 800; color: var(--txt);
+}
+.mod-diagram-svg { width: 100%; height: auto; max-height: 360px; display: block; }
+.mod-formula {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 22px;
+}
+.mod-formula-eq {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
+  font-size: 24px; font-weight: 700; color: var(--txt); padding: 6px 0;
+}
+.mod-formula-frac {
+  display: inline-flex; flex-direction: column; align-items: center; text-align: center;
+}
+.mod-formula-num { padding: 0 10px 4px; border-bottom: 2px solid var(--blue); }
+.mod-formula-den { padding: 4px 10px 0; }
+.mod-formula-result {
+  padding: 4px 12px; border-radius: 999px; font-size: 16px; font-weight: 800;
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+  color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 42%, transparent);
+}
+.mod-formula-legend {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 14px;
+  border-top: 1px solid var(--line); padding-top: 10px;
+}
+.mod-formula-leg-item { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.mod-formula-leg-sym { font-weight: 700; color: var(--blue); white-space: nowrap; }
+.mod-formula-leg-mean { color: var(--mut); }
+.mod-matrix-xaxis {
+  text-align: center; font-size: 12px; font-weight: 700; color: var(--mut);
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+.mod-matrix-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.mod-matrix-cell {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+}
+.mod-matrix-cell-head { display: flex; align-items: center; gap: 8px; }
+.mod-matrix-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 6px; font-size: 12px; font-weight: 800;
+  background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--blue);
+}
+.mod-matrix-tone-green .mod-matrix-badge { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.mod-matrix-tone-amber .mod-matrix-badge { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+.mod-matrix-tone-red .mod-matrix-badge { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
+.mod-matrix-tone-purple .mod-matrix-badge { background: color-mix(in srgb, var(--purple) 18%, transparent); color: var(--purple); }
+.mod-matrix-cell-title { font-size: 15px; font-weight: 800; color: var(--txt); }
+.mod-matrix-list { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--txt); line-height: 1.45; }
 `;
 
 const THEME_ALIASES = {
@@ -2649,62 +2705,7 @@ function normalizeFontStack(raw, fallback) {
   if (!s) return fallback;
   if (s.includes(',')) return s;
   const quoted = /\s/.test(s) && !/^["'].*["']$/.test(s) ? `"${s.replace(/"/g, '')}"` : s;
-  return `${quoted}, ${fallback}/* Phase 3: Shortcut Help Overlay, Numeric Jump Pill & Spotlight Zoom */
-#helpOverlay, #spotlightOverlay {
-  position: fixed; inset: 0; z-index: 950;
-  display: none; align-items: center; justify-content: center;
-  background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(8px);
-  padding: 24px;
-}
-#helpOverlay.open, #spotlightOverlay.open { display: flex; }
-.pres-help-card {
-  width: min(560px, 94vw); max-height: 86vh; overflow-y: auto;
-  background: var(--panel); color: var(--txt);
-  border: 1px solid var(--line); border-radius: 14px;
-  padding: 18px 20px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
-}
-.pres-help-head {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
-}
-.pres-help-title { font-size: 15px; font-weight: 800; }
-.pres-help-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 14px;
-}
-.pres-help-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  font-size: 12.5px; padding: 5px 8px; border-radius: 8px;
-  background: color-mix(in srgb, var(--panel2) 70%, transparent);
-}
-.pres-help-key {
-  font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700;
-  padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line);
-  background: var(--bg); color: var(--blue); white-space: nowrap;
-}
-#jumpPill {
-  position: fixed; right: 20px; bottom: 64px; z-index: 920;
-  display: none; align-items: center; gap: 8px;
-  padding: 8px 14px; border-radius: 999px;
-  background: var(--panel); color: var(--txt);
-  border: 1px solid var(--blue); font-size: 13px; font-weight: 700;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-}
-#jumpPill.open { display: inline-flex; }
-.pres-spotlight-card {
-  position: relative; max-width: 92vw; max-height: 88vh; overflow: auto;
-  background: var(--panel); color: var(--txt);
-  border: 1px solid var(--line); border-radius: 16px;
-  padding: 24px 28px; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
-}
-.pres-spotlight-card .chart, .pres-spotlight-card svg {
-  width: min(82vw, 1080px) !important; height: auto !important; max-height: 76vh !important;
-}
-.pres-spotlight-close {
-  position: absolute; top: 10px; right: 12px;
-  border: 1px solid var(--line); background: var(--bg); color: var(--txt);
-  border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 13px; font-weight: 700;
-}
-`;
+  return `${quoted}, ${fallback}`;
 }
 
 /**

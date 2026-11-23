@@ -395,6 +395,13 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
       && Buffer.compare(zipEntries.get('ppt/media/image1.png'), fakePng1) === 0
       && Buffer.compare(zipEntries.get('ppt/media/image2.png'), fakePng2) === 0);
 
+    const pptxNotesBuf = buildPptxBuffer([fakePng1, fakePng2], { notes: ['**Kernpunkt** <1> & 2', ''] });
+    A('pptx buildPptxBuffer bettet Sprechernotizen als notesSlide1.xml + notesMaster1.xml ein',
+      pptxNotesBuf.includes(Buffer.from('ppt/notesMasters/notesMaster1.xml'))
+      && pptxNotesBuf.includes(Buffer.from('ppt/notesSlides/notesSlide1.xml'))
+      && !pptxNotesBuf.includes(Buffer.from('ppt/notesSlides/notesSlide2.xml'))
+      && pptxNotesBuf.includes(Buffer.from('Kernpunkt &lt;1&gt; &amp; 2')));
+
     // CLI Argument-Parser & --help
     const parsedOutPdf = parseExportArgs(['examples/spec-demo', '--out', 'dist/out.pdf', '--title=Quartal']);
     const parsedMulti = parseExportArgs(['--spec', 'examples/spec-demo/deck-spec.json', '--pdf', 'a.pdf', '--pptx', 'b.pptx']);

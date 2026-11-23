@@ -5854,7 +5854,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     });
 
     btnRow.append(btnToSlide, btnAppendCur, btnNewTopic, btnCreateNew, btnApplyCur);
-    textPanel.append(fmtBar, fileRow, textarea, summaryEl, btnRow);
+    textPanel.append(fmtBar, fileRow, llmBar, textarea, summaryEl, btnRow);
 
     // =========================================================================
     // TAB 2: AUS ANDEREM DECK (DECK-PICKER MIT KAPITEL-/FOLIEN-CHECKBOXEN)
