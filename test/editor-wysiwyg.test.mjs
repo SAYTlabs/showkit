@@ -166,7 +166,7 @@ const ALL_13 = [
 ];
 
 A('All 28 modules present in MODULE_KINDS & MODULE_SIZES',
-  MODULE_KINDS.length === 28 && ALL_13.every((k) => {
+  MODULE_KINDS.length === 31 && ALL_13.every((k) => {
     const s = MODULE_SIZES[k];
     return MODULE_KINDS.includes(k) && s && s.w > 0 && s.h > 0 && !!MODULE_ICONS[k] && !!MODULE_NAMES[k];
   }));
@@ -327,7 +327,7 @@ console.log('\n=== Slide Templates, Alignment & Z-Order ===\n');
     'geschaeftsverlauf-5kpi', 'wettbewerb-matrix', 'bilanz-analyse', 'massnahmen-3'
   ];
   A('All 21 SLIDE_TEMPLATES registered with id, name, icon, description, build',
-    SLIDE_TEMPLATES.length === 21
+    SLIDE_TEMPLATES.length === 24
     && expectedIds.every((id) => {
       const t = SLIDE_TEMPLATES.find((x) => x.id === id);
       return t && typeof t.name === 'string' && typeof t.icon === 'string' && typeof t.build === 'function';

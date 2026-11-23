@@ -33,6 +33,9 @@ export const MODULE_KINDS = [
   'grid2',
   'compare',
   'pillars',
+  'diagram',
+  'formula',
+  'matrix',
   'pricing',
   'tags',
   'stackRow',
@@ -63,7 +66,46 @@ export const MODULE_SIZES = {
   panel: { w: 440, h: 240 },
   grid2: { w: 840, h: 280 },
   compare: { w: 860, h: 300 },
+  diagram: {
+    title: 'Wertschöpfungs- & Entscheidungsprozess',
+    direction: 'LR',
+    nodes: [
+      { id: 'a', label: 'Marktanalyse', sub: 'Periode 1-3', shape: 'rect', tone: 'blue' },
+      { id: 'b', label: 'Marge > 35 %?', shape: 'diamond', tone: 'amber' },
+      { id: 'c', label: 'Premium-Ausbau', sub: 'F&E +12 %', shape: 'pill', tone: 'green' }
+    ],
+    edges: [
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'c', label: 'Ja' }
+    ]
+  },
+  formula: {
+    title: 'Eigenkapitalrentabilität (ROE)',
+    lhs: 'ROE',
+    numerator: 'Jahresüberschuss',
+    denominator: 'Eigenkapital',
+    suffix: '× 100 %',
+    result: '= 18,4 %',
+    legend: [
+      { symbol: 'Jahresüberschuss', meaning: 'Periodengewinn nach Steuern (4,6 Mio. EUR)' },
+      { symbol: 'Eigenkapital', meaning: 'Gezeichnetes Kapital + Rücklagen (25,0 Mio. EUR)' }
+    ]
+  },
+  matrix: {
+    title: 'SWOT-Analyse',
+    preset: 'swot',
+    xAxis: 'Intern (Unternehmen) ↔ Extern (Markt)',
+    quadrants: [
+      { title: 'Stärken (S)', badge: 'S', tone: 'green', items: ['Hohe F&E-Kompetenz', 'Starke Eigenkapitalquote (60 %)'] },
+      { title: 'Schwächen (W)', badge: 'W', tone: 'amber', items: ['Hohe Fixkosten im Stammwerk', 'Begrenzte Kapazität in Markt 2'] },
+      { title: 'Chancen (O)', badge: 'O', tone: 'blue', items: ['Wachsendes Premium-Segment', 'Automatisierung senkt Stückkosten'] },
+      { title: 'Risiken (T)', badge: 'T', tone: 'red', items: ['Zunehmender Preiskampf', 'Steigende Rohstoffpreise'] }
+    ]
+  },
   pillars: { w: 880, h: 350 },
+  diagram: { w: 860, h: 310 },
+  formula: { w: 720, h: 240 },
+  matrix: { w: 860, h: 370 },
   pricing: { w: 880, h: 340 },
   tags: { w: 760, h: 160 },
   stackRow: { w: 640, h: 60 },
@@ -95,6 +137,9 @@ export const MODULE_ICONS = {
   grid2: '◫',
   compare: '⚖',
   pillars: '🏛',
+  diagram: '🔀',
+  formula: '∑',
+  matrix: '⊞',
   pricing: '💎',
   tags: '✦',
   stackRow: '▬',
@@ -126,6 +171,9 @@ export const MODULE_NAMES = {
   grid2: '2-Spalten',
   compare: 'Vorher / Nachher',
   pillars: 'Maßnahmen-Karten',
+  diagram: 'Ablaufdiagramm',
+  formula: 'Formel & Kennzahl',
+  matrix: '2×2-Matrix',
   pricing: 'Preise & Pakete',
   tags: 'Tech-Stack / Badges',
   stackRow: 'Stapelzeile',
@@ -157,6 +205,9 @@ export const MODULE_COLORS = {
   grid2: '#a78bfa',
   compare: '#34d399',
   pillars: '#34d399',
+  diagram: '#38bdf8',
+  formula: '#c084fc',
+  matrix: '#fbbf24',
   pricing: '#c084fc',
   tags: '#22d3ee',
   stackRow: '#38bdf8',
@@ -171,8 +222,8 @@ export const MODULE_COLORS = {
 
 export const MODULE_CATEGORIES = {
   Text: ['heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda'],
-  Data: ['kpiCards', 'chart', 'table', 'balanceSheet', 'timeline', 'funnel', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
-  Layout: ['panel', 'grid2', 'compare', 'pillars', 'pricing', 'tags', 'image', 'video', 'qr']
+  Data: ['kpiCards', 'chart', 'table', 'balanceSheet', 'diagram', 'formula', 'timeline', 'funnel', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
+  Layout: ['panel', 'grid2', 'compare', 'pillars', 'matrix', 'pricing', 'tags', 'image', 'video', 'qr']
 };
 
 export const CHART_KINDS = [
@@ -749,6 +800,42 @@ const MODULE_DEFAULTS = {
       { label: 'Bilanzsumme', value: '78,0 Mio. EUR', tone: 'blue' },
       { label: 'EK-Quote', value: '60,0 %', tone: 'green' },
       { label: 'Anlagendeckung I', value: '110 %', tone: 'green' }
+    ]
+  },
+  diagram: {
+    title: 'Wertschöpfungs- & Entscheidungsprozess',
+    direction: 'LR',
+    nodes: [
+      { id: 'a', label: 'Marktanalyse', sub: 'Periode 1-3', shape: 'rect', tone: 'blue' },
+      { id: 'b', label: 'Marge > 35 %?', shape: 'diamond', tone: 'amber' },
+      { id: 'c', label: 'Premium-Ausbau', sub: 'F&E +12 %', shape: 'pill', tone: 'green' }
+    ],
+    edges: [
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'c', label: 'Ja' }
+    ]
+  },
+  formula: {
+    title: 'Eigenkapitalrentabilität (ROE)',
+    lhs: 'ROE',
+    numerator: 'Jahresüberschuss',
+    denominator: 'Eigenkapital',
+    suffix: '× 100 %',
+    result: '= 18,4 %',
+    legend: [
+      { symbol: 'Jahresüberschuss', meaning: 'Periodengewinn nach Steuern (4,6 Mio. EUR)' },
+      { symbol: 'Eigenkapital', meaning: 'Gezeichnetes Kapital + Rücklagen (25,0 Mio. EUR)' }
+    ]
+  },
+  matrix: {
+    title: 'SWOT-Analyse',
+    preset: 'swot',
+    xAxis: 'Intern (Unternehmen) ↔ Extern (Markt)',
+    quadrants: [
+      { title: 'Stärken (S)', badge: 'S', tone: 'green', items: ['Hohe F&E-Kompetenz', 'Starke Eigenkapitalquote (60 %)'] },
+      { title: 'Schwächen (W)', badge: 'W', tone: 'amber', items: ['Hohe Fixkosten im Stammwerk', 'Begrenzte Kapazität in Markt 2'] },
+      { title: 'Chancen (O)', badge: 'O', tone: 'blue', items: ['Wachsendes Premium-Segment', 'Automatisierung senkt Stückkosten'] },
+      { title: 'Risiken (T)', badge: 'T', tone: 'red', items: ['Zunehmender Preiskampf', 'Steigende Rohstoffpreise'] }
     ]
   },
   pillars: {
@@ -2411,6 +2498,68 @@ export const SLIDE_TEMPLATES = [
         }
       ]
     })
+  },
+  {
+    id: 'diagram-flow',
+    name: 'Prozess & Ablauf',
+    icon: '🔀',
+    description: 'Ablaufdiagramm mit Entscheidungspunkt und Begleittext',
+    build() {
+      return {
+        title: 'Entscheidungs- & Wertschöpfungsprozess',
+        notes: '### Ablauf\n- Klarer Entscheidungsbaum von Analyse bis Umsetzung',
+        modules: [
+          {
+            type: 'diagram',
+            ...getDefaultConfig('diagram'),
+            _editor: { x: 40, y: 92, w: 880, h: 320 }
+          },
+          {
+            type: 'foot',
+            html: 'Quelle: Interne Prozessanalyse',
+            _editor: { x: 40, y: 472, w: 880, h: 36 }
+          }
+        ]
+      };
+    }
+  },
+  {
+    id: 'formula-kpi',
+    name: 'Kennzahl & Formel',
+    icon: '∑',
+    description: 'Strukturierte Formel-Herleitung mit Variablen-Legende',
+    build() {
+      return {
+        title: 'Kennzahlen-Herleitung',
+        notes: '### Formel\n- Herleitung und Ergebnis kurz erläutern',
+        modules: [
+          {
+            type: 'formula',
+            ...getDefaultConfig('formula'),
+            _editor: { x: 80, y: 110, w: 800, h: 270 }
+          }
+        ]
+      };
+    }
+  },
+  {
+    id: 'swot-matrix',
+    name: 'SWOT / 2×2-Matrix',
+    icon: '⊞',
+    description: 'Vier Quadranten für SWOT, BCG, Eisenhower oder Risiko',
+    build() {
+      return {
+        title: 'Strategische 2×2-Analyse',
+        notes: '### Matrix\n- Stärken gegen Chancen und Risiken abwägen',
+        modules: [
+          {
+            type: 'matrix',
+            ...getDefaultConfig('matrix'),
+            _editor: { x: 40, y: 84, w: 880, h: 406 }
+          }
+        ]
+      };
+    }
   }
 ];
 

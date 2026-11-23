@@ -220,6 +220,32 @@ class ModuleContainerBuilder {
     return this;
   }
 
+  /** Prozess- & Ablaufdiagramm (LR/TD). */
+  diagram(cfgOrNodes, opts = {}) {
+    const base = Array.isArray(cfgOrNodes) ? { nodes: cfgOrNodes } : (cfgOrNodes || {});
+    const mod = { type: 'diagram', ...structuredClone(base) };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Typografische Formel- & Kennzahlen-Karte. */
+  formula(cfg, opts = {}) {
+    const base = typeof cfg === 'string' ? { expr: cfg } : (cfg || {});
+    const mod = { type: 'formula', ...structuredClone(base) };
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** 2x2 Analyse-Matrix (SWOT, BCG, Eisenhower, Risiko). */
+  matrix(quadrants, opts = {}) {
+    const mod = { type: 'matrix', quadrants: structuredClone(Array.isArray(quadrants) ? quadrants : []) };
+    if (opts.title) mod.title = String(opts.title);
+    if (opts.preset) mod.preset = String(opts.preset);
+    if (opts.xAxis) mod.xAxis = String(opts.xAxis);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
   /** Universelles Diagramm (alle 17 Typen). */
   chart(kind, cfg = {}, opts = {}) {
     const mod = { type: 'chart', kind: String(kind || 'bar'), cfg: structuredClone(cfg || {}) };

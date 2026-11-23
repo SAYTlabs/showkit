@@ -429,7 +429,10 @@
             "funnel",
             "tags",
             "balanceSheet",
-            "pillars"
+            "pillars",
+            "diagram",
+            "formula",
+            "matrix"
           ]
         },
         "step": {

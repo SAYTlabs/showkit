@@ -117,7 +117,7 @@ const EXPECTED_13 = [
 
 A('def  STAGE_WIDTH=960, STAGE_HEIGHT=540', STAGE_WIDTH === 960 && STAGE_HEIGHT === 540);
 A('def  MODULE_KINDS deckt alle 28 Module ab',
-  MODULE_KINDS.length === 28 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
+  MODULE_KINDS.length === 31 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
 A('def  MODULE_KINDS entspricht src/modules.js moduleKinds()',
   moduleKinds().every((k) => MODULE_KINDS.includes(k)));
 
@@ -168,7 +168,7 @@ A('def  getDefaultConfig gibt tiefe Klone zurueck',
 A('def  MODULE_CATEGORIES enthaelt alle 28 Module ohne Luecke',
   (() => {
     const flat = Object.values(MODULE_CATEGORIES).flat();
-    return flat.length === 28 && EXPECTED_13.every((k) => flat.includes(k));
+    return flat.length === 31 && EXPECTED_13.every((k) => flat.includes(k));
   })());
 
 // Alle 12 Chart-Typen
@@ -442,7 +442,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 28 Module ohne Luecke',
     'agenda-auto', 'problem-solution', 'testimonial-quote', 'pricing-tiers', 'sales-funnel',
     'geschaeftsverlauf-5kpi', 'wettbewerb-matrix', 'bilanz-analyse', 'massnahmen-3'
   ];
-  let tplValid = SLIDE_TEMPLATES.length === 21 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
+  let tplValid = SLIDE_TEMPLATES.length === 24 && expectedTplIds.every((id) => SLIDE_TEMPLATES.some((t) => t.id === id));
   let tplRender = true;
   for (const tpl of SLIDE_TEMPLATES) {
     const slide = createSlideFromTemplate(tpl.id);

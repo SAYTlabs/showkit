@@ -111,7 +111,18 @@ const MODULE_TYPE_ALIASES = {
   grid3: 'pillars',
   columns3: 'pillars',
   threecol: 'pillars',
-  saeulen: 'pillars'
+  saeulen: 'pillars',
+  flowchart: 'diagram',
+  mermaid: 'diagram',
+  process: 'diagram',
+  workflow: 'diagram',
+  math: 'formula',
+  equation: 'formula',
+  formel: 'formula',
+  swot: 'matrix',
+  quadrant: 'matrix',
+  bcg: 'matrix',
+  eisenhower: 'matrix'
 };
 
 const IMPLICIT_CHART_KIND_FROM_TYPE = {

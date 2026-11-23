@@ -299,6 +299,9 @@ export declare class SlideBuilder {
   table(headers: string[], rows: Array<Array<string | number>>, opts?: ModuleCommonOptions & { refId?: string; highlightRow?: number; highlightCol?: number; autoBadges?: boolean; compact?: boolean }): this;
   balanceSheet(cfg: { title?: string; unit?: string; mode?: 'bars' | 'taccount'; aktivaTitle?: string; passivaTitle?: string; aktiva: BalanceSheetItem[]; passiva: BalanceSheetItem[]; ratios?: Array<{ label: string; value: string; tone?: string }> }, opts?: ModuleCommonOptions): this;
   pillars(items: PillarItem[], opts?: ModuleCommonOptions & { title?: string; columns?: 2 | 3 | 4 }): this;
+  diagram(cfg: Record<string, unknown>, opts?: ModuleCommonOptions): this;
+  formula(cfg: string | Record<string, unknown>, opts?: ModuleCommonOptions): this;
+  matrix(quadrants: Array<Record<string, unknown>>, opts?: ModuleCommonOptions & { title?: string; preset?: string; xAxis?: string }): this;
   chart(kind: ChartKind, cfg: Record<string, unknown>, opts?: ModuleCommonOptions & { legend?: Array<{ label: string; color: string }> }): this;
   barChart(cfg: Record<string, unknown>, opts?: ModuleCommonOptions): this;
   hbarsChart(cfg: Record<string, unknown>, opts?: ModuleCommonOptions): this;

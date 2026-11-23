@@ -2355,3 +2355,409 @@ registerModule('pillars', {
       : [path + ': pillars erfordert mindestens einen Eintrag in "items"'];
   }
 });
+
+/* ── Diagram (Prozess- & Ablaufdiagramm) ── */
+function parseDiagramDsl(dsl) {
+  const nodes = [];
+  const edges = [];
+  const seen = new Map();
+  const addNode = (rawToken) => {
+    const t = String(rawToken || '').trim();
+    if (!t) return null;
+    let id = t, label = t, shape = 'rect';
+    const mRect = t.match(/^([A-Za-z0-9_-]+)\[([^\]]+)\]$/);
+    const mDiam = t.match(/^([A-Za-z0-9_-]+)\{([^}]+)\}$/);
+    const mPill = t.match(/^([A-Za-z0-9_-]+)\(([^)]+)\)$/);
+    if (mRect) { id = mRect[1]; label = mRect[2]; shape = 'rect'; }
+    else if (mDiam) { id = mDiam[1]; label = mDiam[2]; shape = 'diamond'; }
+    else if (mPill) { id = mPill[1]; label = mPill[2]; shape = 'pill'; }
+    if (!seen.has(id)) {
+      const node = { id, label: label.trim(), shape, tone: shape === 'diamond' ? 'amber' : 'blue' };
+      seen.set(id, node);
+      nodes.push(node);
+    }
+    return id;
+  };
+  String(dsl || '').split(/\r?\n|;/).forEach((line) => {
+    const clean = line.trim();
+    if (!clean) return;
+    const colonIdx = clean.indexOf(':');
+    const edgeLabel = colonIdx !== -1 ? clean.slice(colonIdx + 1).trim() : '';
+    const chain = (colonIdx !== -1 ? clean.slice(0, colonIdx) : clean).split(/\s*->\s*/);
+    for (let i = 0; i < chain.length; i++) {
+      const curId = addNode(chain[i]);
+      if (i > 0 && curId) {
+        const prevId = addNode(chain[i - 1]);
+        if (prevId) edges.push({ from: prevId, to: curId, ...(edgeLabel && i === chain.length - 1 ? { label: edgeLabel } : {}) });
+      }
+    }
+  });
+  return { nodes, edges };
+}
+
+let diagramUidSeq = 0;
+
+registerModule('diagram', {
+  category: 'Data',
+  schema: {
+    title: 'string',
+    direction: 'string',
+    dsl: 'string',
+    nodes: 'array',
+    edges: 'array'
+  },
+  render(spec) {
+    const wrap = el('div', 'mod-diagram');
+    if (spec.title) {
+      const t = el('div', 'mod-diagram-title');
+      t.textContent = String(spec.title);
+      wrap.appendChild(t);
+    }
+    const parsed = (!Array.isArray(spec.nodes) || !spec.nodes.length) && spec.dsl
+      ? parseDiagramDsl(spec.dsl)
+      : { nodes: Array.isArray(spec.nodes) ? spec.nodes : [], edges: Array.isArray(spec.edges) ? spec.edges : [] };
+    const nodes = parsed.nodes.map((n, i) => ({
+      id: String(n?.id || `n${i}`),
+      label: String(n?.label || n?.id || `Schritt ${i + 1}`),
+      sub: n?.sub ? String(n.sub) : '',
+      shape: ['rect', 'pill', 'diamond', 'cylinder'].includes(n?.shape) ? n.shape : 'rect',
+      tone: ['blue', 'green', 'amber', 'red', 'purple', 'neutral'].includes(n?.tone) ? n.tone : 'blue'
+    }));
+    const edges = parsed.edges.filter((e) => e && e.from && e.to);
+    const dir = String(spec.direction || 'LR').toUpperCase() === 'TD' ? 'TD' : 'LR';
+
+    // Topological rank assignment with cycle guard
+    const rank = new Map();
+    nodes.forEach((n) => rank.set(n.id, 0));
+    for (let pass = 0; pass < nodes.length; pass++) {
+      let changed = false;
+      edges.forEach((e) => {
+        const rFrom = rank.get(String(e.from));
+        const rTo = rank.get(String(e.to));
+        if (rFrom != null && rTo != null && rTo <= rFrom) {
+          rank.set(String(e.to), rFrom + 1);
+          changed = true;
+        }
+      });
+      if (!changed) break;
+    }
+
+    const layers = [];
+    nodes.forEach((n) => {
+      const r = rank.get(n.id) || 0;
+      if (!layers[r]) layers[r] = [];
+      layers[r].push(n);
+    });
+    const compactLayers = layers.filter(Boolean);
+    const maxPerLayer = Math.max(1, ...compactLayers.map((l) => l.length));
+    const nodeW = 154, nodeH = 62, gapX = 56, gapY = 38, pad = 24;
+    const svgW = dir === 'LR'
+      ? pad * 2 + compactLayers.length * nodeW + Math.max(0, compactLayers.length - 1) * gapX
+      : pad * 2 + maxPerLayer * nodeW + Math.max(0, maxPerLayer - 1) * gapX;
+    const svgH = dir === 'LR'
+      ? pad * 2 + maxPerLayer * nodeH + Math.max(0, maxPerLayer - 1) * gapY
+      : pad * 2 + compactLayers.length * nodeH + Math.max(0, compactLayers.length - 1) * gapY;
+
+    const pos = new Map();
+    compactLayers.forEach((layer, li) => {
+      layer.forEach((n, ni) => {
+        if (dir === 'LR') {
+          const totalH = layer.length * nodeH + (layer.length - 1) * gapY;
+          const startY = (svgH - totalH) / 2;
+          pos.set(n.id, { x: pad + li * (nodeW + gapX), y: startY + ni * (nodeH + gapY), w: nodeW, h: nodeH, node: n });
+        } else {
+          const totalW = layer.length * nodeW + (layer.length - 1) * gapX;
+          const startX = (svgW - totalW) / 2;
+          pos.set(n.id, { x: startX + ni * (nodeW + gapX), y: pad + li * (nodeH + gapY), w: nodeW, h: nodeH, node: n });
+        }
+      });
+    });
+
+    const toneColor = {
+      blue: 'var(--blue, #38bdf8)',
+      green: 'var(--green, #34d399)',
+      amber: 'var(--amber, #fbbf24)',
+      red: 'var(--red, #f87171)',
+      purple: 'var(--purple, #c084fc)',
+      neutral: 'var(--mut, #94a3b8)'
+    };
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'mod-diagram-svg');
+    svg.setAttribute('viewBox', `0 0 ${Math.max(240, svgW)} ${Math.max(120, svgH)}`);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+    diagramUidSeq += 1;
+    const markerId = 'diag-arr-' + diagramUidSeq;
+    const defs = document.createElementNS(ns, 'defs');
+    const marker = document.createElementNS(ns, 'marker');
+    marker.setAttribute('id', markerId);
+    marker.setAttribute('viewBox', '0 0 10 10');
+    marker.setAttribute('refX', '9');
+    marker.setAttribute('refY', '5');
+    marker.setAttribute('markerWidth', '7');
+    marker.setAttribute('markerHeight', '7');
+    marker.setAttribute('orient', 'auto-start-reverse');
+    const arrPath = document.createElementNS(ns, 'path');
+    arrPath.setAttribute('d', 'M 0 1 L 10 5 L 0 9 z');
+    arrPath.setAttribute('fill', 'var(--mut, #94a3b8)');
+    marker.appendChild(arrPath);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    edges.forEach((e) => {
+      const a = pos.get(String(e.from));
+      const b = pos.get(String(e.to));
+      if (!a || !b) return;
+      const x1 = dir === 'LR' ? a.x + a.w : a.x + a.w / 2;
+      const y1 = dir === 'LR' ? a.y + a.h / 2 : a.y + a.h;
+      const x2 = dir === 'LR' ? b.x : b.x + b.w / 2;
+      const y2 = dir === 'LR' ? b.y + b.h / 2 : b.y;
+      const line = document.createElementNS(ns, 'path');
+      const cx1 = dir === 'LR' ? (x1 + x2) / 2 : x1;
+      const cy1 = dir === 'LR' ? y1 : (y1 + y2) / 2;
+      const cx2 = dir === 'LR' ? (x1 + x2) / 2 : x2;
+      const cy2 = dir === 'LR' ? y2 : (y1 + y2) / 2;
+      line.setAttribute('d', `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`);
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke', 'var(--mut, #94a3b8)');
+      line.setAttribute('stroke-width', '2');
+      if (e.dashed) line.setAttribute('stroke-dasharray', '5 4');
+      line.setAttribute('marker-end', `url(#${markerId})`);
+      svg.appendChild(line);
+
+      if (e.label) {
+        const lx = (x1 + x2) / 2;
+        const ly = (y1 + y2) / 2 - 8;
+        const lbl = document.createElementNS(ns, 'text');
+        lbl.setAttribute('x', String(lx));
+        lbl.setAttribute('y', String(ly));
+        lbl.setAttribute('text-anchor', 'middle');
+        lbl.setAttribute('fill', 'var(--mut, #94a3b8)');
+        lbl.setAttribute('font-size', '11');
+        lbl.setAttribute('font-weight', '600');
+        lbl.textContent = String(e.label);
+        svg.appendChild(lbl);
+      }
+    });
+
+    pos.forEach(({ x, y, w, h, node }) => {
+      const stroke = toneColor[node.tone] || toneColor.blue;
+      const g = document.createElementNS(ns, 'g');
+      if (node.shape === 'diamond') {
+        const poly = document.createElementNS(ns, 'polygon');
+        const mx = x + w / 2, my = y + h / 2;
+        poly.setAttribute('points', `${mx},${y} ${x + w},${my} ${mx},${y + h} ${x},${my}`);
+        poly.setAttribute('fill', 'var(--panel, #0f172a)');
+        poly.setAttribute('stroke', stroke);
+        poly.setAttribute('stroke-width', '2');
+        g.appendChild(poly);
+      } else {
+        const rect = document.createElementNS(ns, 'rect');
+        rect.setAttribute('x', String(x));
+        rect.setAttribute('y', String(y));
+        rect.setAttribute('width', String(w));
+        rect.setAttribute('height', String(h));
+        rect.setAttribute('rx', node.shape === 'pill' ? String(h / 2) : '10');
+        rect.setAttribute('fill', 'var(--panel, #0f172a)');
+        rect.setAttribute('stroke', stroke);
+        rect.setAttribute('stroke-width', '2');
+        g.appendChild(rect);
+      }
+      const txt = document.createElementNS(ns, 'text');
+      txt.setAttribute('x', String(x + w / 2));
+      txt.setAttribute('y', String(node.sub ? y + h / 2 - 4 : y + h / 2 + 4));
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('fill', 'var(--txt, #e6edf7)');
+      txt.setAttribute('font-size', '13');
+      txt.setAttribute('font-weight', '700');
+      txt.textContent = node.label;
+      g.appendChild(txt);
+      if (node.sub) {
+        const sub = document.createElementNS(ns, 'text');
+        sub.setAttribute('x', String(x + w / 2));
+        sub.setAttribute('y', String(y + h / 2 + 14));
+        sub.setAttribute('text-anchor', 'middle');
+        sub.setAttribute('fill', 'var(--mut, #94a3b8)');
+        sub.setAttribute('font-size', '10.5');
+        sub.textContent = node.sub;
+        g.appendChild(sub);
+      }
+      svg.appendChild(g);
+    });
+
+    wrap.appendChild(svg);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'diagram') {
+    const hasNodes = Array.isArray(spec.nodes) && spec.nodes.length > 0;
+    const hasDsl = typeof spec.dsl === 'string' && spec.dsl.trim().length > 0;
+    return (hasNodes || hasDsl)
+      ? []
+      : [path + ': diagram erfordert "nodes" oder "dsl"'];
+  }
+});
+
+/* ── Formula (Formel- & Kennzahlen-Modul) ── */
+function formatFormulaExpr(raw) {
+  let s = String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  s = s
+    .replace(/\\alpha/g, '\u03b1')
+    .replace(/\\beta/g, '\u03b2')
+    .replace(/\\gamma/g, '\u03b3')
+    .replace(/\\Delta/g, '\u0394')
+    .replace(/\\Sigma|\\sum/g, '\u2211')
+    .replace(/\\pi/g, '\u03c0')
+    .replace(/\\times/g, '\u00d7')
+    .replace(/\\cdot/g, '\u00b7')
+    .replace(/<=/g, '\u2264')
+    .replace(/>=/g, '\u2265')
+    .replace(/!=/g, '\u2260')
+    .replace(/->/g, '\u2192')
+    .replace(/\^\{([^}]+)\}/g, '<sup>$1</sup>')
+    .replace(/\^([A-Za-z0-9+-]+)/g, '<sup>$1</sup>')
+    .replace(/_\{([^}]+)\}/g, '<sub>$1</sub>')
+    .replace(/_([A-Za-z0-9]+)/g, '<sub>$1</sub>');
+  return s;
+}
+
+registerModule('formula', {
+  category: 'Data',
+  schema: {
+    title: 'string',
+    lhs: 'string',
+    numerator: 'string',
+    denominator: 'string',
+    expr: 'string',
+    suffix: 'string',
+    result: 'string',
+    legend: 'array'
+  },
+  render(spec) {
+    const wrap = el('div', 'mod-formula');
+    if (spec.title) {
+      const t = el('div', 'mod-formula-title');
+      t.textContent = String(spec.title);
+      wrap.appendChild(t);
+    }
+    const eq = el('div', 'mod-formula-eq');
+    if (spec.numerator && spec.denominator) {
+      if (spec.lhs) {
+        const lhs = el('span', 'mod-formula-lhs');
+        lhs.innerHTML = formatFormulaExpr(spec.lhs) + ' =';
+        eq.appendChild(lhs);
+      }
+      const frac = el('span', 'mod-formula-frac');
+      const num = el('span', 'mod-formula-num');
+      num.innerHTML = formatFormulaExpr(spec.numerator);
+      const den = el('span', 'mod-formula-den');
+      den.innerHTML = formatFormulaExpr(spec.denominator);
+      frac.append(num, den);
+      eq.appendChild(frac);
+      if (spec.suffix) {
+        const suf = el('span', 'mod-formula-suffix');
+        suf.innerHTML = formatFormulaExpr(spec.suffix);
+        eq.appendChild(suf);
+      }
+    } else {
+      const ex = el('span', 'mod-formula-expr');
+      ex.innerHTML = formatFormulaExpr(spec.expr || '');
+      eq.appendChild(ex);
+    }
+    if (spec.result) {
+      const res = el('span', 'mod-formula-result');
+      res.textContent = String(spec.result);
+      eq.appendChild(res);
+    }
+    wrap.appendChild(eq);
+
+    const legend = Array.isArray(spec.legend) ? spec.legend.filter((l) => l && (l.symbol || l.meaning)) : [];
+    if (legend.length > 0) {
+      const leg = el('div', 'mod-formula-legend');
+      legend.forEach((it) => {
+        const row = el('div', 'mod-formula-leg-item');
+        const sym = el('span', 'mod-formula-leg-sym');
+        sym.innerHTML = formatFormulaExpr(it.symbol || '');
+        const mean = el('span', 'mod-formula-leg-mean');
+        mean.textContent = String(it.meaning || '');
+        row.append(sym, mean);
+        leg.appendChild(row);
+      });
+      wrap.appendChild(leg);
+    }
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'formula') {
+    const hasExpr = typeof spec.expr === 'string' && spec.expr.trim().length > 0;
+    const hasFrac = Boolean(spec.numerator && spec.denominator);
+    return (hasExpr || hasFrac)
+      ? []
+      : [path + ': formula erfordert "expr" oder "numerator" + "denominator"'];
+  }
+});
+
+/* ── Matrix (2x2 Analyse-Matrix: SWOT, BCG, Eisenhower, Risiko) ── */
+registerModule('matrix', {
+  category: 'Layout',
+  schema: {
+    title: 'string',
+    preset: 'string',
+    xAxis: 'string',
+    yAxis: 'string',
+    quadrants: 'array'
+  },
+  render(spec) {
+    const wrap = el('div', 'mod-matrix');
+    if (spec.title) {
+      const t = el('div', 'mod-matrix-title');
+      t.textContent = String(spec.title);
+      wrap.appendChild(t);
+    }
+    if (spec.xAxis) {
+      const xa = el('div', 'mod-matrix-xaxis');
+      xa.textContent = String(spec.xAxis);
+      wrap.appendChild(xa);
+    }
+    const grid = el('div', 'mod-matrix-grid');
+    const quads = Array.isArray(spec.quadrants) ? spec.quadrants.slice(0, 4) : [];
+    const defaultTones = ['green', 'amber', 'blue', 'red'];
+    quads.forEach((q, idx) => {
+      const tone = ['blue', 'green', 'amber', 'red', 'purple', 'neutral'].includes(q?.tone)
+        ? q.tone
+        : defaultTones[idx % defaultTones.length];
+      const cell = el('div', `mod-matrix-cell mod-matrix-tone-${tone}`);
+      const head = el('div', 'mod-matrix-cell-head');
+      if (q?.badge) {
+        const b = el('span', 'mod-matrix-badge');
+        b.textContent = String(q.badge);
+        head.appendChild(b);
+      }
+      const qt = el('span', 'mod-matrix-cell-title');
+      qt.textContent = String(q?.title || `Quadrant ${idx + 1}`);
+      head.appendChild(qt);
+      cell.appendChild(head);
+
+      const items = Array.isArray(q?.items) ? q.items.filter((x) => x != null && String(x).trim() !== '') : [];
+      if (items.length > 0) {
+        const ul = el('ul', 'mod-matrix-list');
+        items.forEach((it) => {
+          const li = el('li');
+          li.textContent = String(it);
+          ul.appendChild(li);
+        });
+        cell.appendChild(ul);
+      }
+      grid.appendChild(cell);
+    });
+    wrap.appendChild(grid);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'matrix') {
+    return Array.isArray(spec.quadrants) && spec.quadrants.length >= 2
+      ? []
+      : [path + ': matrix erfordert mindestens 2 Eintraege in "quadrants"'];
+  }
+});

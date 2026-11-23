@@ -338,9 +338,9 @@ console.log('\n=== 5. Planspiel-Vorlagen, SDK Fluent API & Auto-Repair (28 Modul
   const cat = getCatalog();
   const schema = getJsonSchema();
   A('Katalog & JSON-Schema sind vollstaendig auf 28 Module synchronisiert',
-    moduleKinds().length === 28
-    && cat.modules.length === 28
-    && schema.$defs.module.properties.type.enum.length === 28
+    moduleKinds().length === 31
+    && cat.modules.length === 31
+    && schema.$defs.module.properties.type.enum.length === 31
     && schema.$defs.module.properties.type.enum.includes('balanceSheet')
     && schema.$defs.module.properties.type.enum.includes('pillars')
     && createSlideFromTemplate('bilanz-analyse').modules[0].type === 'balanceSheet'
