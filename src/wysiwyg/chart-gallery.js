@@ -25,7 +25,7 @@ function ensureChartGalleryStyles() {
       position: fixed;
       inset: 0;
       z-index: 970;
-      background: rgba(2, 6, 23, 0.78);
+      background: var(--ui-backdrop, rgba(2, 6, 23, 0.72));
       backdrop-filter: blur(4px);
       display: flex;
       align-items: center;
@@ -36,14 +36,14 @@ function ensureChartGalleryStyles() {
     .ed-chart-gallery-modal {
       width: min(1060px, 96vw);
       max-height: 90vh;
-      background: #0f172a;
-      border: 1px solid #334155;
+      background: var(--ui-panel, #0f172a);
+      border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 14px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      color: #e2e8f0;
+      color: var(--ui-txt, #e2e8f0);
     }
     .ed-cg-head {
       display: flex;
@@ -52,7 +52,7 @@ function ensureChartGalleryStyles() {
       gap: 12px;
       padding: 14px 18px;
       background: #111827;
-      border-bottom: 1px solid #1e293b;
+      border-bottom: 1px solid var(--ui-border, #1e293b);
     }
     .ed-cg-title-wrap {
       display: flex;
@@ -66,7 +66,7 @@ function ensureChartGalleryStyles() {
       border-radius: 8px;
       background: rgba(56, 189, 248, 0.14);
       border: 1px solid rgba(56, 189, 248, 0.35);
-      color: #38bdf8;
+      color: var(--ui-accent, #38bdf8);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -75,18 +75,18 @@ function ensureChartGalleryStyles() {
     .ed-cg-title {
       font-size: 15px;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--ui-txt-strong, #f8fafc);
       line-height: 1.25;
     }
     .ed-cg-sub {
       font-size: 12px;
-      color: #94a3b8;
+      color: var(--ui-mut, #94a3b8);
       margin-top: 2px;
     }
     .ed-cg-close {
-      background: #1e293b;
-      color: #cbd5e1;
-      border: 1px solid #334155;
+      background: var(--ui-border, #1e293b);
+      color: var(--ui-txt, #cbd5e1);
+      border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 8px;
       width: 32px;
       height: 32px;
@@ -99,8 +99,8 @@ function ensureChartGalleryStyles() {
       flex-shrink: 0;
     }
     .ed-cg-close:hover {
-      background: #334155;
-      color: #f8fafc;
+      background: var(--ui-border-strong, #334155);
+      color: var(--ui-txt-strong, #f8fafc);
     }
     .ed-cg-toolbar {
       display: flex;
@@ -110,7 +110,7 @@ function ensureChartGalleryStyles() {
       gap: 10px;
       padding: 12px 18px;
       background: #0b1120;
-      border-bottom: 1px solid #1e293b;
+      border-bottom: 1px solid var(--ui-border, #1e293b);
     }
     .ed-cg-cats {
       display: flex;
@@ -118,9 +118,9 @@ function ensureChartGalleryStyles() {
       gap: 6px;
     }
     .ed-cg-cat-btn {
-      background: #1e293b;
-      color: #cbd5e1;
-      border: 1px solid #334155;
+      background: var(--ui-border, #1e293b);
+      color: var(--ui-txt, #cbd5e1);
+      border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 999px;
       padding: 5px 12px;
       font-size: 12px;
@@ -129,13 +129,13 @@ function ensureChartGalleryStyles() {
       transition: all 0.14s ease;
     }
     .ed-cg-cat-btn:hover {
-      border-color: #64748b;
-      color: #f8fafc;
+      border-color: var(--ui-dim, #64748b);
+      color: var(--ui-txt-strong, #f8fafc);
     }
     .ed-cg-cat-btn.active {
       background: rgba(56, 189, 248, 0.18);
-      border-color: #38bdf8;
-      color: #38bdf8;
+      border-color: var(--ui-accent, #38bdf8);
+      color: var(--ui-accent, #38bdf8);
     }
     .ed-cg-controls {
       display: flex;
@@ -148,18 +148,18 @@ function ensureChartGalleryStyles() {
       align-items: center;
       gap: 6px;
       font-size: 12px;
-      color: #cbd5e1;
+      color: var(--ui-txt, #cbd5e1);
       cursor: pointer;
       user-select: none;
       background: #111827;
-      border: 1px solid #334155;
+      border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 7px;
       padding: 5px 10px;
     }
     .ed-cg-search {
       background: #111827;
       color: #f1f5f9;
-      border: 1px solid #334155;
+      border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 7px;
       padding: 6px 10px;
       font-size: 12px;
@@ -167,7 +167,7 @@ function ensureChartGalleryStyles() {
       outline: none;
     }
     .ed-cg-search:focus {
-      border-color: #38bdf8;
+      border-color: var(--ui-accent, #38bdf8);
     }
     .ed-cg-body {
       padding: 16px 18px;
@@ -194,12 +194,12 @@ function ensureChartGalleryStyles() {
       transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
     }
     .ed-chart-gallery-card:hover {
-      border-color: #38bdf8;
+      border-color: var(--ui-accent, #38bdf8);
       background: #162033;
       transform: translateY(-1px);
     }
     .ed-chart-gallery-card.active {
-      border-color: #38bdf8;
+      border-color: var(--ui-accent, #38bdf8);
       box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
       background: rgba(56, 189, 248, 0.08);
     }
@@ -208,17 +208,17 @@ function ensureChartGalleryStyles() {
       --line: #22304d;
       --mut: #93a4bf;
       --txt: #e6edf7;
-      --blue: #38bdf8;
+      --blue: var(--ui-accent, #38bdf8);
       --purple: #c084fc;
-      --green: #34d399;
-      --amber: #fbbf24;
-      --red: #f87171;
+      --green: var(--ui-ok, #34d399);
+      --amber: var(--ui-warn, #fbbf24);
+      --red: var(--ui-danger, #f87171);
       --panel: #0b1120;
-      --bd: #334155;
+      --bd: var(--ui-border-strong, #334155);
       position: relative;
       width: 100%;
       background: #080f1e;
-      border: 1px solid #1e293b;
+      border: 1px solid var(--ui-border, #1e293b);
       border-radius: 7px;
       overflow: hidden;
       display: flex;
@@ -249,8 +249,8 @@ function ensureChartGalleryStyles() {
       padding: 2px 6px;
       border-radius: 999px;
       background: rgba(15, 23, 42, 0.88);
-      border: 1px solid #334155;
-      color: #cbd5e1;
+      border: 1px solid var(--ui-border-strong, #334155);
+      color: var(--ui-txt, #cbd5e1);
       pointer-events: none;
     }
     .ed-cg-active-pill {
@@ -261,8 +261,8 @@ function ensureChartGalleryStyles() {
       font-weight: 700;
       padding: 2px 7px;
       border-radius: 999px;
-      background: #0284c7;
-      color: #f8fafc;
+      background: var(--ui-accent-strong, #0284c7);
+      color: var(--ui-txt-strong, #f8fafc);
       pointer-events: none;
     }
     .ed-cg-card-body {
@@ -279,12 +279,12 @@ function ensureChartGalleryStyles() {
     .ed-cg-card-title {
       font-size: 13px;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--ui-txt-strong, #f8fafc);
     }
     .ed-cg-card-kind {
       font-size: 10px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      color: #38bdf8;
+      color: var(--ui-accent, #38bdf8);
       background: rgba(56, 189, 248, 0.1);
       border: 1px solid rgba(56, 189, 248, 0.25);
       border-radius: 4px;
@@ -293,12 +293,12 @@ function ensureChartGalleryStyles() {
     .ed-cg-card-hint {
       font-size: 11px;
       line-height: 1.38;
-      color: #94a3b8;
+      color: var(--ui-mut, #94a3b8);
     }
     .ed-cg-empty {
       padding: 36px 16px;
       text-align: center;
-      color: #94a3b8;
+      color: var(--ui-mut, #94a3b8);
       font-size: 13px;
     }
     .ed-chart-type-preview-btn {
@@ -307,9 +307,9 @@ function ensureChartGalleryStyles() {
       margin-bottom: 10px;
       padding: 8px;
       background: #0b1220;
-      border: 1px solid #334155;
+      border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 8px;
-      color: #e2e8f0;
+      color: var(--ui-txt, #e2e8f0);
       cursor: pointer;
       display: flex;
       flex-direction: column;
@@ -318,8 +318,8 @@ function ensureChartGalleryStyles() {
       transition: border-color 0.14s ease, background 0.14s ease;
     }
     .ed-chart-type-preview-btn:hover {
-      border-color: #38bdf8;
-      background: #111c33;
+      border-color: var(--ui-accent, #38bdf8);
+      background: var(--ui-surface, #111c33);
     }
     .ed-chart-type-preview-foot {
       display: flex;
@@ -333,7 +333,7 @@ function ensureChartGalleryStyles() {
       color: #f1f5f9;
     }
     .ed-chart-type-preview-cta {
-      color: #38bdf8;
+      color: var(--ui-accent, #38bdf8);
       font-weight: 600;
       white-space: nowrap;
     }

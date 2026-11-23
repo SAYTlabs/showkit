@@ -10,14 +10,14 @@ import { renderSlideMiniPreview } from './preview.js';
 
 export const START_SCREEN_CSS = `
   .ed-start-modal {
-    background: #0b1324; border: 1px solid #334155; border-radius: 12px;
+    background: var(--ui-panel-alt, #0b1324); border: 1px solid var(--ui-border-strong, #334155); border-radius: 12px;
     box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
     width: min(1120px, 96vw); max-height: 90vh;
-    display: flex; flex-direction: column; overflow: hidden; color: #e2e8f0;
+    display: flex; flex-direction: column; overflow: hidden; color: var(--ui-txt, #e2e8f0);
   }
   .ed-start-head {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 12px; padding: 14px 18px; background: #0f172a; border-bottom: 1px solid #1e293b;
+    gap: 12px; padding: 14px 18px; background: var(--ui-panel, #0f172a); border-bottom: 1px solid var(--ui-border, #1e293b);
   }
   .ed-start-brand {
     display: flex; align-items: center; gap: 10px;
@@ -25,36 +25,36 @@ export const START_SCREEN_CSS = `
   .ed-start-logo {
     display: inline-flex; align-items: center; justify-content: center;
     width: 30px; height: 30px; border-radius: 8px;
-    background: linear-gradient(135deg, #0284c7, #6366f1); color: #fff;
+    background: linear-gradient(135deg, var(--ui-accent-strong, #0284c7), #6366f1); color: #fff;
     font-weight: 800; font-size: 15px;
   }
-  .ed-start-title { font-size: 16px; font-weight: 700; color: #f8fafc; margin: 0; }
-  .ed-start-sub { font-size: 11px; color: #94a3b8; margin-top: 1px; }
+  .ed-start-title { font-size: 16px; font-weight: 700; color: var(--ui-txt-strong, #f8fafc); margin: 0; }
+  .ed-start-sub { font-size: 11px; color: var(--ui-mut, #94a3b8); margin-top: 1px; }
   .ed-start-head-right {
     display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; min-width: 240px;
   }
   .ed-start-search {
-    width: min(280px, 100%); background: #070d1a; color: #f8fafc;
-    border: 1px solid #334155; border-radius: 7px; padding: 6px 10px; font-size: 12px; outline: none;
+    width: min(280px, 100%); background: var(--ui-bg, #070d1a); color: var(--ui-txt-strong, #f8fafc);
+    border: 1px solid var(--ui-border-strong, #334155); border-radius: 7px; padding: 6px 10px; font-size: 12px; outline: none;
   }
-  .ed-start-search:focus { border-color: #38bdf8; }
+  .ed-start-search:focus { border-color: var(--ui-accent, #38bdf8); }
   .ed-start-body {
     flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px 20px;
     display: flex; flex-direction: column; gap: 18px;
   }
   .ed-start-create-bar {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
-    padding: 12px 14px; background: #111c33; border: 1px solid #1e293b; border-radius: 10px;
+    padding: 12px 14px; background: var(--ui-surface, #111c33); border: 1px solid var(--ui-border, #1e293b); border-radius: 10px;
   }
   .ed-start-field {
     display: flex; flex-direction: column; gap: 4px; flex: 1 1 240px; min-width: 200px;
   }
   .ed-start-label {
-    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8;
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ui-mut, #94a3b8);
   }
   .ed-start-slug-hint {
-    font-size: 11px; font-family: ui-monospace, monospace; color: #38bdf8;
-    background: #070d1a; border: 1px solid #1e293b; border-radius: 5px;
+    font-size: 11px; font-family: ui-monospace, monospace; color: var(--ui-accent, #38bdf8);
+    background: var(--ui-bg, #070d1a); border: 1px solid var(--ui-border, #1e293b); border-radius: 5px;
     padding: 4px 8px; white-space: nowrap;
   }
   .ed-start-themes {
@@ -63,19 +63,19 @@ export const START_SCREEN_CSS = `
   .ed-start-theme-btn {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
     border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer;
-    background: #0f172a; color: #cbd5e1; border: 1px solid #334155;
+    background: var(--ui-panel, #0f172a); color: var(--ui-txt, #cbd5e1); border: 1px solid var(--ui-border-strong, #334155);
     transition: border-color 0.12s, background 0.12s;
   }
-  .ed-start-theme-btn:hover { border-color: #64748b; }
+  .ed-start-theme-btn:hover { border-color: var(--ui-dim, #64748b); }
   .ed-start-theme-btn.active {
-    border-color: #38bdf8; background: rgba(56, 189, 248, 0.14); color: #fff;
+    border-color: var(--ui-accent, #38bdf8); background: rgba(56, 189, 248, 0.14); color: #fff;
   }
   .ed-start-theme-dot {
     width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.28);
     display: inline-block; flex-shrink: 0;
   }
   .ed-start-git-opt {
-    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #34d399;
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ui-ok, #34d399);
     background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35);
     border-radius: 7px; padding: 5px 10px; cursor: pointer; user-select: none;
   }
@@ -84,47 +84,47 @@ export const START_SCREEN_CSS = `
     margin-bottom: 10px;
   }
   .ed-start-sec-title {
-    font-size: 13px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 7px;
+    font-size: 13px; font-weight: 700; color: var(--ui-txt-strong, #f8fafc); display: flex; align-items: center; gap: 7px;
   }
-  .ed-start-sec-note { font-size: 11px; color: #94a3b8; }
+  .ed-start-sec-note { font-size: 11px; color: var(--ui-mut, #94a3b8); }
   .ed-start-grid {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px;
   }
   .ed-start-card {
-    background: #131d31; border: 1px solid #1e293b; border-radius: 10px; padding: 10px;
+    background: var(--ui-surface, #131d31); border: 1px solid var(--ui-border, #1e293b); border-radius: 10px; padding: 10px;
     display: flex; flex-direction: column; gap: 8px;
     transition: border-color 0.14s, background 0.14s, transform 0.12s;
   }
-  .ed-start-card:hover { border-color: #38bdf8; background: #17243d; }
-  .ed-start-card.active { border-color: #34d399; box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.35); }
+  .ed-start-card:hover { border-color: var(--ui-accent, #38bdf8); background: var(--ui-surface-hover, #17243d); }
+  .ed-start-card.active { border-color: var(--ui-ok, #34d399); box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.35); }
   .ed-start-thumb {
     position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
-    border-radius: 6px; background: #070d1a; border: 1px solid #1e293b;
+    border-radius: 6px; background: var(--ui-bg, #070d1a); border: 1px solid var(--ui-border, #1e293b);
   }
   .ed-start-thumb-fallback {
     width: 100%; height: 100%; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 4px; color: #94a3b8; font-size: 12px;
+    align-items: center; justify-content: center; gap: 4px; color: var(--ui-mut, #94a3b8); font-size: 12px;
   }
   .ed-start-card-top {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
   }
   .ed-start-card-name {
-    font-size: 13px; font-weight: 700; color: #f8fafc;
+    font-size: 13px; font-weight: 700; color: var(--ui-txt-strong, #f8fafc);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .ed-start-badge {
     display: inline-flex; align-items: center; gap: 3px;
     padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;
-    background: #1e293b; color: #cbd5e1; border: 1px solid #334155; white-space: nowrap;
+    background: var(--ui-border, #1e293b); color: var(--ui-txt, #cbd5e1); border: 1px solid var(--ui-border-strong, #334155); white-space: nowrap;
   }
   .ed-start-badge.git-ok {
-    color: #34d399; border-color: rgba(52, 211, 153, 0.45); background: rgba(16, 185, 129, 0.12);
+    color: var(--ui-ok, #34d399); border-color: rgba(52, 211, 153, 0.45); background: rgba(16, 185, 129, 0.12);
   }
   .ed-start-badge.active {
-    color: #38bdf8; border-color: #38bdf8; background: rgba(56, 189, 248, 0.14);
+    color: var(--ui-accent, #38bdf8); border-color: var(--ui-accent, #38bdf8); background: rgba(56, 189, 248, 0.14);
   }
   .ed-start-card-meta {
-    font-size: 11px; color: #94a3b8; line-height: 1.4; flex: 1;
+    font-size: 11px; color: var(--ui-mut, #94a3b8); line-height: 1.4; flex: 1;
     display: flex; flex-direction: column; gap: 4px;
   }
   .ed-start-path {

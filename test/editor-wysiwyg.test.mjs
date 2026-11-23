@@ -381,7 +381,8 @@ const modularFiles = [
   'src/wysiwyg/chart-overlay.js',
   'src/wysiwyg/chart-gallery.js',
   'src/wysiwyg/markdown-import.js',
-  'src/wysiwyg/command-tools.js'
+  'src/wysiwyg/command-tools.js',
+  'src/wysiwyg/ui-themes.js'
 ];
 A('All 11 modular WYSIWYG files exist',
   modularFiles.every((rel) => fs.existsSync(path.join(ROOT, rel))));
@@ -687,6 +688,23 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && devSrc.includes("core.quotepath=false")
     && devSrc.includes('if (!nextStatus.isRepo)')
     && edMainSrc.includes('j.isRepo === false'));
+
+  // Studio UI-Themes (--ui-*) isoliert von Folien-Themes
+  const { STUDIO_UI_THEMES, resolveStudioUiTheme } = await import('../src/wysiwyg/ui-themes.js');
+  const paperRes = resolveStudioUiTheme('paper');
+  const sysLightRes = resolveStudioUiTheme('system', { prefersLight: true });
+  const matchSaytRes = resolveStudioUiTheme('match-deck', { deckTheme: { bg: '#ffffff', blue: '#0f172a' } });
+  const allHaveUiTokens = STUDIO_UI_THEMES.length === 7 && STUDIO_UI_THEMES.every((t) =>
+    t.tokens['--ui-bg'] && t.tokens['--ui-panel'] && t.tokens['--ui-txt'] && t.tokens['--ui-accent']
+    && !Object.prototype.hasOwnProperty.call(t.tokens, '--bg')
+    && !Object.prototype.hasOwnProperty.call(t.tokens, '--txt')
+  );
+  A('Studio UI-Themes (7 Presets + system + match-deck) loesen --ui-* sauber & isoliert auf',
+    allHaveUiTokens
+    && paperRes.isLight === true && paperRes.tokens['--ui-bg'] === '#f1f5f9'
+    && sysLightRes.id === 'paper' && sysLightRes.isLight === true
+    && matchSaytRes.id === 'sayt' && matchSaytRes.isLight === true
+    && edMainSrc.includes('btn-ui-theme'));
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);
