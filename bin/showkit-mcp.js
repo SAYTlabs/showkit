@@ -121,7 +121,8 @@ export const MCP_TOOLS = [
       properties: {
         filePath: { type: 'string', description: 'Path to deck-spec.json.' },
         spec: { type: 'object', description: 'Inline deck spec object (alternative to filePath).' },
-        slides: { type: 'array', items: { type: 'integer', minimum: 0 }, description: '0-based slide indices to render (default: first 4 slides or all if <= 4).' },
+        slides: { type: 'array', items: { type: 'integer', minimum: 0 }, description: '0-based slide indices to render (default: all slides up to 12 for DOM checks; PNG images returned up to maxImages).' },
+        maxImages: { type: 'integer', minimum: 1, maximum: 20, description: 'Max PNG image blocks returned to save tokens (default: 8). DOM checks still cover all requested slides.' },
         outDir: { type: 'string', description: 'Optional directory to also save slide-XX.png files.' },
         width: { type: 'integer', description: 'Viewport width in px (default: 1280).' },
         height: { type: 'integer', description: 'Viewport height in px (default: 720).' }
@@ -445,6 +446,7 @@ export async function handleToolCall(name, args = {}) {
         height: args.height || 720,
         includeBase64: true
       });
+      const maxImages = Math.max(1, Math.min(20, Number(args.maxImages) || 8));
       const content = [
         {
           type: 'text',
@@ -457,15 +459,18 @@ export async function handleToolCall(name, args = {}) {
               topic: r.topic,
               title: r.title,
               filePath: r.filePath,
-              domWarnings: r.domWarnings
+              domWarnings: r.domWarnings,
+              domIssues: r.domIssues || []
             }))
           }, null, 2)
         }
       ];
-      preview.rendered.forEach((r) => {
-        if (r.base64) {
-          content.push({ type: 'image', data: r.base64, mimeType: 'image/png' });
-        }
+      const prioritized = [
+        ...preview.rendered.filter((r) => r.base64 && r.domWarnings?.length > 0),
+        ...preview.rendered.filter((r) => r.base64 && (!r.domWarnings || r.domWarnings.length === 0))
+      ].slice(0, maxImages);
+      prioritized.forEach((r) => {
+        content.push({ type: 'image', data: r.base64, mimeType: 'image/png' });
       });
       return { content };
     }

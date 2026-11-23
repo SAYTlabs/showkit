@@ -705,6 +705,31 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && sysLightRes.id === 'paper' && sysLightRes.isLight === true
     && matchSaytRes.id === 'sayt' && matchSaytRes.isLight === true
     && edMainSrc.includes('btn-ui-theme'));
+
+  // Storytelling-Linter (wall-of-text, visual-density, monotonous-layout, missing-notes) & Inspector-Panels
+  const longText = Array.from({ length: 125 }, (_, i) => `Wort${i}`).join(' ');
+  const storySpec = {
+    topics: [{
+      name: 'Story',
+      slides: [
+        { title: 'F1', modules: [{ type: 'paragraph', html: longText }] },
+        { title: 'F2', modules: [{ type: 'paragraph', html: 'Kurz' }] },
+        { title: 'F3', modules: [{ type: 'paragraph', html: 'Kurz' }] },
+        { title: 'F4', modules: [{ type: 'paragraph', html: 'Kurz' }, { type: 'paragraph', html: '2' }, { type: 'paragraph', html: '3' }, { type: 'paragraph', html: '4' }, { type: 'paragraph', html: '5' }, { type: 'paragraph', html: '6' }] }
+      ]
+    }]
+  };
+  const storyLint = lintDeckSpec(storySpec);
+  const storyCodes = new Set(storyLint.issues.map((i) => i.code));
+  const inspSrc = fs.readFileSync(path.join(ROOT, 'src/wysiwyg/inspector.js'), 'utf8');
+  A('Storytelling-Linter & Inspector-Panels fuer diagram, formula, matrix vorhanden',
+    storyCodes.has('wall-of-text')
+    && storyCodes.has('visual-density')
+    && storyCodes.has('monotonous-layout')
+    && storyCodes.has('missing-notes')
+    && inspSrc.includes("if (kind === 'diagram')")
+    && inspSrc.includes("if (kind === 'formula')")
+    && inspSrc.includes("if (kind === 'matrix')"));
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

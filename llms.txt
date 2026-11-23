@@ -88,6 +88,9 @@ Pass `layout: '<preset>'` on any slide (in SDK or JSON). The SDK calculates safe
 - `image`: `{ type: "image", src, alt, caption?, badge?, fit?: "contain"|"cover" }`
 - `video`: `{ type: "video", src, title?, caption?, poster?, autoplay?, loop?, muted?, controls? }`
 - `qr`: `{ type: "qr", url, label?, color?, bg? }`
+- `diagram`: `{ type: "diagram", title?, direction?: "LR"|"TD", dsl?, nodes?: [{ id, label, sub?, shape?, tone? }], edges?: [{ from, to, label?, dashed? }] }`
+- `formula`: `{ type: "formula", title?, lhs?, numerator?, denominator?, suffix?, result?, expr?, legend?: [{ symbol, meaning }] }`
+- `matrix`: `{ type: "matrix", title?, preset?: "swot"|"bcg"|"eisenhower"|"risk", xAxis?, quadrants: [{ title, badge?, tone?, items: string[] }] }`
 
 ### Team / Speaker Attribution & Common Module Fields
 - **Deck / Topic / Slide:** `team?: [{ name, role?, color? }]` on deck, `speaker?: string` on topic or slide (renders speaker badge automatically).
@@ -114,8 +117,10 @@ Pass `layout: '<preset>'` on any slide (in SDK or JSON). The SDK calculates safe
   - `preview <spec.json> --out-dir /tmp/previews` (Playwright PNG + DOM overflow check)
   - `export <spec.json> --out deck.html` / `--out deck.pdf --handout notes|grid4`
   - `catalog` · `schema` · `prompt --format sdk|json`
-- **MCP Server (`node bin/showkit-mcp.js`):**
-  - Tools: `showkit_get_catalog`, `showkit_get_schema`, `showkit_create_deck`, `showkit_add_slide`, `showkit_update_slide`, `showkit_validate_and_lint`, `showkit_preview_slides` (returns PNG image blocks!), `showkit_export`
+- **MCP Server (`node bin/showkit-mcp.js`, 14 Tools):**
+  - Deck & Slides: `showkit_get_catalog`, `showkit_get_schema`, `showkit_get_deck`, `showkit_create_deck`, `showkit_add_slide`, `showkit_update_slide`, `showkit_delete_slide`, `showkit_reorder_slides`
+  - Media, Theme & Team: `showkit_add_media`, `showkit_set_theme`, `showkit_set_team`
+  - Quality & Export: `showkit_validate_and_lint`, `showkit_preview_slides` (PNGs + real DOM overlap/overflow/header-overlap checks), `showkit_export` (HTML / PDF / Handout)
   - Resources: `showkit://llms.txt`, `showkit://schema.json`, `showkit://catalog.json`
 
 ## 7. Do's & Don'ts for LLMs

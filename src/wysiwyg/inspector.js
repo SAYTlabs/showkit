@@ -3431,6 +3431,238 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
     return;
   }
 
+  if (kind === 'diagram') {
+    if (!Array.isArray(cfg.nodes)) cfg.nodes = [];
+    if (!Array.isArray(cfg.edges)) cfg.edges = [];
+    parentEl.appendChild(
+      fieldInput('Überschrift', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldSelect('Richtung', String(cfg.direction || 'LR').toUpperCase() === 'TD' ? 'TD' : 'LR', [
+        { value: 'LR', label: 'Links nach Rechts (LR)' },
+        { value: 'TD', label: 'Oben nach Unten (TD)' }
+      ], (v) => {
+        cfg.direction = v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldTextarea('Kurz-Syntax (DSL, z. B. A[Start] -> B{Prüfung} -> C(Ziel))', cfg.dsl ?? '', (v, commit) => {
+        cfg.dsl = v;
+        if (v.trim()) {
+          cfg.nodes = [];
+          cfg.edges = [];
+        }
+        notifyCfg(commit, false);
+      })
+    );
+    if (cfg.nodes.length > 0) {
+      cfg.nodes.forEach((nd, ni) => {
+        const box = mk('div', 'ed-subcard');
+        const head = mk('div', 'ed-subcard-head');
+        head.appendChild(mk('span', '', `Knoten #${ni + 1} (${nd.id || 'n' + ni})`));
+        head.appendChild(iconBtn('×', 'Knoten entfernen', () => {
+          const rmId = nd.id;
+          cfg.nodes.splice(ni, 1);
+          cfg.edges = cfg.edges.filter((e) => e.from !== rmId && e.to !== rmId);
+          notifyCfg(true, true);
+        }));
+        box.appendChild(head);
+        box.appendChild(fieldInput('Beschriftung', nd.label ?? '', 'text', (v, commit) => {
+          nd.label = v;
+          notifyCfg(commit, false);
+        }));
+        box.appendChild(fieldInput('Untertitel', nd.sub ?? '', 'text', (v, commit) => {
+          nd.sub = v;
+          notifyCfg(commit, false);
+        }));
+        const row = mk('div', 'ed-two-col');
+        row.appendChild(fieldSelect('Form', nd.shape || 'rect', [
+          { value: 'rect', label: 'Rechteck' },
+          { value: 'pill', label: 'Pille' },
+          { value: 'diamond', label: 'Raute' }
+        ], (v) => { nd.shape = v; notifyCfg(true, false); }));
+        row.appendChild(fieldSelect('Farbe', nd.tone || 'blue', [
+          { value: 'blue', label: 'Blau' },
+          { value: 'green', label: 'Grün' },
+          { value: 'amber', label: 'Amber' },
+          { value: 'red', label: 'Rot' },
+          { value: 'purple', label: 'Violett' },
+          { value: 'neutral', label: 'Neutral' }
+        ], (v) => { nd.tone = v; notifyCfg(true, false); }));
+        box.appendChild(row);
+        parentEl.appendChild(box);
+      });
+    }
+    const addNodeBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Knoten hinzufügen');
+    addNodeBtn.type = 'button';
+    addNodeBtn.addEventListener('click', () => {
+      const id = 'n' + (cfg.nodes.length + 1);
+      const prev = cfg.nodes[cfg.nodes.length - 1];
+      cfg.dsl = '';
+      cfg.nodes.push({ id, label: `Schritt ${cfg.nodes.length + 1}`, shape: 'rect', tone: 'blue' });
+      if (prev?.id) cfg.edges.push({ from: prev.id, to: id });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addNodeBtn);
+    return;
+  }
+
+  if (kind === 'formula') {
+    if (!Array.isArray(cfg.legend)) cfg.legend = [];
+    parentEl.appendChild(
+      fieldInput('Überschrift', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Linke Seite (z. B. ROE)', cfg.lhs ?? '', 'text', (v, commit) => {
+        cfg.lhs = v;
+        notifyCfg(commit, false);
+      })
+    );
+    const fracRow = mk('div', 'ed-two-col');
+    fracRow.appendChild(fieldInput('Zähler', cfg.numerator ?? '', 'text', (v, commit) => { cfg.numerator = v; notifyCfg(commit, false); }));
+    fracRow.appendChild(fieldInput('Nenner', cfg.denominator ?? '', 'text', (v, commit) => { cfg.denominator = v; notifyCfg(commit, false); }));
+    parentEl.appendChild(fracRow);
+    const resRow = mk('div', 'ed-two-col');
+    resRow.appendChild(fieldInput('Suffix (z. B. × 100 %)', cfg.suffix ?? '', 'text', (v, commit) => { cfg.suffix = v; notifyCfg(commit, false); }));
+    resRow.appendChild(fieldInput('Ergebnis-Badge', cfg.result ?? '', 'text', (v, commit) => { cfg.result = v; notifyCfg(commit, false); }));
+    parentEl.appendChild(resRow);
+    parentEl.appendChild(
+      fieldInput('Freier Ausdruck (alternativ zu Bruch)', cfg.expr ?? '', 'text', (v, commit) => {
+        cfg.expr = v;
+        notifyCfg(commit, false);
+      })
+    );
+    cfg.legend.forEach((lg, li) => {
+      const box = mk('div', 'ed-subcard');
+      const head = mk('div', 'ed-subcard-head');
+      head.appendChild(mk('span', '', `Variable #${li + 1}`));
+      head.appendChild(iconBtn('×', 'Variable entfernen', () => {
+        cfg.legend.splice(li, 1);
+        notifyCfg(true, true);
+      }));
+      box.appendChild(head);
+      box.appendChild(fieldInput('Symbol', lg.symbol ?? '', 'text', (v, commit) => { lg.symbol = v; notifyCfg(commit, false); }));
+      box.appendChild(fieldInput('Bedeutung', lg.meaning ?? '', 'text', (v, commit) => { lg.meaning = v; notifyCfg(commit, false); }));
+      parentEl.appendChild(box);
+    });
+    const addLgBtn = mk('button', 'ed-btn ed-btn-sm ed-btn-block', '+ Variable hinzufügen');
+    addLgBtn.type = 'button';
+    addLgBtn.addEventListener('click', () => {
+      cfg.legend.push({ symbol: 'x', meaning: 'Bedeutung' });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addLgBtn);
+    return;
+  }
+
+  if (kind === 'matrix') {
+    if (!Array.isArray(cfg.quadrants)) cfg.quadrants = [];
+    while (cfg.quadrants.length < 4) {
+      cfg.quadrants.push({ title: `Quadrant ${cfg.quadrants.length + 1}`, badge: String(cfg.quadrants.length + 1), tone: 'blue', items: [] });
+    }
+    parentEl.appendChild(
+      fieldInput('Überschrift', cfg.title ?? '', 'text', (v, commit) => {
+        cfg.title = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Achsen-Label', cfg.xAxis ?? '', 'text', (v, commit) => {
+        cfg.xAxis = v;
+        notifyCfg(commit, false);
+      })
+    );
+    const presetRow = mk('div', 'ed-field');
+    presetRow.appendChild(mk('label', 'ed-field-label', 'Vorlagen (1-Klick)'));
+    const presetBtns = mk('div', 'ed-btn-row');
+    presetBtns.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;';
+    const MATRIX_PRESETS = {
+      swot: {
+        title: 'SWOT-Analyse', xAxis: 'Intern <-> Extern',
+        quadrants: [
+          { title: 'Stärken (S)', badge: 'S', tone: 'green', items: ['Hohe F&E-Kompetenz', 'Starke Eigenkapitalquote'] },
+          { title: 'Schwächen (W)', badge: 'W', tone: 'amber', items: ['Hohe Fixkosten', 'Begrenzte Kapazität'] },
+          { title: 'Chancen (O)', badge: 'O', tone: 'blue', items: ['Wachsendes Premium-Segment', 'Automatisierung'] },
+          { title: 'Risiken (T)', badge: 'T', tone: 'red', items: ['Preiskampf', 'Rohstoffpreise'] }
+        ]
+      },
+      bcg: {
+        title: 'BCG-Portfolio', xAxis: 'Relativer Marktanteil (hoch <-> niedrig)',
+        quadrants: [
+          { title: 'Stars', badge: '★', tone: 'green', items: ['Hohes Wachstum, hoher Anteil'] },
+          { title: 'Question Marks', badge: '?', tone: 'amber', items: ['Hohes Wachstum, geringer Anteil'] },
+          { title: 'Cash Cows', badge: '€', tone: 'blue', items: ['Geringes Wachstum, hoher Anteil'] },
+          { title: 'Poor Dogs', badge: '×', tone: 'red', items: ['Geringes Wachstum, geringer Anteil'] }
+        ]
+      },
+      eisenhower: {
+        title: 'Eisenhower-Matrix', xAxis: 'Dringend <-> Nicht dringend',
+        quadrants: [
+          { title: 'Sofort erledigen', badge: '1', tone: 'red', items: ['Wichtig & dringend'] },
+          { title: 'Terminieren', badge: '2', tone: 'blue', items: ['Wichtig, nicht dringend'] },
+          { title: 'Delegieren', badge: '3', tone: 'amber', items: ['Dringend, weniger wichtig'] },
+          { title: 'Eliminieren', badge: '4', tone: 'neutral', items: ['Weder wichtig noch dringend'] }
+        ]
+      },
+      risk: {
+        title: 'Risiko-Matrix', xAxis: 'Eintrittswahrscheinlichkeit',
+        quadrants: [
+          { title: 'Kritisch', badge: '!', tone: 'red', items: ['Hoher Schaden, hohe Wahrscheinlichkeit'] },
+          { title: 'Beobachten', badge: 'B', tone: 'amber', items: ['Hoher Schaden, geringe Wahrscheinlichkeit'] },
+          { title: 'Abfedern', badge: 'A', tone: 'blue', items: ['Geringer Schaden, hohe Wahrscheinlichkeit'] },
+          { title: 'Akzeptieren', badge: 'OK', tone: 'green', items: ['Geringer Schaden, geringe Wahrscheinlichkeit'] }
+        ]
+      }
+    };
+    Object.entries({ swot: 'SWOT', bcg: 'BCG', eisenhower: 'Eisenhower', risk: 'Risiko' }).forEach(([pid, lbl]) => {
+      const b = mk('button', 'ed-btn ed-btn-xs', lbl);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        const p = MATRIX_PRESETS[pid];
+        cfg.preset = pid;
+        cfg.title = p.title;
+        cfg.xAxis = p.xAxis;
+        cfg.quadrants = JSON.parse(JSON.stringify(p.quadrants));
+        notifyCfg(true, true);
+      });
+      presetBtns.appendChild(b);
+    });
+    presetRow.appendChild(presetBtns);
+    parentEl.appendChild(presetRow);
+
+    cfg.quadrants.slice(0, 4).forEach((q, qi) => {
+      const box = mk('div', 'ed-subcard');
+      const head = mk('div', 'ed-subcard-head');
+      head.appendChild(mk('span', '', `Quadrant #${qi + 1}`));
+      box.appendChild(head);
+      box.appendChild(fieldInput('Titel', q.title ?? '', 'text', (v, commit) => { q.title = v; notifyCfg(commit, false); }));
+      const row = mk('div', 'ed-two-col');
+      row.appendChild(fieldInput('Badge', q.badge ?? '', 'text', (v, commit) => { q.badge = v; notifyCfg(commit, false); }));
+      row.appendChild(fieldSelect('Farbe', q.tone || 'blue', [
+        { value: 'green', label: 'Grün' },
+        { value: 'amber', label: 'Amber' },
+        { value: 'blue', label: 'Blau' },
+        { value: 'red', label: 'Rot' },
+        { value: 'purple', label: 'Violett' },
+        { value: 'neutral', label: 'Neutral' }
+      ], (v) => { q.tone = v; notifyCfg(true, false); }));
+      box.appendChild(row);
+      box.appendChild(fieldTextarea('Stichpunkte (1 pro Zeile)', (Array.isArray(q.items) ? q.items : []).join('\n'), (v, commit) => {
+        q.items = String(v || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        notifyCfg(commit, false);
+      }));
+      parentEl.appendChild(box);
+    });
+    return;
+  }
+
   if (kind === 'balanceSheet') {
     if (!Array.isArray(cfg.aktiva)) cfg.aktiva = [];
     if (!Array.isArray(cfg.passiva)) cfg.passiva = [];

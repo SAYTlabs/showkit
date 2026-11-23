@@ -471,6 +471,54 @@ export function lintDeckSpec(spec, opts = {}) {
         }
       });
 
+      const contentMods = mods.filter((m) => m && m.type !== 'foot');
+      if (contentMods.length > 5) {
+        pushIssue({
+          severity: 'warn',
+          code: 'visual-density',
+          topicIdx: ti,
+          slideIdx: si,
+          slideTitle,
+          modIdx: -1,
+          modType: 'slide',
+          fixable: false,
+          message: `Folie hat ${contentMods.length} Module (empfohlen 1-3 starke Module pro Folie).`
+        });
+      }
+
+      let slideWords = 0;
+      mods.forEach((m) => {
+        if (!m || typeof m !== 'object') return;
+        if (m.type === 'code' || m.type === 'table' || m.type === 'balanceSheet') return;
+        const txt = extractModulePlainText(m);
+        if (txt) slideWords += txt.trim().split(/\s+/).filter(Boolean).length;
+      });
+      if (slideWords > 115) {
+        pushIssue({
+          severity: 'warn',
+          code: 'wall-of-text',
+          topicIdx: ti,
+          slideIdx: si,
+          slideTitle,
+          modIdx: -1,
+          modType: 'slide',
+          fixable: false,
+          message: `Folie hat ${slideWords} Woerter (empfohlen <= 85 fuer klare Lesbarkeit - besser kuerzen oder auf 2 Folien teilen).`
+        });
+      } else if (slideWords > 85) {
+        pushIssue({
+          severity: 'info',
+          code: 'wall-of-text',
+          topicIdx: ti,
+          slideIdx: si,
+          slideTitle,
+          modIdx: -1,
+          modType: 'slide',
+          fixable: false,
+          message: `Folie hat ${slideWords} Woerter (Richtwert: <= 85 Woerter pro Folie).`
+        });
+      }
+
       // Ueberlappungs-Check zwischen positionierten Modulen derselben Folie
       for (let i = 0; i < positioned.length; i++) {
         for (let j = i + 1; j < positioned.length; j++) {
@@ -499,6 +547,59 @@ export function lintDeckSpec(spec, opts = {}) {
       }
     });
   });
+
+  // Deck-weiter Rhythmus- & Notizen-Check
+  const TEXT_ONLY_TYPES = new Set(['heading', 'paragraph', 'list', 'foot', 'quote', 'callout']);
+  let totalSlidesCount = 0;
+  let notesCount = 0;
+  let lastSig = '';
+  let streak = 0;
+  topics.forEach((topic, ti) => {
+    (Array.isArray(topic?.slides) ? topic.slides : []).forEach((slide, si) => {
+      totalSlidesCount += 1;
+      if (slide?.notes && String(slide.notes).trim()) notesCount += 1;
+      const mods = Array.isArray(slide?.modules) ? slide.modules.filter(Boolean) : [];
+      if (slide?.centered || mods.some((m) => m.type === 'agenda') || mods.length === 0) {
+        streak = 0;
+        lastSig = '';
+        return;
+      }
+      const isPlainTextOnly = mods.every((m) => TEXT_ONLY_TYPES.has(m.type));
+      const sig = isPlainTextOnly ? mods.map((m) => m.type).sort().join('+') : '';
+      if (sig && sig === lastSig) {
+        streak += 1;
+        if (streak >= 3) {
+          pushIssue({
+            severity: 'warn',
+            code: 'monotonous-layout',
+            topicIdx: ti,
+            slideIdx: si,
+            slideTitle: slide?.title || `Folie ${si + 1}`,
+            modIdx: -1,
+            modType: 'slide',
+            fixable: false,
+            message: `${streak} reine Text-Folien mit gleichem Aufbau in Folge - fuer besseren Rhythmus z. B. Chart, Diagramm, Matrix oder KPI-Karten einstreuen.`
+          });
+        }
+      } else {
+        lastSig = sig;
+        streak = sig ? 1 : 0;
+      }
+    });
+  });
+  if (totalSlidesCount >= 4 && notesCount === 0) {
+    pushIssue({
+      severity: 'info',
+      code: 'missing-notes',
+      topicIdx: 0,
+      slideIdx: 0,
+      slideTitle: topics[0]?.slides?.[0]?.title || 'Folie 1',
+      modIdx: -1,
+      modType: 'deck',
+      fixable: false,
+      message: 'Keine Folie enthaelt Sprechernotizen (notes) fuer Referentenansicht & Notizen-Handout.'
+    });
+  }
 
   const errors = issues.filter((i) => i.severity === 'error').length;
   const warnings = issues.filter((i) => i.severity === 'warn').length;

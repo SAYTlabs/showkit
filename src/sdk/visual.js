@@ -110,21 +110,62 @@ export async function renderSlidePreviews(specOrPath, opts = {}) {
       await page.waitForTimeout(waitMs);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-      const domWarnings = await page.evaluate(() => {
+      const domAudit = await page.evaluate(() => {
         const warns = [];
+        const issues = [];
         const slide = document.querySelector('.slide.active');
-        if (!slide) return ['Keine aktive Folie gefunden'];
+        if (!slide) {
+          warns.push('Keine aktive Folie gefunden');
+          issues.push({ kind: 'missing-slide', message: 'Keine aktive Folie gefunden' });
+          return { warns, issues };
+        }
         const sRect = slide.getBoundingClientRect();
-        slide.querySelectorAll('.wysiwyg-module-runtime').forEach((el, mi) => {
+        const modEls = Array.from(slide.querySelectorAll('.wysiwyg-module-runtime'));
+        const rects = [];
+
+        const hdrEl = slide.querySelector('.slide-fit > h1');
+        const hRect = hdrEl ? hdrEl.getBoundingClientRect() : null;
+
+        modEls.forEach((el, mi) => {
           const r = el.getBoundingClientRect();
-          if (r.right > sRect.right + 8 || r.bottom > sRect.bottom + 8 || r.left < sRect.left - 8) {
-            warns.push(`Modul #${mi + 1} ragt sichtbar ueber den Folienrand hinaus.`);
+          rects.push({ mi, r });
+          if (r.right > sRect.right + 8 || r.bottom > sRect.bottom + 8 || r.left < sRect.left - 8 || r.top < sRect.top - 4) {
+            const msg = `Modul #${mi + 1} ragt sichtbar ueber den Folienrand hinaus.`;
+            warns.push(msg);
+            issues.push({ kind: 'edge', modIndex: mi, message: msg });
           }
-          if (el.scrollHeight > el.clientHeight + 18 && el.clientHeight > 0) {
-            warns.push(`Modul #${mi + 1} hat vertikalen Text-Ueberlauf (${el.scrollHeight}px > ${el.clientHeight}px).`);
+          if (el.scrollHeight > el.clientHeight + 12 && el.clientHeight > 0) {
+            const neededStageH = Math.ceil((el.scrollHeight / Math.max(1, sRect.height)) * 540);
+            const msg = `Modul #${mi + 1} hat vertikalen Text-Ueberlauf (${el.scrollHeight}px > ${el.clientHeight}px, empfohlene Mindesthoehe: ${neededStageH}px).`;
+            warns.push(msg);
+            issues.push({ kind: 'overflow', modIndex: mi, neededStageH, message: msg });
+          }
+          if (hRect && hRect.height > 0 && r.top < hRect.bottom - 2 && r.bottom > hRect.top && r.left < hRect.right && r.right > hRect.left) {
+            const overlapPx = Math.round(hRect.bottom - r.top);
+            const msg = `Modul #${mi + 1} ueberlappt den Folientitel um ${overlapPx}px.`;
+            warns.push(msg);
+            issues.push({ kind: 'header-overlap', modIndex: mi, message: msg });
           }
         });
-        return warns;
+
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i].r;
+            const b = rects[j].r;
+            const ox = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+            const oy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+            const interArea = ox * oy;
+            if (interArea <= 0) continue;
+            const minArea = Math.min(a.width * a.height, b.width * b.height);
+            const ratio = minArea > 0 ? interArea / minArea : 0;
+            if (ratio > 0.12) {
+              const msg = `Modul #${rects[i].mi + 1} und #${rects[j].mi + 1} ueberlappen sich im DOM zu ${Math.round(ratio * 100)}%.`;
+              warns.push(msg);
+              issues.push({ kind: 'overlap', modIndex: rects[j].mi, message: msg });
+            }
+          }
+        }
+        return { warns, issues };
       });
 
       const buf = Buffer.from(await page.screenshot({ type: 'png' }));
@@ -136,7 +177,8 @@ export async function renderSlidePreviews(specOrPath, opts = {}) {
         bytes: buf.length,
         width,
         height,
-        domWarnings
+        domWarnings: domAudit.warns,
+        domIssues: domAudit.issues
       };
       if (outDir) {
         const fileName = `slide-${String(idx + 1).padStart(2, '0')}.png`;

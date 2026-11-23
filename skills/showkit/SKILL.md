@@ -10,7 +10,7 @@ Use this skill whenever the user asks to create, edit, audit, or export a ShowKi
 ## Recommended Closed-Loop Workflow
 
 1. **Choose the best interface:**
-   - **MCP available (`showkit-mcp`)**: Call `showkit_create_deck` / `showkit_add_slide`, then `showkit_validate_and_lint`, then `showkit_preview_slides` (inspect the returned PNGs!), then `showkit_export`.
+   - **MCP available (`showkit-mcp`, 14 tools):** Call `showkit_create_deck` / `showkit_get_deck` / `showkit_add_slide` / `showkit_update_slide` / `showkit_reorder_slides` / `showkit_delete_slide`, `showkit_add_media`, `showkit_set_theme`, `showkit_set_team`, then `showkit_validate_and_lint`, then `showkit_preview_slides` (inspect ALL slides' `domIssues[]` + PNGs!), then `showkit_export`.
    - **Script / Coding Agent**: Import `{ createDeck }` from `showkit/sdk` (or `./src/sdk/index.js` inside this repo), build with semantic layouts, call `.save(path)`, verify `res.ok && res.score >= 90`, optionally inspect `.previewPngs()`, and export with `.exportHtml()` / `.exportPdf()`.
    - **Existing JSON file**: Run `node bin/showkit-sdk.js repair <file> --write` and `node bin/showkit-sdk.js lint <file> --fix --write`.
 
