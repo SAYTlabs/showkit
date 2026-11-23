@@ -578,7 +578,7 @@ async function main() {
   }));
   ok('Slide Template Picker (#btn-template) zeigt 21 Vorlagen + eigene Vorlagen & Auto-Save ist standardmaessig aktiv',
     autoSaveDefaultOn
-    && tplModalInfo.cardCount === 21 && tplModalInfo.thumbCount === 21
+    && tplModalInfo.cardCount === 24 && tplModalInfo.thumbCount === 24
     && tplModalInfo.hasSaveCustomBtn && cardCountAfterCustom === 22
     && afterTplInfo.slideCount === slideCountBeforeTpl + 1
     && afterTplInfo.liveTitle === 'Entwicklung & Kernaussagen'
@@ -3697,7 +3697,7 @@ async function main() {
     await page.waitForTimeout(150);
 
     ok('12y: 21-Vorlagen-Clipping-Gate (0 Clipping), Auto-Grow + Overflow-Waechter + Anpassen & SAYT Theme-Paritaet im Praesentationsmodus',
-      allTplClipReport.totalTemplates === 21
+      allTplClipReport.totalTemplates === 24
       && allTplClipReport.clipped.length === 0
       && autoGrowOk && overflowWarnOk && fitFixOk
       && presThemeInfo.bodyBg === 'rgb(255, 255, 255)'

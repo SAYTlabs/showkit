@@ -33,7 +33,7 @@ const PROTOCOL_VERSION = '2024-11-05';
 export const MCP_TOOLS = [
   {
     name: 'showkit_get_catalog',
-    description: 'Returns the live ShowKit v2.1 capability catalog (28 modules, 17 chart kinds, 6 line styles, 8 themes, 7 patterns, 6 font presets, 9 semantic layouts, 21 slide templates). Pass optional "section" to save tokens.',
+    description: 'Returns the live ShowKit v2.2 capability catalog (31 modules, 17 chart kinds, 6 line styles, 8 themes, 7 patterns, 6 font presets, 9 semantic layouts, 24 slide templates). Pass optional "section" to save tokens.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -268,7 +268,7 @@ export const MCP_RESOURCES = [
   {
     uri: 'showkit://catalog.json',
     name: 'ShowKit Capability Catalog',
-    description: 'Live machine-readable list of all 28 modules, 17 charts, 6 line styles, 8 themes, 9 layouts, and 21 slide templates.',
+    description: 'Live machine-readable list of all 31 modules, 17 charts, 6 line styles, 8 themes, 9 layouts, and 24 slide templates.',
     mimeType: 'application/json'
   }
 ];
