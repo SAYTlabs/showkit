@@ -165,8 +165,9 @@ async function captureVideoPosterDataUrl(videoSrc, seekSec = 0.5) {
  */
 export function renderOutline(containerEl, state, callbacks) {
   if (!containerEl) return;
-  const { spec, curTopic, curSlide } = state;
+  const { spec, curTopic, curSlide, selectedSlideKeys = new Set() } = state;
   const topics = spec?.topics || [];
+  const totalSlides = topics.reduce((acc, t) => acc + (t.slides?.length || 0), 0);
 
   if (typeof containerEl.querySelectorAll === 'function') {
     containerEl.querySelectorAll('.ed-slide-thumb').forEach((el) => {
@@ -185,6 +186,58 @@ export function renderOutline(containerEl, state, callbacks) {
   addTopicBtn.addEventListener('click', () => callbacks.onAddTopic());
   topActions.appendChild(addTopicBtn);
   containerEl.appendChild(topActions);
+
+  const selectedRefs = [];
+  if (selectedSlideKeys && selectedSlideKeys.size > 0) {
+    topics.forEach((t, ti) => {
+      (t.slides || []).forEach((_, si) => {
+        if (selectedSlideKeys.has(`${ti}:${si}`)) selectedRefs.push({ ti, si });
+      });
+    });
+  }
+
+  if (selectedRefs.length > 0) {
+    const bulkBar = mk('div', 'ed-outline-bulk-bar');
+    bulkBar.id = 'ed-outline-bulk-bar';
+    const cntLbl = mk('div', 'ed-outline-bulk-count', `${selectedRefs.length} ${selectedRefs.length === 1 ? 'Folie' : 'Folien'} ausgewählt`);
+    const targetRow = mk('div', 'ed-outline-bulk-row');
+    const topicSel = document.createElement('select');
+    topicSel.id = 'sel-bulk-target-topic';
+    topicSel.className = 'ed-input';
+    topics.forEach((t, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = `${idx + 1}. ${t.name || `Thema ${idx + 1}`}`;
+      topicSel.appendChild(opt);
+    });
+    const moveBtn = mk('button', 'ed-btn ed-btn-xs', '→ Verschieben');
+    moveBtn.type = 'button';
+    moveBtn.id = 'btn-bulk-move-topic';
+    moveBtn.addEventListener('click', () => callbacks.onBulkMoveSlidesToTopic?.(selectedRefs, Number(topicSel.value)));
+    targetRow.append(topicSel, moveBtn);
+
+    const actRow = mk('div', 'ed-outline-bulk-row');
+    const dupBulkBtn = mk('button', 'ed-btn ed-btn-xs', '⧉ Duplizieren');
+    dupBulkBtn.type = 'button';
+    dupBulkBtn.id = 'btn-bulk-dup';
+    dupBulkBtn.addEventListener('click', () => callbacks.onBulkDuplicateSlides?.(selectedRefs));
+
+    const delBulkBtn = mk('button', 'ed-btn ed-btn-xs danger', '🗑 Löschen');
+    delBulkBtn.type = 'button';
+    delBulkBtn.id = 'btn-bulk-del';
+    delBulkBtn.disabled = selectedRefs.length >= totalSlides;
+    delBulkBtn.addEventListener('click', () => callbacks.onBulkDeleteSlides?.(selectedRefs));
+
+    const clrBulkBtn = mk('button', 'ed-btn ed-btn-xs', '✕');
+    clrBulkBtn.type = 'button';
+    clrBulkBtn.id = 'btn-bulk-clear';
+    clrBulkBtn.title = 'Auswahl aufheben';
+    clrBulkBtn.addEventListener('click', () => callbacks.onClearSlideSelection?.());
+
+    actRow.append(dupBulkBtn, delBulkBtn, clrBulkBtn);
+    bulkBar.append(cntLbl, targetRow, actRow);
+    containerEl.appendChild(bulkBar);
+  }
 
   let dragSrc = null;
   const clearDropMarks = () => {
@@ -279,6 +332,32 @@ export function renderOutline(containerEl, state, callbacks) {
         const rect = th.getBoundingClientRect();
         const isAfter = rect.height ? (e.clientY >= rect.top + rect.height / 2) : false;
         callbacks.onReorderTopic?.(src.ti, isAfter ? ti + 1 : ti);
+      } else if (src.kind === 'slides') {
+        callbacks.onReorderSlides?.(src.slides, ti, (topic.slides || []).length);
+      } else {
+        callbacks.onReorderSlide?.(src.ti, src.si, ti, (topic.slides || []).length);
+      }
+    });
+
+    topicWrap.addEventListener('dragover', (e) => {
+      if (!dragSrc || dragSrc.kind === 'topic') return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      clearDropMarks();
+      topicWrap.classList.add('ed-drop-into');
+    });
+    topicWrap.addEventListener('dragleave', (e) => {
+      if (!topicWrap.contains(e.relatedTarget)) topicWrap.classList.remove('ed-drop-into');
+    });
+    topicWrap.addEventListener('drop', (e) => {
+      if (!dragSrc || dragSrc.kind === 'topic') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const src = dragSrc;
+      dragSrc = null;
+      clearDropMarks();
+      if (src.kind === 'slides') {
+        callbacks.onReorderSlides?.(src.slides, ti, (topic.slides || []).length);
       } else {
         callbacks.onReorderSlide?.(src.ti, src.si, ti, (topic.slides || []).length);
       }
@@ -290,7 +369,8 @@ export function renderOutline(containerEl, state, callbacks) {
     slides.forEach((slide, si) => {
       globalCounter++;
       const isActive = ti === curTopic && si === curSlide;
-      const item = mk('div', 'ed-slide-item' + (isActive ? ' active' : ''));
+      const isMultiSelected = selectedSlideKeys.has(`${ti}:${si}`);
+      const item = mk('div', 'ed-slide-item' + (isActive ? ' active' : '') + (isMultiSelected ? ' selected' : ''));
       item.dataset.topic = String(ti);
       item.dataset.slide = String(si);
       item.draggable = true;
@@ -299,14 +379,26 @@ export function renderOutline(containerEl, state, callbacks) {
       const thumbEl = mk('div', 'ed-slide-thumb');
       renderSlideMiniPreview(thumbEl, spec, ti, si);
 
+      const selChk = document.createElement('input');
+      selChk.type = 'checkbox';
+      selChk.className = 'ed-slide-check';
+      selChk.checked = isMultiSelected;
+      selChk.title = 'Folie für Mehrfachauswahl markieren';
+      selChk.addEventListener('click', (e) => {
+        e.stopPropagation();
+        callbacks.onToggleSlideSelect?.(ti, si, 'toggle');
+      });
+
       const tools = mk('span', 'ed-outline-tools ed-slide-card-tools');
+      const favS = iconBtn('★', 'Folie als globalen Favoriten speichern', () => callbacks.onSaveSlideAsFavorite?.(ti, si));
+      favS.classList.add('ed-slide-fav-btn');
       const upS = iconBtn('↑', 'Folie nach oben', () => callbacks.onMoveSlide(ti, si, -1), si === 0);
       const dnS = iconBtn('↓', 'Folie nach unten', () => callbacks.onMoveSlide(ti, si, 1), si >= slides.length - 1);
       const dupS = iconBtn('⧉', 'Folie duplizieren', () => callbacks.onDuplicateSlideAt(ti, si));
       const delS = iconBtn('×', 'Folie löschen', () => callbacks.onDeleteSlideAt(ti, si), slides.length <= 1 && topics.length <= 1);
       delS.classList.add('danger');
-      tools.append(dupS, upS, dnS, delS);
-      cardTop.append(thumbEl, tools);
+      tools.append(favS, dupS, upS, dnS, delS);
+      cardTop.append(thumbEl, selChk, tools);
 
       const metaRow = mk('div', 'ed-slide-meta');
       const slGrip = mk('span', 'ed-drag-handle', '⠿');
@@ -325,27 +417,43 @@ export function renderOutline(containerEl, state, callbacks) {
 
       item.append(cardTop, metaRow);
       item.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
-        callbacks.onSelectSlide(ti, si);
+        if (e.target.closest('button, input')) return;
+        if (e.shiftKey) {
+          callbacks.onToggleSlideSelect?.(ti, si, 'shift');
+        } else if (e.metaKey || e.ctrlKey) {
+          callbacks.onToggleSlideSelect?.(ti, si, 'cmd');
+        } else {
+          callbacks.onSelectSlide(ti, si);
+        }
       });
 
       item.addEventListener('dragstart', (e) => {
         e.stopPropagation();
-        dragSrc = { kind: 'slide', ti, si };
-        if (e.dataTransfer) {
-          e.dataTransfer.setData('application/x-showkit-slide', JSON.stringify(dragSrc));
-          e.dataTransfer.effectAllowed = 'move';
+        if (selectedSlideKeys.has(`${ti}:${si}`) && selectedRefs.length > 1) {
+          dragSrc = { kind: 'slides', slides: selectedRefs };
+          if (e.dataTransfer) {
+            e.dataTransfer.setData('application/x-showkit-slides', JSON.stringify(dragSrc));
+            e.dataTransfer.effectAllowed = 'move';
+          }
+          containerEl.querySelectorAll('.ed-slide-item.selected').forEach((el) => el.classList.add('ed-dragging'));
+        } else {
+          dragSrc = { kind: 'slide', ti, si };
+          if (e.dataTransfer) {
+            e.dataTransfer.setData('application/x-showkit-slide', JSON.stringify(dragSrc));
+            e.dataTransfer.effectAllowed = 'move';
+          }
+          item.classList.add('ed-dragging');
         }
-        item.classList.add('ed-dragging');
       });
       item.addEventListener('dragend', () => {
         dragSrc = null;
-        item.classList.remove('ed-dragging');
+        containerEl.querySelectorAll('.ed-slide-item.ed-dragging').forEach((el) => el.classList.remove('ed-dragging'));
         clearDropMarks();
       });
       item.addEventListener('dragover', (e) => {
         if (!dragSrc || dragSrc.kind === 'topic') return;
         e.preventDefault();
+        e.stopPropagation();
         if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
         const rect = item.getBoundingClientRect();
         const isAfter = rect.height ? (e.clientY >= rect.top + rect.height / 2) : false;
@@ -364,7 +472,12 @@ export function renderOutline(containerEl, state, callbacks) {
         const src = dragSrc;
         dragSrc = null;
         clearDropMarks();
-        callbacks.onReorderSlide?.(src.ti, src.si, ti, isAfter ? si + 1 : si);
+        const targetIdx = isAfter ? si + 1 : si;
+        if (src.kind === 'slides') {
+          callbacks.onReorderSlides?.(src.slides, ti, targetIdx);
+        } else {
+          callbacks.onReorderSlide?.(src.ti, src.si, ti, targetIdx);
+        }
       });
 
       topicWrap.appendChild(item);

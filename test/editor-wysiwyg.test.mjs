@@ -743,6 +743,15 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && inspSrc.includes('inp-brand-kit-name')
     && inspSrc.includes('btn-save-brand-kit')
     && edMainSrc2.includes('syncDeckThemeUi'));
+
+  const devSrc2 = fs.readFileSync(path.join(ROOT, 'bin/showkit-dev.js'), 'utf8');
+  A('Multi-Slide Bulk-Bar, globale Favoriten (/__favorites) & Live-Fokus verdrahtet',
+    inspSrc.includes('ed-outline-bulk-bar')
+    && inspSrc.includes('ed-slide-check')
+    && edMainSrc2.includes('ed-favorites-panel')
+    && edMainSrc2.includes('/__favorites')
+    && devSrc2.includes('favorite-slides.json')
+    && devSrc2.includes('/__favorites'));
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

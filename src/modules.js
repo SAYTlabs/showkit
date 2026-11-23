@@ -423,6 +423,7 @@ function attachChartHoverAndLegend({ wrap, getSvg, getCfg, seriesHiddenOverrides
   };
 
   wrap.addEventListener('click', (e) => {
+    if (e.target && typeof e.target.closest === 'function' && e.target.closest('.show-focus')) return;
     const legBtn = e.target && typeof e.target.closest === 'function'
       ? e.target.closest('[data-series-toggle]')
       : null;

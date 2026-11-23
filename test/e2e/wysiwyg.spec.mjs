@@ -101,7 +101,8 @@ async function main() {
   execFileSync('git', ['commit', '-m', 'Initial E2E snapshot'], { cwd: tmpDir, stdio: 'ignore' });
 
   server = await startServer(tmpDeckDir, PORT, {
-    SHOWKIT_DECKS_DIR: path.join(tmpDir, 'decks')
+    SHOWKIT_DECKS_DIR: path.join(tmpDir, 'decks'),
+    SHOWKIT_FAVORITES_FILE: path.join(tmpDir, 'favorite-slides.json')
   });
 
   browser = await chromium.launch({ headless: true });
@@ -3706,6 +3707,52 @@ async function main() {
       && presThemeInfo.topicOnBg === 'rgb(17, 19, 21)'
       && presThemeInfo.topicOnColor === 'rgb(255, 255, 255)',
       JSON.stringify({ allTplClipReport, autoGrowOk, overflowWarnOk, fitFixOk, presThemeInfo }));
+  }
+
+  // 12z. Multi-Slide-Aktionen, globale Favoriten-Folien & Live-Fokus / Dim-Mode
+  {
+    await page.click('.ed-tab[data-tab="outline"]');
+    await page.waitForSelector('.ed-slide-item .ed-slide-check', { timeout: 5000 });
+    const checks = page.locator('.ed-slide-item .ed-slide-check');
+    await checks.nth(0).click();
+    await checks.nth(1).click();
+    await page.waitForSelector('#ed-outline-bulk-bar', { timeout: 3000 });
+    const countBeforeDup = await page.locator('.ed-slide-item').count();
+    await page.click('#btn-bulk-dup');
+    await page.waitForTimeout(150);
+    const countAfterDup = await page.locator('.ed-slide-item').count();
+    await page.click('#btn-bulk-del');
+    await page.waitForTimeout(150);
+    const countAfterDel = await page.locator('.ed-slide-item').count();
+
+    await page.click('.ed-tab[data-tab="favorites"]');
+    await page.waitForSelector('#btn-fav-save-current', { timeout: 5000 });
+    await page.fill('#inp-fav-name', 'E2E Favorit');
+    await page.click('#btn-fav-save-current');
+    await page.waitForSelector('.ed-fav-card', { timeout: 5000 });
+    const favCountBefore = await page.locator('.ed-fav-card').count();
+    const favPersisted = await page.evaluate(async () => {
+      const r = await fetch('/__favorites');
+      const j = await r.json();
+      return Array.isArray(j.favorites) && j.favorites.some((f) => f.name === 'E2E Favorit');
+    });
+    await page.click('.ed-fav-card [data-fav-action="insert"] >> nth=0');
+    await page.waitForTimeout(150);
+    const countAfterFavInsert = await page.locator('.ed-tab[data-tab="outline"]').count();
+
+    await page.goto(`${BASE}/?s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#focusBtn', { timeout: 8000 });
+    await page.keyboard.press('h');
+    const focusActive = await page.evaluate(() => document.getElementById('show')?.classList.contains('show-focus'));
+    await page.keyboard.press('Escape');
+    const focusExited = await page.evaluate(() => !document.getElementById('show')?.classList.contains('show-focus'));
+
+    ok('12z: Multi-Slide Bulk-Aktionen, globale Favoriten-Folien (/__favorites) & Live-Fokus (#focusBtn)',
+      countAfterDup === countBeforeDup + 2
+      && countAfterDel === countBeforeDup
+      && favCountBefore >= 1 && favPersisted && countAfterFavInsert === 1
+      && focusActive && focusExited,
+      JSON.stringify({ countBeforeDup, countAfterDup, countAfterDel, favCountBefore, favPersisted, focusActive, focusExited }));
   }
 
   // 14. Abschliessender Fehler-Check

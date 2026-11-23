@@ -57,7 +57,10 @@ import {
   createPastedModule,
   alignModuleBounds,
   computeEqualSpacingSnap,
-  reorderModuleZ
+  reorderModuleZ,
+  reorderSlidesInSpec,
+  duplicateSlidesInSpec,
+  deleteSlidesInSpec
 } from './wysiwyg/history.js';
 import { loadFabric, createCanvasController } from './wysiwyg/canvas.js';
 import {
@@ -377,10 +380,30 @@ const EDITOR_CSS = `
   }
   .ed-slide-item:hover { background: #1a2740; border-color: var(--ui-border-strong, #334155); }
   .ed-slide-item.active { background: rgba(56,189,248,0.14); border-color: var(--ui-accent, #38bdf8); color: #fff; }
+  .ed-slide-item.selected { background: var(--ui-accent-soft, rgba(56,189,248,0.12)); border-color: var(--ui-accent, #38bdf8); box-shadow: inset 3px 0 0 var(--ui-accent, #38bdf8); }
   .ed-slide-item.ed-dragging { opacity: 0.45; }
   .ed-slide-item.ed-drop-before { box-shadow: 0 -2px 0 0 var(--ui-accent, #38bdf8); }
   .ed-slide-item.ed-drop-after { box-shadow: 0 2px 0 0 var(--ui-accent, #38bdf8); }
+  .ed-topic-group.ed-drop-into { outline: 1.5px dashed var(--ui-accent, #38bdf8); outline-offset: 2px; border-radius: 7px; }
   .ed-slide-card-top { position: relative; width: 100%; }
+  .ed-slide-check {
+    position: absolute; top: 5px; left: 5px; z-index: 4; width: 15px; height: 15px;
+    margin: 0; cursor: pointer; accent-color: var(--ui-accent, #38bdf8);
+    opacity: 0; transition: opacity 0.12s;
+  }
+  .ed-slide-item:hover .ed-slide-check,
+  .ed-slide-item.selected .ed-slide-check,
+  .ed-slide-check:checked { opacity: 1; }
+  .ed-outline-bulk-bar {
+    position: sticky; top: 0; z-index: 8; margin-bottom: 8px; padding: 7px 8px;
+    background: var(--ui-panel, #0f172a); border: 1px solid var(--ui-accent, #38bdf8);
+    border-radius: 8px; display: flex; flex-direction: column; gap: 6px;
+    box-shadow: 0 8px 20px var(--ui-shadow, rgba(0,0,0,0.45));
+  }
+  .ed-outline-bulk-count { font-size: 11px; font-weight: 700; color: var(--ui-accent, #38bdf8); }
+  .ed-outline-bulk-row { display: flex; align-items: center; gap: 4px; }
+  .ed-outline-bulk-row .ed-input { flex: 1; min-width: 0; font-size: 11px; padding: 3px 5px; }
+  .ed-slide-fav-btn { color: var(--ui-warn, #fbbf24); }
   .ed-slide-thumb {
     position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
     border-radius: 5px; background: var(--ui-bg, #070d1a); border: 1px solid var(--ui-border, #1e293b);
@@ -1490,11 +1513,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           <button type="button" class="ed-tab active" data-tab="outline">Gliederung</button>
           <button type="button" class="ed-tab" data-tab="modules">Module</button>
           <button type="button" class="ed-tab" data-tab="media">Medien</button>
+          <button type="button" class="ed-tab" data-tab="favorites" title="Wiederverwendbare Favoriten-Folien (global über alle Decks)">★ Favoriten</button>
         </div>
         <div class="ed-left-body">
           <div class="ed-outline"></div>
           <div class="ed-palette" style="display:none"></div>
           <div class="ed-media-panel" style="display:none"></div>
+          <div class="ed-favorites-panel" style="display:none"></div>
         </div>
       </aside>
       <div id="ed-resizer-left" class="ed-resizer" role="separator" aria-orientation="vertical" title="Seitenleiste anpassen (Doppelklick: Zurücksetzen)"></div>
@@ -1722,6 +1747,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const outlineEl = root.querySelector('.ed-outline');
   const paletteEl = root.querySelector('.ed-palette');
   const mediaPanelEl = root.querySelector('.ed-media-panel');
+  const favoritesPanelEl = root.querySelector('.ed-favorites-panel');
   const canvasAreaEl = root.querySelector('.ed-canvas-area');
   const notesDockEl = root.querySelector('#ed-notes-dock');
   const resizerNotesEl = root.querySelector('#ed-resizer-notes');
@@ -2294,7 +2320,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     refreshInspectorPanel();
   }
 
-  function selectSlide(ti, si) {
+  let selectedSlideKeys = new Set();
+
+  function selectSlide(ti, si, opts = {}) {
+    if (!opts?.preserveMultiSelect) selectedSlideKeys.clear();
     curTopic = Math.max(0, Math.min(spec.topics.length - 1, ti));
     const slides = getTopic(curTopic).slides;
     curSlide = Math.max(0, Math.min(slides.length - 1, si));
@@ -2321,9 +2350,86 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     const prevScroll = scrollParent ? scrollParent.scrollTop : 0;
     renderOutline(
       outlineEl,
-      { spec, curTopic, curSlide },
+      { spec, curTopic, curSlide, selectedSlideKeys },
       {
         onSelectSlide: selectSlide,
+        onToggleSlideSelect: (ti, si, mode = 'toggle') => {
+          const key = `${ti}:${si}`;
+          if (mode === 'shift') {
+            const flat = [];
+            (spec.topics || []).forEach((t, tIdx) => {
+              (t.slides || []).forEach((_, sIdx) => flat.push(`${tIdx}:${sIdx}`));
+            });
+            const aIdx = flat.indexOf(`${curTopic}:${curSlide}`);
+            const bIdx = flat.indexOf(key);
+            if (aIdx >= 0 && bIdx >= 0) {
+              const lo = Math.min(aIdx, bIdx);
+              const hi = Math.max(aIdx, bIdx);
+              for (let k = lo; k <= hi; k++) selectedSlideKeys.add(flat[k]);
+            } else {
+              selectedSlideKeys.add(key);
+            }
+          } else if (mode === 'cmd') {
+            if (selectedSlideKeys.size === 0 && (ti !== curTopic || si !== curSlide)) {
+              selectedSlideKeys.add(`${curTopic}:${curSlide}`);
+            }
+            if (selectedSlideKeys.has(key)) selectedSlideKeys.delete(key);
+            else selectedSlideKeys.add(key);
+          } else {
+            if (selectedSlideKeys.has(key)) selectedSlideKeys.delete(key);
+            else selectedSlideKeys.add(key);
+          }
+          refreshOutlinePanel();
+        },
+        onClearSlideSelection: () => {
+          selectedSlideKeys.clear();
+          refreshOutlinePanel();
+        },
+        onBulkMoveSlidesToTopic: (refs, toTi) => {
+          const dstLen = spec.topics[toTi]?.slides?.length || 0;
+          if (!Array.isArray(refs) || !refs.length || !spec.topics[toTi]) return;
+          runDeckUndoable('Folien verschieben', () => {
+            const res = reorderSlidesInSpec(spec, refs, toTi, dstLen);
+            if (!res.movedCount) return;
+            selectedSlideKeys = new Set(res.selectedKeys || []);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(res.nextTopicIdx, res.nextSlideIdx, { preserveMultiSelect: true });
+            showToast(`${res.movedCount} ${res.movedCount === 1 ? 'Folie' : 'Folien'} verschoben ✓`);
+          });
+        },
+        onBulkDuplicateSlides: (refs) => {
+          if (!Array.isArray(refs) || !refs.length) return;
+          runDeckUndoable('Folien duplizieren', () => {
+            const res = duplicateSlidesInSpec(spec, refs);
+            if (!res.duplicatedCount) return;
+            selectedSlideKeys = new Set(res.selectedKeys || []);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(res.nextTopicIdx, res.nextSlideIdx, { preserveMultiSelect: true });
+            showToast(`${res.duplicatedCount} ${res.duplicatedCount === 1 ? 'Folie' : 'Folien'} dupliziert ✓`);
+          });
+        },
+        onBulkDeleteSlides: (refs) => {
+          if (!Array.isArray(refs) || !refs.length) return;
+          let blocked = false;
+          runDeckUndoable('Folien löschen', () => {
+            const res = deleteSlidesInSpec(spec, refs);
+            if (res.blocked) { blocked = true; return; }
+            if (!res.deletedCount) return;
+            selectedSlideKeys.clear();
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(res.nextTopicIdx, res.nextSlideIdx);
+            showToast(`${res.deletedCount} ${res.deletedCount === 1 ? 'Folie' : 'Folien'} gelöscht`);
+          });
+          if (blocked) showToast('Mindestens eine Folie muss im Deck bleiben');
+        },
+        onSaveSlideAsFavorite: (ti, si) => {
+          if (ti === curTopic && si === curSlide) syncCanvasToSlide(slideHasEditor);
+          const targetSlide = spec.topics[ti]?.slides?.[si];
+          if (targetSlide) saveSlideAsFavorite(targetSlide);
+        },
         onAddTopic: () => {
           runDeckUndoable('Thema hinzufügen', () => {
             spec.topics.push({
@@ -2435,20 +2541,24 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (!srcTopic || !dstTopic || !srcTopic.slides?.[fromSi]) return;
           if (fromTi === toTi && (fromSi === toIndex || fromSi + 1 === toIndex)) return;
           runDeckUndoable('Folie umsortieren', () => {
-            const [moved] = srcTopic.slides.splice(fromSi, 1);
-            if (!moved) return;
-            let insertIdx = Number.isFinite(toIndex) ? toIndex : dstTopic.slides.length;
-            if (fromTi === toTi && fromSi < insertIdx) insertIdx -= 1;
-            insertIdx = Math.max(0, Math.min(dstTopic.slides.length, insertIdx));
-            dstTopic.slides.splice(insertIdx, 0, moved);
-            if (srcTopic.slides.length === 0 && spec.topics.length > 1) {
-              spec.topics.splice(fromTi, 1);
-            }
-            const nextTi = Math.max(0, spec.topics.indexOf(dstTopic));
+            const res = reorderSlidesInSpec(spec, [{ ti: fromTi, si: fromSi }], toTi, toIndex);
+            if (!res.movedCount) return;
             historyBySlide.clear();
             setDirty(true);
-            selectSlide(nextTi, insertIdx);
+            selectSlide(res.nextTopicIdx, res.nextSlideIdx);
             showToast('Folie verschoben');
+          });
+        },
+        onReorderSlides: (refs, toTi, toIndex) => {
+          if (!Array.isArray(refs) || !refs.length || !spec.topics[toTi]) return;
+          runDeckUndoable('Folien umsortieren', () => {
+            const res = reorderSlidesInSpec(spec, refs, toTi, toIndex);
+            if (!res.movedCount) return;
+            selectedSlideKeys = new Set(res.selectedKeys || []);
+            historyBySlide.clear();
+            setDirty(true);
+            selectSlide(res.nextTopicIdx, res.nextSlideIdx, { preserveMultiSelect: refs.length > 1 });
+            showToast(`${res.movedCount} ${res.movedCount === 1 ? 'Folie' : 'Folien'} verschoben`);
           });
         },
         onDuplicateSlideAt: (ti, si) => {
@@ -3434,12 +3544,14 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   }
 
   function switchLeftTab(nextTab) {
-    leftTab = ['outline', 'modules', 'media'].includes(nextTab) ? nextTab : 'outline';
+    leftTab = ['outline', 'modules', 'media', 'favorites'].includes(nextTab) ? nextTab : 'outline';
     root.querySelectorAll('.ed-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === leftTab));
     outlineEl.style.display = leftTab === 'outline' ? '' : 'none';
     paletteEl.style.display = leftTab === 'modules' ? '' : 'none';
     if (mediaPanelEl) mediaPanelEl.style.display = leftTab === 'media' ? 'flex' : 'none';
+    if (favoritesPanelEl) favoritesPanelEl.style.display = leftTab === 'favorites' ? 'flex' : 'none';
     if (leftTab === 'media') refreshMediaLibrary();
+    if (leftTab === 'favorites') renderFavoritesPanel();
   }
 
   // Wire left tabs
@@ -4067,6 +4179,237 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   }
 
   let customTemplates = loadCustomTemplates();
+  let favSearchQuery = '';
+  let favActiveCat = 'Alle';
+
+  function inferFavoriteCategory(slide) {
+    const title = String(slide?.title || '').toLowerCase();
+    const mods = Array.isArray(slide?.modules) ? slide.modules : [];
+    if (mods.some((m) => m?.type === 'agenda') || /agenda|inhalt|gliederung/.test(title)) return 'Agenda';
+    if (/team|sprecher|vorstellung|ueber uns|über uns/.test(title)) return 'Team';
+    if (/quelle|literatur|referenz|impressum/.test(title)) return 'Quellen';
+    if (/danke|fragen|abschluss|kontakt|fazit/.test(title)) return 'Abschluss';
+    return 'Allgemein';
+  }
+
+  function mergeGlobalFavorites(remoteList) {
+    if (!Array.isArray(remoteList) || !remoteList.length) return;
+    const byId = new Map();
+    remoteList.forEach((f) => {
+      if (f && f.id && f.slide && Array.isArray(f.slide.modules)) byId.set(f.id, f);
+    });
+    customTemplates.forEach((f) => {
+      if (f && f.id && !byId.has(f.id)) byId.set(f.id, f);
+    });
+    customTemplates = [...byId.values()].slice(0, 60);
+    saveCustomTemplates(customTemplates);
+    if (leftTab === 'favorites') renderFavoritesPanel();
+  }
+
+  async function fetchGlobalFavorites() {
+    if (window.location?.protocol === 'file:' || typeof fetch !== 'function') return;
+    try {
+      const res = await fetch('/__favorites');
+      if (!res.ok) return;
+      const j = await res.json().catch(() => null);
+      if (j && j.ok && Array.isArray(j.favorites)) mergeGlobalFavorites(j.favorites);
+    } catch (_) {}
+  }
+
+  function saveSlideAsFavorite(slideObj, opts = {}) {
+    if (!slideObj || typeof slideObj !== 'object') return null;
+    const baseName = (opts.name || slideObj.title || 'Eigene Folie').trim() || 'Eigene Folie';
+    const cat = opts.category && opts.category !== 'Auto' ? opts.category : inferFavoriteCategory(slideObj);
+    const modCount = (slideObj.modules || []).length;
+    const entry = {
+      id: 'fav-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      category: cat,
+      isCustom: true,
+      name: baseName,
+      icon: '★',
+      description: `${cat} (${modCount} ${modCount === 1 ? 'Modul' : 'Module'})`,
+      slide: deepClone(slideObj)
+    };
+    customTemplates.unshift(entry);
+    saveCustomTemplates(customTemplates);
+    showToast(`Favorit "${baseName}" global gespeichert ★`);
+    if (leftTab === 'favorites') renderFavoritesPanel();
+    if (templateModalEl?.classList.contains('open')) openTemplateModal();
+    if (window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+      fetch('/__favorites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entry.id, name: entry.name, category: cat, slide: entry.slide })
+      }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        if (j && j.ok && Array.isArray(j.favorites)) mergeGlobalFavorites(j.favorites);
+      }).catch(() => {});
+    }
+    return entry;
+  }
+
+  function deleteFavoriteById(id) {
+    if (!id) return;
+    customTemplates = customTemplates.filter((x) => x.id !== id);
+    saveCustomTemplates(customTemplates);
+    if (leftTab === 'favorites') renderFavoritesPanel();
+    if (templateModalEl?.classList.contains('open')) openTemplateModal();
+    if (window.location?.protocol !== 'file:' && typeof fetch === 'function') {
+      fetch('/__favorites/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      }).catch(() => {});
+    }
+  }
+
+  function renderFavoritesPanel() {
+    if (!favoritesPanelEl) return;
+    favoritesPanelEl.querySelectorAll('.ed-fav-thumb').forEach((th) => th._miniRo?.disconnect?.());
+    favoritesPanelEl.innerHTML = '';
+    favoritesPanelEl.style.flexDirection = 'column';
+    favoritesPanelEl.style.gap = '10px';
+
+    const saveBox = document.createElement('div');
+    saveBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:var(--ui-surface,#131d31);border:1px solid var(--ui-border,#1e293b);';
+    const saveTitle = document.createElement('div');
+    saveTitle.style.cssText = 'font-size:11px;font-weight:700;color:var(--ui-txt-strong,#f8fafc);';
+    saveTitle.textContent = '★ Aktuelle Folie global merken';
+    const nameInp = document.createElement('input');
+    nameInp.type = 'text';
+    nameInp.id = 'inp-fav-name';
+    nameInp.className = 'ed-input';
+    nameInp.placeholder = 'Name (z.B. Team-Folie, Quellen, Danke)...';
+    const row2 = document.createElement('div');
+    row2.style.cssText = 'display:flex;gap:4px;';
+    const catSel = document.createElement('select');
+    catSel.id = 'sel-fav-category';
+    catSel.className = 'ed-input';
+    catSel.style.width = '105px';
+    ['Auto', 'Team', 'Agenda', 'Quellen', 'Abschluss', 'Allgemein'].forEach((c) => {
+      const o = document.createElement('option');
+      o.value = c;
+      o.textContent = c;
+      catSel.appendChild(o);
+    });
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.id = 'btn-fav-save-current';
+    saveBtn.className = 'ed-btn ed-btn-xs ed-primary';
+    saveBtn.style.flex = '1';
+    saveBtn.textContent = '+ Speichern';
+    saveBtn.addEventListener('click', () => {
+      syncCanvasToSlide(slideHasEditor);
+      const cur = getSlide();
+      if (!cur) return;
+      saveSlideAsFavorite(cur, { name: nameInp.value.trim(), category: catSel.value });
+      nameInp.value = '';
+    });
+    row2.append(catSel, saveBtn);
+    saveBox.append(saveTitle, nameInp, row2);
+    favoritesPanelEl.appendChild(saveBox);
+
+    const searchInp = document.createElement('input');
+    searchInp.type = 'search';
+    searchInp.id = 'inp-fav-search';
+    searchInp.className = 'ed-input';
+    searchInp.placeholder = 'Favoriten durchsuchen...';
+    searchInp.value = favSearchQuery;
+    searchInp.addEventListener('input', () => {
+      favSearchQuery = searchInp.value;
+      renderFavoritesPanel();
+    });
+    favoritesPanelEl.appendChild(searchInp);
+
+    const catBar = document.createElement('div');
+    catBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;';
+    ['Alle', 'Team', 'Agenda', 'Quellen', 'Abschluss', 'Allgemein'].forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ed-btn ed-btn-xs' + (favActiveCat === c ? ' active' : '');
+      b.textContent = c;
+      b.addEventListener('click', () => {
+        favActiveCat = c;
+        renderFavoritesPanel();
+      });
+      catBar.appendChild(b);
+    });
+    favoritesPanelEl.appendChild(catBar);
+
+    const q = favSearchQuery.trim().toLowerCase();
+    const list = customTemplates.filter((f) => {
+      const cat = f.category === 'custom' ? 'Allgemein' : (f.category || 'Allgemein');
+      if (favActiveCat !== 'Alle' && cat !== favActiveCat) return false;
+      if (q && !`${f.name} ${cat} ${f.description || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (!list.length) {
+      const emp = document.createElement('div');
+      emp.style.cssText = 'padding:18px 8px;text-align:center;font-size:11.5px;color:var(--ui-mut,#94a3b8);';
+      emp.textContent = 'Noch keine Favoriten. Speichere eine Folie oben oder per ★ in der Gliederung.';
+      favoritesPanelEl.appendChild(emp);
+      return;
+    }
+
+    const previewTopicName = getTopic(curTopic)?.name || 'Favorit';
+    list.forEach((fav) => {
+      const card = document.createElement('div');
+      card.className = 'ed-fav-card';
+      card.dataset.favId = fav.id;
+      card.style.cssText = 'display:flex;flex-direction:column;gap:5px;padding:7px;border-radius:8px;background:var(--ui-surface,#131d31);border:1px solid var(--ui-border,#1e293b);';
+
+      const thumb = document.createElement('div');
+      thumb.className = 'ed-fav-thumb';
+      thumb.style.cssText = 'position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:5px;background:var(--ui-bg,#070d1a);border:1px solid var(--ui-border,#1e293b);';
+      renderSlideMiniPreview(
+        thumb,
+        { theme: spec.theme, topics: [{ name: previewTopicName, slides: [deepClone(fav.slide)] }] },
+        0,
+        0
+      );
+
+      const hd = document.createElement('div');
+      hd.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;';
+      const nm = document.createElement('span');
+      nm.style.cssText = 'font-size:12px;font-weight:700;color:var(--ui-txt-strong,#f8fafc);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      nm.textContent = fav.name;
+      const catTag = document.createElement('span');
+      catTag.style.cssText = 'font-size:10px;padding:1px 6px;border-radius:999px;background:var(--ui-border,#1e293b);color:var(--ui-mut,#94a3b8);flex-shrink:0;';
+      catTag.textContent = fav.category === 'custom' ? 'Allgemein' : (fav.category || 'Allgemein');
+      hd.append(nm, catTag);
+
+      const acts = document.createElement('div');
+      acts.style.cssText = 'display:flex;gap:4px;';
+      const insBtn = document.createElement('button');
+      insBtn.type = 'button';
+      insBtn.className = 'ed-btn ed-btn-xs ed-primary';
+      insBtn.dataset.favAction = 'insert';
+      insBtn.style.flex = '1';
+      insBtn.textContent = '+ Einfügen';
+      insBtn.addEventListener('click', () => insertTemplateSlide(fav.id, false));
+
+      const appBtn = document.createElement('button');
+      appBtn.type = 'button';
+      appBtn.className = 'ed-btn ed-btn-xs';
+      appBtn.dataset.favAction = 'apply';
+      appBtn.textContent = 'Anwenden';
+      appBtn.addEventListener('click', () => insertTemplateSlide(fav.id, true));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'ed-btn ed-btn-xs danger';
+      delBtn.dataset.favAction = 'delete';
+      delBtn.textContent = '×';
+      delBtn.title = 'Favorit löschen';
+      delBtn.addEventListener('click', () => deleteFavoriteById(fav.id));
+
+      acts.append(insBtn, appBtn, delBtn);
+      card.append(thumb, hd, acts);
+      favoritesPanelEl.appendChild(card);
+    });
+  }
+
+  fetchGlobalFavorites();
 
   function buildSlideFromAnyTemplate(tplId) {
     const custom = customTemplates.find((x) => x.id === tplId);
@@ -4078,23 +4421,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     syncCanvasToSlide(slideHasEditor);
     const cur = getSlide();
     if (!cur) return;
-    const baseName = (cur.title || 'Eigene Folie').trim();
-    const modCount = (cur.modules || []).length;
-    const entry = {
-      id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-      category: 'custom',
-      isCustom: true,
-      name: baseName,
-      icon: '★',
-      description: `Eigene Vorlage (${modCount} ${modCount === 1 ? 'Modul' : 'Module'})`,
-      slide: deepClone(cur)
-    };
-    customTemplates.unshift(entry);
-    saveCustomTemplates(customTemplates);
-    showToast(`Folie "${baseName}" als eigene Vorlage gespeichert ✓`);
-    if (templateModalEl?.classList.contains('open')) {
-      openTemplateModal();
-    }
+    saveSlideAsFavorite(cur);
   }
 
   function insertTemplateSlide(tplId, replaceCurrent = false) {
@@ -4223,9 +4550,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           delBtn.textContent = '✕';
           delBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            customTemplates = customTemplates.filter((x) => x.id !== tpl.id);
-            saveCustomTemplates(customTemplates);
-            openTemplateModal();
+            deleteFavoriteById(tpl.id);
           });
           cardHead.append(spacer, delBtn);
         }
@@ -5136,6 +5461,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'act:deck-import', category: 'Import', title: 'Folien aus anderem Deck importieren (Deck-Picker)', keywords: 'import deck picker folien kapitel anderes deck uebernehmen', run: () => openMdImportModal('auto', 'deck') },
       { id: 'act:images-import', category: 'Import', title: 'Bilder-Stapel importieren (Galerie oder 1 Bild pro Folie)', keywords: 'import bilder fotos images galerie stapel multi', run: () => openMdImportModal('auto', 'images') },
       { id: 'act:media-library', category: 'Medien', title: 'Medien-Galerie öffnen (Deck & Globale Bibliothek)', keywords: 'medien galerie bilder videos assets bibliothek global logo', run: () => switchLeftTab('media') },
+      { id: 'act:fav-panel', category: 'Favoriten', title: 'Favoriten-Folien öffnen (global)', keywords: 'favorit favoriten vorlage folie global wiederverwenden', run: () => switchLeftTab('favorites') },
+      { id: 'act:fav-save', category: 'Favoriten', title: 'Favorit: Aktuelle Folie global speichern', keywords: 'favorit speichern global vorlage', run: () => saveCurrentSlideAsCustomTemplate() },
+      ...customTemplates.slice(0, 15).map((fav) => ({
+        id: `fav:${fav.id}`,
+        category: 'Favorit',
+        title: `Favorit einfügen: ${fav.name}`,
+        keywords: `favorit einfuegen ${fav.name} ${fav.category || ''}`,
+        run: () => insertTemplateSlide(fav.id, false)
+      })),
       ...STUDIO_UI_THEMES.map((ut) => ({
         id: `act:ui-theme:${ut.id}`,
         category: 'Studio-UI',

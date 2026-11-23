@@ -771,6 +771,118 @@ function getRecentDecksFile() {
     : path.join(os.homedir(), '.showkit', 'recent-decks.json');
 }
 
+function getFavoriteSlidesFile() {
+  return process.env.SHOWKIT_FAVORITES_FILE
+    ? path.resolve(process.env.SHOWKIT_FAVORITES_FILE)
+    : path.join(os.homedir(), '.showkit', 'favorite-slides.json');
+}
+
+function loadFavoriteSlides() {
+  const file = getFavoriteSlidesFile();
+  try {
+    if (!fs.existsSync(file)) return [];
+    const arr = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(arr)
+      ? arr.filter((f) => f && typeof f.id === 'string' && f.slide && Array.isArray(f.slide.modules))
+      : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveFavoriteSlides(list) {
+  const file = getFavoriteSlidesFile();
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify((Array.isArray(list) ? list : []).slice(0, 60), null, 2) + '\n', 'utf8');
+  } catch (_) {}
+}
+
+function inlineFavoriteSlideAssets(slide, activeDeckDir) {
+  if (!slide || !activeDeckDir) return slide;
+  const MIME_EXT = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml'
+  };
+  const tryInline = (rel) => {
+    if (typeof rel !== 'string' || !rel.startsWith('assets/')) return rel;
+    const abs = path.resolve(activeDeckDir, rel);
+    if (!isInsideDir(abs, activeDeckDir) || !fs.existsSync(abs)) return rel;
+    try {
+      const stat = fs.statSync(abs);
+      if (!stat.isFile() || stat.size > 2 * 1024 * 1024) return rel;
+      const ext = path.extname(abs).toLowerCase();
+      const mime = MIME_EXT[ext];
+      if (!mime) return rel;
+      const b64 = fs.readFileSync(abs).toString('base64');
+      return `data:${mime};base64,${b64}`;
+    } catch (_) {
+      return rel;
+    }
+  };
+  const walkMods = (mods) => {
+    if (!Array.isArray(mods)) return;
+    mods.forEach((m) => {
+      if (!m || typeof m !== 'object') return;
+      if (typeof m.src === 'string') m.src = tryInline(m.src);
+      if (typeof m.poster === 'string') m.poster = tryInline(m.poster);
+      if (Array.isArray(m.modules)) walkMods(m.modules);
+      if (Array.isArray(m.columns)) m.columns.forEach((c) => walkMods(c?.modules));
+    });
+  };
+  walkMods(slide.modules);
+  return slide;
+}
+
+async function handleFavorites(req, res, pathname, urlObj) {
+  if (pathname === '/__favorites' && req.method === 'GET') {
+    sendJson(res, 200, { ok: true, favorites: loadFavoriteSlides() });
+    return;
+  }
+  if (pathname === '/__favorites' && req.method === 'POST') {
+    const body = await readJsonBody(req, 6 * 1024 * 1024);
+    if (!body || !body.slide || typeof body.slide !== 'object' || !Array.isArray(body.slide.modules)) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltige Folie (slide.modules erforderlich)' });
+      return;
+    }
+    const slideCopy = JSON.parse(JSON.stringify(body.slide));
+    inlineFavoriteSlideAssets(slideCopy, deckDir);
+    const name = String(body.name || slideCopy.title || 'Favorit').trim() || 'Favorit';
+    const id = String(body.id || ('fav-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)));
+    const entry = {
+      id,
+      name,
+      category: String(body.category || 'Allgemein'),
+      icon: '★',
+      isCustom: true,
+      modCount: slideCopy.modules.length,
+      description: `Globaler Favorit (${slideCopy.modules.length} ${slideCopy.modules.length === 1 ? 'Modul' : 'Module'})`,
+      createdAt: new Date().toISOString(),
+      slide: slideCopy
+    };
+    const next = [entry, ...loadFavoriteSlides().filter((f) => f.id !== id)].slice(0, 60);
+    saveFavoriteSlides(next);
+    sendJson(res, 200, { ok: true, favorite: entry, favorites: next });
+    return;
+  }
+  if ((pathname === '/__favorites/delete' && req.method === 'POST') || (pathname === '/__favorites' && req.method === 'DELETE')) {
+    let id = urlObj?.searchParams?.get('id') || '';
+    if (!id && req.method === 'POST') {
+      const body = await readJsonBody(req, 64 * 1024);
+      id = String(body?.id || '');
+    }
+    const next = loadFavoriteSlides().filter((f) => f.id !== id);
+    saveFavoriteSlides(next);
+    sendJson(res, 200, { ok: true, favorites: next });
+    return;
+  }
+  sendJson(res, 404, { ok: false, error: 'Unbekannter Favoriten-Endpunkt' });
+}
+
 function loadRecentDecks() {
   const file = getRecentDecksFile();
   try {
@@ -2025,6 +2137,17 @@ const server = http.createServer((req, res) => {
       return;
     }
     handleOoxmlImport(req, res);
+    return;
+  }
+
+  if (p === '/__favorites' || p.startsWith('/__favorites/')) {
+    handleFavorites(req, res, p, u).catch((err) => {
+      if (!res.headersSent) {
+        sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
+      } else {
+        res.end();
+      }
+    });
     return;
   }
 

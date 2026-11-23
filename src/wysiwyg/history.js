@@ -622,3 +622,134 @@ export function createDeckUndoManager(maxDeckEntries = 25) {
     }
   };
 }
+
+export function normalizeSlideRefs(spec, refs) {
+  const topics = Array.isArray(spec?.topics) ? spec.topics : [];
+  const seen = new Set();
+  const out = [];
+  (Array.isArray(refs) ? refs : []).forEach((r) => {
+    if (!r || typeof r !== 'object') return;
+    const ti = Number(r.ti);
+    const si = Number(r.si);
+    if (!Number.isInteger(ti) || !Number.isInteger(si)) return;
+    if (ti < 0 || ti >= topics.length) return;
+    const slides = topics[ti]?.slides;
+    if (!Array.isArray(slides) || si < 0 || si >= slides.length) return;
+    const key = `${ti}:${si}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ ti, si });
+  });
+  out.sort((a, b) => (a.ti - b.ti) || (a.si - b.si));
+  return out;
+}
+
+export function reorderSlidesInSpec(spec, refs, toTi, toIndex) {
+  const topics = Array.isArray(spec?.topics) ? spec.topics : [];
+  const dstTopic = topics[toTi];
+  if (!dstTopic || !Array.isArray(dstTopic.slides)) return { movedCount: 0 };
+  const ordered = normalizeSlideRefs(spec, refs);
+  if (!ordered.length) return { movedCount: 0 };
+
+  const movedSlides = ordered.map(({ ti, si }) => topics[ti].slides[si]);
+  let insertIdx = Number.isFinite(toIndex) ? toIndex : dstTopic.slides.length;
+  const shiftBefore = ordered.filter((r) => r.ti === toTi && r.si < insertIdx).length;
+  insertIdx -= shiftBefore;
+
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const { ti, si } = ordered[i];
+    topics[ti].slides.splice(si, 1);
+  }
+
+  insertIdx = Math.max(0, Math.min(dstTopic.slides.length, insertIdx));
+  dstTopic.slides.splice(insertIdx, 0, ...movedSlides);
+
+  for (let i = topics.length - 1; i >= 0 && topics.length > 1; i--) {
+    if (topics[i] !== dstTopic && (!Array.isArray(topics[i].slides) || topics[i].slides.length === 0)) {
+      topics.splice(i, 1);
+    }
+  }
+
+  const nextTopicIdx = Math.max(0, topics.indexOf(dstTopic));
+  const selectedKeys = movedSlides.map((_, idx) => `${nextTopicIdx}:${insertIdx + idx}`);
+  return {
+    movedCount: movedSlides.length,
+    nextTopicIdx,
+    nextSlideIdx: insertIdx,
+    selectedKeys
+  };
+}
+
+export function duplicateSlidesInSpec(spec, refs) {
+  const topics = Array.isArray(spec?.topics) ? spec.topics : [];
+  const ordered = normalizeSlideRefs(spec, refs);
+  if (!ordered.length) return { duplicatedCount: 0, selectedKeys: [] };
+
+  const byTopic = new Map();
+  ordered.forEach((r) => {
+    if (!byTopic.has(r.ti)) byTopic.set(r.ti, []);
+    byTopic.get(r.ti).push(r.si);
+  });
+
+  const topicIndices = [...byTopic.keys()].sort((a, b) => b - a);
+  const selectedKeys = [];
+  let duplicatedCount = 0;
+  let firstNewTi = ordered[0].ti;
+  let firstNewSi = ordered[0].si + 1;
+
+  topicIndices.forEach((ti) => {
+    const slides = topics[ti]?.slides;
+    if (!Array.isArray(slides)) return;
+    const sis = byTopic.get(ti).sort((a, b) => a - b);
+    const insertAt = sis[sis.length - 1] + 1;
+    const copies = sis.map((si) => {
+      const copy = deepClone(slides[si]);
+      copy.title = `${copy.title || 'Folie'} (Kopie)`;
+      return copy;
+    });
+    slides.splice(insertAt, 0, ...copies);
+    duplicatedCount += copies.length;
+    copies.forEach((_, idx) => selectedKeys.push(`${ti}:${insertAt + idx}`));
+    firstNewTi = ti;
+    firstNewSi = insertAt;
+  });
+
+  return {
+    duplicatedCount,
+    nextTopicIdx: firstNewTi,
+    nextSlideIdx: firstNewSi,
+    selectedKeys
+  };
+}
+
+export function deleteSlidesInSpec(spec, refs) {
+  const topics = Array.isArray(spec?.topics) ? spec.topics : [];
+  const totalSlides = topics.reduce((acc, t) => acc + (Array.isArray(t?.slides) ? t.slides.length : 0), 0);
+  const ordered = normalizeSlideRefs(spec, refs);
+  if (!ordered.length) return { deletedCount: 0, blocked: false };
+  if (ordered.length >= totalSlides) return { deletedCount: 0, blocked: true };
+
+  const firstTi = ordered[0].ti;
+  const firstSi = ordered[0].si;
+
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const { ti, si } = ordered[i];
+    topics[ti].slides.splice(si, 1);
+  }
+
+  for (let i = topics.length - 1; i >= 0 && topics.length > 1; i--) {
+    if (!Array.isArray(topics[i].slides) || topics[i].slides.length === 0) {
+      topics.splice(i, 1);
+    }
+  }
+
+  const nextTopicIdx = Math.max(0, Math.min(firstTi, topics.length - 1));
+  const nextSlidesLen = topics[nextTopicIdx]?.slides?.length || 1;
+  const nextSlideIdx = Math.max(0, Math.min(firstSi, nextSlidesLen - 1));
+  return {
+    deletedCount: ordered.length,
+    blocked: false,
+    nextTopicIdx,
+    nextSlideIdx
+  };
+}

@@ -136,6 +136,8 @@ export function createShow(o = {}) {
   let presModeFontSize = 15;
   let laserMode = false;
   let drawMode = false;
+  let focusMode = false;
+  let activeFocusState = null;
   let drawColor = '#ef4444';
   let activeStroke = null;
   const slideStrokes = new Map();
@@ -377,12 +379,18 @@ export function createShow(o = {}) {
     drawBtn.type = 'button';
     drawBtn.textContent = '\u270F Stift';
     drawBtn.title = 'Freihand-Stift (Taste D) \u00B7 Laserpointer (Taste L) \u00B7 Blackout (Taste B)';
+    const focusBtn = document.createElement('button');
+    focusBtn.id = 'focusBtn';
+    focusBtn.type = 'button';
+    focusBtn.textContent = '\uD83C\uDFAF Fokus';
+    focusBtn.title = 'Live-Fokus / Dim-Mode (Taste H)';
     menuBtn.textContent = '\u2637 \u00DCbersicht';
     menuBtn.title = 'Folien\u00FCbersicht & Suche (Taste O)';
     topbar.appendChild(presBtn);
     topbar.appendChild(notesBtn);
     topbar.appendChild(fsBtn);
     topbar.appendChild(drawBtn);
+    topbar.appendChild(focusBtn);
     let remoteBtn = null;
     if (isRemoteEnabled()) {
       remoteBtn = document.createElement('button');
@@ -557,6 +565,7 @@ export function createShow(o = {}) {
         ['R', 'Referentenansicht'],
         ['N', 'Sprechernotizen'],
         ['L / D / C', 'Laser / Stift / L\u00F6schen'],
+        ['H', 'Live-Fokus / Dim-Mode'],
         ['B / .', 'Blackout (Schwarzbild)'],
         ['E', 'Im Studio bearbeiten'],
         ['? / Esc', 'Hilfe / Schlie\u00DFen']
@@ -727,15 +736,29 @@ export function createShow(o = {}) {
 
     rootEl.append(presAnnotLayer, presLaserDot, presAnnotBar, presBlackout);
 
+    const presFocusBar = document.createElement('div');
+    presFocusBar.id = 'presFocusBar';
+    const focusBarLbl = document.createElement('span');
+    focusBarLbl.textContent = '\uD83C\uDFAF Live-Fokus: Klick auf Zeile, Stichpunkt, Karte oder Chart-Serie';
+    const focusClearBtn = mkNavBtn('focusClearBtn', 'Alle zeigen (C)', 'Fokus-Auswahl zur\u00FCcksetzen (Taste C)');
+    focusClearBtn.classList.add('pres-annot-btn');
+    const focusCloseBtn = mkNavBtn('focusCloseBtn', 'Fertig (H)', 'Live-Fokus beenden (Taste H / Esc)');
+    focusCloseBtn.classList.add('pres-annot-btn');
+    presFocusBar.append(focusBarLbl, focusClearBtn, focusCloseBtn);
+    rootEl.appendChild(presFocusBar);
+
     const pmLaserBtn = mkNavBtn('pmLaserBtn', '\uD83D\uDD34 Laser', 'Laserpointer umschalten (Taste L)');
     pmLaserBtn.classList.add('pm-btn');
     const pmDrawBtn = mkNavBtn('pmDrawBtn', '\u270F Stift', 'Freihand-Stift umschalten (Taste D)');
     pmDrawBtn.classList.add('pm-btn');
+    const pmFocusBtn = mkNavBtn('pmFocusBtn', '\uD83C\uDFAF Fokus', 'Live-Fokus / Dim-Mode umschalten (Taste H)');
+    pmFocusBtn.classList.add('pm-btn');
     const pmBlackoutBtn = mkNavBtn('pmBlackoutBtn', '\u2B1B Pause', 'Blackout-Overlay umschalten (Taste B / .)');
     pmBlackoutBtn.classList.add('pm-btn');
     if (presAudienceBtn && presAudienceBtn.parentNode && typeof presAudienceBtn.parentNode.insertBefore === 'function') {
       presAudienceBtn.parentNode.insertBefore(pmLaserBtn, presAudienceBtn);
       presAudienceBtn.parentNode.insertBefore(pmDrawBtn, presAudienceBtn);
+      presAudienceBtn.parentNode.insertBefore(pmFocusBtn, presAudienceBtn);
       presAudienceBtn.parentNode.insertBefore(pmBlackoutBtn, presAudienceBtn);
     }
 
@@ -779,7 +802,7 @@ export function createShow(o = {}) {
       remoteCloseBtn = remoteModal.querySelector ? remoteModal.querySelector('#remoteCloseBtn') : null;
     }
 
-    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presSpeakerBar, presPacing, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmBlackoutBtn, remoteBtn, pmRemoteBtn, remoteModal, remoteQrWrap, remotePinVal, remoteUrlVal, remotePhonesVal, remoteCloseBtn, helpOverlay, jumpPill, spotlightOverlay };
+    chrome = { progress, topbar, prev: bPrev, up: bUp, topics: bTopics, down: bDown, next: bNext, rowdots: bDots, cnt: bCnt, menu, menuList, menuSearch, menuGrid, menuEmpty, menuViewGrid, menuViewList, menuCloseBtn, menuBtn, drawBtn, focusBtn, editBtn, presBtn, notesBtn, fsBtn, presNotes, presNotesTitle, presNotesBody, presNotesFontDown, presNotesFontUp, presNotesClose, presMode, presPos, presSpeakerBar, presPacing, presPrev, presNext, presAudienceBtn, presCloseBtn, presCurTitle, presCurStage, presTimer, presTimerToggle, presTimerReset, presClock, presNextCard, presNextLabel, presNextStage, presModeNotes, presModeFontDown, presModeFontUp, presAnnotLayer, presPmAnnotLayer, presLaserDot, presPmLaserDot, presAnnotBar, annotClearBtn, annotCloseBtn, presFocusBar, focusClearBtn, focusCloseBtn, presBlackout, pmLaserBtn, pmDrawBtn, pmFocusBtn, pmBlackoutBtn, remoteBtn, pmRemoteBtn, remoteModal, remoteQrWrap, remotePinVal, remoteUrlVal, remotePhonesVal, remoteCloseBtn, helpOverlay, jumpPill, spotlightOverlay };
   }
 
   function createEditButton() {
@@ -1510,6 +1533,193 @@ export function createShow(o = {}) {
     return drawMode;
   }
 
+  function clearFocusDomIn(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    container.querySelectorAll('.focus-container-active, .focus-hit, .focus-dim').forEach((el) => {
+      if (el.classList) el.classList.remove('focus-container-active', 'focus-hit', 'focus-dim');
+    });
+  }
+
+  function resolveFocusTarget(clickedEl, slideRoot) {
+    if (!clickedEl || !slideRoot || typeof clickedEl.closest !== 'function') return null;
+    if (clickedEl.closest('#topbar, #nav, #presAnnotBar, #presFocusBar, button:not([data-series-toggle]), input, textarea, select')) return null;
+
+    const chartMark = clickedEl.closest('[data-series-toggle], [data-series-idx], .donut-seg, .hrect, .bar, .cbar, .xy-pt');
+    if (chartMark && slideRoot.contains(chartMark)) {
+      const chartBox = chartMark.closest('.mod-chart') || chartMark.closest('svg.chart');
+      if (chartBox && slideRoot.contains(chartBox)) {
+        const allCharts = [...slideRoot.querySelectorAll('.mod-chart')];
+        const fallbackCharts = allCharts.length ? allCharts : [...slideRoot.querySelectorAll('svg.chart')];
+        const groupIdx = Math.max(0, fallbackCharts.indexOf(chartBox));
+        const seriesNodes = [...chartBox.querySelectorAll('[data-series-idx]')];
+        const distinctSeries = new Set(seriesNodes.map((n) => n.getAttribute('data-series-idx')));
+        const legIdx = chartMark.getAttribute('data-series-toggle');
+        const serIdx = chartMark.getAttribute('data-series-idx');
+        if (legIdx != null || (distinctSeries.size > 1 && serIdx != null)) {
+          return { groupKind: 'chart-series', groupIdx, itemKey: String(legIdx ?? serIdx) };
+        }
+        const ptIdx = chartMark.getAttribute('data-pt-idx');
+        if (ptIdx != null) {
+          return { groupKind: 'chart-pt', groupIdx, itemKey: String(ptIdx) };
+        }
+        const marks = [...chartBox.querySelectorAll('.donut-seg, .hrect, .bar, .cbar, .xy-pt')];
+        const mIdx = marks.indexOf(chartMark);
+        if (mIdx >= 0) return { groupKind: 'chart-pt', groupIdx, itemKey: String(mIdx) };
+      }
+    }
+
+    const tr = clickedEl.closest('tbody tr') || (clickedEl.closest('tr') && !clickedEl.closest('thead') ? clickedEl.closest('tr') : null);
+    if (tr && slideRoot.contains(tr)) {
+      const table = tr.closest('table');
+      if (table && slideRoot.contains(table)) {
+        const tables = [...slideRoot.querySelectorAll('table')];
+        const groupIdx = Math.max(0, tables.indexOf(table));
+        const rows = [...table.querySelectorAll('tbody tr')];
+        const fallbackRows = rows.length ? rows : [...table.querySelectorAll('tr')].filter((r) => !r.closest('thead'));
+        const rowIdx = fallbackRows.indexOf(tr);
+        if (rowIdx >= 0) return { groupKind: 'table-row', groupIdx, itemKey: String(rowIdx) };
+      }
+    }
+
+    const li = clickedEl.closest('ul > li, ol > li');
+    if (li && slideRoot.contains(li)) {
+      const list = li.parentElement;
+      if (list && slideRoot.contains(list)) {
+        const lists = [...slideRoot.querySelectorAll('ul, ol')];
+        const groupIdx = Math.max(0, lists.indexOf(list));
+        const items = [...list.children].filter((c) => c.tagName === 'LI');
+        const liIdx = items.indexOf(li);
+        if (liIdx >= 0) return { groupKind: 'list-item', groupIdx, itemKey: String(liIdx) };
+      }
+    }
+
+    const card = clickedEl.closest('.card, .mod-pillars-col, .mod-tl-item, .mod-matrix-quad, .mod-pricing-card, .mod-compare-col');
+    if (card && slideRoot.contains(card) && card.parentElement) {
+      const parent = card.parentElement;
+      const siblings = [...parent.children].filter((c) => c.classList && (
+        c.classList.contains('card') || c.classList.contains('mod-pillars-col')
+        || c.classList.contains('mod-tl-item') || c.classList.contains('mod-matrix-quad')
+        || c.classList.contains('mod-pricing-card') || c.classList.contains('mod-compare-col')
+      ));
+      if (siblings.length >= 2) {
+        const allParents = [...new Set([...slideRoot.querySelectorAll('.card, .mod-pillars-col, .mod-tl-item, .mod-matrix-quad, .mod-pricing-card, .mod-compare-col')].map((c) => c.parentElement).filter(Boolean))];
+        const groupIdx = Math.max(0, allParents.indexOf(parent));
+        const cardIdx = siblings.indexOf(card);
+        if (cardIdx >= 0) return { groupKind: 'card-item', groupIdx, itemKey: String(cardIdx) };
+      }
+    }
+    return null;
+  }
+
+  function applyFocusStateToContainer(slideRoot, state) {
+    clearFocusDomIn(slideRoot);
+    if (!slideRoot || !state || !Array.isArray(state.keys) || !state.keys.length) return;
+    const keySet = new Set(state.keys.map(String));
+
+    if (state.groupKind === 'chart-series' || state.groupKind === 'chart-pt') {
+      const allCharts = [...slideRoot.querySelectorAll('.mod-chart')];
+      const charts = allCharts.length ? allCharts : [...slideRoot.querySelectorAll('svg.chart')];
+      const box = charts[state.groupIdx];
+      if (!box) return;
+      box.classList.add('focus-container-active');
+      if (state.groupKind === 'chart-series') {
+        box.querySelectorAll('[data-series-idx]').forEach((el) => {
+          const k = String(el.getAttribute('data-series-idx'));
+          el.classList.add(keySet.has(k) ? 'focus-hit' : 'focus-dim');
+        });
+        box.querySelectorAll('[data-series-toggle]').forEach((el) => {
+          const k = String(el.getAttribute('data-series-toggle'));
+          el.classList.add(keySet.has(k) ? 'focus-hit' : 'focus-dim');
+        });
+      } else {
+        const ptNodes = [...box.querySelectorAll('[data-pt-idx]')];
+        if (ptNodes.length) {
+          ptNodes.forEach((el) => {
+            const k = String(el.getAttribute('data-pt-idx'));
+            el.classList.add(keySet.has(k) ? 'focus-hit' : 'focus-dim');
+          });
+        } else {
+          box.querySelectorAll('.donut-seg, .hrect, .bar, .cbar, .xy-pt').forEach((el, idx) => {
+            el.classList.add(keySet.has(String(idx)) ? 'focus-hit' : 'focus-dim');
+          });
+        }
+      }
+      return;
+    }
+
+    if (state.groupKind === 'table-row') {
+      const table = slideRoot.querySelectorAll('table')[state.groupIdx];
+      if (!table) return;
+      table.classList.add('focus-container-active');
+      const rows = [...table.querySelectorAll('tbody tr')];
+      const fallbackRows = rows.length ? rows : [...table.querySelectorAll('tr')].filter((r) => !r.closest('thead'));
+      fallbackRows.forEach((tr, idx) => tr.classList.add(keySet.has(String(idx)) ? 'focus-hit' : 'focus-dim'));
+      return;
+    }
+
+    if (state.groupKind === 'list-item') {
+      const list = slideRoot.querySelectorAll('ul, ol')[state.groupIdx];
+      if (!list) return;
+      list.classList.add('focus-container-active');
+      const items = [...list.children].filter((c) => c.tagName === 'LI');
+      items.forEach((li, idx) => li.classList.add(keySet.has(String(idx)) ? 'focus-hit' : 'focus-dim'));
+      return;
+    }
+
+    if (state.groupKind === 'card-item') {
+      const allParents = [...new Set([...slideRoot.querySelectorAll('.card, .mod-pillars-col, .mod-tl-item, .mod-matrix-quad, .mod-pricing-card, .mod-compare-col')].map((c) => c.parentElement).filter(Boolean))];
+      const parent = allParents[state.groupIdx];
+      if (!parent) return;
+      parent.classList.add('focus-container-active');
+      const siblings = [...parent.children].filter((c) => c.classList && (
+        c.classList.contains('card') || c.classList.contains('mod-pillars-col')
+        || c.classList.contains('mod-tl-item') || c.classList.contains('mod-matrix-quad')
+        || c.classList.contains('mod-pricing-card') || c.classList.contains('mod-compare-col')
+      ));
+      siblings.forEach((c, idx) => c.classList.add(keySet.has(String(idx)) ? 'focus-hit' : 'focus-dim'));
+    }
+  }
+
+  function applyActiveFocus(skipBroadcast = false) {
+    const activeSlide = deckEl && typeof deckEl.querySelector === 'function'
+      ? deckEl.querySelector('.slide.active')
+      : null;
+    if (activeSlide) applyFocusStateToContainer(activeSlide, activeFocusState);
+    if (presModeOpen && chrome.presCurStage && typeof chrome.presCurStage.querySelector === 'function') {
+      const pmSlide = chrome.presCurStage.querySelector('.slide') || chrome.presCurStage;
+      applyFocusStateToContainer(pmSlide, activeFocusState);
+    }
+    if (!skipBroadcast && bc) {
+      try { bc.postMessage({ type: 'focus', active: focusMode, state: activeFocusState, sender: syncId }); } catch (_) {}
+    }
+  }
+
+  function clearFocus(skipBroadcast = false) {
+    activeFocusState = null;
+    applyActiveFocus(skipBroadcast);
+  }
+
+  function setFocusMode(on, skipBroadcast = false) {
+    focusMode = Boolean(on);
+    if (focusMode && drawMode) setDrawMode(false);
+    if (focusMode && laserMode) setLaserMode(false, skipBroadcast);
+    if (rootEl && rootEl.classList) rootEl.classList.toggle('show-focus', focusMode);
+    if (chrome.focusBtn && chrome.focusBtn.classList) chrome.focusBtn.classList.toggle('on', focusMode);
+    if (chrome.pmFocusBtn && chrome.pmFocusBtn.classList) chrome.pmFocusBtn.classList.toggle('on', focusMode);
+    if (chrome.presFocusBar && chrome.presFocusBar.classList) chrome.presFocusBar.classList.toggle('open', focusMode);
+    if (!focusMode) {
+      activeFocusState = null;
+      applyActiveFocus(skipBroadcast);
+      resetCursorIdle();
+    } else {
+      clearCursorIdle();
+      if (!skipBroadcast && bc) {
+        try { bc.postMessage({ type: 'focus', active: true, state: activeFocusState, sender: syncId }); } catch (_) {}
+      }
+    }
+    return focusMode;
+  }
+
   function clearAnnotations(skipBroadcast = false) {
     const key = slideKey();
     slideStrokes.delete(key);
@@ -1905,6 +2115,11 @@ export function createShow(o = {}) {
         if (chrome.menu && chrome.menu.classList && chrome.menu.classList.contains('open')) { closeMenu(); return; }
         if (chrome.helpOverlay.classList.contains('open')) { chrome.helpOverlay.classList.remove('open'); return; }
         if (chrome.spotlightOverlay.classList.contains('open')) { chrome.spotlightOverlay.classList.remove('open'); chrome.spotlightOverlay.innerHTML = ''; return; }
+        if (focusMode) {
+          if (activeFocusState) { clearFocus(); return; }
+          setFocusMode(false);
+          return;
+        }
         if (jumpBuf) { clearJump(); return; }
         closeMenu();
         closeNotes();
@@ -1962,7 +2177,14 @@ export function createShow(o = {}) {
           break;
         case 'l': case 'L': if (noMod) { e.preventDefault(); setLaserMode(!laserMode); } break;
         case 'd': case 'D': if (noMod) { e.preventDefault(); setDrawMode(!drawMode); } break;
-        case 'c': case 'C': if (noMod) { e.preventDefault(); clearAnnotations(); } break;
+        case 'h': case 'H': if (noMod) { e.preventDefault(); setFocusMode(!focusMode); } break;
+        case 'c': case 'C':
+          if (noMod) {
+            e.preventDefault();
+            if (focusMode && activeFocusState) clearFocus();
+            else clearAnnotations();
+          }
+          break;
         case 'b': case 'B': case '.': if (noMod) { e.preventDefault(); setBlackout(!blackoutMode); } break;
         case 'n': case 'N':
           if (noMod) {
@@ -2119,6 +2341,9 @@ export function createShow(o = {}) {
     on(chrome.next, 'click', nextTopic);
     on(chrome.menuBtn, 'click', toggleMenu);
     if (chrome.drawBtn) on(chrome.drawBtn, 'click', () => setDrawMode(!drawMode));
+    if (chrome.focusBtn) on(chrome.focusBtn, 'click', () => setFocusMode(!focusMode));
+    if (chrome.focusClearBtn) on(chrome.focusClearBtn, 'click', () => clearFocus());
+    if (chrome.focusCloseBtn) on(chrome.focusCloseBtn, 'click', () => setFocusMode(false));
     if (chrome.remoteBtn) on(chrome.remoteBtn, 'click', toggleRemoteModal);
     if (chrome.pmRemoteBtn) on(chrome.pmRemoteBtn, 'click', toggleRemoteModal);
     if (chrome.remoteCloseBtn) on(chrome.remoteCloseBtn, 'click', closeRemoteModal);
@@ -2129,8 +2354,42 @@ export function createShow(o = {}) {
     }
     if (chrome.pmLaserBtn) on(chrome.pmLaserBtn, 'click', () => setLaserMode(!laserMode));
     if (chrome.pmDrawBtn) on(chrome.pmDrawBtn, 'click', () => setDrawMode(!drawMode));
+    if (chrome.pmFocusBtn) on(chrome.pmFocusBtn, 'click', () => setFocusMode(!focusMode));
     if (chrome.pmBlackoutBtn) on(chrome.pmBlackoutBtn, 'click', () => setBlackout(!blackoutMode));
     if (chrome.presBlackout) on(chrome.presBlackout, 'click', () => setBlackout(false));
+
+    const handleFocusClick = (e, stageRoot) => {
+      if (!focusMode || e.altKey) return;
+      const slideRoot = stageRoot && typeof stageRoot.querySelector === 'function'
+        ? (stageRoot.querySelector('.slide.active') || stageRoot.querySelector('.slide') || stageRoot)
+        : stageRoot;
+      if (!slideRoot) return;
+      const hit = resolveFocusTarget(e.target, slideRoot);
+      if (!hit) {
+        if (activeFocusState) clearFocus(false);
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      const sameGroup = activeFocusState
+        && activeFocusState.groupKind === hit.groupKind
+        && activeFocusState.groupIdx === hit.groupIdx;
+      let nextKeys;
+      if (e.shiftKey && sameGroup) {
+        const set = new Set(activeFocusState.keys);
+        if (set.has(hit.itemKey)) set.delete(hit.itemKey);
+        else set.add(hit.itemKey);
+        nextKeys = [...set];
+      } else if (sameGroup && activeFocusState.keys.length === 1 && activeFocusState.keys[0] === hit.itemKey) {
+        nextKeys = [];
+      } else {
+        nextKeys = [hit.itemKey];
+      }
+      activeFocusState = nextKeys.length ? { slideKey: slideKey(), groupKind: hit.groupKind, groupIdx: hit.groupIdx, keys: nextKeys } : null;
+      applyActiveFocus(false);
+    };
+    on(deckEl, 'click', (e) => handleFocusClick(e, deckEl));
+    if (chrome.presCurStage) on(chrome.presCurStage, 'click', (e) => handleFocusClick(e, chrome.presCurStage));
     if (chrome.annotClearBtn) on(chrome.annotClearBtn, 'click', () => clearAnnotations());
     if (chrome.annotCloseBtn) on(chrome.annotCloseBtn, 'click', () => setDrawMode(false));
     if (chrome.presAnnotBar) {
@@ -2284,10 +2543,14 @@ export function createShow(o = {}) {
             if (msg.key === slideKey()) renderAnnotations();
           } else if (msg.type === 'blackout') {
             setBlackout(msg.active, true);
+          } else if (msg.type === 'focus') {
+            activeFocusState = msg.state || null;
+            applyActiveFocus(true);
           } else if (msg.type === 'ping') {
             try {
               bc.postMessage({ type: 'go', t: curT, r: curR, step: curStep, sender: syncId });
               if (blackoutMode) bc.postMessage({ type: 'blackout', active: true, sender: syncId });
+              if (activeFocusState) bc.postMessage({ type: 'focus', active: focusMode, state: activeFocusState, sender: syncId });
             } catch (_) {}
           }
         };
@@ -2355,6 +2618,8 @@ export function createShow(o = {}) {
     presTimerRunning = false;
     laserMode = false;
     drawMode = false;
+    focusMode = false;
+    activeFocusState = null;
     activeStroke = null;
     slideStrokes.clear();
     blackoutMode = false;
@@ -2420,7 +2685,7 @@ export function createShow(o = {}) {
     const clearDocTheme = Boolean(rootEl && rootEl._appliedDocTheme);
     if (rootEl) {
       delete rootEl._appliedDocTheme;
-      if (rootEl.classList) rootEl.classList.remove('show-fullscreen', 'show-laser', 'show-draw', 'show-cursor-hidden');
+      if (rootEl.classList) rootEl.classList.remove('show-fullscreen', 'show-laser', 'show-draw', 'show-focus', 'show-cursor-hidden');
       rootEl.innerHTML = '';
       if (Array.isArray(rootEl.children)) rootEl.children.length = 0;
       rootEl = null;
@@ -2501,6 +2766,9 @@ export function createShow(o = {}) {
     isLaserMode: () => laserMode,
     setDrawMode,
     isDrawMode: () => drawMode,
+    setFocusMode,
+    isFocusMode: () => focusMode,
+    clearFocus,
     clearAnnotations,
     openMenu,
     closeMenu,

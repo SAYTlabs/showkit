@@ -1069,6 +1069,38 @@ A('def  MODULE_CATEGORIES enthaelt alle 28 Module ohne Luecke',
     && pitchMd.includes('Business Pro') && pitchMd.includes('Q3 Neukunden-Pipeline'));
 }
 
+{
+  const {
+    reorderSlidesInSpec,
+    duplicateSlidesInSpec,
+    deleteSlidesInSpec
+  } = await import('../src/wysiwyg/history.js');
+
+  const mSpec = {
+    topics: [
+      { name: 'T1', slides: [{ title: 'A1' }, { title: 'A2' }, { title: 'A3' }] },
+      { name: 'T2', slides: [{ title: 'B1' }] }
+    ]
+  };
+  const r1 = reorderSlidesInSpec(mSpec, [{ ti: 0, si: 0 }, { ti: 0, si: 2 }], 1, 1);
+  A('multi reorderSlidesInSpec verschiebt 2 Folien zwischen Kapiteln exakt',
+    r1.movedCount === 2
+    && mSpec.topics[0].slides.map((s) => s.title).join(',') === 'A2'
+    && mSpec.topics[1].slides.map((s) => s.title).join(',') === 'B1,A1,A3');
+
+  const d1 = duplicateSlidesInSpec(mSpec, [{ ti: 1, si: 1 }, { ti: 1, si: 2 }]);
+  A('multi duplicateSlidesInSpec dupliziert Mehrfachauswahl geschlossen',
+    d1.duplicatedCount === 2
+    && mSpec.topics[1].slides.length === 5
+    && mSpec.topics[1].slides[3].title === 'A1 (Kopie)');
+
+  const delBlocked = deleteSlidesInSpec({ topics: [{ name: 'Solo', slides: [{ title: 'Only' }] }] }, [{ ti: 0, si: 0 }]);
+  const delOk = deleteSlidesInSpec(mSpec, [{ ti: 1, si: 3 }, { ti: 1, si: 4 }]);
+  A('multi deleteSlidesInSpec loescht Mehrfachauswahl & schuetzt letzte Folie',
+    delBlocked.blocked === true && delBlocked.deletedCount === 0
+    && delOk.deletedCount === 2 && mSpec.topics[1].slides.length === 3);
+}
+
 // ============================================================================
 // Zusammenfassung
 // ============================================================================

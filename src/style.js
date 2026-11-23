@@ -2584,6 +2584,73 @@ svg.chart path.donut-seg:hover {
   padding: 24px;
 }
 #helpOverlay.open, #spotlightOverlay.open { display: flex; }
+
+/* Live-Fokus / Dim-Mode */
+#focusBtn.on, #pmFocusBtn.on {
+  border-color: var(--blue); color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+}
+#presFocusBar {
+  position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 245;
+  display: none; align-items: center; gap: 8px; padding: 6px 12px;
+  border-radius: 999px; background: color-mix(in srgb, var(--panel) 94%, #000);
+  border: 1px solid var(--blue); box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  font-size: 12px; color: var(--txt);
+}
+#presFocusBar.open { display: flex; }
+.show-focus .slide.active li,
+.show-focus .slide.active tbody tr,
+.show-focus .slide.active .card,
+.show-focus .slide.active .mod-pillars-col,
+.show-focus .slide.active .mod-tl-item,
+.show-focus .slide.active .mod-matrix-quad,
+.show-focus .slide.active .mod-pricing-card,
+.show-focus .slide.active .mod-compare-col,
+.show-focus .slide.active svg.chart [data-series-idx],
+.show-focus .slide.active svg.chart [data-pt-idx],
+.show-focus .slide.active [data-series-toggle] {
+  cursor: pointer;
+  transition: opacity 0.22s ease, transform 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+}
+.show-focus svg.chart path[data-series-idx],
+.show-focus svg.chart polyline[data-series-idx],
+.show-focus svg.chart polygon[data-series-idx] {
+  pointer-events: stroke; cursor: pointer;
+}
+.show-focus .slide.active li:hover,
+.show-focus .slide.active tbody tr:hover {
+  outline: 1px dashed var(--blue); outline-offset: 2px; border-radius: 4px;
+}
+.focus-dim { opacity: 0.2 !important; filter: saturate(0.35); }
+li.focus-hit {
+  opacity: 1 !important;
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--blue);
+  border-radius: 6px; padding-left: 8px;
+}
+tr.focus-hit {
+  opacity: 1 !important;
+  background: color-mix(in srgb, var(--blue) 16%, transparent) !important;
+  box-shadow: inset 3px 0 0 var(--blue);
+}
+.card.focus-hit,
+.mod-pillars-col.focus-hit,
+.mod-tl-item.focus-hit,
+.mod-matrix-quad.focus-hit,
+.mod-pricing-card.focus-hit,
+.mod-compare-col.focus-hit {
+  opacity: 1 !important;
+  box-shadow: 0 0 0 2px var(--blue), 0 10px 28px rgba(0,0,0,0.28);
+  transform: translateY(-2px);
+}
+svg.chart .focus-hit {
+  opacity: 1 !important;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--blue) 60%, transparent));
+}
+[data-series-toggle].focus-hit {
+  opacity: 1 !important;
+  outline: 1.5px solid var(--blue); outline-offset: 2px; border-radius: 4px;
+}
 .pres-help-card {
   width: min(560px, 94vw); max-height: 86vh; overflow-y: auto;
   background: var(--panel); color: var(--txt);

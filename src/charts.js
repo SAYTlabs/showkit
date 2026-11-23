@@ -452,7 +452,8 @@ function comboBarLine(cfg) {
     const yTop = y1 - h;
     svg.appendChild(S('rect', {
       class: 'cbar', x, y: yTop, width: bw, height: h, rx: 5,
-      fill: barColor, style: '--i:' + i
+      fill: barColor, style: '--i:' + i,
+      'data-series-idx': '0', 'data-pt-idx': String(i), 'data-label': String(lb ?? ''), 'data-y': String(v)
     }));
     barGeom.push({ rawV, v, h, cx: x0 + slot * i + slot / 2, yTop });
     chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
@@ -468,12 +469,14 @@ function comboBarLine(cfg) {
     svg.appendChild(S('path', {
       d: computeSmoothSplinePath(pts, 0.35),
       fill: 'none', stroke: lineColor,
+      'data-series-idx': '1',
       ...lineAttrs
     }));
   } else {
     svg.appendChild(S('polyline', {
       points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '),
       fill: 'none', stroke: lineColor,
+      'data-series-idx': '1',
       ...lineAttrs
     }));
   }
@@ -596,12 +599,14 @@ function lineMulti(cfg) {
       svg.appendChild(S('path', {
         d: computeSmoothSplinePath(pts, 0.35),
         fill: 'none', stroke: color,
+        'data-series-idx': String(k),
         ...sAttrs
       }));
     } else {
       svg.appendChild(S('polyline', {
         points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '),
         fill: 'none', stroke: color,
+        'data-series-idx': String(k),
         ...sAttrs
       }));
     }
@@ -2241,6 +2246,7 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
         d: dArea,
         fill: s.color,
         'fill-opacity': opts.stackedArea ? 0.38 : 0.22,
+        'data-series-idx': String(s.idx),
         'pointer-events': 'none'
       }));
     }
@@ -2253,6 +2259,7 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
         d,
         fill: 'none',
         stroke: s.color,
+        'data-series-idx': String(s.idx),
         ...lineStrokeAttrs(s, 3.2),
         'pointer-events': 'none'
       }));
@@ -2428,6 +2435,7 @@ function radar(cfg) {
       fill: color,
       'fill-opacity': 0.22,
       stroke: color,
+      'data-series-idx': String(si),
       ...lineStrokeAttrs(s, 3)
     }));
     pts.forEach((p, i) => {

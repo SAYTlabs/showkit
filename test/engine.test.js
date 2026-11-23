@@ -1220,6 +1220,27 @@ setTimeout(() => {
     A('25 #jumpPill vorhanden & dispose() raeumt jumpTimer sauber auf', Boolean(pill));
   }
 
+  {
+    const fRoot = mkEl('div');
+    const fShow = createShow({ brand: 'FocusTest' });
+    const ft = fShow.topic('T1');
+    ft.slide('Liste', (body) => {
+      const ul = document.createElement('ul');
+      ['Alpha', 'Beta', 'Gamma'].forEach((t) => {
+        const li = document.createElement('li');
+        li.textContent = t;
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+    });
+    fShow.mount(fRoot);
+    fShow.go(0, 0);
+    const onOk = fShow.setFocusMode(true) === true && fShow.isFocusMode() === true && fRoot.classList.contains('show-focus');
+    const offOk = fShow.setFocusMode(false) === false && fShow.isFocusMode() === false && !fRoot.classList.contains('show-focus');
+    fShow.dispose();
+    A('26 Live-Fokus / Dim-Mode (setFocusMode, isFocusMode, .show-focus & dispose)', onOk && offOk);
+  }
+
   console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');
   process.exit(failCount ? 1 : 0);
 }, 700);
