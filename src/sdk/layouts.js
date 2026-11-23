@@ -149,7 +149,7 @@ const VISUAL_HEAVY_TYPES = new Set(['chart', 'table', 'balanceSheet', 'pillars',
  * @param {string} [presetOverride]
  * @returns {Object}
  */
-export function applySemanticLayout(slide, presetOverride = null) {
+export function applySemanticLayout(slide, presetOverride = null, opts = {}) {
   const out = structuredClone(slide || { title: 'Folie', modules: [] });
   if (!Array.isArray(out.modules)) out.modules = [];
 
@@ -204,7 +204,9 @@ export function applySemanticLayout(slide, presetOverride = null) {
   const assignBox = (modIdx, box) => {
     const m = mods[modIdx];
     if (!m) return;
-    if (m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
+    if (!opts?.force && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
+      m._editor = { ...m._editor, ...clampBoxToStage(m._editor, { centered: !!out.centered }) };
+    } else if (opts?.force && m._editor?.locked) {
       m._editor = { ...m._editor, ...clampBoxToStage(m._editor, { centered: !!out.centered }) };
     } else {
       m._editor = clampBoxToStage(box, { centered: !!out.centered });
@@ -302,4 +304,16 @@ export function applySemanticLayout(slide, presetOverride = null) {
   });
 
   return out;
+}
+
+export function pickAutoLayoutPreset(slide) {
+  if (!slide || !Array.isArray(slide.modules) || !slide.modules.length) return 'single';
+  if (slide.centered) return 'hero';
+  const main = slide.modules.filter((m) => m && m.type !== 'foot');
+  if (main.length <= 1) return 'single';
+  if (main.some((m) => m.type === 'kpiCards') && main.length >= 2) return 'kpi-top';
+  if (main.length === 2 && main.some((m) => VISUAL_HEAVY_TYPES.has(m.type))) return 'chart-left';
+  if (main.length === 2) return 'two-col';
+  if (main.length === 3) return 'three-col';
+  return 'grid-2x2';
 }

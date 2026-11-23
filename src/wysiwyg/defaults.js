@@ -2754,6 +2754,37 @@ function cloneTplSlide(templateId, title, extra = {}) {
   return Object.assign(s, { title }, extra);
 }
 
+export const BRAND_KITS_KEY = 'showkit:brand-kits:v1';
+
+export function loadBrandKits() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = JSON.parse(localStorage.getItem(BRAND_KITS_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((k) => k && typeof k.id === 'string' && typeof k.name === 'string') : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+export function saveBrandKit(kit) {
+  if (!kit || typeof kit !== 'object' || !kit.name) return loadBrandKits();
+  const list = loadBrandKits();
+  const id = kit.id || ('bk-' + Date.now());
+  const next = [{ ...deepClone(kit), id }, ...list.filter((k) => k.id !== id)].slice(0, 12);
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(BRAND_KITS_KEY, JSON.stringify(next));
+  } catch (_) {}
+  return next;
+}
+
+export function removeBrandKit(id) {
+  const next = loadBrandKits().filter((k) => k.id !== id);
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(BRAND_KITS_KEY, JSON.stringify(next));
+  } catch (_) {}
+  return next;
+}
+
 /**
  * Complete PowerPoint-style starter presentation decks for the Start Screen.
  * Every template produces a schema-valid ShowKit deck spec with header-safe bounds.

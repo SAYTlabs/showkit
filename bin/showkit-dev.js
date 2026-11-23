@@ -1189,6 +1189,61 @@ async function handleGit(req, res) {
     return;
   }
 
+  if (action === 'diff') {
+    const hash = typeof body.hash === 'string' ? body.hash.trim() : '';
+    if (!HASH_RE.test(hash)) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltiger Commit-Hash' });
+      return;
+    }
+    let oldSpec;
+    try {
+      oldSpec = JSON.parse(runGit(ctx.gitRoot, ['show', hash + ':' + ctx.specRelPath]));
+    } catch (_) {
+      sendJson(res, 404, { ok: false, error: 'Commit oder Spec-Stand nicht gefunden: ' + hash });
+      return;
+    }
+    let curSpec = {};
+    try { curSpec = JSON.parse(fs.readFileSync(specFile, 'utf8')); } catch (_) {}
+    const items = [];
+    const themeChanged = JSON.stringify(oldSpec.theme || null) !== JSON.stringify(curSpec.theme || null);
+    const brandChanged = String(oldSpec.brand || '') !== String(curSpec.brand || '');
+    const teamChanged = JSON.stringify(oldSpec.team || []) !== JSON.stringify(curSpec.team || []);
+    if (themeChanged) items.push({ kind: 'meta', label: 'Theme geaendert', detail: `${typeof oldSpec.theme === 'string' ? oldSpec.theme : 'custom'} -> ${typeof curSpec.theme === 'string' ? curSpec.theme : 'custom'}` });
+    if (brandChanged) items.push({ kind: 'meta', label: 'Brand geaendert', detail: 'Titel/Brand angepasst' });
+    if (teamChanged) items.push({ kind: 'meta', label: 'Team geaendert', detail: `${(oldSpec.team || []).length} -> ${(curSpec.team || []).length} Mitglieder` });
+
+    const flatten = (sp) => {
+      const out = [];
+      (sp.topics || []).forEach((t, ti) => (t.slides || []).forEach((s, si) => out.push({
+        key: `${ti}:${si}`,
+        title: s.title || `Folie ${si + 1}`,
+        topic: t.name || `Kapitel ${ti + 1}`,
+        mods: (s.modules || []).length,
+        notes: String(s.notes || '').length,
+        sig: JSON.stringify(s.modules || []) + '|' + String(s.notes || '') + '|' + String(s.title || '')
+      })));
+      return out;
+    };
+    const oldSlides = flatten(oldSpec);
+    const curSlides = flatten(curSpec);
+    const maxLen = Math.max(oldSlides.length, curSlides.length);
+    let addedSlides = 0, removedSlides = 0, changedSlides = 0;
+    for (let i = 0; i < maxLen; i++) {
+      const o = oldSlides[i], c = curSlides[i];
+      if (!o && c) { addedSlides += 1; items.push({ kind: 'added', label: `+ ${c.title}`, detail: `${c.topic} (${c.mods} Module)` }); }
+      else if (o && !c) { removedSlides += 1; items.push({ kind: 'removed', label: `- ${o.title}`, detail: `${o.topic}` }); }
+      else if (o && c && o.sig !== c.sig) { changedSlides += 1; items.push({ kind: 'changed', label: `~ ${c.title}`, detail: `${o.mods} -> ${c.mods} Module` }); }
+    }
+    sendJson(res, 200, {
+      ok: true,
+      hash,
+      shortHash: hash.slice(0, 7),
+      summary: { addedSlides, removedSlides, changedSlides, themeChanged, brandChanged, teamChanged },
+      items
+    });
+    return;
+  }
+
   if (action === 'restore') {
     const hash = typeof body.hash === 'string' ? body.hash.trim() : '';
     if (!HASH_RE.test(hash)) {

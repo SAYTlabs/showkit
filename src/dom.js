@@ -275,6 +275,10 @@ export function renderMasterLayer(master, opts = {}) {
     const img = el('img');
     img.src = m.logoSrc.trim();
     img.alt = 'Logo';
+    const lh = Number(m.logoHeight);
+    if (Number.isFinite(lh) && lh >= 16 && lh <= 80) img.style.maxHeight = `${Math.round(lh)}px`;
+    const lo = Number(m.logoOpacity);
+    if (Number.isFinite(lo) && lo >= 0.1 && lo <= 1) img.style.opacity = String(lo);
     imgWrap.appendChild(img);
     layer.appendChild(imgWrap);
   }

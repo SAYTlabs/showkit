@@ -65,6 +65,7 @@ import {
   updateInspectorBounds
 } from './wysiwyg/inspector.js';
 import { createPreviewController, getGlobalSlideIndex, renderSlideMiniPreview } from './wysiwyg/preview.js';
+import { applySemanticLayout, pickAutoLayoutPreset } from './sdk/layouts.js';
 import { START_SCREEN_CSS, createStartScreenController } from './wysiwyg/startscreen.js';
 import {
   STUDIO_UI_THEMES,
@@ -1472,6 +1473,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <div class="ed-spacer"></div>
         <button type="button" id="btn-grid" class="ed-btn active" title="Raster anzeigen (G)">Raster</button>
         <button type="button" id="btn-snap" class="ed-btn active" title="Einrasten (S)">Snap</button>
+        <button type="button" id="btn-auto-tidy" class="ed-btn" title="Folie automatisch sauber anordnen (Auto-Layout)">✨ Aufräumen</button>
+        <button type="button" id="btn-format-painter" class="ed-btn" title="Format übertragen: Stil kopieren und auf nächstes Modul anwenden">🖌 Format</button>
         <div class="ed-sep"></div>
         <button type="button" id="btn-zoom-out" class="ed-btn" title="Verkleinern">−</button>
         <span id="zoom-val" class="ed-zoom-lbl">100%</span>
@@ -3794,6 +3797,47 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     }
   });
   root.querySelector('#btn-git').addEventListener('click', openGitModal);
+  const btnAutoTidy = root.querySelector('#btn-auto-tidy');
+  if (btnAutoTidy) {
+    btnAutoTidy.addEventListener('click', () => {
+      const slide = getSlide();
+      if (!slide) return;
+      syncCanvasToSlide(slideHasEditor);
+      const preset = pickAutoLayoutPreset(slide);
+      applySemanticLayout(slide, preset, { force: true });
+      slideHasEditor = true;
+      loadCurrentSlideToCanvas();
+      commitSlideHistory(true);
+      refreshOutlinePanel();
+      refreshInspectorPanel();
+      showToast(`Folie aufgeräumt (${preset}) ✓`);
+    });
+  }
+
+  let painterStyle = null;
+  const btnFormatPainter = root.querySelector('#btn-format-painter');
+  if (btnFormatPainter) {
+    btnFormatPainter.addEventListener('click', () => {
+      if (painterStyle) {
+        painterStyle = null;
+        btnFormatPainter.classList.remove('active');
+        showToast('Format-Painter beendet');
+        return;
+      }
+      const sel = canvasCtrl?.getSelectedModule?.();
+      if (!sel || !sel.cfg) {
+        showToast('Bitte zuerst ein Quell-Modul auswählen');
+        return;
+      }
+      const keys = ['color', 'fontSize', 'textAlign', 'fontWeight', 'fontStyle', 'textDecoration', 'anim', 'step', 'stepDimPast', 'tone'];
+      const cap = {};
+      keys.forEach((k) => { if (sel.cfg[k] !== undefined) cap[k] = sel.cfg[k]; });
+      painterStyle = cap;
+      btnFormatPainter.classList.add('active');
+      showToast('Stil kopiert · Ziel-Modul auf der Bühne anklicken');
+    });
+  }
+
   root.querySelector('#btn-help').addEventListener('click', openHelpModal);
 
   function closeTemplateModal() {
