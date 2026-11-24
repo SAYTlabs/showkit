@@ -477,7 +477,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 28 Module ohne Luecke',
   A('tpl  alle 21 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
 
   const deckTplsOk = DECK_TEMPLATES.length === 7
-    && DECK_THEMES.length === 8
+    && DECK_THEMES.length === 12
     && DECK_THEMES.some((th) => th.id === 'sayt' && th.theme?.bg === '#ffffff' && th.theme?.txt === '#09090b' && th.theme?.accentInk === '#ffffff')
     && DECK_TEMPLATES.every((dt) => {
       const ds = createDeckFromTemplate(dt.id, { title: 'Test Deck', themeId: 'sayt' });
@@ -1099,6 +1099,21 @@ A('def  MODULE_CATEGORIES enthaelt alle 28 Module ohne Luecke',
   A('multi deleteSlidesInSpec loescht Mehrfachauswahl & schuetzt letzte Folie',
     delBlocked.blocked === true && delBlocked.deletedCount === 0
     && delOk.deletedCount === 2 && mSpec.topics[1].slides.length === 3);
+}
+
+{
+  const {
+    THEME_DESIGN_STYLES,
+    THEME_HEADER_STYLES,
+    MODULE_VARIANTS
+  } = await import('../src/style.js');
+  const { moduleKinds } = await import('../src/modules.js');
+  const allMods = moduleKinds();
+  A('v2.4 THEME_DESIGN_STYLES (4), THEME_HEADER_STYLES (6) & MODULE_VARIANTS fuer alle 31 Module',
+    THEME_DESIGN_STYLES.length === 4
+    && THEME_HEADER_STYLES.length === 6
+    && allMods.every((k) => Array.isArray(MODULE_VARIANTS[k]) && MODULE_VARIANTS[k].includes('auto'))
+    && ['executive-consulting', 'boardroom-uni', 'keynote-editorial', 'dark-keynote'].every((id) => DECK_THEMES.some((t) => t.id === id)));
 }
 
 // ============================================================================

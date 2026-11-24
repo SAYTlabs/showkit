@@ -1227,6 +1227,24 @@ const LIVE_STAGE_CSS = `
   .wysiwyg-mini-host .garc {
     stroke-dashoffset: var(--off, 0) !important;
   }
+  .ed-live-stage[data-header-style="underline"] .ed-live-header {
+    border-bottom: 2px solid var(--blue, #38bdf8);
+    padding-bottom: 8px;
+  }
+  .ed-live-stage[data-header-style="accent-bar"] .ed-live-header {
+    border-left: 4px solid var(--blue, #38bdf8);
+    padding-left: 14px;
+  }
+  .ed-live-stage[data-header-style="band"] .ed-live-header {
+    background: var(--panel, rgba(255,255,255,0.04));
+    border-bottom: 1px solid var(--line, rgba(255,255,255,0.12));
+    padding: 12px 18px 10px;
+    border-radius: var(--sk-radius, 6px);
+  }
+  .ed-live-stage[data-header-style="editorial"] .ed-live-header h1 {
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
   .ed-live-header {
     position: absolute; top: 12px; left: 40px; right: 118px; height: auto;
     display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
@@ -1642,6 +1660,11 @@ export function createCanvasController(opts = {}) {
     const sec = document.createElement('section');
     sec.className = 'slide active' + (currentSlideCentered ? ' title-slide' : '');
     sec.dataset.topicTagMode = resolveTopicTagMode(currentMeta.master);
+    if (currentMeta.designStyle) {
+      sec.dataset.designStyle = currentMeta.designStyle;
+    } else {
+      delete sec.dataset.designStyle;
+    }
 
     const fit = document.createElement('div');
     fit.className = 'slide-fit';

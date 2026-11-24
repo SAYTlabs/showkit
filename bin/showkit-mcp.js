@@ -222,6 +222,8 @@ export const MCP_TOOLS = [
         theme: { description: 'Theme preset id (e.g. "midnight", "sayt") or custom hex object.' },
         pattern: { type: 'string' },
         fontPreset: { type: 'string' },
+        designStyle: { type: 'string', enum: ['consulting', 'corporate', 'editorial', 'dashboard'] },
+        headerStyle: { type: 'string', enum: ['auto', 'clean', 'underline', 'accent-bar', 'band', 'editorial'] },
         transition: { type: 'string' },
         master: { type: 'object' }
       }
@@ -637,12 +639,14 @@ export async function handleToolCall(name, args = {}) {
       const abs = path.resolve(args.filePath);
       const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
       if (args.theme !== undefined) raw.theme = args.theme;
-      if (args.pattern || args.fontPreset) {
+      if (args.pattern || args.fontPreset || args.designStyle || args.headerStyle) {
         if (!raw.theme || typeof raw.theme === 'string') {
           raw.theme = { preset: typeof raw.theme === 'string' ? raw.theme : 'midnight' };
         }
         if (args.pattern) raw.theme.pattern = args.pattern;
         if (args.fontPreset) raw.theme.fontPreset = args.fontPreset;
+        if (args.designStyle) raw.theme.designStyle = args.designStyle;
+        if (args.headerStyle) raw.theme.headerStyle = args.headerStyle;
       }
       if (args.transition) raw.transition = args.transition;
       if (args.master && typeof args.master === 'object') {

@@ -5,7 +5,7 @@
  * live DOM/SVG + Markdown preview (`./wysiwyg/preview.js`), and dev-server/Git persistence.
  */
 
-import { BASE_CSS, THEME_DEFAULTS, applyTheme } from './style.js';
+import { BASE_CSS, THEME_DEFAULTS, THEME_DESIGN_STYLES, THEME_HEADER_STYLES, MODULE_VARIANTS, applyTheme } from './style.js';
 import { renderNotesMarkdown, resolveSlideSpeaker } from './dom.js';
 import {
   STAGE_WIDTH,
@@ -291,6 +291,36 @@ const EDITOR_CSS = `
   .ed-theme-item.active { background: #172554; border-color: var(--ui-accent, #38bdf8); color: #ffffff; font-weight: 600; }
   .ed-theme-dot {
     width: 16px; height: 16px; border-radius: 99px; border: 1px solid rgba(148,163,184,0.45); flex-shrink: 0;
+  }
+  .ed-design-style-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px;
+  }
+  .ed-design-style-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 7px 8px; border-radius: 6px; cursor: pointer; text-align: left;
+    background: var(--ui-bg, #0d1117); border: 1px solid var(--ui-line, #2a3241);
+    color: var(--ui-txt, #e6edf3); transition: border-color 0.12s, background 0.12s;
+  }
+  .ed-design-style-card:hover { border-color: var(--ui-accent, #38bdf8); }
+  .ed-design-style-card.active {
+    border-color: var(--ui-accent, #38bdf8);
+    background: var(--ui-accent-soft, rgba(56, 189, 248, 0.14));
+  }
+  .ed-design-style-name { font-size: 11px; font-weight: 700; color: var(--ui-txt, #e6edf3); }
+  .ed-design-style-desc { font-size: 10px; color: var(--ui-mut, #8b949e); line-height: 1.25; }
+  .ed-mod-variant-bar {
+    display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 0 8px;
+    border-bottom: 1px solid var(--ui-line, #2a3241); margin-bottom: 8px;
+  }
+  .ed-variant-chip {
+    padding: 3px 8px; border-radius: 999px; font-size: 11px; cursor: pointer;
+    background: var(--ui-bg, #0d1117); border: 1px solid var(--ui-line, #2a3241);
+    color: var(--ui-mut, #8b949e);
+  }
+  .ed-variant-chip:hover { color: var(--ui-txt, #e6edf3); border-color: var(--ui-accent, #38bdf8); }
+  .ed-variant-chip.active {
+    background: var(--ui-accent, #38bdf8); border-color: var(--ui-accent, #38bdf8);
+    color: var(--ui-accent-ink, #04121f); font-weight: 600;
   }
   .ed-theme-preset-grid {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px;
@@ -4005,7 +4035,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         showToast('Bitte zuerst ein Quell-Modul auswählen');
         return;
       }
-      const keys = ['color', 'fontSize', 'textAlign', 'fontWeight', 'fontStyle', 'textDecoration', 'anim', 'step', 'stepDimPast', 'tone'];
+      const keys = ['color', 'fontSize', 'textAlign', 'fontWeight', 'fontStyle', 'textDecoration', 'anim', 'step', 'stepDimPast', 'tone', 'variant'];
       const cap = {};
       keys.forEach((k) => { if (sel.cfg[k] !== undefined) cap[k] = sel.cfg[k]; });
       painterStyle = cap;
@@ -5520,6 +5550,36 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         title: `Design-Theme: ${(th.isCustom ? '\u2605 ' : '') + th.name}`,
         keywords: `theme farbe design muster struktur ${th.id} ${th.name} ${th.description}`,
         run: () => applyThemePresetById(th.id)
+      });
+    });
+    Object.entries(THEME_DESIGN_STYLES).forEach(([key, meta]) => {
+      actions.push({
+        id: 'design-style:' + key,
+        category: 'Design-Stil',
+        title: `Design-Stil: ${meta.label || key}`,
+        keywords: `design style stil architektur ${key} ${meta.label || ''} ${meta.description || ''}`,
+        run: () => {
+          runDeckUndoable(`Design-Stil: ${meta.label || key}`, () => {
+            if (!spec.theme || typeof spec.theme !== 'object') spec.theme = {};
+            spec.theme.designStyle = key;
+            canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+          });
+        }
+      });
+    });
+    Object.entries(THEME_HEADER_STYLES).forEach(([key, meta]) => {
+      actions.push({
+        id: 'header-style:' + key,
+        category: 'Header-Stil',
+        title: `Folien-Header: ${meta.label || key}`,
+        keywords: `header stil ueberschrift ${key} ${meta.label || ''}`,
+        run: () => {
+          runDeckUndoable(`Header-Stil: ${meta.label || key}`, () => {
+            if (!spec.theme || typeof spec.theme !== 'object') spec.theme = {};
+            spec.theme.headerStyle = key;
+            canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+          });
+        }
       });
     });
     THEME_PATTERNS.forEach((pat) => {

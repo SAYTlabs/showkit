@@ -23,6 +23,7 @@ function applyModCommonOpts(mod, opts = null) {
   if (typeof opts.textAlign === 'string' && opts.textAlign) mod.textAlign = opts.textAlign;
   if (typeof opts.fontSize === 'number' && opts.fontSize > 0) mod.fontSize = opts.fontSize;
   if (typeof opts.color === 'string' && opts.color) mod.color = opts.color;
+  if (typeof opts.variant === 'string' && opts.variant) mod.variant = opts.variant;
   if (opts.box && typeof opts.box === 'object') mod._editor = clampBoxToStage(opts.box);
   else if (opts._editor && typeof opts._editor === 'object') mod._editor = clampBoxToStage(opts._editor);
   return mod;
@@ -541,6 +542,7 @@ export class TopicBuilder {
     if (opts.centered) slideObj.centered = true;
     if (opts.countUp) slideObj.countUp = true;
     if (opts.transition) slideObj.transition = opts.transition;
+    if (typeof opts.designStyle === 'string' && opts.designStyle) slideObj.designStyle = opts.designStyle;
     if (opts.speaker) slideObj.speaker = String(opts.speaker);
     if (opts.speakerColor) slideObj.speakerColor = String(opts.speakerColor);
     if (typeof opts.notes === 'string') slideObj.notes = opts.notes;

@@ -44,3 +44,11 @@ Add to Claude Desktop, Cursor, or Antigravity MCP config:
 ## Full Quick Reference
 
 See `llms.txt` in the repository root or run `node bin/showkit-sdk.js catalog` / `node bin/showkit-sdk.js schema`.
+
+## Anti-KI Design System (`designStyle`, `headerStyle`, `variant`)
+
+- **`theme.designStyle`**: `'consulting' | 'corporate' | 'editorial' | 'dashboard'` (per-slide override via `slide.designStyle`).
+- **`theme.headerStyle`**: `'auto' | 'clean' | 'underline' | 'accent-bar' | 'band' | 'editorial'`.
+- **Anti-KI Theme Presets**: `executive-consulting`, `boardroom-uni`, `keynote-editorial`, `dark-keynote`.
+- **`module.variant`**: Per-module visual variant (e.g., `'flat'`, `'minimal'`, `'striped'`, `'borderless'`).
+- **Design Rule**: Use `executive-consulting` or `keynote-editorial` for executive/strategy decks; avoid heavy neon cards and `pattern: 'glow'` when `consulting` or `editorial` is active.

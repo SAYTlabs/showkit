@@ -5,7 +5,7 @@
  * and Deck & Theme Color Inspector.
  */
 
-import { THEME_DEFAULTS, SLIDE_TRANSITIONS, STEP_ANIMATIONS, applyTheme } from '../style.js';
+import { THEME_DEFAULTS, SLIDE_TRANSITIONS, STEP_ANIMATIONS, THEME_DESIGN_STYLES, THEME_HEADER_STYLES, MODULE_VARIANTS, applyTheme } from '../style.js';
 import { renderNotesMarkdown } from '../dom.js';
 import { buildAgendaItemsFromTopics } from '../modules.js';
 import { validateMathExpr } from '../math-expr.js';
@@ -684,6 +684,31 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
       callbacks.onUpdateSlideProps({ countUp: checked }, true);
     })
   );
+
+  const slideDesignRow = mk('div', 'ed-field');
+  slideDesignRow.appendChild(mk('label', 'ed-field-label', 'Folien-Design-Stil (Override)'));
+  const slideDesignSel = document.createElement('select');
+  slideDesignSel.className = 'ed-input';
+  slideDesignSel.id = 'inp-slide-design-style';
+  [
+    ['auto', 'Automatisch (vom Deck-Theme)'],
+    ['consulting', 'Consulting'],
+    ['corporate', 'Corporate'],
+    ['editorial', 'Editorial'],
+    ['dashboard', 'Dashboard']
+  ].forEach(([val, lbl]) => {
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = lbl;
+    slideDesignSel.appendChild(opt);
+  });
+  slideDesignSel.value = slide.designStyle || 'auto';
+  slideDesignSel.addEventListener('change', () => {
+    const v = slideDesignSel.value;
+    callbacks.onUpdateSlideProps({ designStyle: v === 'auto' ? undefined : v }, true);
+  });
+  slideDesignRow.appendChild(slideDesignSel);
+  secSlide.appendChild(slideDesignRow);
   container.appendChild(secSlide);
 
   const secNotes = section('Sprechernotizen (Markdown & Referent)');
@@ -1286,6 +1311,47 @@ function renderDeckThemeInspector(container, spec, callbacks) {
 
   const secTheme = section('Design-Theme & Farbpalette');
   const theme = spec?.theme || {};
+  const curDesignStyle = theme.designStyle || 'dashboard';
+
+  const designStyleField = mk('div', 'ed-field');
+  designStyleField.appendChild(mk('label', 'ed-field-label', 'Design-Stil (Anti-KI Architektur)'));
+  const designGrid = mk('div', 'ed-design-style-grid');
+  THEME_DESIGN_STYLES.forEach((meta) => {
+    const key = meta.id;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'ed-design-style-card' + (curDesignStyle === key ? ' active' : '');
+    card.dataset.designStyle = key;
+    card.title = meta.description || meta.name || meta.label || key;
+    const titleEl = mk('span', 'ed-design-style-name', meta.name || meta.label || key);
+    const descEl = mk('span', 'ed-design-style-desc', meta.description || '');
+    card.append(titleEl, descEl);
+    card.addEventListener('click', () => {
+      callbacks.onUpdateThemeMeta?.({ designStyle: key }, true);
+    });
+    designGrid.appendChild(card);
+  });
+  designStyleField.appendChild(designGrid);
+  secTheme.appendChild(designStyleField);
+
+  const headerStyleField = mk('div', 'ed-field');
+  headerStyleField.appendChild(mk('label', 'ed-field-label', 'Folien-Header-Stil'));
+  const headerStyleSel = document.createElement('select');
+  headerStyleSel.className = 'ed-input';
+  headerStyleSel.id = 'inp-theme-header-style';
+  Object.entries(THEME_HEADER_STYLES).forEach(([key, meta]) => {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = meta.label || key;
+    headerStyleSel.appendChild(opt);
+  });
+  headerStyleSel.value = theme.headerStyle || 'clean';
+  headerStyleSel.addEventListener('change', () => {
+    callbacks.onUpdateThemeMeta?.({ headerStyle: headerStyleSel.value }, true);
+  });
+  headerStyleField.appendChild(headerStyleSel);
+  secTheme.appendChild(headerStyleField);
+
   const normHex = (val, fb) => toHexColor(val || '', fb).toLowerCase();
   const curBg = normHex(theme.bg, normHex(THEME_DEFAULTS.bg, '#070d1a'));
   const curPanel = normHex(theme.panel, normHex(THEME_DEFAULTS.panel, '#0f172a'));
@@ -1298,7 +1364,8 @@ function renderDeckThemeInspector(container, spec, callbacks) {
     const isMatch = normHex(th.theme.bg, '') === curBg
       && normHex(th.theme.panel, '') === curPanel
       && normHex(th.theme.blue, '') === curBlue
-      && thPat === curPattern;
+      && thPat === curPattern
+      && (th.theme.designStyle || 'dashboard') === curDesignStyle;
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'ed-theme-preset-card' + (isMatch ? ' active' : '');
@@ -1602,6 +1669,24 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
   actionRow.append(lockBtn, frontBtn, backBtn, dupBtn, delBtn);
   header.append(titleBadge, actionRow);
   container.appendChild(header);
+
+  const variants = MODULE_VARIANTS[kind];
+  if (Array.isArray(variants) && variants.length > 0) {
+    const varBar = mk('div', 'ed-mod-variant-bar');
+    const curVariant = modCfg.variant || 'auto';
+    ['auto', ...variants].forEach((v) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'ed-variant-chip' + (curVariant === v ? ' active' : '');
+      chip.dataset.modVariant = v;
+      chip.textContent = v === 'auto' ? 'Auto' : v;
+      chip.addEventListener('click', () => {
+        callbacks.onUpdateModuleConfig?.(id, { ...modCfg, variant: v === 'auto' ? undefined : v }, true);
+      });
+      varBar.appendChild(chip);
+    });
+    container.appendChild(varBar);
+  }
 
   const posSec = section('Position & Größe (960 × 540)');
   const grid = mk('div', 'ed-pos-grid');

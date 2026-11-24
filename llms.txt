@@ -130,3 +130,18 @@ Pass `layout: '<preset>'` on any slide (in SDK or JSON). The SDK calculates safe
 - **DO** check `res.ok === true` and `res.score >= 90` (and call `previewPngs` / `showkit_preview_slides` if visual verification is available).
 - **DON'T** guess raw `_editor` pixel rectangles when a semantic layout fits.
 - **DON'T** use placeholder strings (`Lorem`, `TODO`, `TBD`) or font sizes `< 14 px`.
+
+## 8. Anti-KI Design System (`designStyle`, `headerStyle`, `variant`)
+
+To avoid generic "AI-slop" dark-neon cards on every slide, ShowKit supports explicit design systems:
+
+- **`theme.designStyle`** (`'consulting' | 'corporate' | 'editorial' | 'dashboard'`):
+  - `consulting`: McKinsey/BCG-style flat white/off-white surfaces, sharp `2px` radius, hairline borders, high data density.
+  - `corporate`: Classic boardroom/university style, crisp `4px` radius, structured headers.
+  - `editorial`: Keynote/minimalist style, generous whitespace, `0px` radius, strong typography.
+  - `dashboard`: Dark/high-contrast analytical UI with subtle glass/card surfaces.
+- **`theme.headerStyle`** (`'auto' | 'clean' | 'underline' | 'accent-bar' | 'band' | 'editorial'`): Controls slide title treatment.
+- **`slide.designStyle`** (`'auto' | 'consulting' | 'corporate' | 'editorial' | 'dashboard'`): Optional per-slide override.
+- **`module.variant`** (`string`): Per-module visual variant (e.g. `'flat'`, `'minimal'`, `'kpi-accent'`, `'striped'`, `'borderless'`).
+- **4 Anti-KI Theme Presets:** `executive-consulting`, `boardroom-uni`, `keynote-editorial`, `dark-keynote`.
+- **Agent Guidelines:** Prefer `executive-consulting` or `keynote-editorial` for business/strategy decks; avoid `pattern: 'glow'` or heavy neon gradients on consulting/editorial slides; use `module.variant` (`'flat'`, `'minimal'`) instead of wrapping everything in heavy bordered cards.

@@ -1241,6 +1241,26 @@ setTimeout(() => {
     A('26 Live-Fokus / Dim-Mode (setFocusMode, isFocusMode, .show-focus & dispose)', onOk && offOk);
   }
 
+  {
+    const dRoot = mkEl('div');
+    dRoot.id = 'show';
+    const dShow = createShow({
+      brand: 'DesignTest',
+      theme: { designStyle: 'consulting', headerStyle: 'auto' }
+    });
+    dShow.topic('T1').slide('F1', () => {});
+    dShow.mount(dRoot);
+    dShow.go(0, 0);
+    const appliedOk = dRoot.dataset.designStyle === 'consulting'
+      && dRoot.dataset.headerStyle === 'underline'
+      && dRoot.dataset.headerMode === 'auto';
+    dShow.dispose();
+    const cleanedOk = !document.documentElement.dataset.designStyle
+      && !document.documentElement.dataset.headerStyle
+      && !document.documentElement.dataset.headerMode;
+    A('27 applyTheme setzt data-design-style/data-header-style & dispose() raeumt auf', appliedOk && cleanedOk);
+  }
+
   console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');
   process.exit(failCount ? 1 : 0);
 }, 700);

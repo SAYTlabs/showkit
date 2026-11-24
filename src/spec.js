@@ -14,6 +14,7 @@
 import { createShow } from './engine.js';
 import { countUp } from './components.js';
 import { renderModule, moduleKinds, getModule } from './modules.js';
+import { THEME_DESIGN_STYLES, THEME_HEADER_STYLES, MODULE_VARIANTS } from './style.js';
 import { el } from './dom.js';
 
 /**
@@ -52,6 +53,17 @@ export function validateSpec(spec) {
       if (m.step !== undefined) {
         if (typeof m.step !== 'number' || !Number.isInteger(m.step) || m.step < 0) {
           add(mp + '.step', 'step muss eine nicht-negative Ganzzahl sein');
+          ok = false;
+        }
+      }
+      if (m.variant !== undefined) {
+        const allowed = MODULE_VARIANTS && MODULE_VARIANTS[m.type];
+        const validVariant = typeof m.variant === 'string' && (
+          m.variant === 'auto' ||
+          (Array.isArray(allowed) && allowed.some((v) => (typeof v === 'string' ? v : v && v.id) === m.variant))
+        );
+        if (!validVariant) {
+          add(mp + '.variant', 'ungueltige Variante "' + m.variant + '"');
           ok = false;
         }
       }
@@ -95,6 +107,16 @@ export function validateSpec(spec) {
       }
     }
   }
+  if (spec.theme != null && typeof spec.theme === 'object') {
+    const validDesign = new Set((THEME_DESIGN_STYLES || []).map((v) => (typeof v === 'string' ? v : v.id)));
+    const validHeader = new Set((THEME_HEADER_STYLES || []).map((v) => (typeof v === 'string' ? v : v.id)));
+    if (spec.theme.designStyle != null && !validDesign.has(spec.theme.designStyle)) {
+      add('theme.designStyle', 'ungueltiger designStyle "' + spec.theme.designStyle + '"');
+    }
+    if (spec.theme.headerStyle != null && !validHeader.has(spec.theme.headerStyle)) {
+      add('theme.headerStyle', 'ungueltiger headerStyle "' + spec.theme.headerStyle + '"');
+    }
+  }
   if (!Array.isArray(spec.topics) || !spec.topics.length) {
     add('topics', 'mindestens ein Thema erforderlich');
   }
@@ -108,6 +130,12 @@ export function validateSpec(spec) {
       if (!s || typeof s.title !== 'string' || !s.title) { add(sp + '.title', 'Folientitel fehlt'); }
       if (s && s.layout != null && s.layout !== 'flow' && s.layout !== 'canvas') {
         add(sp + '.layout', 'layout muss "flow" oder "canvas" sein');
+      }
+      if (s && s.designStyle != null && s.designStyle !== 'auto') {
+        const validSlideDesign = new Set((THEME_DESIGN_STYLES || []).map((v) => (typeof v === 'string' ? v : v.id)));
+        if (!validSlideDesign.has(s.designStyle)) {
+          add(sp + '.designStyle', 'ungueltiger designStyle "' + s.designStyle + '"');
+        }
       }
       checkModules(s && s.modules, sp + '.modules');
     });
@@ -144,7 +172,13 @@ export function renderSlideBody(s, body, ctxMeta = null) {
       });
     }
   });
-  if (body) body._showkitParams = slideParams;
+  if (body) {
+    body._showkitParams = slideParams;
+    if (s && s.designStyle && s.designStyle !== 'auto') {
+      if (!body.dataset) body.dataset = {};
+      body.dataset.designStyle = s.designStyle;
+    }
+  }
   const slideCtx = {
     slideSpec: s,
     modules: mods,

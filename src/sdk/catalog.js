@@ -5,7 +5,16 @@
 
 import { moduleKinds, moduleCategory, getModule } from '../modules.js';
 import { chartKinds, CHART_LINE_STYLES } from '../charts.js';
-import { THEME_PATTERNS, THEME_FONT_PRESETS, SLIDE_TRANSITIONS, STEP_ANIMATIONS, THEME_DEFAULTS } from '../style.js';
+import {
+  THEME_PATTERNS,
+  THEME_FONT_PRESETS,
+  THEME_DESIGN_STYLES,
+  THEME_HEADER_STYLES,
+  MODULE_VARIANTS,
+  SLIDE_TRANSITIONS,
+  STEP_ANIMATIONS,
+  THEME_DEFAULTS
+} from '../style.js';
 import {
   MODULE_NAMES,
   CHART_KIND_NAMES,
@@ -104,6 +113,7 @@ export function getCatalog() {
       category: moduleCategory(kind) || def?.category || 'Layout',
       description: MODULE_DESCRIPTIONS[kind] || '',
       requiredFields: MODULE_REQUIRED_FIELDS[kind] || [],
+      variants: MODULE_VARIANTS[kind] || [],
       example
     };
   });
@@ -135,6 +145,8 @@ export function getCatalog() {
     themes: DECK_THEMES.map((t) => ({ id: t.id, name: t.name, description: t.description, colors: t.theme })),
     patterns: THEME_PATTERNS.map((p) => ({ id: p.id, name: p.name, description: p.description })),
     fontPresets: THEME_FONT_PRESETS.map((f) => ({ id: f.id, name: f.name, description: f.description })),
+    designStyles: THEME_DESIGN_STYLES,
+    headerStyles: THEME_HEADER_STYLES,
     transitions: SLIDE_TRANSITIONS.map((t) => ({ id: t.id, name: t.name })),
     stepAnimations: STEP_ANIMATIONS.map((a) => ({ id: a.id, name: a.name })),
     layouts: LAYOUT_PRESETS.map((l) => ({ id: l.id, name: l.name, description: l.description })),

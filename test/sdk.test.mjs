@@ -59,11 +59,13 @@ try {
     const promptDe = getSystemPrompt({ format: 'sdk', language: 'de' });
     const promptEn = getSystemPrompt({ format: 'json', language: 'en', compact: true });
 
-    A('getCatalog() deckt live alle 28 Module, 17 Charts, 6 Linienstile, 8 Themes & 9 Layouts ab',
+    A('getCatalog() deckt live alle 31 Module, 17 Charts, 6 Linienstile, 12 Themes & 9 Layouts ab',
       cat.modules.length === moduleKinds().length && cat.modules.length >= 28
       && cat.charts.length === chartKinds().length && cat.charts.length >= 17
       && cat.lineStyles.length === CHART_LINE_STYLES.length && cat.lineStyles.length === 6
-      && cat.themes.length === 8 && cat.patterns.length === 7 && cat.fontPresets.length === 6
+      && cat.themes.length === 12 && cat.patterns.length === 7 && cat.fontPresets.length === 6
+      && Array.isArray(cat.designStyles) && cat.designStyles.length === 4
+      && Array.isArray(cat.headerStyles) && cat.headerStyles.length === 6
       && cat.layouts.length === 9 && cat.slideTemplates.length >= 21);
 
     A('statische showkit.schema.json ist 100% synchron mit getJsonSchema()',

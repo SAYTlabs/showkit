@@ -2699,6 +2699,9 @@ export function createShow(o = {}) {
       if (docEl.dataset) {
         delete docEl.dataset.bgPattern;
         delete docEl.dataset.fontPreset;
+        delete docEl.dataset.designStyle;
+        delete docEl.dataset.headerStyle;
+        delete docEl.dataset.headerMode;
       }
     }
     deckEl = null;

@@ -1263,7 +1263,7 @@ async function main() {
       startInitial.isOpen
       && startInitial.tplCount === 7
       && startInitial.thumbCount === 7
-      && startInitial.themeCount === 8
+      && startInitial.themeCount === 12
       && startInitial.autoGitChecked === true
       && startInitial.deckCount >= 1
       && (slugHint || '').includes('e2e-neues-deck')
@@ -2607,7 +2607,7 @@ async function main() {
     const modeAfterUndo = await page.evaluate(() => document.querySelector('.ed-live-stage .slide')?.dataset?.topicTagMode);
 
     ok('12q: Nachtraeglicher Theme-Wechsel (8 Themes inkl. SAYT Monochrome) & Kapitel-Hierarchie (topicTagMode)',
-      menuThemeCount === 8 && presetCount === 8
+      menuThemeCount === 12 && presetCount === 12
       && saytStageColors.bg === 'rgb(255, 255, 255)' && saytStageColors.txt === 'rgb(9, 9, 11)'
       && titleOnlyDisplay.mode === 'titleOnly' && titleOnlyDisplay.prefixDisplay === 'none'
       && hiddenDisplay.mode === 'hidden' && hiddenDisplay.tagDisplay === 'none'
@@ -3753,6 +3753,31 @@ async function main() {
       && favCountBefore >= 1 && favPersisted && countAfterFavInsert === 1
       && focusActive && focusExited,
       JSON.stringify({ countBeforeDup, countAfterDup, countAfterDel, favCountBefore, favPersisted, focusActive, focusExited }));
+  }
+
+  // 12za. Design-Sprachen (Consulting/Corporate/Editorial) & Modul-Varianten
+  {
+    await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.ed-insp-tab[data-insp-tab="deck"]', { timeout: 8000 });
+    await page.click('.ed-insp-tab[data-insp-tab="deck"]');
+    await page.waitForSelector('.ed-design-style-card[data-design-style="consulting"]', { timeout: 5000 });
+    await page.click('.ed-design-style-card[data-design-style="consulting"]');
+    await page.waitForTimeout(150);
+    const stageAttr = await page.evaluate(() => {
+      const st = document.querySelector('.ed-live-stage');
+      return { design: st?.dataset?.designStyle || '', header: st?.dataset?.headerStyle || '' };
+    });
+    await page.click('#btn-save');
+    await page.waitForTimeout(200);
+
+    await page.goto(`${BASE}/?s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#show', { timeout: 8000 });
+    const presDesignAttr = await page.evaluate(() => document.getElementById('show')?.dataset?.designStyle || '');
+
+    ok('12za: Design-Sprache (consulting) im Studio & Praesentationsmodus aktiv',
+      stageAttr.design === 'consulting' && stageAttr.header === 'underline'
+      && presDesignAttr === 'consulting',
+      JSON.stringify({ stageAttr, presDesignAttr }));
   }
 
   // 14. Abschliessender Fehler-Check

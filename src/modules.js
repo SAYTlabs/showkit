@@ -59,7 +59,20 @@ export function renderModule(mod, ctx = null) {
     throw new Error('Modul ohne type-Feld: ' + JSON.stringify(mod));
   }
   const elx = getModule(mod.type).render(mod, ctx);
-  elx._edSpec = mod;
+  if (elx) {
+    if (elx.dataset) {
+      elx.dataset.modType = mod.type;
+      if (mod.variant && mod.variant !== 'auto') {
+        elx.dataset.modVariant = mod.variant;
+      }
+    } else if (typeof elx.setAttribute === 'function') {
+      elx.setAttribute('data-mod-type', mod.type);
+      if (mod.variant && mod.variant !== 'auto') {
+        elx.setAttribute('data-mod-variant', mod.variant);
+      }
+    }
+    elx._edSpec = mod;
+  }
   return elx;
 }
 

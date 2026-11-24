@@ -748,6 +748,28 @@ export function normalizeSpec(rawInput, opts = {}) {
           spec.theme.pattern = pAlias;
         }
       }
+      if (typeof spec.theme.style === 'string' && !spec.theme.designStyle) {
+        logRepair('theme.designStyle', 'alias-field', 'style', spec.theme.style);
+        spec.theme.designStyle = spec.theme.style;
+        delete spec.theme.style;
+      }
+      if (typeof spec.theme.designStyle === 'string') {
+        const dsKey = spec.theme.designStyle.trim().toLowerCase();
+        const DESIGN_STYLE_ALIASES = {
+          mckinsey: 'consulting',
+          bcg: 'consulting',
+          executive: 'consulting',
+          keynote: 'editorial',
+          minimal: 'editorial',
+          powerpoint: 'corporate',
+          uni: 'corporate',
+          classic: 'corporate'
+        };
+        if (DESIGN_STYLE_ALIASES[dsKey]) {
+          logRepair('theme.designStyle', 'alias-design-style', spec.theme.designStyle, DESIGN_STYLE_ALIASES[dsKey]);
+          spec.theme.designStyle = DESIGN_STYLE_ALIASES[dsKey];
+        }
+      }
     }
 
     // Transition-Aliase

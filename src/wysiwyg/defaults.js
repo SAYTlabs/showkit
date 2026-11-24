@@ -6,10 +6,10 @@
 
 import { deepClone } from './history.js';
 import { resolveCardsColumns } from '../components.js';
-import { THEME_PATTERNS, THEME_FONT_PRESETS, THEME_DEFAULTS } from '../style.js';
+import { THEME_PATTERNS, THEME_FONT_PRESETS, THEME_DEFAULTS, THEME_DESIGN_STYLES, THEME_HEADER_STYLES, MODULE_VARIANTS } from '../style.js';
 import { CHART_LINE_STYLES, resolveLineStyle } from '../charts.js';
 
-export { THEME_PATTERNS, THEME_FONT_PRESETS, CHART_LINE_STYLES, resolveLineStyle };
+export { THEME_PATTERNS, THEME_FONT_PRESETS, THEME_DESIGN_STYLES, THEME_HEADER_STYLES, MODULE_VARIANTS, CHART_LINE_STYLES, resolveLineStyle };
 
 export const STAGE_WIDTH = 960;
 export const STAGE_HEIGHT = 540;
@@ -2745,6 +2745,102 @@ export const DECK_THEMES = [
       purple: '#38bdf8',
       slate: '#64748b',
       accentInk: '#1f060d'
+    }
+  },
+  {
+    id: 'executive-consulting',
+    name: 'Executive Consulting',
+    description: 'Klares Beratungspapier mit Navy-Akzent und Unterstreichung',
+    theme: {
+      designStyle: 'consulting',
+      headerStyle: 'underline',
+      fontPreset: 'modern',
+      bg: '#ffffff',
+      panel: '#f8fafc',
+      panel2: '#f1f5f9',
+      line: '#cbd5e1',
+      txt: '#0f172a',
+      mut: '#475569',
+      blue: '#0f2942',
+      green: '#0f766e',
+      lime: '#65a30d',
+      amber: '#b45309',
+      red: '#b91c1c',
+      purple: '#4338ca',
+      slate: '#64748b',
+      accentInk: '#ffffff'
+    }
+  },
+  {
+    id: 'boardroom-uni',
+    name: 'Boardroom & Uni',
+    description: 'Strukturiertes Corporate-Layout mit linksseitigem Akzentbalken',
+    theme: {
+      designStyle: 'corporate',
+      headerStyle: 'accent-bar',
+      fontPreset: 'humanist',
+      bg: '#ffffff',
+      panel: '#f8fafc',
+      panel2: '#eff6ff',
+      line: '#cbd5e1',
+      txt: '#1e293b',
+      mut: '#475569',
+      blue: '#1d4ed8',
+      green: '#059669',
+      lime: '#65a30d',
+      amber: '#d97706',
+      red: '#dc2626',
+      purple: '#6d28d9',
+      slate: '#64748b',
+      accentInk: '#ffffff'
+    }
+  },
+  {
+    id: 'keynote-editorial',
+    name: 'Keynote Editorial',
+    description: 'Warmes Papier mit Serif-Typografie und ruhigem Petrol-Akzent',
+    theme: {
+      designStyle: 'editorial',
+      headerStyle: 'editorial',
+      fontPreset: 'editorial',
+      bg: '#faf8f5',
+      panel: '#f3efe8',
+      panel2: '#eae3d7',
+      line: '#d6cfc2',
+      txt: '#141413',
+      mut: '#5c5852',
+      blue: '#0f766e',
+      green: '#15803d',
+      lime: '#4d7c0f',
+      amber: '#b45309',
+      red: '#b91c1c',
+      purple: '#6d28d9',
+      slate: '#78716c',
+      accentInk: '#ffffff'
+    }
+  },
+  {
+    id: 'dark-keynote',
+    name: 'Dark Keynote',
+    description: 'Neutrales Anthrazit mit warmem Gold-Akzent fuer Buehnen-Keynotes',
+    theme: {
+      designStyle: 'editorial',
+      headerStyle: 'clean',
+      fontPreset: 'geometric',
+      bg: '#111214',
+      panel: '#191b1f',
+      panel2: '#22252a',
+      line: '#2e323a',
+      txt: '#f4f4f5',
+      mut: '#a1a1aa',
+      blue: '#d4a373',
+      green: '#34d399',
+      lime: '#a3e635',
+      amber: '#fbbf24',
+      red: '#f87171',
+      purple: '#c084fc',
+      slate: '#71717a',
+      accentInk: '#111214'
     }
   }
 ];

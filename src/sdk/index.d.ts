@@ -88,6 +88,9 @@ export interface EditorBox {
   groupId?: string;
 }
 
+export type DesignStyle = 'consulting' | 'corporate' | 'editorial' | 'dashboard';
+export type HeaderStyle = 'auto' | 'clean' | 'underline' | 'accent-bar' | 'band' | 'editorial';
+
 export interface ModuleCommonOptions {
   step?: number;
   stepDimPast?: boolean;
@@ -95,6 +98,7 @@ export interface ModuleCommonOptions {
   textAlign?: 'left' | 'center' | 'right' | 'justify';
   fontSize?: number;
   color?: string;
+  variant?: string;
   box?: Partial<EditorBox>;
   _editor?: Partial<EditorBox>;
 }
@@ -120,6 +124,8 @@ export interface ThemeConfig {
   fontPreset?: FontPreset;
   fontHeading?: string;
   fontBody?: string;
+  designStyle?: DesignStyle;
+  headerStyle?: HeaderStyle;
 }
 
 export interface MasterConfig {
@@ -259,6 +265,7 @@ export interface SlideOptions {
   speaker?: string;
   speakerColor?: string;
   transition?: SlideTransition;
+  designStyle?: DesignStyle | 'auto';
   notes?: string;
 }
 

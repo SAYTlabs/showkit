@@ -752,6 +752,12 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && edMainSrc2.includes('/__favorites')
     && devSrc2.includes('favorite-slides.json')
     && devSrc2.includes('/__favorites'));
+
+  A('v2.4 Design-Sprachen & Modul-Varianten UI im Inspector verdrahtet',
+    inspSrc.includes('ed-design-style-card')
+    && inspSrc.includes('ed-mod-variant-bar')
+    && inspSrc.includes('inp-theme-header-style')
+    && inspSrc.includes('inp-slide-design-style'));
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);
