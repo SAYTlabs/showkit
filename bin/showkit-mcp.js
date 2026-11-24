@@ -33,7 +33,7 @@ const PROTOCOL_VERSION = '2024-11-05';
 export const MCP_TOOLS = [
   {
     name: 'showkit_get_catalog',
-    description: 'Returns the live ShowKit v2.2 capability catalog (31 modules, 17 chart kinds, 6 line styles, 8 themes, 7 patterns, 6 font presets, 9 semantic layouts, 24 slide templates). Pass optional "section" to save tokens.',
+    description: 'Returns the live ShowKit v3.0 capability catalog (35 modules including icon/shape/tabs/poll, 17 chart kinds, 6 line styles, 8 themes, 7 patterns, 6 font presets, 9 semantic layouts, 24 slide templates, morph transitions, slide background/hidden/status). Pass optional "section" to save tokens.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -224,7 +224,7 @@ export const MCP_TOOLS = [
         fontPreset: { type: 'string' },
         designStyle: { type: 'string', enum: ['consulting', 'corporate', 'editorial', 'dashboard'] },
         headerStyle: { type: 'string', enum: ['auto', 'clean', 'underline', 'accent-bar', 'band', 'editorial'] },
-        transition: { type: 'string' },
+        transition: { type: 'string', description: 'Deck transition (slide|fade|zoom|morph|none).' },
         master: { type: 'object' }
       }
     }
@@ -271,7 +271,7 @@ export const MCP_RESOURCES = [
   {
     uri: 'showkit://catalog.json',
     name: 'ShowKit Capability Catalog',
-    description: 'Live machine-readable list of all 31 modules, 17 charts, 6 line styles, 8 themes, 9 layouts, and 24 slide templates.',
+    description: 'Live machine-readable list of all 35 modules, 17 charts, 6 line styles, 8 themes, 9 layouts, and 24 slide templates.',
     mimeType: 'application/json'
   }
 ];

@@ -112,12 +112,13 @@ function A(name, cond) {
 const EXPECTED_13 = [
   'heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda',
   'kpiCards', 'chart', 'table', 'balanceSheet', 'timeline', 'funnel', 'panel', 'grid2', 'compare', 'pillars', 'pricing', 'tags',
-  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'video', 'qr', 'paramControls'
+  'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'video', 'qr', 'paramControls',
+  'icon', 'shape', 'tabs', 'poll'
 ];
 
 A('def  STAGE_WIDTH=960, STAGE_HEIGHT=540', STAGE_WIDTH === 960 && STAGE_HEIGHT === 540);
-A('def  MODULE_KINDS deckt alle 28 Module ab',
-  MODULE_KINDS.length === 31 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
+A('def  MODULE_KINDS deckt alle 35 Module ab',
+  MODULE_KINDS.length === 35 && EXPECTED_13.every((k) => MODULE_KINDS.includes(k)));
 A('def  MODULE_KINDS entspricht src/modules.js moduleKinds()',
   moduleKinds().every((k) => MODULE_KINDS.includes(k)));
 
@@ -165,10 +166,10 @@ A('def  getDefaultConfig gibt tiefe Klone zurueck',
     return !b.items.includes('Mutiert');
   })());
 
-A('def  MODULE_CATEGORIES enthaelt alle 28 Module ohne Luecke',
+A('def  MODULE_CATEGORIES enthaelt alle 35 Module ohne Luecke',
   (() => {
     const flat = Object.values(MODULE_CATEGORIES).flat();
-    return flat.length === 31 && EXPECTED_13.every((k) => flat.includes(k));
+    return flat.length === 35 && EXPECTED_13.every((k) => flat.includes(k));
   })());
 
 // Alle 12 Chart-Typen
@@ -1114,6 +1115,59 @@ A('def  MODULE_CATEGORIES enthaelt alle 28 Module ohne Luecke',
     && THEME_HEADER_STYLES.length === 6
     && allMods.every((k) => Array.isArray(MODULE_VARIANTS[k]) && MODULE_VARIANTS[k].includes('auto'))
     && ['executive-consulting', 'boardroom-uni', 'keynote-editorial', 'dark-keynote'].every((id) => DECK_THEMES.some((t) => t.id === id)));
+}
+
+{
+  const { MODULE_STYLE_PRESETS } = await import('../src/style.js');
+  const { renderModule } = await import('../src/modules.js');
+  const { validateSpec } = await import('../src/spec.js');
+
+  const hNode = renderModule({
+    type: 'heading',
+    text: 'Custom Heading',
+    customStyle: {
+      bg: '#1e293b',
+      bgOpacity: 80,
+      borderStyle: 'dashed',
+      borderWidth: 2,
+      accentEdge: 'left',
+      accentColor: '#f59e0b',
+      radius: 16,
+      padding: 20,
+      shadow: 'glow',
+      fontFamily: 'serif',
+      opacity: 90,
+      rotate: 2
+    }
+  });
+  A('customStyle setzt data-custom-style, data-cs-* und CSS-Variablen auf Modul',
+    hNode.dataset.customStyle === '1'
+    && hNode.dataset.csTarget === 'container'
+    && hNode.dataset.csAccentEdge === 'left'
+    && hNode.dataset.csFont === 'serif'
+    && hNode.dataset.csRadius === '1'
+    && hNode.dataset.csRotate === '1');
+
+  const kpiItems = renderModule({
+    type: 'kpiCards',
+    items: [{ label: 'Umsatz', value: 100 }],
+    customStyle: { bg: 'glass', radius: 12 }
+  });
+  const kpiCont = renderModule({
+    type: 'kpiCards',
+    items: [{ label: 'Umsatz', value: 100 }],
+    customStyle: { bg: 'glass', radius: 12, target: 'container' }
+  });
+  A('customStyle target default=items fuer kpiCards und explizit container moeglich',
+    kpiItems.dataset.csTarget === 'items' && kpiCont.dataset.csTarget === 'container' && MODULE_STYLE_PRESETS.length === 8);
+
+  const validErrs = validateSpec({
+    topics: [{ name: 'T', slides: [{ title: 'S', modules: [{ type: 'heading', text: 'Hi', customStyle: { shadow: 'glow', accentEdge: 'left' } }] }] }]
+  });
+  const badErrs = validateSpec({
+    topics: [{ name: 'T', slides: [{ title: 'S', modules: [{ type: 'heading', text: 'Hi', customStyle: { shadow: 'invalid-shadow', accentEdge: 'middle' } }] }] }]
+  });
+  A('validateSpec prueft customStyle-Enums sauber', validErrs.length === 0 && badErrs.length >= 2);
 }
 
 // ============================================================================

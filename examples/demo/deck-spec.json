@@ -1,0 +1,207 @@
+{
+  "topics": [
+    {
+      "name": "Thema 1",
+      "slides": [
+        {
+          "title": "Neue Folie",
+          "modules": [
+            {
+              "type": "heading",
+              "text": "Neue Folie",
+              "level": 1,
+              "_editor": {
+                "x": 40,
+                "y": 80,
+                "w": 880,
+                "h": 50
+              }
+            }
+          ]
+        },
+        {
+          "title": "Neue Folie (Kopie)",
+          "modules": [
+            {
+              "type": "heading",
+              "text": "Neue Folie",
+              "level": 1,
+              "_editor": {
+                "x": 40,
+                "y": 80,
+                "w": 880,
+                "h": 50
+              }
+            }
+          ],
+          "centered": false,
+          "countUp": false
+        },
+        {
+          "title": "Entwicklung & Kernaussagen",
+          "modules": [
+            {
+              "type": "chart",
+              "kind": "bar",
+              "cfg": {
+                "title": "Quartalswachstum (Index)",
+                "unit": "Pkt",
+                "data": [
+                  {
+                    "label": "Q1",
+                    "value": 42,
+                    "color": "#38bdf8"
+                  },
+                  {
+                    "label": "Q2",
+                    "value": 64,
+                    "color": "#38bdf8"
+                  },
+                  {
+                    "label": "Q3",
+                    "value": 58,
+                    "color": "#818cf8"
+                  },
+                  {
+                    "label": "Q4",
+                    "value": 88,
+                    "color": "#34d399"
+                  }
+                ]
+              },
+              "legend": [],
+              "step": 1,
+              "_editor": {
+                "x": 40,
+                "y": 66,
+                "w": 500,
+                "h": 384
+              }
+            },
+            {
+              "type": "panel",
+              "title": "Kernaussagen",
+              "modules": [
+                {
+                  "type": "paragraph",
+                  "html": "<b>Q4 markiert den Jahreshöchststand</b> durch verbesserte Conversion."
+                },
+                {
+                  "type": "list",
+                  "ordered": false,
+                  "items": [
+                    "+38 % gegenüber Jahresbeginn",
+                    "Stabiler Trend im Kernsegment",
+                    "Nächster Fokus: Retention"
+                  ]
+                }
+              ],
+              "step": 2,
+              "stepDimPast": true,
+              "_editor": {
+                "x": 560,
+                "y": 66,
+                "w": 360,
+                "h": 384
+              }
+            },
+            {
+              "type": "foot",
+              "html": "Quelle: Produkt-Analytics und Quartalsauswertung",
+              "_editor": {
+                "x": 40,
+                "y": 470,
+                "w": 880,
+                "h": 40
+              }
+            }
+          ]
+        },
+        {
+          "title": "Vergleich im Detail",
+          "modules": [
+            {
+              "type": "grid2",
+              "columns": [
+                {
+                  "title": "Option A: Status Quo",
+                  "modules": [
+                    {
+                      "type": "paragraph",
+                      "html": "Bewährte Architektur mit geringem Umstellungsaufwand im Bestand."
+                    },
+                    {
+                      "type": "list",
+                      "ordered": false,
+                      "items": [
+                        "Niedrige Initialkosten",
+                        "Stabile Laufzeit",
+                        "Begrenzte Skalierbarkeit"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "title": "Option B: Zielplattform",
+                  "modules": [
+                    {
+                      "type": "paragraph",
+                      "html": "Modulare Cloud-Struktur für schnelleres Wachstum und Automatisierung."
+                    },
+                    {
+                      "type": "list",
+                      "ordered": false,
+                      "items": [
+                        "Hohe Flexibilität",
+                        "Automatisierte Deployments",
+                        "Messbare Effizienzgewinne"
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 66,
+                "w": 880,
+                "h": 392
+              }
+            },
+            {
+              "type": "foot",
+              "html": "Bewertung basierend auf Architektur-Review und TCO-Analyse",
+              "_editor": {
+                "x": 40,
+                "y": 475,
+                "w": 880,
+                "h": 40
+              }
+            }
+          ],
+          "centered": false,
+          "countUp": false
+        }
+      ]
+    }
+  ],
+  "theme": {
+    "bg": "#070d1a",
+    "panel": "#0f172a",
+    "panel2": "#141f36",
+    "line": "#22304d",
+    "txt": "#e6edf7",
+    "mut": "#93a4bf",
+    "blue": "#38bdf8",
+    "green": "#34d399",
+    "lime": "#a3e635",
+    "amber": "#fbbf24",
+    "red": "#f87171",
+    "purple": "#c084fc",
+    "slate": "#64748b",
+    "accentInk": "#04121f"
+  },
+  "master": {
+    "showSlideNumbers": false,
+    "hideOnTitleSlides": false
+  }
+}

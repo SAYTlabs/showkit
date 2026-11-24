@@ -67,7 +67,8 @@ import {
   renderOutline,
   updateActiveOutlineSlide,
   renderInspector,
-  updateInspectorBounds
+  updateInspectorBounds,
+  renderLayersPanel
 } from './wysiwyg/inspector.js';
 import { createPreviewController, getGlobalSlideIndex, renderSlideMiniPreview } from './wysiwyg/preview.js';
 import { applySemanticLayout, pickAutoLayoutPreset } from './sdk/layouts.js';
@@ -298,7 +299,7 @@ const EDITOR_CSS = `
   .ed-design-style-card {
     display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
     padding: 7px 8px; border-radius: 6px; cursor: pointer; text-align: left;
-    background: var(--ui-bg, #0d1117); border: 1px solid var(--ui-line, #2a3241);
+    background: var(--ui-bg, #0d1117); border: 1px solid var(--ui-border-strong, #334155);
     color: var(--ui-txt, #e6edf3); transition: border-color 0.12s, background 0.12s;
   }
   .ed-design-style-card:hover { border-color: var(--ui-accent, #38bdf8); }
@@ -310,17 +311,73 @@ const EDITOR_CSS = `
   .ed-design-style-desc { font-size: 10px; color: var(--ui-mut, #8b949e); line-height: 1.25; }
   .ed-mod-variant-bar {
     display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 0 8px;
-    border-bottom: 1px solid var(--ui-line, #2a3241); margin-bottom: 8px;
+    border-bottom: 1px solid var(--ui-border-strong, #334155); margin-bottom: 8px;
   }
-  .ed-variant-chip {
-    padding: 3px 8px; border-radius: 999px; font-size: 11px; cursor: pointer;
-    background: var(--ui-bg, #0d1117); border: 1px solid var(--ui-line, #2a3241);
-    color: var(--ui-mut, #8b949e);
-  }
+  .ed-variant-chip { padding: 4px 10px; min-height: 24px; line-height: 1.2; border-radius: 6px; border: 1px solid var(--ui-border-strong, #334155); background: transparent; color: var(--ui-mut); font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.12s; }
   .ed-variant-chip:hover { color: var(--ui-txt, #e6edf3); border-color: var(--ui-accent, #38bdf8); }
   .ed-variant-chip.active {
     background: var(--ui-accent, #38bdf8); border-color: var(--ui-accent, #38bdf8);
     color: var(--ui-accent-ink, #04121f); font-weight: 600;
+  }
+  .ed-cs-panel {
+    border: 1px solid var(--ui-border-strong, #334155); border-radius: 8px;
+    background: rgba(15, 23, 42, 0.45); margin: 6px 0 10px; overflow: hidden;
+  }
+  .ed-cs-summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 10px; font-size: 11.5px; font-weight: 700; color: var(--ui-txt, #e6edf3);
+    cursor: pointer; list-style: none; user-select: none;
+  }
+  .ed-cs-summary::-webkit-details-marker { display: none; }
+  .ed-cs-summary-left { display: flex; align-items: center; gap: 6px; }
+  .ed-cs-badge {
+    font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    background: var(--ui-accent-soft, rgba(56, 189, 248, 0.16)); color: var(--ui-accent, #38bdf8);
+  }
+  .ed-cs-reset-btn {
+    font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 5px;
+    border: 1px solid var(--ui-border-strong, #334155); background: transparent;
+    color: var(--ui-mut, #94a3b8); cursor: pointer;
+  }
+  .ed-cs-reset-btn:hover { color: #f87171; border-color: #f87171; }
+  .ed-cs-body {
+    padding: 8px 10px 10px; border-top: 1px solid var(--ui-border-strong, #334155);
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .ed-cs-group { display: flex; flex-direction: column; gap: 5px; }
+  .ed-cs-group-title {
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--ui-mut, #94a3b8);
+  }
+  .ed-cs-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .ed-cs-chip {
+    padding: 3px 8px; min-height: 22px; border-radius: 5px;
+    border: 1px solid var(--ui-border-strong, #334155); background: transparent;
+    color: var(--ui-mut, #94a3b8); font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .ed-cs-chip:hover { color: var(--ui-txt, #e6edf3); border-color: var(--ui-accent, #38bdf8); }
+  .ed-cs-chip.active {
+    background: var(--ui-accent, #38bdf8); border-color: var(--ui-accent, #38bdf8);
+    color: var(--ui-accent-ink, #04121f);
+  }
+  .ed-cs-slider-row {
+    display: grid; grid-template-columns: 92px 1fr 42px; align-items: center; gap: 6px;
+    font-size: 10.5px; color: var(--ui-mut, #94a3b8);
+  }
+  .ed-cs-slider-row input[type="range"] { width: 100%; accent-color: var(--ui-accent, #38bdf8); }
+  .ed-cs-val-btn {
+    background: transparent; border: none; color: var(--ui-txt, #e6edf3);
+    font-size: 10.5px; font-variant-numeric: tabular-nums; text-align: right; cursor: pointer; padding: 0;
+  }
+  .ed-cs-swatches { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .ed-cs-swatch {
+    width: 18px; height: 18px; border-radius: 999px; border: 1.5px solid var(--ui-border-strong, #334155);
+    cursor: pointer; padding: 0;
+  }
+  .ed-cs-swatch.active { box-shadow: 0 0 0 2px var(--ui-accent, #38bdf8); }
+  .ed-cs-color-inp {
+    width: 24px; height: 22px; padding: 0; border: 1px solid var(--ui-border-strong, #334155);
+    border-radius: 5px; background: transparent; cursor: pointer;
   }
   .ed-theme-preset-grid {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px;
@@ -380,9 +437,9 @@ const EDITOR_CSS = `
   }
   .ed-tabs { display: flex; border-bottom: 1px solid var(--ui-border, #1e293b); flex-shrink: 0; }
   .ed-tab {
-    flex: 1; padding: 9px 6px; background: transparent; border: none;
-    color: var(--ui-mut, #94a3b8); font-size: 12px; font-weight: 600; cursor: pointer;
-    border-bottom: 2px solid transparent;
+    flex: 1; min-width: 0; padding: 8px 3px; background: transparent; border: none;
+    color: var(--ui-mut, #94a3b8); font-size: 11px; font-weight: 600; cursor: pointer;
+    border-bottom: 2px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .ed-tab.active { color: var(--ui-accent, #38bdf8); border-bottom-color: var(--ui-accent, #38bdf8); background: rgba(56,189,248,0.06); }
   .ed-left-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; }
@@ -565,6 +622,31 @@ const EDITOR_CSS = `
   .ed-insp-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
   .ed-insp-sec { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-border, #1e293b); }
   .ed-insp-sec:last-child { border-bottom: none; }
+  .ed-icon-picker-grid {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px;
+    max-height: 180px; overflow-y: auto; padding: 4px;
+    background: var(--ui-bg, #070d1a); border: 1px solid var(--ui-border, #1e293b); border-radius: 6px;
+  }
+  .ed-icon-picker-btn {
+    display: flex; align-items: center; justify-content: center;
+    height: 34px; border-radius: 5px; border: 1px solid transparent;
+    background: rgba(148,163,184,0.06); color: var(--ui-txt, #e6edf7);
+    cursor: pointer; transition: background 0.12s, border-color 0.12s;
+  }
+  .ed-icon-picker-btn:hover { background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.4); }
+  .ed-icon-picker-btn.active { background: rgba(56,189,248,0.22); border-color: var(--ui-accent, #38bdf8); color: var(--ui-accent, #38bdf8); }
+  .ed-bg-preset-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+  .ed-focus-grid-3x3 {
+    display: grid; grid-template-columns: repeat(3, 24px); grid-template-rows: repeat(3, 24px);
+    gap: 3px; padding: 4px; background: var(--ui-bg, #070d1a);
+    border: 1px solid var(--ui-border, #1e293b); border-radius: 6px; width: fit-content;
+  }
+  .ed-focus-cell {
+    width: 24px; height: 24px; border-radius: 4px; border: 1px solid var(--ui-border, #1e293b);
+    background: rgba(148,163,184,0.08); cursor: pointer; padding: 0;
+  }
+  .ed-focus-cell:hover { border-color: rgba(56,189,248,0.5); }
+  .ed-focus-cell.active { background: var(--ui-accent, #38bdf8); border-color: var(--ui-accent, #38bdf8); }
   .ed-insp-sec-title {
     font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
     color: var(--ui-mut, #94a3b8); font-weight: 700; margin-bottom: 8px;
@@ -1474,7 +1556,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       topicIdx: curTopic,
       slideIdx: curSlide,
       speaker: sp.name,
-      speakerColor: sp.color
+      speakerColor: sp.color,
+      background: s?.background || null
     };
   };
 
@@ -1542,12 +1625,14 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         <div class="ed-tabs">
           <button type="button" class="ed-tab active" data-tab="outline">Gliederung</button>
           <button type="button" class="ed-tab" data-tab="modules">Module</button>
+          <button type="button" class="ed-tab" data-tab="layers" data-sb-tab="layers">Ebenen</button>
           <button type="button" class="ed-tab" data-tab="media">Medien</button>
           <button type="button" class="ed-tab" data-tab="favorites" title="Wiederverwendbare Favoriten-Folien (global über alle Decks)">★ Favoriten</button>
         </div>
         <div class="ed-left-body">
           <div class="ed-outline"></div>
           <div class="ed-palette" style="display:none"></div>
+          <div class="ed-layers-panel" style="display:none"></div>
           <div class="ed-media-panel" style="display:none"></div>
           <div class="ed-favorites-panel" style="display:none"></div>
         </div>
@@ -1753,6 +1838,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     <button type="button" class="ed-export-item" data-fmt="pdf-notes">PDF Handout (Folien + Notizen)</button>
     <button type="button" class="ed-export-item" data-fmt="pdf-grid4">PDF Handout (4er-Übersicht)</button>
     <button type="button" class="ed-export-item" data-fmt="pptx">PowerPoint Export (.pptx)</button>
+    <button type="button" class="ed-export-item" data-fmt="pptx-editable">PowerPoint (.pptx, editierbar)</button>
     <button type="button" id="btn-export-png" class="ed-export-item" data-fmt="png">Aktuelle Folie als PNG (.png)</button>
     <button type="button" class="ed-export-item" data-fmt="json">Deck-Spec JSON (.json)</button>
     <button type="button" id="btn-export-json-portable" class="ed-export-item" data-fmt="json-portable">Deck-Spec JSON portabel (inkl. Bilder)</button>
@@ -1778,6 +1864,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   const paletteEl = root.querySelector('.ed-palette');
   const mediaPanelEl = root.querySelector('.ed-media-panel');
   const favoritesPanelEl = root.querySelector('.ed-favorites-panel');
+  const layersPanelEl = root.querySelector('.ed-layers-panel');
   const canvasAreaEl = root.querySelector('.ed-canvas-area');
   const notesDockEl = root.querySelector('#ed-notes-dock');
   const resizerNotesEl = root.querySelector('#ed-resizer-notes');
@@ -1907,7 +1994,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     getSpec: () => spec,
     getCurrentIndices: () => ({ ti: curTopic, si: curSlide }),
     onPresent: (globalIdx) => {
-      window.location.href = `/?s=${globalIdx}`;
+      window.location.href = `/?present=1&s=${globalIdx}`;
     },
     onToast: (msg) => showToast(msg)
   });
@@ -1956,7 +2043,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     onSelect: (item) => {
       if (painterStyle && item && item.id && item.id !== painterSourceId) {
         const nextCfg = { ...(item.cfg || {}), ...painterStyle };
-        canvasCtrl.updateModuleConfig(item.id, nextCfg);
+        item.cfg = deepClone(nextCfg);
+        canvasCtrl.updateModuleVisual(item.id, null, { cfgChanged: true });
         painterStyle = null;
         painterSourceId = null;
         root.querySelector('#btn-format-painter')?.classList.remove('active');
@@ -2383,6 +2471,32 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { spec, curTopic, curSlide, selectedSlideKeys },
       {
         onSelectSlide: selectSlide,
+        onToggleSlideHidden: (ti, si) => {
+          const s = spec.topics?.[ti]?.slides?.[si];
+          if (!s) return;
+          runDeckUndoable(s.hidden ? 'Folie einblenden' : 'Folie ausblenden', () => {
+            if (s.hidden) delete s.hidden;
+            else s.hidden = true;
+            refreshOutlinePanel();
+            refreshInspectorPanel();
+            scheduleSave();
+          });
+        },
+        onBulkToggleSlideHidden: (refs) => {
+          if (!Array.isArray(refs) || !refs.length) return;
+          const allHidden = refs.every((r) => spec.topics?.[r.ti]?.slides?.[r.si]?.hidden);
+          runDeckUndoable(allHidden ? 'Folien einblenden' : 'Folien ausblenden', () => {
+            refs.forEach((r) => {
+              const s = spec.topics?.[r.ti]?.slides?.[r.si];
+              if (!s) return;
+              if (allHidden) delete s.hidden;
+              else s.hidden = true;
+            });
+            refreshOutlinePanel();
+            refreshInspectorPanel();
+            scheduleSave();
+          });
+        },
         onToggleSlideSelect: (ti, si, mode = 'toggle') => {
           const key = `${ti}:${si}`;
           if (mode === 'shift') {
@@ -2660,6 +2774,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       cfg: o.cfg
     }));
 
+    if (leftTab === 'layers') refreshLayersPanel();
+
     renderInspector(
       inspectorEl,
       {
@@ -2684,12 +2800,23 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (patch.notes === undefined && 'notes' in patch) delete slide.notes;
           if ((patch.speaker === undefined || patch.speaker === '') && 'speaker' in patch) delete slide.speaker;
           if ((patch.speakerColor === undefined || patch.speakerColor === '') && 'speakerColor' in patch) delete slide.speakerColor;
+          if ((patch.designStyle === undefined || patch.designStyle === '' || patch.designStyle === 'auto') && 'designStyle' in patch) delete slide.designStyle;
+          if ((patch.hidden === undefined || patch.hidden === false) && 'hidden' in patch) delete slide.hidden;
+          if ((patch.status === undefined || patch.status === '') && 'status' in patch) delete slide.status;
+          if ((patch.comments === undefined || (Array.isArray(patch.comments) && patch.comments.length === 0)) && 'comments' in patch) delete slide.comments;
+          if ((patch.transition === undefined || patch.transition === '') && 'transition' in patch) delete slide.transition;
+          if ('background' in patch) {
+            if (!patch.background) delete slide.background;
+            else slide.background = patch.background;
+          }
           const sp = resolveSlideSpeaker(getTopic(curTopic), slide);
           canvasCtrl.updateSlideMeta?.({
             title: slide.title,
             centered: !!slide.centered,
+            designStyle: slide.designStyle || '',
             speaker: sp.name,
             speakerColor: sp.color,
+            background: slide.background || null,
             topics: (patch.title !== undefined || patch.menuTitle !== undefined || patch.speaker !== undefined) ? spec.topics : undefined
           });
           setDirty(true);
@@ -3573,13 +3700,63 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     refreshInspectorPanel();
   }
 
+  function refreshLayersPanel() {
+    if (!layersPanelEl || !canvasCtrl) return;
+    const objects = canvasCtrl.getObjects ? canvasCtrl.getObjects() : [];
+    const activeId = canvasCtrl.getSelectedModule?.()?.id || null;
+    renderLayersPanel(layersPanelEl, objects, activeId, {
+      onSelectLayer: (id) => {
+        canvasCtrl.selectModuleById?.(id);
+        refreshLayersPanel();
+      },
+      onReorderLayer: (id, targetIdx) => {
+        if (canvasCtrl.reorderModuleToIndex?.(id, targetIdx)) {
+          commitSlideHistory(slideHasEditor);
+          refreshOutlinePanel();
+          refreshInspectorPanel();
+          refreshLayersPanel();
+        }
+      },
+      onRenameLayer: (id, nextLabel) => {
+        const obj = (canvasCtrl.getObjects?.() || []).find((o) => o.id === id);
+        if (!obj) return;
+        const nextCfg = { ...deepClone(obj.cfg), label: nextLabel || undefined };
+        if (!nextLabel) delete nextCfg.label;
+        obj.cfg = nextCfg;
+        canvasCtrl.updateModuleVisual?.(id, null, { cfgChanged: true });
+        commitSlideHistory(slideHasEditor);
+        refreshOutlinePanel();
+        refreshInspectorPanel();
+        refreshLayersPanel();
+      },
+      onToggleHidden: (id, nextHidden) => {
+        const obj = (canvasCtrl.getObjects?.() || []).find((o) => o.id === id);
+        if (!obj) return;
+        const nextCfg = { ...deepClone(obj.cfg), hidden: Boolean(nextHidden) };
+        if (!nextHidden) delete nextCfg.hidden;
+        obj.cfg = nextCfg;
+        canvasCtrl.updateModuleVisual?.(id, null, { cfgChanged: true });
+        commitSlideHistory(slideHasEditor);
+        refreshOutlinePanel();
+        refreshInspectorPanel();
+        refreshLayersPanel();
+      },
+      onToggleLock: (id) => {
+        toggleModuleLock(id);
+        refreshLayersPanel();
+      }
+    });
+  }
+
   function switchLeftTab(nextTab) {
-    leftTab = ['outline', 'modules', 'media', 'favorites'].includes(nextTab) ? nextTab : 'outline';
+    leftTab = ['outline', 'modules', 'layers', 'media', 'favorites'].includes(nextTab) ? nextTab : 'outline';
     root.querySelectorAll('.ed-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === leftTab));
     outlineEl.style.display = leftTab === 'outline' ? '' : 'none';
     paletteEl.style.display = leftTab === 'modules' ? '' : 'none';
+    if (layersPanelEl) layersPanelEl.style.display = leftTab === 'layers' ? 'block' : 'none';
     if (mediaPanelEl) mediaPanelEl.style.display = leftTab === 'media' ? 'flex' : 'none';
     if (favoritesPanelEl) favoritesPanelEl.style.display = leftTab === 'favorites' ? 'flex' : 'none';
+    if (leftTab === 'layers') refreshLayersPanel();
     if (leftTab === 'media') refreshMediaLibrary();
     if (leftTab === 'favorites') renderFavoritesPanel();
   }
@@ -3952,7 +4129,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (dirty) {
       try { await saveDeck(); } catch (_) {}
     }
-    window.location.href = `/?s=${getGlobalSlideIndex(spec, curTopic, curSlide)}`;
+    window.location.href = `/?present=1&s=${getGlobalSlideIndex(spec, curTopic, curSlide)}`;
   });
 
   const btnExportMore = root.querySelector('#btn-export-more');
@@ -4035,9 +4212,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         showToast('Bitte zuerst ein Quell-Modul auswählen');
         return;
       }
-      const keys = ['color', 'fontSize', 'textAlign', 'fontWeight', 'fontStyle', 'textDecoration', 'anim', 'step', 'stepDimPast', 'tone', 'variant'];
+      const keys = ['color', 'fontSize', 'textAlign', 'fontWeight', 'fontStyle', 'textDecoration', 'anim', 'step', 'stepDimPast', 'tone', 'variant', 'customStyle'];
       const cap = {};
-      keys.forEach((k) => { if (sel.cfg[k] !== undefined) cap[k] = sel.cfg[k]; });
+      keys.forEach((k) => {
+        if (sel.cfg[k] !== undefined) {
+          cap[k] = k === 'customStyle' && typeof sel.cfg[k] === 'object' ? structuredClone(sel.cfg[k]) : sel.cfg[k];
+        }
+      });
       painterStyle = cap;
       painterSourceId = sel.id;
       btnFormatPainter.classList.add('active');
@@ -5552,33 +5733,45 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         run: () => applyThemePresetById(th.id)
       });
     });
-    Object.entries(THEME_DESIGN_STYLES).forEach(([key, meta]) => {
+    THEME_DESIGN_STYLES.forEach((meta) => {
       actions.push({
-        id: 'design-style:' + key,
+        id: 'design-style:' + meta.id,
         category: 'Design-Stil',
-        title: `Design-Stil: ${meta.label || key}`,
-        keywords: `design style stil architektur ${key} ${meta.label || ''} ${meta.description || ''}`,
+        title: `Design-Stil: ${meta.name || meta.id}`,
+        keywords: `design style stil architektur ${meta.id} ${meta.name || ''} ${meta.description || ''}`,
         run: () => {
-          runDeckUndoable(`Design-Stil: ${meta.label || key}`, () => {
+          runDeckUndoable(`Design-Stil: ${meta.name || meta.id}`, () => {
             if (!spec.theme || typeof spec.theme !== 'object') spec.theme = {};
-            spec.theme.designStyle = key;
+            spec.theme.designStyle = meta.id;
             canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+            canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+            syncDeckThemeUi();
           });
+          setDirty(true);
+          refreshOutlinePanel();
+          refreshInspectorPanel();
+          previewCtrl.refresh();
         }
       });
     });
-    Object.entries(THEME_HEADER_STYLES).forEach(([key, meta]) => {
+    THEME_HEADER_STYLES.forEach((meta) => {
       actions.push({
-        id: 'header-style:' + key,
+        id: 'header-style:' + meta.id,
         category: 'Header-Stil',
-        title: `Folien-Header: ${meta.label || key}`,
-        keywords: `header stil ueberschrift ${key} ${meta.label || ''}`,
+        title: `Folien-Header: ${meta.name || meta.id}`,
+        keywords: `header stil ueberschrift ${meta.id} ${meta.name || ''}`,
         run: () => {
-          runDeckUndoable(`Header-Stil: ${meta.label || key}`, () => {
+          runDeckUndoable(`Header-Stil: ${meta.name || meta.id}`, () => {
             if (!spec.theme || typeof spec.theme !== 'object') spec.theme = {};
-            spec.theme.headerStyle = key;
+            spec.theme.headerStyle = meta.id;
             canvasCtrl.updateThemeColors(resolveCanvasColors(spec.theme));
+            canvasCtrl.updateSlideMeta?.({ theme: spec.theme });
+            syncDeckThemeUi();
           });
+          setDirty(true);
+          refreshOutlinePanel();
+          refreshInspectorPanel();
+          previewCtrl.refresh();
         }
       });
     });
@@ -6924,6 +7117,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       { id: 'pdf-notes', label: 'PDF Handout (Folien + Notizen, A4)' },
       { id: 'pdf-grid4', label: 'PDF Handout (4er-Übersicht, A4)' },
       { id: 'pptx', label: 'PowerPoint (.pptx)' },
+      { id: 'pptx-editable', label: 'PowerPoint (.pptx, editierbar)' },
       { id: 'png', label: 'PNG (Einzelbild oder ZIP bei mehreren Folien)' },
       { id: 'json', label: 'Deck-Spec JSON (.json)' }
     ];
@@ -7173,7 +7367,17 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       await exportFormat(chosenFmt, { filteredSpec, slideIndices, inlineAssets, inlineVideos });
     });
 
-    body.append(topBar, treeEl, fmtRow, inlineAssetsRow, inlineVideosRow, summaryEl, btnRow);
+    const includeHiddenRow = document.createElement('label');
+    includeHiddenRow.id = 'export-sel-include-hidden-row';
+    includeHiddenRow.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;padding:6px 10px;background:#0f172a;border:1px solid #1e293b;border-radius:7px;cursor:pointer;';
+    const includeHiddenCb = document.createElement('input');
+    includeHiddenCb.type = 'checkbox';
+    includeHiddenCb.id = 'export-sel-include-hidden';
+    const includeHiddenText = document.createElement('span');
+    includeHiddenText.textContent = 'Ausgeblendete Folien einschließen';
+    includeHiddenRow.append(includeHiddenCb, includeHiddenText);
+
+    body.append(topBar, treeEl, fmtRow, inlineAssetsRow, inlineVideosRow, includeHiddenRow, summaryEl, btnRow);
     modal.append(head, body);
     modal.addEventListener('click', (e) => e.stopPropagation());
 

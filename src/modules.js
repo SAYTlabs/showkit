@@ -15,6 +15,7 @@ import { el, nf, chip, S } from './dom.js';
 import { validateMathExpr, formatAxisTick } from './math-expr.js';
 import { resolveChartEffectiveConfig } from './chart-data.js';
 import { qrSvgString } from './qr.js';
+import { ICON_CATALOG, renderIconSvg } from './icons.js';
 
 /** @type {Map<string, {category: string, schema: Object, render: Function, inspector?: Function}>} */
 const MODULES = new Map();
@@ -49,6 +50,145 @@ export function moduleCategory(kind) {
   return d ? d.category : '';
 }
 
+const MULTI_ITEM_CUSTOM_KINDS = new Set([
+  'kpiCards', 'grid2', 'pillars', 'compare', 'timeline', 'agenda', 'matrix', 'pricing', 'tags'
+]);
+
+function setNodeAttr(node, dataKey, attrName, val) {
+  if (node.dataset) node.dataset[dataKey] = val;
+  else if (typeof node.setAttribute === 'function') node.setAttribute(attrName, val);
+}
+
+function setNodeCssVar(node, name, val) {
+  if (!node || !node.style) return;
+  if (typeof node.style.setProperty === 'function') node.style.setProperty(name, val);
+  else node.style[name] = val;
+}
+
+export function applyModuleCustomStyle(node, mod) {
+  if (!node || !mod || !mod.customStyle || typeof mod.customStyle !== 'object') return node;
+  const cs = mod.customStyle;
+  const target = (cs.target === 'container' || cs.target === 'items')
+    ? cs.target
+    : (MULTI_ITEM_CUSTOM_KINDS.has(mod.type) ? 'items' : 'container');
+  setNodeAttr(node, 'customStyle', 'data-custom-style', '1');
+  setNodeAttr(node, 'csTarget', 'data-cs-target', target);
+
+  if (typeof cs.accentColor === 'string' && cs.accentColor.trim()) {
+    const ac = cs.accentColor.trim();
+    setNodeCssVar(node, '--mod-accent', ac);
+    setNodeCssVar(node, '--blue', ac);
+  }
+
+  if (typeof cs.bg === 'string' && cs.bg.trim()) {
+    const bg = cs.bg.trim();
+    const op = typeof cs.bgOpacity === 'number' && isFinite(cs.bgOpacity)
+      ? Math.max(0, Math.min(100, Math.round(cs.bgOpacity)))
+      : 100;
+    let resolved = bg;
+    if (bg === 'transparent') {
+      resolved = 'transparent';
+    } else if (bg === 'panel') {
+      resolved = op < 100 ? `color-mix(in srgb, var(--panel) ${op}%, transparent)` : 'var(--panel)';
+    } else if (bg === 'panel2') {
+      resolved = op < 100 ? `color-mix(in srgb, var(--panel2) ${op}%, transparent)` : 'var(--panel2)';
+    } else if (bg === 'accent-tint') {
+      const pctMix = Math.max(4, Math.round((op / 100) * 18));
+      resolved = `color-mix(in srgb, var(--mod-accent, var(--blue)) ${pctMix}%, var(--panel))`;
+    } else if (bg === 'glass') {
+      resolved = `color-mix(in srgb, var(--panel) ${Math.min(op, 65)}%, transparent)`;
+    } else if (bg === 'gradient') {
+      const pctMix = Math.max(6, Math.round((op / 100) * 24));
+      resolved = `linear-gradient(135deg, color-mix(in srgb, var(--mod-accent, var(--blue)) ${pctMix}%, var(--panel)), var(--panel))`;
+    } else if (op < 100) {
+      resolved = `color-mix(in srgb, ${bg} ${op}%, transparent)`;
+    }
+    setNodeCssVar(node, '--mod-bg', resolved);
+    setNodeAttr(node, 'csBg', 'data-cs-bg', '1');
+  }
+
+  const hasBorderCfg = (typeof cs.borderStyle === 'string' && cs.borderStyle)
+    || (typeof cs.borderWidth === 'number' && isFinite(cs.borderWidth))
+    || (typeof cs.borderColor === 'string' && cs.borderColor.trim());
+  if (cs.borderStyle === 'none' || cs.borderWidth === 0) {
+    setNodeAttr(node, 'csBorder', 'data-cs-border', 'none');
+  } else if (hasBorderCfg) {
+    setNodeAttr(node, 'csBorder', 'data-cs-border', '1');
+    setNodeCssVar(node, '--mod-border-style', cs.borderStyle || 'solid');
+    const bw = typeof cs.borderWidth === 'number' && isFinite(cs.borderWidth)
+      ? Math.max(1, Math.min(6, Math.round(cs.borderWidth)))
+      : 1;
+    setNodeCssVar(node, '--mod-border-w', `${bw}px`);
+    const bcRaw = typeof cs.borderColor === 'string' ? cs.borderColor.trim() : '';
+    const bc = bcRaw === 'accent' ? 'var(--mod-accent, var(--blue))' : (bcRaw || 'var(--line)');
+    setNodeCssVar(node, '--mod-border-color', bc);
+  }
+
+  if (cs.accentEdge === 'left' || cs.accentEdge === 'top' || cs.accentEdge === 'bottom' || cs.accentEdge === 'right') {
+    setNodeAttr(node, 'csAccentEdge', 'data-cs-accent-edge', cs.accentEdge);
+    const aw = typeof cs.accentWidth === 'number' && isFinite(cs.accentWidth)
+      ? Math.max(2, Math.min(8, Math.round(cs.accentWidth)))
+      : 4;
+    setNodeCssVar(node, '--mod-accent-w', `${aw}px`);
+  }
+
+  if (typeof cs.radius === 'number' && isFinite(cs.radius) && cs.radius >= 0) {
+    setNodeCssVar(node, '--mod-radius', `${Math.max(0, Math.min(32, Math.round(cs.radius)))}px`);
+    setNodeAttr(node, 'csRadius', 'data-cs-radius', '1');
+  }
+
+  if (typeof cs.padding === 'number' && isFinite(cs.padding) && cs.padding >= 0) {
+    setNodeCssVar(node, '--mod-pad', `${Math.max(0, Math.min(40, Math.round(cs.padding)))}px`);
+    setNodeAttr(node, 'csPad', 'data-cs-pad', '1');
+  }
+
+  if (typeof cs.shadow === 'string' && cs.shadow) {
+    const shadowMap = {
+      none: 'none',
+      soft: '0 4px 14px rgba(0, 0, 0, 0.14)',
+      medium: '0 10px 28px rgba(0, 0, 0, 0.26)',
+      strong: '0 18px 44px rgba(0, 0, 0, 0.42)',
+      glow: '0 0 0 1px color-mix(in srgb, var(--mod-accent, var(--blue)) 45%, transparent), 0 8px 28px color-mix(in srgb, var(--mod-accent, var(--blue)) 32%, transparent)'
+    };
+    if (shadowMap[cs.shadow]) {
+      setNodeCssVar(node, '--mod-shadow', shadowMap[cs.shadow]);
+      setNodeAttr(node, 'csShadow', 'data-cs-shadow', '1');
+    }
+  }
+
+  if (typeof cs.blur === 'number' && isFinite(cs.blur) && cs.blur > 0) {
+    setNodeCssVar(node, '--mod-blur', `${Math.max(0, Math.min(24, Math.round(cs.blur)))}px`);
+    setNodeAttr(node, 'csBlur', 'data-cs-blur', '1');
+  }
+
+  if (typeof cs.textColor === 'string' && cs.textColor.trim()) {
+    setNodeCssVar(node, '--mod-text', cs.textColor.trim());
+    setNodeAttr(node, 'csText', 'data-cs-text', '1');
+  }
+
+  if (cs.fontFamily === 'sans' || cs.fontFamily === 'serif' || cs.fontFamily === 'mono' || cs.fontFamily === 'display') {
+    setNodeAttr(node, 'csFont', 'data-cs-font', cs.fontFamily);
+  }
+
+  if (typeof cs.fontScale === 'number' && isFinite(cs.fontScale) && cs.fontScale !== 100) {
+    setNodeCssVar(node, '--mod-font-scale', `${Math.max(75, Math.min(150, Math.round(cs.fontScale)))}%`);
+    setNodeAttr(node, 'csScale', 'data-cs-scale', '1');
+  }
+
+  if (typeof cs.opacity === 'number' && isFinite(cs.opacity) && cs.opacity < 100) {
+    const op = (Math.max(15, Math.min(100, cs.opacity)) / 100).toFixed(2);
+    setNodeCssVar(node, '--mod-opacity', op);
+    setNodeAttr(node, 'csOpacity', 'data-cs-opacity', '1');
+  }
+
+  if (typeof cs.rotate === 'number' && isFinite(cs.rotate) && cs.rotate !== 0) {
+    setNodeCssVar(node, '--mod-rotate', `${Math.max(-45, Math.min(45, Math.round(cs.rotate)))}deg`);
+    setNodeAttr(node, 'csRotate', 'data-cs-rotate', '1');
+  }
+
+  return node;
+}
+
 /**
  * Rendert ein Modul-Spec ({type, ...}) zu einem HTMLElement.
  * @param {{type: string}} mod
@@ -65,12 +205,25 @@ export function renderModule(mod, ctx = null) {
       if (mod.variant && mod.variant !== 'auto') {
         elx.dataset.modVariant = mod.variant;
       }
+      if (typeof mod.morphId === 'string' && mod.morphId.trim()) {
+        elx.dataset.morphId = mod.morphId.trim();
+      }
+      if (mod.hidden === true) {
+        elx.dataset.modHidden = '1';
+      }
     } else if (typeof elx.setAttribute === 'function') {
       elx.setAttribute('data-mod-type', mod.type);
       if (mod.variant && mod.variant !== 'auto') {
         elx.setAttribute('data-mod-variant', mod.variant);
       }
+      if (typeof mod.morphId === 'string' && mod.morphId.trim()) {
+        elx.setAttribute('data-morph-id', mod.morphId.trim());
+      }
+      if (mod.hidden === true) {
+        elx.setAttribute('data-mod-hidden', '1');
+      }
     }
+    applyModuleCustomStyle(elx, mod);
     elx._edSpec = mod;
   }
   return elx;
@@ -263,7 +416,10 @@ registerModule('kpiCards', {
       } else {
         extra = '';
       }
-      return [it.label || '', val, extra];
+      const labelHtml = (it.icon && ICON_CATALOG[it.icon])
+        ? '<span class="sk-inline-icon">' + renderIconSvg(it.icon, { size: 18 }) + '</span>' + String(it.label || '')
+        : (it.label || '');
+      return [labelHtml, val, extra];
     });
     return applyTextStyle(cardsRow(rows, { columns: spec.columns }), spec);
   },
@@ -1079,7 +1235,16 @@ registerModule('image', {
   schema: { src: 'string', alt: 'string', caption: 'string', badge: 'string', badgeColor: 'color', fit: 'string' },
   render(spec) {
     const wrap = el('figure', 'mod-image');
+    const frame = typeof spec.frame === 'string' && spec.frame !== 'none' ? spec.frame.trim() : '';
+    if (frame) wrap.classList.add('mod-image-frame-' + frame);
     wrap.style.cssText = 'margin:0;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:110px;border-radius:' + (spec.rounded === false ? '0' : '10px') + ';overflow:hidden;background:rgba(15,23,42,0.55);border:1px solid var(--line, #22304d);box-sizing:border-box;';
+    if (frame === 'browser') {
+      const chrome = el('div', 'mod-image-chrome');
+      chrome.innerHTML = '<span></span><span></span><span></span>';
+      wrap.appendChild(chrome);
+    } else if (frame === 'phone') {
+      wrap.appendChild(el('div', 'mod-image-notch'));
+    }
     const mediaBox = el('div', 'mod-image-media');
     mediaBox.style.cssText = 'position:relative;flex:1;min-height:80px;display:flex;align-items:center;justify-content:center;overflow:hidden;';
 
@@ -1089,6 +1254,25 @@ registerModule('image', {
       img.src = src;
       img.alt = spec.alt || spec.caption || 'Bild';
       img.style.cssText = 'width:100%;height:100%;display:block;object-fit:' + (spec.fit === 'cover' ? 'cover' : 'contain') + ';';
+      const objPos = spec.objectPosition || (spec.focusX != null || spec.focusY != null ? `${spec.focusX ?? 50}% ${spec.focusY ?? 50}%` : '');
+      if (typeof objPos === 'string' && objPos.trim()) {
+        img.style.objectPosition = objPos.trim();
+      }
+      const zoom = Number(spec.zoom);
+      if (Number.isFinite(zoom) && zoom > 1) {
+        const z = Math.min(2.5, Math.max(1, zoom));
+        img.style.transform = 'scale(' + z + ')';
+      }
+      if ((spec.filter || spec.filters) && typeof (spec.filter || spec.filters) === 'object') {
+        const f = spec.filter || spec.filters;
+        const parts = [];
+        if (f.brightness != null && isFinite(Number(f.brightness))) parts.push('brightness(' + Number(f.brightness) + ')');
+        if (f.contrast != null && isFinite(Number(f.contrast))) parts.push('contrast(' + Number(f.contrast) + ')');
+        if (f.saturate != null && isFinite(Number(f.saturate))) parts.push('saturate(' + Number(f.saturate) + ')');
+        if (f.grayscale != null && isFinite(Number(f.grayscale))) parts.push('grayscale(' + Number(f.grayscale) + ')');
+        if (f.blur != null && isFinite(Number(f.blur))) parts.push('blur(' + Number(f.blur) + 'px)');
+        if (parts.length) img.style.filter = parts.join(' ');
+      }
       mediaBox.appendChild(img);
     } else {
       const placeholder = el('div', 'mod-image-placeholder');
@@ -1108,6 +1292,9 @@ registerModule('image', {
     }
 
     wrap.appendChild(mediaBox);
+    if (frame === 'laptop') {
+      wrap.appendChild(el('div', 'mod-image-base'));
+    }
 
     if (spec.caption && String(spec.caption).trim()) {
       const cap = el('figcaption', 'mod-image-caption', String(spec.caption).trim());
@@ -1473,7 +1660,14 @@ registerModule('timeline', {
         body.appendChild(d);
       }
       const t = el('div', 'mod-tl-head');
-      t.textContent = String(item.title || ('Schritt ' + (idx + 1)));
+      if (item.icon && ICON_CATALOG[item.icon]) {
+        const icSpan = el('span', 'sk-inline-icon');
+        icSpan.innerHTML = renderIconSvg(item.icon, { size: 18 });
+        t.appendChild(icSpan);
+      }
+      const tSpan = el('span');
+      tSpan.textContent = String(item.title || ('Schritt ' + (idx + 1)));
+      t.appendChild(tSpan);
       body.appendChild(t);
       if (item.desc) {
         const desc = el('div', 'mod-tl-desc');
@@ -1636,7 +1830,11 @@ registerModule('callout', {
     const wrap = el('div', `mod-callout mod-callout-${variant}`);
 
     const ic = el('div', 'mod-callout-icon');
-    ic.textContent = icons[variant];
+    if (spec.icon && ICON_CATALOG[spec.icon]) {
+      ic.innerHTML = '<span class="sk-inline-icon">' + renderIconSvg(spec.icon, { size: 18 }) + '</span>';
+    } else {
+      ic.textContent = icons[variant];
+    }
     wrap.appendChild(ic);
 
     const body = el('div', 'mod-callout-body');
@@ -2331,7 +2529,14 @@ registerModule('pillars', {
       card.appendChild(head);
 
       const titleEl = el('div', 'mod-pillar-title');
-      titleEl.textContent = String(it.title || `Ma\u00dfnahme ${idx + 1}`);
+      if (it.icon && ICON_CATALOG[it.icon]) {
+        const icSpan = el('span', 'sk-inline-icon');
+        icSpan.innerHTML = renderIconSvg(it.icon, { size: 18 });
+        titleEl.appendChild(icSpan);
+      }
+      const titleTxt = el('span');
+      titleTxt.textContent = String(it.title || `Ma\u00dfnahme ${idx + 1}`);
+      titleEl.appendChild(titleTxt);
       card.appendChild(titleEl);
 
       if (it.summary) {
@@ -2773,5 +2978,319 @@ registerModule('matrix', {
     return Array.isArray(spec.quadrants) && spec.quadrants.length >= 2
       ? []
       : [path + ': matrix erfordert mindestens 2 Eintraege in "quadrants"'];
+  }
+});
+
+/* ── 32. Icon ── */
+registerModule('icon', {
+  category: 'Layout',
+  schema: {
+    name: 'string',
+    size: 'number',
+    color: 'color',
+    bg: 'color',
+    shape: 'select:none,circle,rounded,square',
+    strokeWidth: 'number',
+    label: 'string',
+    sub: 'string'
+  },
+  render(spec) {
+    const wrap = el('div', 'mod-icon');
+    const name = typeof spec.name === 'string' && ICON_CATALOG[spec.name] ? spec.name : 'rocket';
+    const size = Number(spec.size) > 0 ? Math.min(240, Math.max(12, Number(spec.size))) : 48;
+    const sw = Number(spec.strokeWidth) > 0 ? Number(spec.strokeWidth) : 1.8;
+    const shape = ['none', 'circle', 'rounded', 'square'].includes(spec.shape) ? spec.shape : 'none';
+    const color = spec.color ? String(spec.color) : 'var(--blue, #38bdf8)';
+
+    const badge = el('div', 'mod-icon-badge mod-icon-shape-' + shape);
+    if (spec.bg) badge.style.background = String(spec.bg);
+    badge.style.color = color;
+    if (shape !== 'none') {
+      const pad = Math.round(size * 0.35);
+      badge.style.padding = pad + 'px';
+    }
+    badge.innerHTML = renderIconSvg(name, { size, strokeWidth: sw, color: 'currentColor' });
+    wrap.appendChild(badge);
+
+    if (spec.label && String(spec.label).trim()) {
+      const lbl = el('div', 'mod-icon-label');
+      lbl.textContent = String(spec.label).trim();
+      wrap.appendChild(lbl);
+    }
+    if (spec.sub && String(spec.sub).trim()) {
+      const sub = el('div', 'mod-icon-sub');
+      sub.textContent = String(spec.sub).trim();
+      wrap.appendChild(sub);
+    }
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'icon') {
+    if (spec.name != null && typeof spec.name !== 'string') {
+      return [path + ': icon.name muss ein String sein'];
+    }
+    return [];
+  }
+});
+
+/* ── 33. Shape ── */
+let _shapeUid = 0;
+registerModule('shape', {
+  category: 'Layout',
+  schema: {
+    kind: 'select:rect,circle,pill,diamond,line,arrow,arrow-curved,bracket,callout-bubble',
+    fill: 'color',
+    stroke: 'color',
+    strokeWidth: 'number',
+    strokeStyle: 'select:solid,dashed,dotted',
+    arrowHead: 'select:end,both,none',
+    label: 'string',
+    labelColor: 'color',
+    angle: 'number'
+  },
+  render(spec) {
+    const wrap = el('div', 'mod-shape');
+    const kind = typeof spec.kind === 'string' ? spec.kind : 'rect';
+    const fill = spec.fill ? String(spec.fill) : 'rgba(56, 189, 248, 0.14)';
+    const stroke = spec.stroke ? String(spec.stroke) : 'var(--blue, #38bdf8)';
+    const sw = Number(spec.strokeWidth) >= 0 ? Number(spec.strokeWidth) : 2;
+    const dash = spec.strokeStyle === 'dashed' ? '8 6' : (spec.strokeStyle === 'dotted' ? '2 5' : '');
+    const dashAttr = dash ? ` stroke-dasharray="${dash}"` : '';
+    const arrowHead = spec.arrowHead === 'both' || spec.arrowHead === 'none' ? spec.arrowHead : 'end';
+    const angle = Number(spec.angle) || 0;
+    if (angle !== 0) {
+      wrap.style.transform = `rotate(${angle}deg)`;
+    }
+
+    const uid = 'sk-sh-' + (++_shapeUid);
+    const defs = (kind === 'arrow' || kind === 'arrow-curved')
+      ? `<defs><marker id="${uid}-end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="${stroke}"/></marker></defs>`
+      : '';
+
+    let geom = '';
+    const mEnd = arrowHead === 'end' || arrowHead === 'both' ? ` marker-end="url(#${uid}-end)"` : '';
+    const mStart = arrowHead === 'both' ? ` marker-start="url(#${uid}-end)"` : '';
+
+    if (kind === 'circle') {
+      geom = `<ellipse cx="100" cy="50" rx="94" ry="44" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dashAttr}/>`;
+    } else if (kind === 'pill') {
+      geom = `<rect x="4" y="4" width="192" height="92" rx="46" ry="46" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dashAttr}/>`;
+    } else if (kind === 'diamond') {
+      geom = `<polygon points="100,4 196,50 100,96 4,50" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"${dashAttr}/>`;
+    } else if (kind === 'line') {
+      geom = `<line x1="6" y1="50" x2="194" y2="50" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${dashAttr}/>`;
+    } else if (kind === 'arrow') {
+      geom = `<line x1="8" y1="50" x2="188" y2="50" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${dashAttr}${mStart}${mEnd}/>`;
+    } else if (kind === 'arrow-curved') {
+      geom = `<path d="M 10 78 Q 100 10 188 78" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${dashAttr}${mStart}${mEnd}/>`;
+    } else if (kind === 'bracket') {
+      geom = `<path d="M 28 6 H 12 V 94 H 28 M 172 6 H 188 V 94 H 172" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/>`;
+    } else if (kind === 'callout-bubble') {
+      geom = `<path d="M 14 6 H 186 A 10 10 0 0 1 196 16 V 68 A 10 10 0 0 1 186 78 H 58 L 32 95 L 38 78 H 14 A 10 10 0 0 1 4 68 V 16 A 10 10 0 0 1 14 6 Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"${dashAttr}/>`;
+    } else {
+      geom = `<rect x="4" y="4" width="192" height="92" rx="8" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dashAttr}/>`;
+    }
+
+    wrap.innerHTML = `<svg viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">${defs}${geom}</svg>`;
+
+    if (spec.label && String(spec.label).trim()) {
+      const lbl = el('div', 'mod-shape-label');
+      lbl.textContent = String(spec.label).trim();
+      if (spec.labelColor) lbl.style.color = String(spec.labelColor);
+      wrap.appendChild(lbl);
+    }
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'shape') {
+    const valid = ['rect', 'circle', 'pill', 'diamond', 'line', 'arrow', 'arrow-curved', 'bracket', 'callout-bubble'];
+    if (spec.kind != null && !valid.includes(spec.kind)) {
+      return [path + ': shape.kind ungueltig'];
+    }
+    return [];
+  }
+});
+
+// ---- 34. Tabs ----
+registerModule('tabs', {
+  label: 'Tabs',
+  defaultSpec: () => ({
+    type: 'tabs',
+    style: 'pills',
+    defaultTab: 0,
+    printAll: false,
+    tabs: [
+      { label: 'Tab 1', modules: [{ type: 'text', text: 'Inhalt von Tab 1' }] },
+      { label: 'Tab 2', modules: [{ type: 'text', text: 'Inhalt von Tab 2' }] }
+    ]
+  }),
+  render(spec, ctx) {
+    const style = ['pills', 'underline', 'segmented'].includes(spec.style) ? spec.style : 'pills';
+    const wrap = el('div', `mod-tabs mod-tabs--${style}`);
+    if (spec.printAll && wrap.dataset) wrap.dataset.printAll = '1';
+
+    const tabs = Array.isArray(spec.tabs) ? spec.tabs : [];
+    const defaultIdx = Math.max(0, Math.min(tabs.length - 1, Number(spec.defaultTab) || 0));
+
+    const nav = el('div', 'mod-tabs-nav');
+    nav.setAttribute('role', 'tablist');
+
+    const panelsWrap = el('div', 'mod-tabs-panels');
+    const btns = [];
+    const panels = [];
+
+    const activate = (idx) => {
+      btns.forEach((b, i) => {
+        const isAct = i === idx;
+        b.classList.toggle('active', isAct);
+        b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
+      panels.forEach((p, i) => {
+        p.classList.toggle('active', i === idx);
+      });
+    };
+
+    tabs.forEach((tab, idx) => {
+      const btn = el('button', 'mod-tabs-btn' + (idx === defaultIdx ? ' active' : ''));
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', idx === defaultIdx ? 'true' : 'false');
+      if (tab && tab.icon) {
+        const ic = el('span', 'mod-tabs-icon');
+        ic.textContent = String(tab.icon);
+        btn.appendChild(ic);
+      }
+      const lbl = el('span', 'mod-tabs-label');
+      lbl.textContent = String((tab && tab.label) || `Tab ${idx + 1}`);
+      btn.appendChild(lbl);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        activate(idx);
+      });
+      nav.appendChild(btn);
+      btns.push(btn);
+
+      const panel = el('div', 'mod-tabs-panel' + (idx === defaultIdx ? ' active' : ''));
+      panel.setAttribute('role', 'tabpanel');
+      const mods = Array.isArray(tab && tab.modules) ? tab.modules : [];
+      renderModules(mods, panel, ctx);
+      panelsWrap.appendChild(panel);
+      panels.push(panel);
+    });
+
+    wrap.appendChild(nav);
+    wrap.appendChild(panelsWrap);
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'tabs') {
+    if (!Array.isArray(spec.tabs) || spec.tabs.length === 0) {
+      return [path + ': tabs erfordert ein nicht-leeres Array "tabs"'];
+    }
+    return [];
+  }
+});
+
+// ---- 35. Live Poll ----
+registerModule('poll', {
+  label: 'Live-Umfrage',
+  defaultSpec: () => ({
+    type: 'poll',
+    pollId: 'poll-' + Math.random().toString(36).slice(2, 7),
+    question: 'Wie bewerten Sie diesen Vorschlag?',
+    options: ['Sehr gut', 'Gut', 'Neutral'],
+    multi: false,
+    showQr: true,
+    results: [0, 0, 0]
+  }),
+  render(spec) {
+    const pollId = String(spec.pollId || 'poll-default');
+    const options = Array.isArray(spec.options) ? spec.options : [];
+    const wrap = el('div', 'mod-poll');
+    if (wrap.dataset) wrap.dataset.pollId = pollId;
+
+    const main = el('div', 'mod-poll-main');
+    const qEl = el('div', 'mod-poll-question');
+    qEl.textContent = String(spec.question || '');
+    main.appendChild(qEl);
+
+    const listEl = el('div', 'mod-poll-options');
+    const barEls = [];
+    const countEls = [];
+    const pctEls = [];
+
+    options.forEach((opt) => {
+      const row = el('div', 'mod-poll-option');
+      const head = el('div', 'mod-poll-option-head');
+      const lbl = el('span', 'mod-poll-option-label');
+      lbl.textContent = String(opt);
+      const stats = el('span', 'mod-poll-option-stats');
+      const cnt = el('span', 'mod-poll-count');
+      const pct = el('span', 'mod-poll-pct');
+      stats.appendChild(cnt);
+      stats.appendChild(pct);
+      head.appendChild(lbl);
+      head.appendChild(stats);
+
+      const track = el('div', 'mod-poll-track');
+      const bar = el('div', 'mod-poll-bar');
+      track.appendChild(bar);
+
+      row.appendChild(head);
+      row.appendChild(track);
+      listEl.appendChild(row);
+
+      barEls.push(bar);
+      countEls.push(cnt);
+      pctEls.push(pct);
+    });
+
+    const totalEl = el('div', 'mod-poll-total');
+    main.appendChild(listEl);
+    main.appendChild(totalEl);
+    wrap.appendChild(main);
+
+    const applyCounts = (counts) => {
+      const arr = options.map((_, i) => Math.max(0, Number(counts && counts[i]) || 0));
+      const total = arr.reduce((a, b) => a + b, 0);
+      arr.forEach((c, i) => {
+        const p = total > 0 ? Math.round((c / total) * 100) : 0;
+        if (barEls[i]) barEls[i].style.width = p + '%';
+        if (countEls[i]) countEls[i].textContent = String(c);
+        if (pctEls[i]) pctEls[i].textContent = ` (${p}%)`;
+      });
+      totalEl.textContent = `${total} ${total === 1 ? 'Stimme' : 'Stimmen'}`;
+    };
+
+    applyCounts(Array.isArray(spec.results) ? spec.results : []);
+
+    if (spec.showQr) {
+      const origin = (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null')
+        ? window.location.origin
+        : '';
+      const url = `${origin}/audience?poll=${encodeURIComponent(pollId)}`;
+      const qrWrap = el('div', 'mod-poll-qr');
+      const qrBox = el('div', 'mod-poll-qr-box', qrSvgString(url, { size: 120, fg: '#0f172a', bg: '#ffffff', margin: 2 }));
+      const qrLbl = el('div', 'mod-poll-qr-label');
+      qrLbl.textContent = 'Live abstimmen';
+      qrWrap.appendChild(qrBox);
+      qrWrap.appendChild(qrLbl);
+      wrap.appendChild(qrWrap);
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('showkit:poll-update', (ev) => {
+        const d = ev && ev.detail;
+        if (d && String(d.pollId) === pollId && Array.isArray(d.counts)) {
+          applyCounts(d.counts);
+        }
+      });
+    }
+
+    return applyTextStyle(wrap, spec);
+  },
+  validate(spec, path = 'poll') {
+    const errs = [];
+    if (!spec.pollId || !String(spec.pollId).trim()) errs.push(path + ': poll erfordert "pollId"');
+    if (!spec.question || !String(spec.question).trim()) errs.push(path + ': poll erfordert "question"');
+    if (!Array.isArray(spec.options) || spec.options.length < 2) errs.push(path + ': poll erfordert mindestens 2 Optionen');
+    return errs;
   }
 });

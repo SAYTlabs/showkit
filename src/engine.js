@@ -130,6 +130,74 @@ export function createShow(o = {}) {
   let fsRequestInFlight = false;
   let fsCancelledWhilePending = false;
   let presModeOpen = false;
+  let rehearseActive = false;
+  let rehearseSlideStartMs = 0;
+  const rehearseTimings = new Map();
+
+  function recordRehearseSlide(oldSl) {
+    if (!rehearseActive || !oldSl || !rehearseSlideStartMs) return;
+    const elapsedSec = Math.max(0, Math.round((Date.now() - rehearseSlideStartMs) / 1000));
+    const prev = rehearseTimings.get(oldSl.idx) || 0;
+    rehearseTimings.set(oldSl.idx, prev + elapsedSec);
+    rehearseSlideStartMs = Date.now();
+  }
+
+  function renderRehearseSummary() {
+    const sumEl = chrome && chrome.pmRehearseSummary;
+    if (!sumEl) return;
+    const entries = [];
+    let totalSec = 0;
+    const flat = getFlatSlides();
+    rehearseTimings.forEach((sec, gi) => {
+      totalSec += sec;
+      const found = flat.find((x) => x.sl && x.sl.idx === gi);
+      entries.push({ gi, sec, title: found && found.sl ? found.sl.title : ('Folie #' + gi) });
+    });
+    entries.sort((a, b) => b.sec - a.sec);
+    const top3 = entries.slice(0, 3);
+    const targetMin = Number(opts.master && opts.master.targetDurationMin) || 0;
+    const targetStr = targetMin > 0 ? (' / Ziel: ' + formatPresTimer(targetMin * 60)) : '';
+    sumEl.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'pm-reh-head';
+    head.textContent = 'Probe beendet: ' + formatPresTimer(totalSec) + targetStr;
+    sumEl.appendChild(head);
+    if (top3.length) {
+      const list = document.createElement('ol');
+      list.className = 'pm-reh-list';
+      top3.forEach((item) => {
+        const li = document.createElement('li');
+        li.textContent = '#' + item.gi + ' ' + item.title + ' (' + formatPresTimer(item.sec) + ')';
+        list.appendChild(li);
+      });
+      sumEl.appendChild(list);
+    }
+    if (sumEl.classList) sumEl.classList.add('open');
+  }
+
+  function toggleRehearsal() {
+    rehearseActive = !rehearseActive;
+    const btn = chrome && chrome.pmRehearseBtn;
+    const sumEl = chrome && chrome.pmRehearseSummary;
+    if (btn && btn.classList) btn.classList.toggle('on', rehearseActive);
+    if (rehearseActive) {
+      rehearseTimings.clear();
+      rehearseSlideStartMs = Date.now();
+      if (sumEl && sumEl.classList) sumEl.classList.remove('open');
+    } else {
+      const curSl = ready && TOPICS[curT] ? TOPICS[curT].slides[curR] : null;
+      if (curSl) recordRehearseSlide(curSl);
+      rehearseSlideStartMs = 0;
+      renderRehearseSummary();
+    }
+    return rehearseActive;
+  }
+
+  function getRehearsalTimings() {
+    const out = {};
+    rehearseTimings.forEach((sec, gi) => { out[gi] = sec; });
+    return out;
+  }
   let presSeconds = 0;
   let presTimerRunning = false;
   let presTimerId = null;
@@ -228,6 +296,9 @@ export function createShow(o = {}) {
           transition: typeof so.transition === 'string' && so.transition ? so.transition : '',
           speaker: typeof so.speaker === 'string' ? so.speaker.trim() : '',
           speakerColor: typeof so.speakerColor === 'string' ? so.speakerColor.trim() : '',
+          background: so.background || null,
+          hidden: Boolean(so.hidden),
+          rehearsedSec: so.rehearsedSec,
           onCleanup: typeof so.onCleanup === 'function' ? so.onCleanup : null,
           _cleanup: null,
           built: false, sec: null, fit: null, body: null,
@@ -325,8 +396,45 @@ export function createShow(o = {}) {
   }
 
   /** Baut eine Folie synchron (falls noetig) und passt sie einmal ein. */
+  function applySlideBackground(sec, bg) {
+    if (!sec || !bg || typeof bg !== 'object') return;
+    if ((bg.themeMode === 'dark' || bg.themeMode === 'light') && sec.dataset) {
+      sec.dataset.slideTheme = bg.themeMode;
+    }
+    if (bg.color || bg.gradient || bg.image) {
+      const layer = document.createElement('div');
+      layer.classList.add('slide-bg-layer');
+      if (layer.style) layer.style.background = bg.gradient || bg.color || '';
+      if (bg.image) {
+        const img = document.createElement('img');
+        img.classList.add('slide-bg-img');
+        img.src = bg.image;
+        if (img.style) {
+          img.style.objectFit = bg.imageFit || 'cover';
+          img.style.objectPosition = bg.imagePos || '50% 50%';
+        }
+        layer.appendChild(img);
+      }
+      if (bg.overlayColor || bg.overlayOpacity != null) {
+        const overlay = document.createElement('div');
+        overlay.classList.add('slide-bg-overlay');
+        if (overlay.style) {
+          overlay.style.background = bg.overlayColor || '#000000';
+          overlay.style.opacity = String(bg.overlayOpacity ?? 0.45);
+        }
+        layer.appendChild(overlay);
+      }
+      if (typeof sec.insertBefore === 'function') {
+        sec.insertBefore(layer, sec.firstChild || null);
+      } else {
+        sec.appendChild(layer);
+      }
+    }
+  }
+
   function buildSlide(sl) {
     if (sl.built) return;
+    if (sl.background) applySlideBackground(sl.sec, sl.background);
     if (sl.builder) sl.builder(sl.body);
     sl.built = true;
     // Schritte bereits vor fitSlide()/Folienwechsel als aktiv markieren, damit beim ersten Frame kein 1->0 Flash entsteht
@@ -643,7 +751,16 @@ export function createShow(o = {}) {
     const presPacing = document.createElement('span');
     presPacing.id = 'presPacing';
     presPacing.classList.add('pm-pacing');
-    pmClockCard.append(presTimer, presTimerToggle, presTimerReset, presPacing, presClock);
+    const pmRehearseBtn = mkNavBtn('pmRehearseBtn', '\u23F1 Proben', 'Proben-Modus starten/stoppen');
+    pmRehearseBtn.classList.add('pm-btn');
+    if (typeof pmRehearseBtn.addEventListener === 'function') {
+      pmRehearseBtn.addEventListener('click', toggleRehearsal);
+    }
+    const pmRehearseSummary = document.createElement('div');
+    pmRehearseSummary.id = 'pmRehearseSummary';
+    chrome.pmRehearseBtn = pmRehearseBtn;
+    chrome.pmRehearseSummary = pmRehearseSummary;
+    pmClockCard.append(presTimer, presTimerToggle, presTimerReset, pmRehearseBtn, presPacing, presClock);
 
     const presNextCard = document.createElement('div');
     presNextCard.id = 'presNextCard';
@@ -677,10 +794,105 @@ export function createShow(o = {}) {
     presModeNotes.classList.add('pm-notes-body', 'md-notes-rendered');
     pmNotesCard.append(pmNotesHead, presModeNotes);
 
-    pmSide.append(pmClockCard, presNextCard, pmNotesCard);
+    const pmQaCard = document.createElement('div');
+    pmQaCard.classList.add('pm-notes-card');
+    const pmQaHead = document.createElement('div');
+    pmQaHead.classList.add('pm-notes-head');
+    const pmQaLbl = document.createElement('span');
+    pmQaLbl.classList.add('pm-label');
+    pmQaLbl.textContent = 'Q&A';
+    pmQaHead.append(pmQaLbl);
+    const pmQaList = document.createElement('div');
+    pmQaList.id = 'pmQaList';
+    pmQaList.classList.add('pm-notes-body');
+    pmQaList.textContent = 'Keine Publikumsfragen.';
+    pmQaCard.append(pmQaHead, pmQaList);
+
+    pmSide.append(pmClockCard, pmRehearseSummary, presNextCard, pmNotesCard, pmQaCard);
     pmGrid.append(pmMain, pmSide);
     presMode.append(pmBar, pmGrid);
     rootEl.appendChild(presMode);
+
+    // Audience Live Poll & Q&A SSE integration (lazy, dev-server only)
+    if (
+      typeof EventSource !== 'undefined' &&
+      typeof window !== 'undefined' &&
+      window.location &&
+      typeof window.location.protocol === 'string' &&
+      window.location.protocol.startsWith('http')
+    ) {
+      let qaBanner = null;
+      const renderQaStageBanner = (q) => {
+        if (q && q.onStage) {
+          if (!qaBanner) {
+            qaBanner = document.createElement('div');
+            qaBanner.className = 'sk-qa-stage-banner';
+            rootEl.appendChild(qaBanner);
+          }
+          qaBanner.innerHTML = '';
+          const auth = document.createElement('div');
+          auth.className = 'sk-qa-author';
+          auth.textContent = (q.author || 'Anonym') + ' fragt:';
+          const txt = document.createElement('div');
+          txt.textContent = q.text || '';
+          qaBanner.append(auth, txt);
+        } else if (qaBanner && qaBanner.parentNode) {
+          qaBanner.parentNode.removeChild(qaBanner);
+          qaBanner = null;
+        }
+      };
+
+      const renderPmQaList = (questions) => {
+        const list = Array.isArray(questions) ? questions : [];
+        pmQaList.innerHTML = '';
+        if (!list.length) {
+          pmQaList.textContent = 'Keine Publikumsfragen.';
+          return;
+        }
+        list.forEach((q) => {
+          const row = document.createElement('div');
+          row.style.display = 'flex';
+          row.style.justifyContent = 'space-between';
+          row.style.alignItems = 'center';
+          row.style.gap = '8px';
+          row.style.marginBottom = '6px';
+          const span = document.createElement('span');
+          span.textContent = `${q.author || 'Anonym'}: ${q.text || ''}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pm-btn';
+          btn.textContent = q.onStage ? 'Von B\u00FChne' : 'Auf B\u00FChne';
+          btn.addEventListener('click', () => {
+            if (typeof fetch === 'function') {
+              fetch('/__audience-qa-stage', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: q.id })
+              }).catch(() => {});
+            }
+          });
+          row.append(span, btn);
+          pmQaList.appendChild(row);
+        });
+        const onStageQ = list.find((q) => q.onStage) || null;
+        renderQaStageBanner(onStageQ);
+      };
+
+      try {
+        const audEs = new EventSource('/__audience-stream');
+        audEs.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (!msg) return;
+            if (msg.type === 'poll' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+              window.dispatchEvent(new CustomEvent('showkit:poll-update', { detail: msg }));
+            } else if ((msg.type === 'qa' || msg.type === 'qa-stage') && msg.state) {
+              renderPmQaList(msg.state.questions);
+            }
+          } catch {}
+        };
+      } catch {}
+    }
 
     const makeSvgOverlay = (id, cls) => {
       const svg = (typeof document.createElementNS === 'function')
@@ -1013,6 +1225,23 @@ export function createShow(o = {}) {
     });
   };
 
+  function hasSharedMorphIds(a, b) {
+    if (!a || !b || typeof a.querySelectorAll !== 'function' || typeof b.querySelectorAll !== 'function') return false;
+    const oldIds = new Set();
+    a.querySelectorAll('[data-morph-id]').forEach((el) => {
+      const id = el.dataset ? el.dataset.morphId : (typeof el.getAttribute === 'function' ? el.getAttribute('data-morph-id') : '');
+      if (id) oldIds.add(id);
+    });
+    if (!oldIds.size) return false;
+    let shared = false;
+    b.querySelectorAll('[data-morph-id]').forEach((el) => {
+      if (shared) return;
+      const id = el.dataset ? el.dataset.morphId : (typeof el.getAttribute === 'function' ? el.getAttribute('data-morph-id') : '');
+      if (id && oldIds.has(id)) shared = true;
+    });
+    return shared;
+  }
+
   function go(t, r, dir, skipBroadcast = false, initialStep = 0) {
     const ti = Math.max(0, Math.min(TOPICS.length - 1, t | 0));
     const tp = TOPICS[ti];
@@ -1046,7 +1275,19 @@ export function createShow(o = {}) {
     const effTransition = sl.transition || opts.transition || 'slide';
     const prevTopicIdx = curT, prevRowIdx = curR;
     const old = ready ? TOPICS[prevTopicIdx].slides[prevRowIdx] : null;
+    const doMorph = Boolean(old && old !== sl && (effTransition === 'morph' || hasSharedMorphIds(old.sec, sl.sec)));
+    const morphOldRects = new Map();
+    if (doMorph && old.sec && typeof old.sec.querySelectorAll === 'function') {
+      old.sec.querySelectorAll('[data-morph-id]').forEach((el) => {
+        const id = el.dataset ? el.dataset.morphId : (typeof el.getAttribute === 'function' ? el.getAttribute('data-morph-id') : '');
+        if (id && typeof el.getBoundingClientRect === 'function') {
+          const rect = el.getBoundingClientRect();
+          if (rect && rect.width > 0 && rect.height > 0) morphOldRects.set(id, rect);
+        }
+      });
+    }
     if (old && old !== sl) {
+      recordRehearseSlide(old);
       if (typeof old._cleanup === 'function') {
         try { old._cleanup(); } catch (_) {}
         old._cleanup = null;
@@ -1072,6 +1313,39 @@ export function createShow(o = {}) {
     } else {
       sl.sec.classList.add('active', 'anim', 'from' + d);
       endAnim(sl.sec, 'from' + d);
+    }
+    if (doMorph && morphOldRects.size && sl.sec && typeof sl.sec.querySelectorAll === 'function') {
+      const morphEls = [];
+      sl.sec.querySelectorAll('[data-morph-id]').forEach((el) => {
+        const id = el.dataset ? el.dataset.morphId : (typeof el.getAttribute === 'function' ? el.getAttribute('data-morph-id') : '');
+        const oldRect = id ? morphOldRects.get(id) : null;
+        if (!oldRect || typeof el.getBoundingClientRect !== 'function' || !el.style) return;
+        const newRect = el.getBoundingClientRect();
+        if (!newRect || newRect.width <= 0 || newRect.height <= 0) return;
+        const dx = oldRect.left - newRect.left;
+        const dy = oldRect.top - newRect.top;
+        const sx = oldRect.width / newRect.width;
+        const sy = oldRect.height / newRect.height;
+        el.style.transformOrigin = 'top left';
+        el.style.transition = 'none';
+        el.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+        morphEls.push(el);
+      });
+      if (morphEls.length) {
+        if (sl.sec) void sl.sec.offsetWidth;
+        morphEls.forEach((el) => {
+          el.style.transition = 'transform 550ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease';
+          el.style.transform = '';
+        });
+        setManagedTimeout(() => {
+          morphEls.forEach((el) => {
+            if (!el || !el.style) return;
+            el.style.transition = '';
+            el.style.transformOrigin = '';
+            el.style.transform = '';
+          });
+        }, 580);
+      }
     }
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
@@ -1101,21 +1375,40 @@ export function createShow(o = {}) {
     }, opts.fitDelay);
   }
 
+  const findVisibleRow = (ti, fromRi = 0, dir = 1) => {
+    const tp = TOPICS[ti];
+    if (!tp || !tp.slides.length) return -1;
+    for (let r = fromRi; r >= 0 && r < tp.slides.length; r += dir) {
+      if (!tp.slides[r].hidden) return r;
+    }
+    return -1;
+  };
+
   const nextTopic = () => {
     if (curStep < maxStep) { setStep(curStep + 1); return; }
-    go(curT + 1, 0, 'R');
+    for (let ti = curT + 1; ti < TOPICS.length; ti++) {
+      const ri = findVisibleRow(ti, 0, 1);
+      if (ri !== -1) { go(ti, ri, 'R'); return; }
+    }
+    if (curT + 1 < TOPICS.length) go(curT + 1, 0, 'R');
   };
   const prevTopic = () => {
     if (curStep > 0) { setStep(curStep - 1); return; }
+    for (let ti = curT - 1; ti >= 0; ti--) {
+      const ri = findVisibleRow(ti, 0, 1);
+      if (ri !== -1) { go(ti, ri, 'L', false, 'end'); return; }
+    }
     if (curT > 0) go(curT - 1, 0, 'L', false, 'end');
   };
   const detailDown = () => {
     if (curStep < maxStep) { setStep(curStep + 1); return; }
-    go(curT, curR + 1, 'D');
+    const ri = findVisibleRow(curT, curR + 1, 1);
+    if (ri !== -1) go(curT, ri, 'D');
   };
   const detailUp = () => {
     if (curStep > 0) { setStep(curStep - 1); return; }
-    if (curR > 0) go(curT, curR - 1, 'U', false, 'end');
+    const ri = findVisibleRow(curT, curR - 1, -1);
+    if (ri !== -1) go(curT, ri, 'U', false, 'end');
   };
 
   function isTypingTarget(e) {
@@ -1226,7 +1519,16 @@ export function createShow(o = {}) {
     const flat = getFlatSlides();
     if (!flat.length) return;
     const idx = flat.findIndex((x) => x.ti === curT && x.ri === curR);
-    const nextIdx = Math.max(0, Math.min(flat.length - 1, (idx === -1 ? 0 : idx) + delta));
+    const stepDir = delta < 0 ? -1 : 1;
+    let nextIdx = (idx === -1 ? 0 : idx) + stepDir;
+    while (nextIdx >= 0 && nextIdx < flat.length && flat[nextIdx].sl && flat[nextIdx].sl.hidden) {
+      nextIdx += stepDir;
+    }
+    if (nextIdx < 0 || nextIdx >= flat.length) {
+      const anyVisible = flat.some((x) => x.sl && !x.sl.hidden);
+      if (anyVisible) return;
+      nextIdx = Math.max(0, Math.min(flat.length - 1, (idx === -1 ? 0 : idx) + delta));
+    }
     if (nextIdx === idx) return;
     const item = flat[nextIdx];
     if (item) {
@@ -1593,19 +1895,33 @@ export function createShow(o = {}) {
       }
     }
 
-    const card = clickedEl.closest('.card, .mod-pillars-col, .mod-tl-item, .mod-matrix-quad, .mod-pricing-card, .mod-compare-col');
+    const FOCUS_CARD_SEL = '.card, .mod-pillar-card, .mod-pillars-col, .mod-tl-step, .mod-tl-item, .mod-matrix-cell, .mod-matrix-quad, .mod-pricing-tier, .mod-pricing-card, .mod-compare-col, .mod-tag-chip, .mod-agenda-item';
+    const isFocusCardEl = (c) => Boolean(c && c.classList && (
+      c.classList.contains('card') || c.classList.contains('mod-pillar-card') || c.classList.contains('mod-pillars-col')
+      || c.classList.contains('mod-tl-step') || c.classList.contains('mod-tl-item')
+      || c.classList.contains('mod-matrix-cell') || c.classList.contains('mod-matrix-quad')
+      || c.classList.contains('mod-pricing-tier') || c.classList.contains('mod-pricing-card')
+      || c.classList.contains('mod-compare-col') || c.classList.contains('mod-tag-chip')
+      || c.classList.contains('mod-agenda-item')
+    ));
+    const card = clickedEl.closest(FOCUS_CARD_SEL);
     if (card && slideRoot.contains(card) && card.parentElement) {
       const parent = card.parentElement;
-      const siblings = [...parent.children].filter((c) => c.classList && (
-        c.classList.contains('card') || c.classList.contains('mod-pillars-col')
-        || c.classList.contains('mod-tl-item') || c.classList.contains('mod-matrix-quad')
-        || c.classList.contains('mod-pricing-card') || c.classList.contains('mod-compare-col')
-      ));
+      const siblings = [...parent.children].filter(isFocusCardEl);
       if (siblings.length >= 2) {
-        const allParents = [...new Set([...slideRoot.querySelectorAll('.card, .mod-pillars-col, .mod-tl-item, .mod-matrix-quad, .mod-pricing-card, .mod-compare-col')].map((c) => c.parentElement).filter(Boolean))];
+        const allParents = [...new Set([...slideRoot.querySelectorAll(FOCUS_CARD_SEL)].map((c) => c.parentElement).filter(Boolean))];
         const groupIdx = Math.max(0, allParents.indexOf(parent));
         const cardIdx = siblings.indexOf(card);
         if (cardIdx >= 0) return { groupKind: 'card-item', groupIdx, itemKey: String(cardIdx) };
+      }
+    }
+
+    const modBlock = clickedEl.closest('.wysiwyg-module-runtime') || clickedEl.closest('.slide-body > *');
+    if (modBlock && slideRoot.contains(modBlock) && modBlock.parentElement) {
+      const siblings = [...modBlock.parentElement.children];
+      if (siblings.length >= 2) {
+        const idx = siblings.indexOf(modBlock);
+        if (idx >= 0) return { groupKind: 'module-block', groupIdx: 0, itemKey: String(idx) };
       }
     }
     return null;
@@ -1667,16 +1983,29 @@ export function createShow(o = {}) {
     }
 
     if (state.groupKind === 'card-item') {
-      const allParents = [...new Set([...slideRoot.querySelectorAll('.card, .mod-pillars-col, .mod-tl-item, .mod-matrix-quad, .mod-pricing-card, .mod-compare-col')].map((c) => c.parentElement).filter(Boolean))];
+      const FOCUS_CARD_SEL = '.card, .mod-pillar-card, .mod-pillars-col, .mod-tl-step, .mod-tl-item, .mod-matrix-cell, .mod-matrix-quad, .mod-pricing-tier, .mod-pricing-card, .mod-compare-col, .mod-tag-chip, .mod-agenda-item';
+      const isFocusCardEl = (c) => Boolean(c && c.classList && (
+        c.classList.contains('card') || c.classList.contains('mod-pillar-card') || c.classList.contains('mod-pillars-col')
+        || c.classList.contains('mod-tl-step') || c.classList.contains('mod-tl-item')
+        || c.classList.contains('mod-matrix-cell') || c.classList.contains('mod-matrix-quad')
+        || c.classList.contains('mod-pricing-tier') || c.classList.contains('mod-pricing-card')
+        || c.classList.contains('mod-compare-col') || c.classList.contains('mod-tag-chip')
+        || c.classList.contains('mod-agenda-item')
+      ));
+      const allParents = [...new Set([...slideRoot.querySelectorAll(FOCUS_CARD_SEL)].map((c) => c.parentElement).filter(Boolean))];
       const parent = allParents[state.groupIdx];
       if (!parent) return;
       parent.classList.add('focus-container-active');
-      const siblings = [...parent.children].filter((c) => c.classList && (
-        c.classList.contains('card') || c.classList.contains('mod-pillars-col')
-        || c.classList.contains('mod-tl-item') || c.classList.contains('mod-matrix-quad')
-        || c.classList.contains('mod-pricing-card') || c.classList.contains('mod-compare-col')
-      ));
+      const siblings = [...parent.children].filter(isFocusCardEl);
       siblings.forEach((c, idx) => c.classList.add(keySet.has(String(idx)) ? 'focus-hit' : 'focus-dim'));
+      return;
+    }
+
+    if (state.groupKind === 'module-block') {
+      const container = slideRoot.querySelector('.wysiwyg-stage-runtime') || slideRoot.querySelector('.slide-body');
+      if (!container) return;
+      container.classList.add('focus-container-active');
+      [...container.children].forEach((c, idx) => c.classList.add(keySet.has(String(idx)) ? 'focus-hit' : 'focus-dim'));
     }
   }
 
@@ -1927,6 +2256,13 @@ export function createShow(o = {}) {
         topicEl.classList.add('pres-ov-topic');
         topicEl.textContent = t.name;
         meta.append(num, topicEl);
+        if (sl.hidden) {
+          const skipBadge = document.createElement('span');
+          skipBadge.classList.add('pres-ov-skip');
+          skipBadge.textContent = '\u00dcbersprungen';
+          skipBadge.style.cssText = 'margin-left:auto;font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(148,163,184,0.18);color:#94a3b8;';
+          meta.appendChild(skipBadge);
+        }
 
         const nameEl = document.createElement('div');
         nameEl.classList.add('pres-ov-name');
@@ -2763,6 +3099,7 @@ export function createShow(o = {}) {
     isFullscreen: () => fullscreenMode,
     setPresenter,
     isPresenter: () => presModeOpen,
+    getRehearsalTimings,
     setBlackout,
     isBlackout: () => blackoutMode,
     setLaserMode,

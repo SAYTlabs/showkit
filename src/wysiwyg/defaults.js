@@ -45,7 +45,11 @@ export const MODULE_KINDS = [
   'image',
   'video',
   'qr',
-  'paramControls'
+  'paramControls',
+  'icon',
+  'shape',
+  'tabs',
+  'poll'
 ];
 
 export const MODULE_SIZES = {
@@ -66,42 +70,6 @@ export const MODULE_SIZES = {
   panel: { w: 440, h: 240 },
   grid2: { w: 840, h: 280 },
   compare: { w: 860, h: 300 },
-  diagram: {
-    title: 'Wertschöpfungs- & Entscheidungsprozess',
-    direction: 'LR',
-    nodes: [
-      { id: 'a', label: 'Marktanalyse', sub: 'Periode 1-3', shape: 'rect', tone: 'blue' },
-      { id: 'b', label: 'Marge > 35 %?', shape: 'diamond', tone: 'amber' },
-      { id: 'c', label: 'Premium-Ausbau', sub: 'F&E +12 %', shape: 'pill', tone: 'green' }
-    ],
-    edges: [
-      { from: 'a', to: 'b' },
-      { from: 'b', to: 'c', label: 'Ja' }
-    ]
-  },
-  formula: {
-    title: 'Eigenkapitalrentabilität (ROE)',
-    lhs: 'ROE',
-    numerator: 'Jahresüberschuss',
-    denominator: 'Eigenkapital',
-    suffix: '× 100 %',
-    result: '= 18,4 %',
-    legend: [
-      { symbol: 'Jahresüberschuss', meaning: 'Periodengewinn nach Steuern (4,6 Mio. EUR)' },
-      { symbol: 'Eigenkapital', meaning: 'Gezeichnetes Kapital + Rücklagen (25,0 Mio. EUR)' }
-    ]
-  },
-  matrix: {
-    title: 'SWOT-Analyse',
-    preset: 'swot',
-    xAxis: 'Intern (Unternehmen) ↔ Extern (Markt)',
-    quadrants: [
-      { title: 'Stärken (S)', badge: 'S', tone: 'green', items: ['Hohe F&E-Kompetenz', 'Starke Eigenkapitalquote (60 %)'] },
-      { title: 'Schwächen (W)', badge: 'W', tone: 'amber', items: ['Hohe Fixkosten im Stammwerk', 'Begrenzte Kapazität in Markt 2'] },
-      { title: 'Chancen (O)', badge: 'O', tone: 'blue', items: ['Wachsendes Premium-Segment', 'Automatisierung senkt Stückkosten'] },
-      { title: 'Risiken (T)', badge: 'T', tone: 'red', items: ['Zunehmender Preiskampf', 'Steigende Rohstoffpreise'] }
-    ]
-  },
   pillars: { w: 880, h: 350 },
   diagram: { w: 860, h: 310 },
   formula: { w: 720, h: 240 },
@@ -115,7 +83,11 @@ export const MODULE_SIZES = {
   image: { w: 420, h: 240 },
   video: { w: 520, h: 310 },
   qr: { w: 220, h: 240 },
-  paramControls: { w: 460, h: 115 }
+  paramControls: { w: 460, h: 115 },
+  icon: { w: 160, h: 160 },
+  shape: { w: 260, h: 120 },
+  tabs: { w: 840, h: 320 },
+  poll: { w: 720, h: 300 }
 };
 
 export const MODULE_ICONS = {
@@ -149,7 +121,11 @@ export const MODULE_ICONS = {
   image: '🖼',
   video: '🎬',
   qr: '▣',
-  paramControls: '🎚'
+  paramControls: '🎚',
+  icon: '★',
+  shape: '▱',
+  tabs: '🗂',
+  poll: '📊'
 };
 
 export const MODULE_NAMES = {
@@ -183,7 +159,11 @@ export const MODULE_NAMES = {
   image: 'Bild / Badge',
   video: 'Video',
   qr: 'QR-Code',
-  paramControls: 'Parameter-Regler'
+  paramControls: 'Parameter-Regler',
+  icon: 'SVG-Icon',
+  shape: 'Form / Pfeil',
+  tabs: 'Interaktive Tabs',
+  poll: 'Live-Umfrage (Poll)'
 };
 
 export const MODULE_COLORS = {
@@ -217,13 +197,17 @@ export const MODULE_COLORS = {
   image: '#f43f5e',
   video: '#38bdf8',
   qr: '#e2e8f0',
-  paramControls: '#38bdf8'
+  paramControls: '#38bdf8',
+  icon: '#38bdf8',
+  shape: '#a78bfa',
+  tabs: '#38bdf8',
+  poll: '#34d399'
 };
 
 export const MODULE_CATEGORIES = {
   Text: ['heading', 'paragraph', 'list', 'foot', 'code', 'quote', 'callout', 'agenda'],
-  Data: ['kpiCards', 'chart', 'table', 'balanceSheet', 'diagram', 'formula', 'timeline', 'funnel', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls'],
-  Layout: ['panel', 'grid2', 'compare', 'pillars', 'matrix', 'pricing', 'tags', 'image', 'video', 'qr']
+  Data: ['kpiCards', 'chart', 'table', 'balanceSheet', 'diagram', 'formula', 'timeline', 'funnel', 'stackRow', 'staircase', 'stackCol', 'stackLegend', 'paramControls', 'poll'],
+  Layout: ['panel', 'grid2', 'compare', 'pillars', 'matrix', 'pricing', 'tags', 'image', 'video', 'qr', 'icon', 'shape', 'tabs']
 };
 
 export const CHART_KINDS = [
@@ -870,6 +854,33 @@ const MODULE_DEFAULTS = {
         metric: 'Erwarteter Effekt: Rating AAA stabil'
       }
     ]
+  },
+  icon: {
+    name: 'rocket',
+    size: 48,
+    shape: 'circle',
+    label: 'Innovation'
+  },
+  shape: {
+    kind: 'arrow',
+    stroke: '#38bdf8',
+    strokeWidth: 3,
+    arrowHead: 'end',
+    label: ''
+  },
+  tabs: {
+    style: 'pills',
+    defaultTab: 0,
+    tabs: [
+      { label: 'Szenario A', modules: [{ type: 'paragraph', html: '<b>Base Case:</b> Solides Wachstum.' }] },
+      { label: 'Szenario B', modules: [{ type: 'paragraph', html: '<b>Best Case:</b> +35 % Upside.' }] }
+    ]
+  },
+  poll: {
+    pollId: 'poll-1',
+    question: 'Welche Priorität hat für Sie oberste Dringlichkeit?',
+    options: ['Wachstum', 'Effizienz', 'Innovation'],
+    showQr: true
   }
 };
 

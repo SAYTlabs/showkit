@@ -1227,6 +1227,13 @@ const LIVE_STAGE_CSS = `
   .wysiwyg-mini-host .garc {
     stroke-dashoffset: var(--off, 0) !important;
   }
+  .ed-live-header {
+    position: absolute; top: 12px; left: 40px; right: 118px; height: auto;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 3px 8px; margin-left: -8px; border-radius: 6px;
+    border: 1px dashed transparent; transition: border-color 0.14s, background 0.14s;
+    overflow: hidden; z-index: 2;
+  }
   .ed-live-stage[data-header-style="underline"] .ed-live-header {
     border-bottom: 2px solid var(--blue, #38bdf8);
     padding-bottom: 8px;
@@ -1241,16 +1248,14 @@ const LIVE_STAGE_CSS = `
     padding: 12px 18px 10px;
     border-radius: var(--sk-radius, 6px);
   }
-  .ed-live-stage[data-header-style="editorial"] .ed-live-header h1 {
+  .ed-live-stage[data-header-style="editorial"] .ed-live-header {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line, rgba(255,255,255,0.12));
+  }
+  .ed-live-stage[data-header-style="editorial"] .ed-live-title {
+    font-family: Georgia, "Times New Roman", serif;
     font-weight: 400;
     letter-spacing: -0.02em;
-  }
-  .ed-live-header {
-    position: absolute; top: 12px; left: 40px; right: 118px; height: auto;
-    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-    padding: 3px 8px; margin-left: -8px; border-radius: 6px;
-    border: 1px dashed transparent; transition: border-color 0.14s, background 0.14s;
-    overflow: hidden; z-index: 2;
   }
   .ed-live-header.ed-header-hover {
     border-color: rgba(56, 189, 248, 0.55);
@@ -1665,6 +1670,35 @@ export function createCanvasController(opts = {}) {
     } else {
       delete sec.dataset.designStyle;
     }
+    const bg = currentMeta.background;
+    if (bg && (bg.themeMode === 'dark' || bg.themeMode === 'light')) {
+      sec.dataset.slideTheme = bg.themeMode;
+    } else {
+      delete sec.dataset.slideTheme;
+    }
+    if (bg && (bg.color || bg.gradient || bg.image)) {
+      const bgLayer = document.createElement('div');
+      bgLayer.className = 'slide-bg-layer';
+      if (bg.gradient) bgLayer.style.background = bg.gradient;
+      else if (bg.color) bgLayer.style.background = bg.color;
+      if (bg.image) {
+        const bgImg = document.createElement('img');
+        bgImg.className = 'slide-bg-img';
+        bgImg.src = bg.image;
+        bgImg.alt = '';
+        if (bg.imageFit) bgImg.style.objectFit = bg.imageFit;
+        if (bg.imagePos) bgImg.style.objectPosition = bg.imagePos;
+        bgLayer.appendChild(bgImg);
+      }
+      if (bg.overlay || bg.overlayOpacity !== undefined) {
+        const bgOverlay = document.createElement('div');
+        bgOverlay.className = 'slide-bg-overlay';
+        if (bg.overlay) bgOverlay.style.background = bg.overlay;
+        if (bg.overlayOpacity !== undefined) bgOverlay.style.opacity = String(bg.overlayOpacity);
+        bgLayer.appendChild(bgOverlay);
+      }
+      sec.appendChild(bgLayer);
+    }
 
     const fit = document.createElement('div');
     fit.className = 'slide-fit';
@@ -1731,7 +1765,8 @@ export function createCanvasController(opts = {}) {
       wrap.style.top = Math.round(by * STAGE_REF_SCALE) + 'px';
       wrap.style.width = Math.round(bw * STAGE_REF_SCALE) + 'px';
       wrap.style.height = Math.round(bh * STAGE_REF_SCALE) + 'px';
-      wrap.style.overflow = 'hidden';
+      const hasOverflowFx = (item.cfg?.customStyle?.shadow && item.cfg.customStyle.shadow !== 'none') || Number(item.cfg?.customStyle?.rotate);
+      wrap.style.overflow = hasOverflowFx ? 'visible' : 'hidden';
 
       const modSpec = { ...slideModSpecs[idx] };
       delete modSpec._canvasId;
@@ -1748,6 +1783,7 @@ export function createCanvasController(opts = {}) {
         node.textContent = `${MODULE_NAMES[item.kind] || item.kind}: ${err.message}`;
       }
       wrap.appendChild(node);
+      wrap.classList.toggle('ed-mod-hidden', Boolean(item.cfg?.hidden));
       if (item.locked) {
         wrap.classList.add('ed-mod-locked');
         const lBadge = document.createElement('span');
@@ -1919,8 +1955,11 @@ export function createCanvasController(opts = {}) {
       node.textContent = `${MODULE_NAMES[item.kind] || item.kind}: ${err.message}`;
     }
     wrap.innerHTML = '';
+    const hasOverflowFx = (item.cfg?.customStyle?.shadow && item.cfg.customStyle.shadow !== 'none') || Number(item.cfg?.customStyle?.rotate);
+    wrap.style.overflow = hasOverflowFx ? 'visible' : 'hidden';
     wrap.appendChild(node);
     wrap.classList.toggle('ed-mod-locked', Boolean(item.locked));
+    wrap.classList.toggle('ed-mod-hidden', Boolean(item.cfg?.hidden));
     if (item.locked) {
       const lBadge = document.createElement('span');
       lBadge.className = 'ed-mod-lock-badge';
@@ -4304,8 +4343,10 @@ export function createCanvasController(opts = {}) {
     if (meta.topics !== undefined) currentMeta.topics = meta.topics;
     if (meta.topicIdx !== undefined) currentMeta.topicIdx = meta.topicIdx;
     if (meta.slideIdx !== undefined) currentMeta.slideIdx = meta.slideIdx;
+    if (meta.designStyle !== undefined) currentMeta.designStyle = meta.designStyle;
     if (meta.speaker !== undefined) currentMeta.speaker = meta.speaker;
     if (meta.speakerColor !== undefined) currentMeta.speakerColor = meta.speakerColor;
+    if (meta.background !== undefined) currentMeta.background = meta.background;
     renderLiveStage();
   }
 
@@ -4584,6 +4625,26 @@ export function createCanvasController(opts = {}) {
     return true;
   }
 
+  function reorderModuleToIndex(id, targetIndex) {
+    const idx = objects.findIndex((o) => o.id === id);
+    if (idx === -1 || !canvas) return false;
+    const clamped = Math.max(0, Math.min(objects.length - 1, Math.round(Number(targetIndex))));
+    if (clamped === idx) return false;
+    const next = [...objects];
+    const [moved] = next.splice(idx, 1);
+    next.splice(clamped, 0, moved);
+    objects = next;
+    withSuppressedSelection(() => {
+      objects.forEach((o, i) => {
+        canvas.moveTo(o.fabricObj, gridLines.length + i);
+      });
+    });
+    renderLiveStage();
+    canvas.renderAll();
+    updateFloatToolbar();
+    return true;
+  }
+
   function bringToFront(id) {
     return reorderZ(id, 'front');
   }
@@ -4799,6 +4860,7 @@ export function createCanvasController(opts = {}) {
     getOverflowingModules,
     distributeModules,
     reorderZ,
+    reorderModuleToIndex,
     bringToFront,
     sendToBack,
     exportSlideModules,

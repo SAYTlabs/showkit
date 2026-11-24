@@ -1137,8 +1137,8 @@ setTimeout(() => {
     tShow.go(0, 2, 'R');
     const noneOk = sNone.sec?.dataset?.transition === 'none' && !has(sNone.sec, 'anim') && has(sNone.sec, 'active');
     tShow.dispose();
-    A('23 Folien-Uebergaenge (fade/zoom/none) & Step-Animationen (SLIDE_TRANSITIONS, STEP_ANIMATIONS)',
-      SLIDE_TRANSITIONS.length === 4 && STEP_ANIMATIONS.length === 4
+    A('23 Folien-Uebergaenge (fade/zoom/none/morph) & Step-Animationen (SLIDE_TRANSITIONS, STEP_ANIMATIONS)',
+      SLIDE_TRANSITIONS.length === 5 && STEP_ANIMATIONS.length === 4
       && fadeOk && zoomOk && noneOk
       && BASE_CSS.includes('[data-transition="fade"]')
       && BASE_CSS.includes('[data-step-anim="slide-up"]'));

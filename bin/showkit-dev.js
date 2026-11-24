@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
 import {
+  buildEditablePptxBuffer,
   exportDeckHtml,
   exportDeckPdf,
   exportDeckPptx,
@@ -36,6 +37,7 @@ import { renderSlidePreviews } from '../src/sdk/visual.js';
 import {
   createRemoteSession,
   buildRemoteHtml,
+  buildAudienceHtml,
   renderQrTerminal,
   sanitizeRemoteEvent,
   isLoopbackRequest
@@ -80,6 +82,73 @@ if (pos.length === 1) {
 
 const port = parseInt(portArg || '4173', 10) || 4173;
 const remoteSession = flags.has('remote') ? createRemoteSession(port) : null;
+const audienceSession = remoteSession || createRemoteSession(port);
+const audienceClients = new Set();
+
+function broadcastAudience(payload) {
+  const line = `data: ${JSON.stringify(payload)}\n\n`;
+  for (const client of audienceClients) {
+    try { client.write(line); } catch {}
+  }
+}
+
+function handleAudienceRoute(req, res, u, p) {
+  if (p === '/audience') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(buildAudienceHtml({ title: path.basename(deckDir) }));
+    return;
+  }
+  if (p === '/__audience-state' && req.method === 'GET') {
+    sendJson(res, 200, { ok: true, state: audienceSession.getAudienceState() });
+    return;
+  }
+  if (p === '/__audience-vote' && req.method === 'POST') {
+    readJsonBody(req).then((body) => {
+      const result = audienceSession.castVote(body && body.pollId, body && body.optionIdx, body && body.voterToken);
+      broadcastAudience({ type: 'poll', ...result });
+      sendJson(res, 200, { ok: true, result });
+    }).catch((err) => {
+      sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err ? err.message : 'Ungueltiges JSON' });
+    });
+    return;
+  }
+  if (p === '/__audience-qa' && req.method === 'POST') {
+    readJsonBody(req).then((body) => {
+      const q = audienceSession.submitQuestion(body && body.text, body && body.author);
+      if (!q) {
+        sendJson(res, 400, { ok: false, error: 'Leere Frage' });
+        return;
+      }
+      broadcastAudience({ type: 'qa', question: q, state: audienceSession.getAudienceState() });
+      sendJson(res, 200, { ok: true, question: q });
+    }).catch((err) => {
+      sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err ? err.message : 'Ungueltiges JSON' });
+    });
+    return;
+  }
+  if (p === '/__audience-qa-stage' && req.method === 'POST') {
+    readJsonBody(req).then((body) => {
+      const q = audienceSession.toggleQuestionOnStage(body && body.id);
+      broadcastAudience({ type: 'qa-stage', question: q, state: audienceSession.getAudienceState() });
+      sendJson(res, 200, { ok: true, question: q, state: audienceSession.getAudienceState() });
+    }).catch((err) => {
+      sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err ? err.message : 'Ungueltiges JSON' });
+    });
+    return;
+  }
+  if (p === '/__audience-stream') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+      'Connection': 'keep-alive'
+    });
+    res.write(': ok\n\n');
+    audienceClients.add(res);
+    req.on('close', () => { audienceClients.delete(res); });
+    return;
+  }
+  sendJson(res, 404, { ok: false, error: 'Unbekannte Audience-Route' });
+}
 const remoteDeckClients = new Set();
 const remotePhoneClients = new Set();
 
@@ -664,6 +733,27 @@ async function handleExport(req, res, urlObj) {
       res.end(out.buffer);
       return;
     }
+    if (format === 'pptx-editable') {
+      if (!effectiveIsSpec) {
+        sendJson(res, 400, { error: 'Editierbarer PPTX-Export wird fuer deck-spec.json unterstuetzt' });
+        return;
+      }
+      const includeHidden = urlObj.searchParams.get('includeHidden') === '1'
+        || Boolean(postBody && postBody.includeHidden);
+      const spec = JSON.parse(fs.readFileSync(effectiveEntry, 'utf8'));
+      const buf = buildEditablePptxBuffer(spec, {
+        baseDir: path.dirname(effectiveEntry),
+        includeHidden
+      });
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'Content-Disposition': 'attachment; filename="' + baseName + selSuffix + '-editierbar.pptx"',
+        'Content-Length': String(buf.length),
+        'Cache-Control': 'no-store'
+      });
+      res.end(buf);
+      return;
+    }
     if (format === 'pptx') {
       const out = effectiveIsSpec
         ? await exportSpecPptx(effectiveEntry, { title, stepSlides, sharedAssetsDir: SHARED_ASSETS_DIR, inlineVideos: false })
@@ -723,7 +813,7 @@ async function handleExport(req, res, urlObj) {
       return;
     }
     res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: 'Unbekanntes Export-Format "' + format + '" (erlaubt: html, pdf, pptx, png, json)' }));
+    res.end(JSON.stringify({ error: 'Unbekanntes Export-Format "' + format + '" (erlaubt: html, pdf, pptx, pptx-editable, png, json)' }));
   } catch (err) {
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -2167,6 +2257,11 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (p === '/audience' || p.startsWith('/__audience-')) {
+    handleAudienceRoute(req, res, u, p);
+    return;
+  }
+
   if (p === '/__sse') {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -2181,7 +2276,7 @@ const server = http.createServer((req, res) => {
 
   if (p === '/' || p === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    const wantHome = u.searchParams.has('home') || (defaultHomeMode && !u.searchParams.has('edit') && !u.searchParams.has('present'));
+    const wantHome = u.searchParams.has('home') || (defaultHomeMode && !u.searchParams.has('edit') && !u.searchParams.has('present') && !u.searchParams.has('s'));
     const isEdit = u.searchParams.has('edit') || wantHome;
     res.end(indexHtml(isEdit, wantHome));
     return;

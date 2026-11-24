@@ -77,7 +77,11 @@ export type ModuleKind =
   | 'stackRow'
   | 'staircase'
   | 'stackCol'
-  | 'stackLegend';
+  | 'stackLegend'
+  | 'icon'
+  | 'shape'
+  | 'tabs'
+  | 'poll';
 
 export interface EditorBox {
   x: number;
@@ -98,6 +102,9 @@ export interface ModuleCommonOptions {
   textAlign?: 'left' | 'center' | 'right' | 'justify';
   fontSize?: number;
   color?: string;
+  morphId?: string;
+  label?: string;
+  hidden?: boolean;
   variant?: string;
   box?: Partial<EditorBox>;
   _editor?: Partial<EditorBox>;
@@ -346,12 +353,19 @@ export declare class SlideBuilder {
   staircase(title: string, steps: Array<{ lbl: string; v: number }>, opts?: ModuleCommonOptions & { color?: string; total?: number }): this;
   stackCol(segs: Array<{ nm: string; v: number; color?: string }>, opts?: ModuleCommonOptions & { total?: number; height?: number }): this;
   stackLegend(segs: Array<{ nm: string; color: string }>, opts?: ModuleCommonOptions): this;
+  icon(name: string, opts?: ModuleCommonOptions & { size?: number; strokeWidth?: number; bg?: string }): this;
+  shape(kind: string, opts?: ModuleCommonOptions & { fill?: string; stroke?: string; strokeWidth?: number; radius?: number; text?: string; arrowHead?: string }): this;
+  tabs(tabs: Array<{ label: string; content: string }>, opts?: ModuleCommonOptions & { activeIndex?: number; variant?: 'tabs' | 'pills' | 'accordion' }): this;
+  poll(question: string, options: Array<string | { label: string; votes?: number }>, opts?: ModuleCommonOptions & { allowMultiple?: boolean; showResults?: boolean }): this;
   layout(presetId: LayoutPreset | 'canvas'): this;
   notes(markdown: string): this;
   transition(id: SlideTransition): this;
   centered(val?: boolean): this;
   countUp(val?: boolean): this;
   speaker(name: string, color?: string): this;
+  background(bg: string | Record<string, unknown>): this;
+  hidden(flag?: boolean): this;
+  status(status: 'draft' | 'review' | 'approved' | 'final'): this;
 }
 
 export declare class TopicBuilder {

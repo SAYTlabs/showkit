@@ -122,7 +122,14 @@ const MODULE_TYPE_ALIASES = {
   swot: 'matrix',
   quadrant: 'matrix',
   bcg: 'matrix',
-  eisenhower: 'matrix'
+  eisenhower: 'matrix',
+  arrow: 'shape',
+  svgicon: 'icon',
+  lucide: 'icon',
+  tabgroup: 'tabs',
+  accordion: 'tabs',
+  vote: 'poll',
+  survey: 'poll'
 };
 
 const IMPLICIT_CHART_KIND_FROM_TYPE = {

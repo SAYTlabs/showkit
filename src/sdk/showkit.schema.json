@@ -22,6 +22,7 @@
         "slide",
         "fade",
         "zoom",
+        "morph",
         "none"
       ],
       "description": "Deck-weiter Folienuebergang."
@@ -278,6 +279,7 @@
                     "slide",
                     "fade",
                     "zoom",
+                    "morph",
                     "none"
                   ]
                 },
@@ -313,6 +315,27 @@
                 "notes": {
                   "type": "string",
                   "description": "Sprechernotizen im Markdown-Format."
+                },
+                "background": {
+                  "description": "Folien-Hintergrund (Farbe, Gradient, Bild-URL oder Objekt)."
+                },
+                "hidden": {
+                  "type": "boolean",
+                  "description": "Blendet die Folie in der Praesentation aus."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "review",
+                    "approved",
+                    "final"
+                  ],
+                  "description": "Workflow-Status der Folie."
+                },
+                "comments": {
+                  "type": "array",
+                  "description": "Review-Kommentare zur Folie."
                 },
                 "modules": {
                   "type": "array",
@@ -436,7 +459,11 @@
             "pillars",
             "diagram",
             "formula",
-            "matrix"
+            "matrix",
+            "icon",
+            "shape",
+            "tabs",
+            "poll"
           ]
         },
         "step": {
@@ -472,6 +499,17 @@
         },
         "color": {
           "type": "string"
+        },
+        "morphId": {
+          "type": "string",
+          "description": "Eindeutige ID fuer Morph-Uebergaenge zwischen Folien."
+        },
+        "label": {
+          "type": "string"
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Blendet das Modul in der Praesentation aus."
         },
         "_editor": {
           "$ref": "#/$defs/editorBox"
@@ -587,6 +625,10 @@
             "tip"
           ]
         },
+        "customStyle": {
+          "type": "object",
+          "description": "Individuelle Modul-Gestaltung (bg, bgOpacity, borderStyle, borderWidth, borderColor, accentEdge, accentWidth, accentColor, radius, padding, shadow, textColor, fontFamily, fontScale, blur, opacity, rotate, target)"
+        },
         "author": {
           "type": "string"
         },
@@ -692,9 +734,6 @@
           "type": "string"
         },
         "url": {
-          "type": "string"
-        },
-        "label": {
           "type": "string"
         },
         "params": {

@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  buildEditablePptxBuffer,
   exportDeckHtml,
   exportDeckPdf,
   exportDeckPptx,
@@ -46,6 +47,8 @@ export function parseExportArgs(argv) {
   let out = null;
   let pdf = null;
   let pptx = null;
+  let pptxEditable = null;
+  let includeHidden = false;
   let title = null;
   let handout = null;
   let specMode = false;
@@ -96,6 +99,12 @@ export function parseExportArgs(argv) {
       const r = takeValue(flag, inlineVal, i);
       pptx = r.val;
       i = r.nextIdx;
+    } else if (flag === '--pptx-editable') {
+      const r = takeValue(flag, inlineVal, i);
+      pptxEditable = r.val;
+      i = r.nextIdx;
+    } else if (flag === '--include-hidden') {
+      includeHidden = true;
     } else if (a.startsWith('-')) {
       throw new Error('unbekannte Option: ' + a);
     } else if (!deck) {
@@ -107,7 +116,7 @@ export function parseExportArgs(argv) {
     }
   }
 
-  return { deck, out, pdf, pptx, title, handout, specMode, stepSlides, help };
+  return { deck, out, pdf, pptx, pptxEditable, includeHidden, title, handout, specMode, stepSlides, help };
 }
 
 function classifyOutTarget(outPath) {
@@ -131,6 +140,7 @@ async function runCli(argv) {
   if (opts.out) targets.push({ format: classifyOutTarget(opts.out), outFile: opts.out });
   if (opts.pdf) targets.push({ format: 'pdf', outFile: opts.pdf });
   if (opts.pptx) targets.push({ format: 'pptx', outFile: opts.pptx });
+  if (opts.pptxEditable) targets.push({ format: 'pptx-editable', outFile: opts.pptxEditable });
 
   if (!targets.length) {
     die('Ausgabepfad fehlt (--out, --pdf oder --pptx). Siehe --help');
@@ -162,6 +172,19 @@ async function runCli(argv) {
         ? await exportSpecPptx(opts.deck, expOpts)
         : await exportDeckPptx(opts.deck, expOpts);
       console.log('showkit-export: PPTX ' + ok.slides + ' Folien, ' + (ok.bytes / 1024).toFixed(1) + ' KB -> ' + ok.outFile);
+    } else if (t.format === 'pptx-editable') {
+      const specPath = fs.statSync(deckResolved).isDirectory()
+        ? path.join(deckResolved, 'deck-spec.json')
+        : deckResolved;
+      if (!fs.existsSync(specPath)) {
+        die('deck-spec.json fuer --pptx-editable nicht gefunden: ' + specPath);
+      }
+      const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+      const baseDir = path.dirname(specPath);
+      const buf = buildEditablePptxBuffer(spec, { baseDir, includeHidden: opts.includeHidden });
+      fs.mkdirSync(path.dirname(path.resolve(t.outFile)), { recursive: true });
+      fs.writeFileSync(t.outFile, buf);
+      console.log('showkit-export: PPTX (editierbar) ' + (buf.length / 1024).toFixed(1) + ' KB -> ' + t.outFile);
     }
   }
 }

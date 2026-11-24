@@ -244,6 +244,69 @@ export function createRemoteSession(initialPort = 4173, opts = {}) {
     };
   }
 
+  // Audience Poll & Q&A State
+  const pollVotes = new Map(); // pollId -> Map(voterToken -> optionIdx)
+  const questions = [];
+  let qSeq = 0;
+
+  function computePollResult(pollId) {
+    const pid = String(pollId || 'default');
+    const votes = pollVotes.get(pid);
+    const counts = [];
+    if (votes) {
+      for (const idx of votes.values()) {
+        while (counts.length <= idx) counts.push(0);
+        counts[idx] += 1;
+      }
+    }
+    const total = counts.reduce((a, b) => a + b, 0);
+    return { pollId: pid, counts, total };
+  }
+
+  function castVote(pollId, optionIdx, voterToken) {
+    const pid = String(pollId || 'default');
+    const idx = Math.max(0, Math.floor(Number(optionIdx) || 0));
+    const tok = String(voterToken || 'anon-' + Math.random().toString(36).slice(2, 10));
+    if (!pollVotes.has(pid)) pollVotes.set(pid, new Map());
+    pollVotes.get(pid).set(tok, idx);
+    return computePollResult(pid);
+  }
+
+  function submitQuestion(text, author = '') {
+    const cleanText = String(text || '').trim().slice(0, 500);
+    if (!cleanText) return null;
+    const item = {
+      id: 'q-' + (++qSeq),
+      text: cleanText,
+      author: String(author || '').trim().slice(0, 80) || 'Anonym',
+      createdAt: Date.now(),
+      onStage: false
+    };
+    questions.push(item);
+    return { ...item };
+  }
+
+  function toggleQuestionOnStage(qId) {
+    const id = String(qId || '');
+    const target = questions.find((q) => q.id === id);
+    if (!target) return null;
+    const nextState = !target.onStage;
+    questions.forEach((q) => { q.onStage = false; });
+    target.onStage = nextState;
+    return { ...target };
+  }
+
+  function getAudienceState() {
+    const polls = {};
+    for (const pid of pollVotes.keys()) {
+      polls[pid] = computePollResult(pid);
+    }
+    return {
+      polls,
+      questions: questions.map((q) => ({ ...q }))
+    };
+  }
+
   return {
     pin,
     ip,
@@ -254,7 +317,11 @@ export function createRemoteSession(initialPort = 4173, opts = {}) {
     updateState,
     getState: () => ({ ...state }),
     nextEventId,
-    getInfo
+    getInfo,
+    castVote,
+    submitQuestion,
+    toggleQuestionOnStage,
+    getAudienceState
   };
 }
 
@@ -651,4 +718,191 @@ export function buildRemoteHtml(opts = {}) {
 </body>
 </html>
 `;
+}
+
+/**
+ * Erzeugt die mobile Audience-HTML-Seite fuer /audience (Live-Umfragen & Q&A, ohne PIN).
+ * @param {{title?:string}} [opts]
+ * @returns {string}
+ */
+export function buildAudienceHtml(opts = {}) {
+  const title = escHtml(opts.title || 'ShowKit Publikum');
+  return `<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>${title}</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0b1220;
+    color: #e2e8f0;
+    min-height: 100vh;
+  }
+  .aud-wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .aud-card {
+    background: #131c31;
+    border: 1px solid #22304d;
+    border-radius: 14px;
+    padding: 16px;
+  }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #38bdf8; }
+  h2 { font-size: 15px; margin: 0 0 12px; color: #f8fafc; }
+  .aud-sub { font-size: 13px; color: #94a3b8; margin: 0; }
+  .aud-opts { display: flex; flex-direction: column; gap: 8px; }
+  .aud-opt-btn {
+    width: 100%;
+    text-align: left;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid #22304d;
+    background: #0f172a;
+    color: #e2e8f0;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .aud-opt-btn.selected {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.16);
+    color: #38bdf8;
+  }
+  input, textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #22304d;
+    background: #0f172a;
+    color: #f8fafc;
+    font: inherit;
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+  .aud-submit {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    background: #38bdf8;
+    color: #0b1220;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .aud-status { font-size: 13px; color: #34d399; margin-top: 8px; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="aud-wrap">
+  <div class="aud-card">
+    <h1>${title}</h1>
+    <p class="aud-sub">Live-Abstimmung &amp; Publikumsfragen</p>
+  </div>
+
+  <div class="aud-card" id="audPollCard">
+    <h2 id="audPollQ">Abstimmung</h2>
+    <div class="aud-opts" id="audPollOpts"></div>
+    <div class="aud-status" id="audPollStatus"></div>
+  </div>
+
+  <div class="aud-card">
+    <h2>Frage an den Speaker stellen</h2>
+    <input id="audQaAuthor" type="text" placeholder="Ihr Name (optional)" maxlength="80">
+    <textarea id="audQaText" rows="3" placeholder="Ihre Frage..." maxlength="500"></textarea>
+    <button class="aud-submit" id="audQaSend" type="button">Frage absenden</button>
+    <div class="aud-status" id="audQaStatus"></div>
+  </div>
+</div>
+<script>
+(function(){
+  const params = new URLSearchParams(location.search);
+  const pollId = params.get('poll') || 'poll-default';
+  let voterToken = localStorage.getItem('sk-voter-token');
+  if (!voterToken) {
+    voterToken = 'v-' + Math.random().toString(36).slice(2, 12);
+    localStorage.setItem('sk-voter-token', voterToken);
+  }
+  const optsEl = document.getElementById('audPollOpts');
+  const pollStatus = document.getElementById('audPollStatus');
+  const qaStatus = document.getElementById('audQaStatus');
+  let selectedIdx = -1;
+
+  function renderDefaultOptions(counts) {
+    const labels = (counts && counts.length) ? counts.map((_, i) => 'Option ' + (i + 1)) : ['Option 1', 'Option 2', 'Option 3'];
+    optsEl.innerHTML = '';
+    labels.forEach((lbl, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'aud-opt-btn' + (selectedIdx === i ? ' selected' : '');
+      const cnt = counts && counts[i] ? counts[i] : 0;
+      btn.innerHTML = '<span>' + lbl + '</span><span>' + cnt + '</span>';
+      btn.addEventListener('click', () => castVote(i));
+      optsEl.appendChild(btn);
+    });
+  }
+
+  async function castVote(idx) {
+    selectedIdx = idx;
+    try {
+      const res = await fetch('/__audience-vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pollId, optionIdx: idx, voterToken })
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        pollStatus.textContent = 'Stimme gespeichert!';
+        renderDefaultOptions(data.result && data.result.counts);
+      }
+    } catch {
+      pollStatus.textContent = 'Fehler beim Senden.';
+    }
+  }
+
+  document.getElementById('audQaSend').addEventListener('click', async () => {
+    const textEl = document.getElementById('audQaText');
+    const authorEl = document.getElementById('audQaAuthor');
+    const text = textEl.value.trim();
+    if (!text) return;
+    try {
+      const res = await fetch('/__audience-qa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, author: authorEl.value.trim() })
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        textEl.value = '';
+        qaStatus.textContent = 'Frage gesendet!';
+      }
+    } catch {
+      qaStatus.textContent = 'Fehler beim Senden.';
+    }
+  });
+
+  renderDefaultOptions([]);
+  if (typeof EventSource !== 'undefined') {
+    const es = new EventSource('/__audience-stream');
+    es.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg && msg.type === 'poll' && msg.pollId === pollId && Array.isArray(msg.counts)) {
+          renderDefaultOptions(msg.counts);
+        }
+      } catch {}
+    };
+  }
+})();
+</script>
+</body>
+</html>`;
 }

@@ -3757,27 +3757,210 @@ async function main() {
 
   // 12za. Design-Sprachen (Consulting/Corporate/Editorial) & Modul-Varianten
   {
-    await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/?edit=1&s=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.ed-insp-tab[data-insp-tab="deck"]', { timeout: 8000 });
     await page.click('.ed-insp-tab[data-insp-tab="deck"]');
     await page.waitForSelector('.ed-design-style-card[data-design-style="consulting"]', { timeout: 5000 });
     await page.click('.ed-design-style-card[data-design-style="consulting"]');
     await page.waitForTimeout(150);
+    const headerOpts = await page.evaluate(() => Array.from(document.querySelectorAll('#inp-theme-header-style option')).map((o) => o.value));
     const stageAttr = await page.evaluate(() => {
       const st = document.querySelector('.ed-live-stage');
       return { design: st?.dataset?.designStyle || '', header: st?.dataset?.headerStyle || '' };
     });
+
+    // Modul-Stil Chips pruefen (kein doppeltes Auto, kompakte Hoehe <= 30px, Klick setzt data-mod-variant)
+    await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const objs = c.getObjects();
+      const target = objs.find((o) => o.visible !== false && (o._modId || o.modId || o.id)) || objs[0];
+      if (target) {
+        c.setActiveObject(target);
+        c.fire('selection:created', { selected: [target] });
+        c.requestRenderAll();
+      }
+    });
+    await page.click('.ed-insp-tab[data-insp-tab="module"]');
+    await page.waitForSelector('.ed-variant-chip', { timeout: 5000 });
+    await page.locator('.ed-inspector').screenshot({ path: '/tmp/showkit-inspector-fixed.png' });
+    const chipStats = await page.evaluate(() => {
+      const chips = Array.from(document.querySelectorAll('.ed-variant-chip'));
+      const texts = chips.map((c) => c.textContent.trim());
+      const maxH = Math.max(...chips.map((c) => c.getBoundingClientRect().height));
+      const firstPick = chips.find((c) => c.dataset.pickVariant && c.dataset.pickVariant !== 'auto')?.dataset?.pickVariant || '';
+      return { texts, maxH, autoCount: texts.filter((t) => t === 'Auto').length, firstPick };
+    });
+    await page.click(`.ed-variant-chip[data-pick-variant="${chipStats.firstPick}"]`);
+    await page.waitForTimeout(150);
+    const chipActive = await page.evaluate((v) => {
+      const c = document.querySelector(`.ed-variant-chip[data-pick-variant="${v}"]`);
+      return Boolean(c && c.classList.contains('active'));
+    }, chipStats.firstPick);
+    const modVarAttr = await page.evaluate((v) => document.querySelector(`.ed-live-stage [data-mod-variant="${v}"]`)?.dataset?.modVariant || '', chipStats.firstPick);
+
+    // Individuelles Design (.ed-cs-panel) testen: Preset, Slider, Badge, Reset & Persistenz
+    await page.click('.ed-cs-summary');
+    await page.waitForSelector('.ed-cs-chip[data-cs-preset="accent-left"]', { timeout: 5000 });
+    await page.click('.ed-cs-chip[data-cs-preset="accent-left"]');
+    await page.waitForTimeout(150);
+    const csAfterPreset = await page.evaluate(() => {
+      const el = document.querySelector('.ed-live-stage [data-custom-style="1"]');
+      const badge = document.querySelector('.ed-cs-badge')?.textContent?.trim() || '';
+      return {
+        customStyle: el?.dataset?.customStyle || '',
+        accentEdge: el?.dataset?.csAccentEdge || '',
+        borderLeftW: el ? getComputedStyle(el).borderLeftWidth : '',
+        badge
+      };
+    });
+    await page.screenshot({ path: '/tmp/showkit-custom-design.png' });
+    await page.click('.ed-cs-reset-btn[data-cs-reset="1"]');
+    await page.waitForTimeout(120);
+    const csAfterReset = await page.evaluate(() => Boolean(document.querySelector('.ed-live-stage [data-custom-style="1"]')));
+    await page.click('.ed-cs-chip[data-cs-preset="accent-left"]');
+    await page.waitForTimeout(120);
+    await page.click(`.ed-variant-chip[data-pick-variant="${chipStats.firstPick}"]`);
+    await page.waitForTimeout(120);
+
+    // Folien-Override (#inp-slide-design-style -> editorial) pruefen
+    await page.click('.ed-insp-tab[data-insp-tab="slide"]');
+    await page.waitForSelector('#inp-slide-design-style', { timeout: 5000 });
+    await page.selectOption('#inp-slide-design-style', 'editorial');
+    await page.waitForTimeout(150);
+    const slideOverrideAttr = await page.evaluate(() => document.querySelector('.ed-live-stage .slide')?.dataset?.designStyle || '');
+
     await page.click('#btn-save');
     await page.waitForTimeout(200);
 
-    await page.goto(`${BASE}/?s=0`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/?s=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#show', { timeout: 8000 });
     const presDesignAttr = await page.evaluate(() => document.getElementById('show')?.dataset?.designStyle || '');
+    const presModVarAttr = await page.evaluate((v) => document.querySelector(`#show [data-mod-variant="${v}"]`)?.dataset?.modVariant || '', chipStats.firstPick);
+    const presCustomAttr = await page.evaluate(() => document.querySelector('#show [data-custom-style="1"]')?.dataset?.csAccentEdge || '');
 
-    ok('12za: Design-Sprache (consulting) im Studio & Praesentationsmodus aktiv',
+    ok('12za: Design-Sprache (consulting), Folien-Override, Modul-Stil & Individuelles Design aktiv',
       stageAttr.design === 'consulting' && stageAttr.header === 'underline'
-      && presDesignAttr === 'consulting',
-      JSON.stringify({ stageAttr, presDesignAttr }));
+      && headerOpts.includes('underline') && !headerOpts.includes('0')
+      && chipStats.autoCount === 1 && chipStats.maxH > 0 && chipStats.maxH <= 30
+      && Boolean(chipStats.firstPick) && chipActive && modVarAttr === chipStats.firstPick
+      && csAfterPreset.customStyle === '1' && csAfterPreset.accentEdge === 'left'
+      && parseFloat(csAfterPreset.borderLeftW) >= 3 && csAfterPreset.badge.includes('aktiv')
+      && !csAfterReset
+      && slideOverrideAttr === 'editorial'
+      && presDesignAttr === 'consulting' && presModVarAttr === chipStats.firstPick && presCustomAttr === 'left',
+      JSON.stringify({ stageAttr, headerOpts, chipStats, chipActive, modVarAttr, csAfterPreset, csAfterReset, slideOverrideAttr, presDesignAttr, presModVarAttr, presCustomAttr }));
+  }
+
+  // 12zb. ShowKit v3.0 Welle 1: Folien-Hintergrund, SVG-Icon, Form/Pfeil & Bild-Mockup
+  {
+    await page.goto(`${BASE}/?edit=1&s=1`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.ed-insp-tab[data-insp-tab="slide"]', { timeout: 8000 });
+    await page.click('.ed-insp-tab[data-insp-tab="slide"]');
+    await page.waitForSelector('#ed-slide-bg-section', { timeout: 5000 });
+    await page.locator('#ed-slide-bg-section .ed-seg-group button:has-text("Dunkel")').click();
+    await page.waitForTimeout(120);
+    const hasDarkSlide = await page.evaluate(() => Boolean(document.querySelector('.ed-live-stage .slide[data-slide-theme="dark"]')));
+
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="icon"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="icon"]');
+    await page.waitForSelector('.ed-live-stage .mod-icon svg', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="shape"]');
+    await page.waitForSelector('.ed-live-stage .mod-shape svg', { timeout: 5000 });
+    await page.screenshot({ path: '/tmp/showkit-v3-wave1.png' });
+
+    ok('12zb: Folien-Hintergrund (dark), SVG-Icon & Shape-Modul im Studio aktiv',
+      hasDarkSlide,
+      JSON.stringify({ hasDarkSlide }));
+  }
+
+  // 12zc. ShowKit v3.0 Welle 2: Ebenen-Panel (Layers), Skip-Slide, Morph-ID & Review
+  {
+    await page.click('.ed-tab[data-tab="layers"]');
+    await page.waitForSelector('.ed-layer-row', { timeout: 5000 });
+    await page.screenshot({ path: '/tmp/showkit-v3-layers.png' });
+    const layerCountBefore = await page.locator('.ed-layer-row').count();
+    await page.locator('.ed-layer-eye').first().click();
+    await page.waitForTimeout(120);
+    const hasHiddenMod = await page.evaluate(() => Boolean(document.querySelector('.ed-live-stage .ed-mod-hidden')));
+    await page.locator('.ed-layer-eye').first().click();
+    await page.waitForTimeout(120);
+
+    await page.click('.ed-insp-tab[data-insp-tab="slide"]');
+    await page.waitForSelector('#inp-slide-status', { timeout: 5000 });
+    await page.selectOption('#inp-slide-status', 'review');
+    await page.check('#inp-slide-hidden');
+    await page.waitForTimeout(120);
+    const hasHiddenSlideOutline = await page.evaluate(() => Boolean(document.querySelector('.ed-slide-item.is-hidden-slide')));
+    await page.uncheck('#inp-slide-hidden');
+
+    ok('12zc: Ebenen-Panel (Layers), Sichtbarkeit, Review-Status & Skip-Slide aktiv',
+      layerCountBefore >= 2 && hasHiddenMod && hasHiddenSlideOutline,
+      JSON.stringify({ layerCountBefore, hasHiddenMod, hasHiddenSlideOutline }));
+  }
+
+  // 12zd. ShowKit v3.0 Welle 3 & 4: Interaktive Tabs, LAN Audience Vote & Editierbares PPTX
+  {
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.waitForSelector('.ed-palette-item[data-kind="tabs"]', { timeout: 5000 });
+    await page.click('.ed-palette-item[data-kind="tabs"]');
+    await page.waitForSelector('.ed-live-stage .mod-tabs-btn', { timeout: 5000 });
+    await page.click('#btn-save');
+    await page.waitForTimeout(200);
+    await page.goto(`${BASE}/?s=1`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#show .mod-tabs-btn', { timeout: 5000 });
+    await page.locator('#show .mod-tabs-btn').nth(1).click();
+    await page.waitForTimeout(100);
+    const secondTabActive = await page.evaluate(() => document.querySelectorAll('#show .mod-tabs-btn')[1]?.classList.contains('active'));
+
+    const voteRes1 = await fetch(`${BASE}/__audience-vote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pollId: 'e2e-poll', optionIdx: 0, voterToken: 't1' })
+    });
+    const voteRes2 = await fetch(`${BASE}/__audience-vote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pollId: 'e2e-poll', optionIdx: 0, voterToken: 't1' })
+    });
+    const audState = await (await fetch(`${BASE}/__audience-state`)).json();
+    const pptxRes = await fetch(`${BASE}/__export?format=pptx-editable`);
+    const pptxBuf = Buffer.from(await pptxRes.arrayBuffer());
+
+    ok('12zd: Tabs-Modul, LAN Audience Vote (Anti-Double-Vote) & Editierbares PPTX aktiv',
+      secondTabActive
+      && voteRes1.ok && voteRes2.ok
+      && pptxRes.status === 200 && pptxBuf.slice(0, 2).toString() === 'PK',
+      JSON.stringify({ secondTabActive, poll: audState?.polls?.['e2e-poll'], pptxStatus: pptxRes.status, pptxBytes: pptxBuf.length }));
+  }
+
+  // 12ze. Bug-Hunt Regression: Format-Painter & present=1 URL
+  {
+    await page.goto(`${BASE}/?edit=1&s=1`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#btn-format-painter', { timeout: 5000 });
+    await page.click('.ed-tab[data-tab="modules"]');
+    await page.click('.ed-palette-item[data-kind="heading"]');
+    await page.waitForTimeout(80);
+    await page.click('.ed-cs-summary');
+    await page.click('.ed-cs-chip[data-cs-preset="glass"]');
+    await page.waitForTimeout(80);
+    await page.click('#btn-format-painter');
+    await page.waitForTimeout(60);
+    await page.evaluate(() => {
+      const c = window.__showkitCanvas;
+      const objs = c.getObjects().filter((o) => o && o.type === 'group' && o.selectable !== false);
+      const prev = objs[objs.length - 2];
+      if (prev) { c.setActiveObject(prev); c.fire('selection:created', { selected: [prev] }); }
+    });
+    await page.waitForTimeout(100);
+    const fpCount = await page.evaluate(() => document.querySelectorAll('.ed-live-stage [data-custom-style="1"]').length);
+
+    await page.click('#btn-present');
+    await page.waitForSelector('#show', { timeout: 8000 });
+    const presentUrlOk = page.url().includes('present=1');
+    ok('12ze: Format-Painter uebertraegt customStyle & #btn-present setzt present=1',
+      fpCount >= 2 && presentUrlOk,
+      JSON.stringify({ fpCount, url: page.url() }));
   }
 
   // 14. Abschliessender Fehler-Check

@@ -20,6 +20,7 @@ Use this skill whenever the user asks to create, edit, audit, or export a ShowKi
 
 3. **Keep slides high-signal and readable:**
    - 1–3 focused modules per slide, max 6 concise bullets per list, `fontSize >= 14`.
+   - 35 modules available (including `icon`, `shape`, `tabs`, `poll`), plus `slide.background`, `slide.hidden`, `slide.status`, `transition: "morph"`, and module `morphId`.
    - Use `combo` charts with distinct `lineStyle` (`solid`, `dashed`, `shortDash`, `dotted`, `dashDot`, `longDash`) when showing actual vs. plan/target/margin lines.
    - Check contrast if switching between dark themes (`midnight`, `ocean`, `emerald`, `sunset`, `nord`, `graphite`) and light themes (`sayt`, `paper`).
 

@@ -58,7 +58,11 @@ const MODULE_DESCRIPTIONS = {
   stackRow: 'Horizontale Anteils-Balkenzeile mit Segmenten. Felder: "name", "parts" ([{nm, v, color?}]), optional "total".',
   staircase: 'Stufen-Aufbau / Treppen-Visualisierung. Felder: "title", "steps" ([{lbl, v}]), "color", "total".',
   stackCol: 'Vertikale gestapelte Anteils-Saeule. Felder: "segs" ([{nm, v, color?}]), "total", "height".',
-  stackLegend: 'Legende fuer stackRow/stackCol-Visualisierungen. Feld: "segs" ([{nm, color}]).'
+  stackLegend: 'Legende fuer stackRow/stackCol-Visualisierungen. Feld: "segs" ([{nm, color}]).',
+  icon: 'Vektor-Icon aus der eingebauten Icon-Bibliothek. Felder: "name", "size", "color", "strokeWidth", "bg", "label".',
+  shape: 'Geometrische Vektorform / Pfeil / Linie. Felder: "kind" (rect|circle|arrow|line|diamond|triangle|badge), "fill", "stroke", "strokeWidth", "radius", "text", "arrowHead".',
+  tabs: 'Interaktive Tab-Gruppe / Akkordeon-Sektionen. Felder: "tabs" ([{label, content}]), "activeIndex", "variant" (tabs|pills|accordion).',
+  poll: 'Interaktive Live-Abstimmung / Umfrage. Felder: "question", "options" ([string|{label, votes?}]), "allowMultiple", "showResults".'
 };
 
 const MODULE_REQUIRED_FIELDS = {
@@ -92,7 +96,11 @@ const MODULE_REQUIRED_FIELDS = {
   stackRow: ['name', 'parts'],
   staircase: ['steps'],
   stackCol: ['segs'],
-  stackLegend: ['segs']
+  stackLegend: ['segs'],
+  icon: ['name'],
+  shape: ['kind'],
+  tabs: ['tabs'],
+  poll: ['question', 'options']
 };
 
 /**
@@ -267,6 +275,10 @@ export function getJsonSchema(opts = {}) {
                   layout: { type: 'string', enum: allLayouts },
                   layoutPreset: { type: 'string', enum: LAYOUT_PRESETS.map((l) => l.id) },
                   notes: { type: 'string', description: 'Sprechernotizen im Markdown-Format.' },
+                  background: { description: 'Folien-Hintergrund (Farbe, Gradient, Bild-URL oder Objekt).' },
+                  hidden: { type: 'boolean', description: 'Blendet die Folie in der Praesentation aus.' },
+                  status: { type: 'string', enum: ['draft', 'review', 'approved', 'final'], description: 'Workflow-Status der Folie.' },
+                  comments: { type: 'array', description: 'Review-Kommentare zur Folie.' },
                   modules: {
                     type: 'array',
                     items: { $ref: '#/$defs/module' }
@@ -296,6 +308,9 @@ export function getJsonSchema(opts = {}) {
           textAlign: { type: 'string', enum: ['left', 'center', 'right', 'justify'] },
           fontSize: { type: 'number', minimum: 14, maximum: 96 },
           color: { type: 'string' },
+          morphId: { type: 'string', description: 'Eindeutige ID fuer Morph-Uebergaenge zwischen Folien.' },
+          label: { type: 'string', description: 'Optionales Element-Label im Editor.' },
+          hidden: { type: 'boolean', description: 'Blendet das Modul in der Praesentation aus.' },
           _editor: { $ref: '#/$defs/editorBox' },
           // Haeufigste Modulfelder dokumentiert fuer Structured Output & IntelliSense
           text: { type: 'string' },
@@ -336,6 +351,10 @@ export function getJsonSchema(opts = {}) {
             ]
           },
           variant: { type: 'string', enum: ['info', 'success', 'warning', 'tip'] },
+          customStyle: {
+            type: 'object',
+            description: 'Individuelle Modul-Gestaltung (bg, bgOpacity, borderStyle, borderWidth, borderColor, accentEdge, accentWidth, accentColor, radius, padding, shadow, textColor, fontFamily, fontScale, blur, opacity, rotate, target)'
+          },
           author: { type: 'string' },
           role: { type: 'string' },
           style: { type: 'string' },

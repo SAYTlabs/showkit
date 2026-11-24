@@ -67,6 +67,46 @@ export function validateSpec(spec) {
           ok = false;
         }
       }
+      if (m.customStyle !== undefined) {
+        if (!m.customStyle || typeof m.customStyle !== 'object' || Array.isArray(m.customStyle)) {
+          add(mp + '.customStyle', 'customStyle muss ein Objekt sein');
+          ok = false;
+        } else {
+          const cs = m.customStyle;
+          if (cs.borderStyle != null && !['none', 'solid', 'dashed', 'dotted'].includes(cs.borderStyle)) {
+            add(mp + '.customStyle.borderStyle', 'ungueltiger borderStyle "' + cs.borderStyle + '"');
+            ok = false;
+          }
+          if (cs.accentEdge != null && !['left', 'top', 'bottom', 'right'].includes(cs.accentEdge)) {
+            add(mp + '.customStyle.accentEdge', 'ungueltige accentEdge "' + cs.accentEdge + '"');
+            ok = false;
+          }
+          if (cs.shadow != null && !['none', 'soft', 'medium', 'strong', 'glow'].includes(cs.shadow)) {
+            add(mp + '.customStyle.shadow', 'ungueltiger shadow "' + cs.shadow + '"');
+            ok = false;
+          }
+          if (cs.fontFamily != null && !['sans', 'serif', 'mono', 'display'].includes(cs.fontFamily)) {
+            add(mp + '.customStyle.fontFamily', 'ungueltige fontFamily "' + cs.fontFamily + '"');
+            ok = false;
+          }
+          if (cs.target != null && cs.target !== 'items' && cs.target !== 'container') {
+            add(mp + '.customStyle.target', 'target muss "items" oder "container" sein');
+            ok = false;
+          }
+        }
+      }
+      if (m.morphId !== undefined && typeof m.morphId !== 'string') {
+        add(mp + '.morphId', 'morphId muss ein String sein');
+        ok = false;
+      }
+      if (m.label !== undefined && typeof m.label !== 'string') {
+        add(mp + '.label', 'label muss ein String sein');
+        ok = false;
+      }
+      if (m.hidden !== undefined && typeof m.hidden !== 'boolean') {
+        add(mp + '.hidden', 'hidden muss ein Boolean sein');
+        ok = false;
+      }
       if (m.type === 'panel' && Array.isArray(m.modules)) {
         if (!checkModules(m.modules, mp + '.modules')) ok = false;
       } else if (m.type === 'grid2' && Array.isArray(m.columns)) {
@@ -75,6 +115,31 @@ export function validateSpec(spec) {
             if (!checkModules(col.modules, mp + '.columns[' + ci + '].modules')) ok = false;
           }
         });
+      } else if (m.type === 'tabs') {
+        if (!Array.isArray(m.tabs)) {
+          add(mp + '.tabs', 'tabs muss ein Array sein');
+          ok = false;
+        } else {
+          m.tabs.forEach((tab, ti) => {
+            if (!tab || typeof tab !== 'object') {
+              add(mp + '.tabs[' + ti + ']', 'Tab muss ein Objekt sein');
+              ok = false;
+              return;
+            }
+            if (tab.modules !== undefined) {
+              if (!checkModules(tab.modules, mp + '.tabs[' + ti + '].modules')) ok = false;
+            }
+          });
+        }
+      } else if (m.type === 'poll') {
+        if (typeof m.question !== 'string') {
+          add(mp + '.question', 'question muss ein String sein');
+          ok = false;
+        }
+        if (!Array.isArray(m.options) || m.options.length === 0) {
+          add(mp + '.options', 'options muss ein nicht-leeres Array sein');
+          ok = false;
+        }
       }
     });
     return ok;
@@ -131,10 +196,34 @@ export function validateSpec(spec) {
       if (s && s.layout != null && s.layout !== 'flow' && s.layout !== 'canvas') {
         add(sp + '.layout', 'layout muss "flow" oder "canvas" sein');
       }
+      if (s && s.hidden !== undefined && typeof s.hidden !== 'boolean') {
+        add(sp + '.hidden', 'hidden muss ein Boolean sein');
+      }
+      if (s && s.status !== undefined && !['draft', 'review', 'approved'].includes(s.status)) {
+        add(sp + '.status', 'ungueltiger status "' + s.status + '"');
+      }
+      if (s && s.comments !== undefined && !Array.isArray(s.comments)) {
+        add(sp + '.comments', 'comments muss ein Array sein');
+      }
+      if (s && s.rehearsedSec !== undefined && (typeof s.rehearsedSec !== 'number' || !Number.isFinite(s.rehearsedSec) || s.rehearsedSec < 0)) {
+        add(sp + '.rehearsedSec', 'rehearsedSec muss eine nicht-negative Zahl sein');
+      }
       if (s && s.designStyle != null && s.designStyle !== 'auto') {
         const validSlideDesign = new Set((THEME_DESIGN_STYLES || []).map((v) => (typeof v === 'string' ? v : v.id)));
         if (!validSlideDesign.has(s.designStyle)) {
           add(sp + '.designStyle', 'ungueltiger designStyle "' + s.designStyle + '"');
+        }
+      }
+      if (s && s.background !== undefined && s.background !== null) {
+        if (typeof s.background !== 'object' || Array.isArray(s.background)) {
+          add(sp + '.background', 'background muss ein Objekt sein');
+        } else {
+          if (s.background.themeMode !== undefined && !['inherit', 'dark', 'light'].includes(s.background.themeMode)) {
+            add(sp + '.background.themeMode', 'ungueltiger themeMode "' + s.background.themeMode + '"');
+          }
+          if (s.background.overlayOpacity !== undefined && (typeof s.background.overlayOpacity !== 'number' || !Number.isFinite(s.background.overlayOpacity) || s.background.overlayOpacity < 0 || s.background.overlayOpacity > 1)) {
+            add(sp + '.background.overlayOpacity', 'overlayOpacity muss eine Zahl zwischen 0 und 1 sein');
+          }
         }
       }
       checkModules(s && s.modules, sp + '.modules');
@@ -177,6 +266,8 @@ export function renderSlideBody(s, body, ctxMeta = null) {
     if (s && s.designStyle && s.designStyle !== 'auto') {
       if (!body.dataset) body.dataset = {};
       body.dataset.designStyle = s.designStyle;
+      const slideSec = typeof body.closest === 'function' ? body.closest('.slide') : null;
+      if (slideSec && slideSec.dataset) slideSec.dataset.designStyle = s.designStyle;
     }
   }
   const slideCtx = {
@@ -271,6 +362,9 @@ export function renderSpec(spec) {
         transition: typeof sd.transition === 'string' && sd.transition ? sd.transition : '',
         speaker: typeof sd.speaker === 'string' ? sd.speaker : '',
         speakerColor: typeof sd.speakerColor === 'string' ? sd.speakerColor : '',
+        background: sd.background || null,
+        hidden: Boolean(sd.hidden),
+        rehearsedSec: sd.rehearsedSec,
         onShow: sd.countUp ? countUp : null
       });
     });

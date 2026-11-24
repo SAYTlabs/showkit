@@ -576,6 +576,28 @@ console.log('\n=== 3. LLM-JSON Auto-Repair, Marp/Reveal.js Markdown & Direct-to-
     filtered.topics.length === 2
     && filtered.topics[0].name === 'T1' && filtered.topics[0].slides.length === 1 && filtered.topics[0].slides[0].title === 'S1'
     && filtered.topics[1].name === 'T3' && filtered.topics[1].slides.length === 1 && filtered.topics[1].slides[0].title === 'S4');
+
+  const { buildEditablePptxBuffer } = await import('../src/export.js');
+  const pptxSpec = {
+    brand: 'EditableTest',
+    topics: [{
+      name: 'Kapitel 1',
+      slides: [{
+        title: 'Editierbare Folie',
+        modules: [
+          { type: 'heading', text: 'Hallo PowerPoint', _editor: { x: 40, y: 80, w: 400, h: 50 } },
+          { type: 'table', headers: ['A', 'B'], rows: [['1', '2']], _editor: { x: 40, y: 160, w: 400, h: 160 } }
+        ]
+      }]
+    }]
+  };
+  const pptxBuf = buildEditablePptxBuffer(pptxSpec);
+  const parsedPptx = parsePptxBuffer(pptxBuf);
+  const pSlide = parsedPptx.spec?.topics?.[0]?.slides?.[0];
+  A('buildEditablePptxBuffer Roundtrip via parsePptxBuffer liefert Titel, Text & Tabelle',
+    Boolean(pSlide)
+    && pSlide.title === 'Editierbare Folie'
+    && pSlide.modules.some((m) => m.type === 'table'));
 }
 
 console.log(`\n=== Import Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL\n`);

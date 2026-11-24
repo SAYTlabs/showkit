@@ -56,7 +56,7 @@ Pass `layout: '<preset>'` on any slide (in SDK or JSON). The SDK calculates safe
 - `three-col` — 3 equal columns (`278 px` each)
 - `grid-2x2` — 4 equal quadrants (`2 x 2`)
 
-## 3. All 28 Modules (`type` & required fields)
+## 3. All 35 Modules (`type` & required fields)
 
 ### Text
 - `heading`: `{ type: "heading", text, level?: 1|2|3|4 }`

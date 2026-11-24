@@ -1,183 +1,1765 @@
 {
-  "brand": "<b>Demo AG</b> · Quartals-Reporting",
-  "menuTitle": "Inhaltsverzeichnis",
+  "brand": "<b>SAYTBIKES</b> · Unternehmen 4",
+  "menuTitle": "Inhalt",
+  "theme": {
+    "bg": "#ffffff",
+    "panel": "#f5f6f7",
+    "panel2": "#ebedf0",
+    "line": "#d2d5db",
+    "txt": "#09090b",
+    "mut": "#52555a",
+    "blue": "#111315",
+    "green": "#15803d",
+    "lime": "#65a30d",
+    "amber": "#b45309",
+    "red": "#b91c1c",
+    "purple": "#46484b",
+    "slate": "#8c8e90",
+    "accentInk": "#ffffff",
+    "pattern": "dots",
+    "fontPreset": "modern"
+  },
+  "master": {
+    "showSlideNumbers": true,
+    "slideNumberPos": "bottom-right",
+    "hideOnTitleSlides": true,
+    "topicTagMode": "subtle",
+    "showSpeakerBadge": true,
+    "speakerBadgePos": "top-right",
+    "targetDurationMin": 18,
+    "footer": "Planspiel BWL · WiSe 26/27 · Periode 5"
+  },
   "topics": [
     {
       "name": "Überblick",
       "slides": [
         {
-          "title": "Demo AG",
+          "title": "SAYTBIKES",
+          "modules": [
+            {
+              "type": "paragraph",
+              "html": "<span style=\"letter-spacing:0.16em;text-transform:uppercase;font-weight:700;opacity:0.8\">Planspiel BWL · Unternehmen 4 · Perioden 0–5</span>",
+              "textAlign": "center",
+              "_editor": {
+                "x": 110,
+                "y": 136,
+                "w": 740,
+                "h": 114
+              }
+            },
+            {
+              "type": "paragraph",
+              "html": "Vom CityBike-Hersteller zum E-Bike-Technologieführer",
+              "textAlign": "center",
+              "fontSize": 20,
+              "_editor": {
+                "x": 110,
+                "y": 268,
+                "w": 740,
+                "h": 114
+              }
+            },
+            {
+              "type": "tags",
+              "items": [
+                {
+                  "label": "Tobias",
+                  "sub": "Finanzen · Personal · Beschaffung",
+                  "tone": "blue"
+                },
+                {
+                  "label": "Sebastian",
+                  "sub": "Entwicklung · Produktion",
+                  "tone": "green"
+                },
+                {
+                  "label": "Yassi",
+                  "sub": "Marketing",
+                  "tone": "amber"
+                }
+              ],
+              "style": "pill",
+              "_editor": {
+                "x": 110,
+                "y": 400,
+                "w": 740,
+                "h": 114
+              }
+            }
+          ],
           "centered": true,
-          "menuTitle": "Titel",
-          "modules": [
-            { "type": "paragraph", "html": "<div class=\"kicker\">Quartals-Reporting</div><div class=\"big\">Sechs Quartale im Blick</div><p class=\"sub\">Fiktive Zahlen, ausschliesslich zur Demonstration der showkit-API.</p>" }
-          ]
+          "notes": "### Begrüßung (Tobias)\n- Wir sind **SAYTBIKES** (Unternehmen 4) – Hersteller von CityBikes und E-Bikes\n- Wir stellen heute vor: Geschäftsverlauf, Wettbewerb, Bilanz und 3 Maßnahmen für den Aktienkurs\n- Jeder von uns trägt einen Teil vor – die Abschnitte sind namentlich gekennzeichnet\n- [⏱ 0,5 Min]",
+          "layout": "canvas"
         },
         {
-          "title": "Kennzahlen im Überblick",
-          "menuTitle": "Kennzahlen",
-          "countUp": true,
+          "title": "Agenda & Aufgabenverteilung",
+          "modules": [
+            {
+              "type": "agenda",
+              "mode": "auto",
+              "title": "Ablauf",
+              "includeSlides": false,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 428,
+                "h": 438
+              }
+            },
+            {
+              "type": "table",
+              "headers": [
+                "Abschnitt",
+                "Vortragende/r",
+                "Zeit"
+              ],
+              "rows": [
+                [
+                  "Geschäftsverlauf",
+                  "Sebastian",
+                  "≈ 4,5 Min"
+                ],
+                [
+                  "Wettbewerb",
+                  "Yassi",
+                  "≈ 4 Min"
+                ],
+                [
+                  "Bilanz (5 Positionen)",
+                  "Tobias",
+                  "≈ 3,5 Min"
+                ],
+                [
+                  "Ausblick: 3 Maßnahmen",
+                  "Sebastian · Yassi · Tobias",
+                  "≈ 4,5 Min"
+                ]
+              ],
+              "highlightCol": 1,
+              "compact": true,
+              "_editor": {
+                "x": 492,
+                "y": 76,
+                "w": 428,
+                "h": 438
+              }
+            }
+          ],
+          "notes": "### Ablauf\n- 4 Blöcke, ca. 18 Minuten\n- Wer was vorträgt: Geschäftsverlauf → Sebastian, Wettbewerb → Yassi, Bilanz → Tobias, Ausblick → alle drei (je eine Maßnahme)\n- [⏱ 0,5 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "SAYTBIKES in Zahlen (Periode 5)",
           "modules": [
             {
               "type": "kpiCards",
               "items": [
-                { "label": "Umsatz (EUR)", "value": 21362.23, "dec": 0, "unit": "EUR", "delta": 17914.68 },
-                { "label": "Gewinn (EUR)", "value": 1252.64, "dec": 0, "unit": "EUR", "delta": 1505.85 },
-                { "label": "Kasse (EUR)", "value": 3441.67, "dec": 0, "unit": "EUR", "delta": 20 },
-                { "label": "Eigenkapital (EUR)", "value": 5399.48, "dec": 0, "unit": "EUR", "delta": 4559.26 }
+                {
+                  "label": "Absatz gesamt",
+                  "value": 35291,
+                  "dec": 0,
+                  "unit": "Stück"
+                },
+                {
+                  "label": "Marktanteil CityBike (Markt 1)",
+                  "value": 26.3,
+                  "dec": 1,
+                  "unit": "%"
+                },
+                {
+                  "label": "Fertigungspersonal",
+                  "value": 46,
+                  "dec": 0,
+                  "unit": "MA"
+                },
+                {
+                  "label": "Kapazität Anlagen",
+                  "value": 39000,
+                  "dec": 0,
+                  "unit": "Stück"
+                },
+                {
+                  "label": "Nachhaltigkeitsindex",
+                  "value": 73.8,
+                  "dec": 1,
+                  "unit": "Pkt."
+                }
+              ],
+              "columns": 5,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 126
+              }
+            },
+            {
+              "type": "panel",
+              "title": "Geschäftsmodell",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "CityBike: Volumenprodukt, 2 Märkte",
+                    "E-Bike: Wachstumsprodukt, Start in Periode 3",
+                    "Fertigung im eigenen Werk, 2 Lieferanten zur Auswahl",
+                    "Finanzierung überwiegend aus Eigenkapital"
+                  ]
+                }
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 220,
+                "w": 428,
+                "h": 294
+              }
+            },
+            {
+              "type": "panel",
+              "title": "So entsteht der Aktienkurs (Gewichte)",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "Eigenkapital 50 %",
+                    "Periodenergebnis 10 % · Produktqualität 9 %",
+                    "Fremdkapitalquote 7 % · Bekanntheit 6 %",
+                    "Umsatz, Umsatzrendite, Kundenzufriedenheit je 5 %",
+                    "Planungsqualität 3 %"
+                  ]
+                }
+              ],
+              "_editor": {
+                "x": 492,
+                "y": 220,
+                "w": 428,
+                "h": 294
+              }
+            }
+          ],
+          "notes": "### Unternehmensprofil\n- Zwei Produkte (CityBike, E-Bike) in zwei Märkten\n- 46 Fertigungsmitarbeiter, Anlagenkapazität 39.000 Stück\n- **Wichtig für das Verständnis:** Der Aktienkurs ist ein gewichteter Punkte-Index – Eigenkapital zählt mit 50 %\n- Genau auf diese Hebel kommen wir im Ausblick zurück\n- [⏱ 0,5 Min]",
+          "layout": "canvas"
+        }
+      ],
+      "speaker": "Tobias",
+      "speakerColor": "#2563eb",
+      "durationMin": 1.5
+    },
+    {
+      "name": "Geschäftsverlauf",
+      "slides": [
+        {
+          "title": "Strategie: Wachstum über E-Bike, Markt 2 und Technologie",
+          "modules": [
+            {
+              "type": "pillars",
+              "items": [
+                {
+                  "num": "01",
+                  "title": "Diversifikation",
+                  "badge": "E-Bike ab P3",
+                  "tone": "blue",
+                  "summary": "Zweites Produkt neben dem CityBike, um nicht vom margenschwachen Massenmarkt abzuhängen.",
+                  "bullets": [
+                    "E-Bike-Absatz: 0 → 3.291 Stück",
+                    "E-Bike-Umsatz: 0 → 7,06 Mio. €",
+                    "CityBike bleibt Basis: 14,3 Mio. € Umsatz",
+                    "E-Bike-Deckungsbeitrag: −201 € → +194 € je Stück"
+                  ],
+                  "metric": "E-Bike = 33 % des Umsatzes"
+                },
+                {
+                  "num": "02",
+                  "title": "Internationalisierung",
+                  "badge": "Markt 2 ab P2",
+                  "tone": "green",
+                  "summary": "Zusätzliches Absatzgebiet für beide Produkte, aufgebaut mit eigenem Vertrieb.",
+                  "bullets": [
+                    "CityBike Markt 2 ab P2, E-Bike ab P4",
+                    "Vertriebspersonal Markt 2: 0 → 6",
+                    "E-Bike-Marktanteil Markt 2: 11,5 % → 21,3 %",
+                    "CityBike Markt 2: 4.255 Stück abgesetzt"
+                  ],
+                  "metric": "Umsatz Markt 2: 3,71 Mio. € (P5)"
+                },
+                {
+                  "num": "03",
+                  "title": "Technologie & Solidität",
+                  "badge": "F&E + Eigenkapital",
+                  "tone": "purple",
+                  "summary": "Technologievorsprung aufbauen und das Wachstum aus Gewinnen statt aus Schulden finanzieren.",
+                  "bullets": [
+                    "F&E-Team: 5 → 16 Mitarbeiter",
+                    "Eigenkapital: 2,80 → 5,40 Mio. €",
+                    "Planungsqualität: 63 → 92 Punkte",
+                    "Rating: BB → BBB"
+                  ],
+                  "metric": "Tech-Index E-Bike: Platz 1 (136,7)"
+                }
+              ],
+              "columns": 3,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 438
+              }
+            }
+          ],
+          "notes": "### Strategie (Sebastian)\nUnsere Strategie bestand aus drei Säulen:\n1. **Diversifikation:** Neben dem CityBike haben wir ab Periode 3 das E-Bike aufgebaut\n2. **Internationalisierung:** Markteintritt in Markt 2 (CityBike P2, E-Bike P4)\n3. **Technologie & Solidität:** F&E-Team von 5 auf 16 Mitarbeiter, Gewinne thesauriert statt Kredite\n- [⏱ 1 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "Verlauf: Entscheidungen von Periode 0 bis 5",
+          "modules": [
+            {
+              "type": "timeline",
+              "title": "",
+              "direction": "horizontal",
+              "steps": [
+                {
+                  "date": "P0",
+                  "title": "Start",
+                  "desc": "Nur CityBike, nur Markt 1 · Kurs 160,74 €",
+                  "color": "#94a3b8"
+                },
+                {
+                  "date": "P1",
+                  "title": "Fehlstart",
+                  "desc": "2,6 Mio. € Kredit · Rating BB · Kurs 169,99 €",
+                  "color": "#dc2626"
+                },
+                {
+                  "date": "P2",
+                  "title": "Markt 2",
+                  "desc": "CityBike-Export + Anlage Typ B · Umsatz +18,5 %",
+                  "color": "#2563eb"
+                },
+                {
+                  "date": "P3",
+                  "title": "E-Bike-Launch",
+                  "desc": "F&E-Team E-Bike 5 → 7 · 744 E-Bikes",
+                  "color": "#7c3aed"
+                },
+                {
+                  "date": "P4",
+                  "title": "E-Bike Markt 2",
+                  "desc": "Rating BBB · 1,7 Mio. € Wertpapiere · Kurs 288,87 €",
+                  "color": "#059669"
+                },
+                {
+                  "date": "P5",
+                  "title": "Skalierung",
+                  "desc": "Großabnehmer 1.200 E-Bikes · Lieferantenwechsel · Kurs 333,15 €",
+                  "color": "#d97706"
+                }
               ]
             },
+            {
+              "type": "table",
+              "headers": [
+                "",
+                "P0",
+                "P1",
+                "P2",
+                "P3",
+                "P4",
+                "P5"
+              ],
+              "rows": [
+                [
+                  "Umsatz (Mio. €)",
+                  "11,0",
+                  "12,3",
+                  "14,6",
+                  "15,6",
+                  "17,9",
+                  "21,4"
+                ],
+                [
+                  "Periodenüberschuss (TEUR)",
+                  "128",
+                  "185",
+                  "474",
+                  "348",
+                  "754",
+                  "840"
+                ],
+                [
+                  "Aktienkurs (€)",
+                  "160,74",
+                  "169,99",
+                  "232,83",
+                  "240,96",
+                  "288,87",
+                  "333,15"
+                ],
+                [
+                  "Kreditrating",
+                  "BB",
+                  "BB",
+                  "BB",
+                  "BB",
+                  "BBB",
+                  "BBB"
+                ]
+              ],
+              "highlightCol": 6,
+              "compact": true
+            }
+          ],
+          "notes": "### Verlauf (Sebastian)\n- **P1** war unser Fehlstart: 2,6 Mio. € Kredit aufgenommen, davon 2,1 Mio. € zum Periodenende ungenutzt in der Kasse, Rating BB, Kurs nur 170 €\n- **P2** Wende durch Markt 2 und neue Anlage\n- **P3/P4** E-Bike-Launch und Internationalisierung, Kredite abgebaut\n- **P5** Großabnehmer und Lieferantenwechsel\n- [⏱ 1 Min]",
+          "layout": "flow"
+        },
+        {
+          "title": "Wo wir stehen: Umsatz und Aktienkurs P0–P5",
+          "modules": [
             {
               "type": "kpiCards",
               "items": [
-                { "label": "Marge (%)", "value": 5.9, "dec": 1, "unit": "%", "delta": 8.4 },
-                { "label": "Zufriedenheit (Index)", "value": 52.78, "dec": 1, "delta": 57.57 },
-                { "label": "Auslastung Mitarbeiter (%)", "value": 101.35, "dec": 1, "unit": "%", "delta": 95.72, "invert": true },
-                { "label": "Rating", "value": 0, "dec": 0, "valueText": "BBB", "extra": "seit Q5: BBB (vorher BB)" }
-              ]
+                {
+                  "label": "Aktienkurs (vs. P0)",
+                  "value": 333.15,
+                  "dec": 2,
+                  "unit": "€",
+                  "delta": 160.74
+                },
+                {
+                  "label": "Umsatz (vs. P0)",
+                  "value": 21.4,
+                  "dec": 1,
+                  "unit": "Mio. €",
+                  "delta": 11
+                },
+                {
+                  "label": "Überschuss (vs. P0)",
+                  "value": 840,
+                  "dec": 0,
+                  "unit": "TEUR",
+                  "delta": 127.61
+                },
+                {
+                  "label": "E-Bike-Umsatz (vs. P4)",
+                  "value": 7.06,
+                  "dec": 2,
+                  "unit": "Mio. €",
+                  "delta": 3.01
+                },
+                {
+                  "label": "EVA (vs. P4)",
+                  "value": 622,
+                  "dec": 0,
+                  "unit": "TEUR",
+                  "delta": 369
+                }
+              ],
+              "columns": 5,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 126
+              }
             },
-            { "type": "foot", "html": "Fiktive Demo-Zahlen. Kasse mit Warnschwelle 500 EUR: In Q1, Q3 und Q4 jeweils nur 20 EUR." }
-          ]
+            {
+              "type": "chart",
+              "kind": "combo",
+              "cfg": {
+                "title": "Umsatz (Mio. €) und Aktienkurs (€)",
+                "labels": [
+                  "P0",
+                  "P1",
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P5"
+                ],
+                "unitLeft": "Mio. €",
+                "unitRight": "€",
+                "minLeft": 0,
+                "maxLeft": 25,
+                "minRight": 0,
+                "maxRight": 400,
+                "series": [
+                  {
+                    "name": "Umsatz CityBike",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#93c5fd",
+                    "values": [
+                      11,
+                      12.32,
+                      14.6,
+                      13.85,
+                      14.9,
+                      14.3
+                    ],
+                    "showVals": false
+                  },
+                  {
+                    "name": "Umsatz E-Bike",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#2563eb",
+                    "values": [
+                      0,
+                      0,
+                      0,
+                      1.79,
+                      3.01,
+                      7.06
+                    ],
+                    "showVals": false
+                  },
+                  {
+                    "name": "Aktienkurs",
+                    "type": "line",
+                    "axis": "right",
+                    "color": "#d97706",
+                    "values": [
+                      160.74,
+                      169.99,
+                      232.83,
+                      240.96,
+                      288.87,
+                      333.15
+                    ],
+                    "showVals": true,
+                    "smooth": true
+                  }
+                ],
+                "annotations": [
+                  {
+                    "axis": "x",
+                    "at": "P1",
+                    "label": "Fehlstart",
+                    "color": "#dc2626"
+                  },
+                  {
+                    "axis": "x",
+                    "at": "P3",
+                    "label": "E-Bike-Launch",
+                    "color": "#7c3aed"
+                  }
+                ]
+              },
+              "legend": [
+                [
+                  "Umsatz CityBike (Mio. €)",
+                  "#93c5fd"
+                ],
+                [
+                  "Umsatz E-Bike (Mio. €)",
+                  "#2563eb"
+                ]
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 220,
+                "w": 880,
+                "h": 294
+              }
+            }
+          ],
+          "notes": "### Heutiger Stand (Sebastian)\n- Aktienkurs von 160,74 € auf **333,15 €** (+107 %)\n- Umsatz von 11,0 auf **21,4 Mio. €** (+94 %)\n- Periodenüberschuss von 128 TEUR auf **840 TEUR** (×6,6)\n- E-Bike-Umsatz wuchs allein in P5 um 134 %\n- EVA 622 TEUR: Wir verdienen mehr als unsere Kapitalkosten\n- [⏱ 1 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "5 Schlüsselentscheidungen und ihre Wirkung",
+          "modules": [
+            {
+              "type": "table",
+              "headers": [
+                "Periode",
+                "Entscheidung",
+                "Messbare Wirkung"
+              ],
+              "rows": [
+                [
+                  "P2",
+                  "Markteintritt Markt 2 (CityBike) + Anlage Typ B",
+                  "Umsatz +18,5 % auf 14,6 Mio. €; Kurs 169,99 → 232,83 €"
+                ],
+                [
+                  "P3",
+                  "E-Bike-Launch in Markt 1, F&E-Team E-Bike ausgebaut",
+                  "744 E-Bikes; Technologie-Index E-Bike 90 → 103"
+                ],
+                [
+                  "P4",
+                  "Kredite abgebaut, 1,7 Mio. € Wertpapiere, E-Bike in Markt 2",
+                  "Rating BB → BBB; Kurs +20 % auf 288,87 €"
+                ],
+                [
+                  "P5",
+                  "Großabnehmer-Auftrag über 1.200 E-Bikes, 10 Neueinstellungen",
+                  "E-Bike-Umsatz +134 % auf 7,06 Mio. €; Umsatz +19 %"
+                ],
+                [
+                  "P5",
+                  "Lieferantenwechsel (Lieferant 2) für Teile",
+                  "Umweltindex Lieferanten 50 → 90; Nachhaltigkeit 68,6 → 73,8"
+                ]
+              ],
+              "highlightCol": 0,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 438
+              }
+            }
+          ],
+          "notes": "### Fünf Entscheidungen (Sebastian)\n1. **P2 Markt 2:** Umsatz +18,5 % – größter Wachstumssprung der ersten Phase\n2. **P3 E-Bike-Launch:** Grundlage für den späteren Technologievorsprung\n3. **P4 Schuldenabbau + Wertpapiere:** Rating BB → BBB, Kurs +20 %\n4. **P5 Großabnehmer:** füllt die Kapazität, E-Bike-Umsatz +134 %\n5. **P5 Lieferantenwechsel:** Nachhaltigkeit und Liquidität\n- [⏱ 1 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "Konsequent und erfolgreich? Unser Urteil",
+          "modules": [
+            {
+              "type": "compare",
+              "leftTitle": "Was konsequent gelang",
+              "leftItems": [
+                "Technologie: E-Bike-Index 80 → 136,7 (Platz 1)",
+                "Eigenkapital 5,40 Mio. € (Platz 1, Gewicht 50 %)",
+                "Marktanteil CityBike Markt 1: 26,3 % (Platz 1)",
+                "Planungsqualität 63 → 92 Punkte",
+                "Rating BB → BBB"
+              ],
+              "rightTitle": "Wo wir Potenzial liegen ließen",
+              "rightItems": [
+                "Fehlstart P1: 2,6 Mio. € Kredit, Kurs 170 €",
+                "Bekanntheit 60,0 Punkte (letzter Platz)",
+                "CityBike-Technologie 132,1 (letzter Platz)",
+                "Umsatzrendite 3,9 % (U2: 6,8 %)",
+                "Markt 2: 1.500 CityBikes Nachfrage nicht bedient"
+              ],
+              "leftTone": "positive",
+              "rightTone": "negative"
+            },
+            {
+              "type": "paragraph",
+              "html": "<b>Fazit:</b> Erfolgreich, aber nicht Spitze – Aktienkurs +107 % seit P0, im Wettbewerb Platz 3 von 4 (333,15 € vs. 360,37 € bei Unternehmen 3).",
+              "textAlign": "center",
+              "fontSize": 20
+            }
+          ],
+          "notes": "### Bewertung (Sebastian)\n- **Konsequent:** Strategie wurde über 5 Perioden durchgehalten – Technologie, Wachstum, Eigenkapital\n- **Aber:** Der Fehlstart in P1 (Kredit großteils ungenutzt) hat uns Zeit gekostet\n- **Erfolgreich:** Kurs +107 %, aber im Vergleich nur **Platz 3 von 4** – 27 € hinter Unternehmen 3\n- Übergabe an **Yassi** für den Wettbewerbsvergleich\n- [⏱ 0,5 Min]",
+          "layout": "flow"
         }
-      ]
+      ],
+      "speaker": "Sebastian",
+      "speakerColor": "#059669",
+      "durationMin": 4.5
     },
     {
-      "name": "Umsatz & Ergebnis",
+      "name": "Wettbewerb",
       "slides": [
         {
-          "title": "Umsatz und Gewinn je Quartal",
-          "menuTitle": "Umsatz vs. Gewinn",
+          "title": "Aktienkurs-Rennen: alle vier Unternehmen",
+          "modules": [
+            {
+              "type": "chart",
+              "kind": "lineMulti",
+              "cfg": {
+                "title": "Aktienkurs in € (P0–P5)",
+                "labels": [
+                  "P0",
+                  "P1",
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P5"
+                ],
+                "min": 140,
+                "max": 380,
+                "series": [
+                  {
+                    "name": "U1",
+                    "values": [
+                      160.74,
+                      186.51,
+                      192.55,
+                      238.36,
+                      274.79,
+                      325.07
+                    ],
+                    "color": "#94a3b8",
+                    "showVals": false
+                  },
+                  {
+                    "name": "U2",
+                    "values": [
+                      160.74,
+                      191.56,
+                      223.44,
+                      205.35,
+                      266.71,
+                      338.16
+                    ],
+                    "color": "#f59e0b",
+                    "showVals": false
+                  },
+                  {
+                    "name": "U3",
+                    "values": [
+                      160.74,
+                      225.29,
+                      215.32,
+                      229.5,
+                      290.01,
+                      360.37
+                    ],
+                    "color": "#10b981",
+                    "showVals": false
+                  },
+                  {
+                    "name": "SAYTBIKES (U4)",
+                    "values": [
+                      160.74,
+                      169.99,
+                      232.83,
+                      240.96,
+                      288.87,
+                      333.15
+                    ],
+                    "color": "#2563eb",
+                    "showVals": true,
+                    "w": 5
+                  }
+                ]
+              },
+              "legend": [
+                [
+                  "Unternehmen 1",
+                  "#94a3b8"
+                ],
+                [
+                  "Unternehmen 2",
+                  "#f59e0b"
+                ],
+                [
+                  "Unternehmen 3",
+                  "#10b981"
+                ],
+                [
+                  "SAYTBIKES (U4)",
+                  "#2563eb"
+                ]
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 60,
+                "w": 880,
+                "h": 404
+              }
+            },
+            {
+              "type": "foot",
+              "html": "<b>Ranking P5:</b> 1. Unternehmen 3 (360,37 €) · 2. Unternehmen 2 (338,16 €) · 3. SAYTBIKES (333,15 €) · 4. Unternehmen 1 (325,07 €)",
+              "_editor": {
+                "x": 40,
+                "y": 480,
+                "w": 880,
+                "h": 40
+              }
+            }
+          ],
+          "notes": "### Wettbewerbsüberblick (Yassi)\n- Alle starten bei 160,74 €\n- **Wir führten in P2 und P3**, wurden in P4 aber von U3 überholt\n- U3 endet bei **360,37 €**, U2 bei 338,16 €\n- Wir sind mit **333,15 €** Dritter – nur 5 € hinter U2, aber 27 € hinter U3\n- U1 liegt am Ende auf Platz 4 (325,07 €)\n- [⏱ 1 Min]",
+          "layout": "flow"
+        },
+        {
+          "title": "Vergleich Periode 5: Wo stehen die anderen?",
+          "modules": [
+            {
+              "type": "table",
+              "headers": [
+                "Kennzahl (P5)",
+                "U1",
+                "U2",
+                "U3",
+                "SAYTBIKES"
+              ],
+              "rows": [
+                [
+                  "Aktienkurs (€)",
+                  "325,07",
+                  "338,16",
+                  "360,37",
+                  "333,15"
+                ],
+                [
+                  "Umsatz (Mio. €)",
+                  "18,9",
+                  "20,1",
+                  "22,8",
+                  "21,4"
+                ],
+                [
+                  "Umsatzrendite",
+                  "3,3 %",
+                  "6,8 %",
+                  "4,4 %",
+                  "3,9 %"
+                ],
+                [
+                  "Preis CityBike Markt 1 (€)",
+                  "455",
+                  "444",
+                  "490",
+                  "445"
+                ],
+                [
+                  "Technologie-Index CityBike",
+                  "135,7",
+                  "135,7",
+                  "142,6",
+                  "132,1"
+                ],
+                [
+                  "Werbung CityBike M1 + Corp. Identity (TEUR)",
+                  "675",
+                  "270",
+                  "700",
+                  "550"
+                ],
+                [
+                  "Bekanntheit (Index)",
+                  "66,0",
+                  "60,2",
+                  "66,5",
+                  "60,0"
+                ],
+                [
+                  "Kundenzufriedenheit (Index)",
+                  "65,0",
+                  "60,5",
+                  "69,1",
+                  "67,2"
+                ],
+                [
+                  "Marktanteil CityBike Markt 1",
+                  "25,4 %",
+                  "24,2 %",
+                  "24,1 %",
+                  "26,3 %"
+                ]
+              ],
+              "highlightCol": 4,
+              "compact": true,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 438
+              }
+            }
+          ],
+          "notes": "### Kennzahlenvergleich (Yassi)\n- U3 setzt auf Premium: höchster Preis (490 €), höchste Technologie, hohe Werbung\n- U2 setzt auf Kosten: kaum Werbung, aber beste Umsatzrendite\n- Wir liegen beim CityBike-Marktanteil vorn, bei **Bekanntheit** und **CityBike-Technologie** hinten\n- [⏱ 1 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "Was die anderen besser oder schlechter gemacht haben",
           "modules": [
             {
               "type": "panel",
-              "title": "Umsatz (Balken, linke Achse) vs. Gewinn (Linie, rechte Achse)",
+              "title": "Unternehmen 3 · Premium-Sieger",
               "modules": [
                 {
-                  "type": "chart",
-                  "kind": "comboBarLine",
-                  "legend": [["Umsatz (EUR)", "#38bdf8"], ["Gewinn (EUR)", "#fbbf24"]],
-                  "cfg": {
-                    "labels": ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"],
-                    "bars": { "name": "Umsatz", "values": [11000.0, 12320.0, 14599.45, 15637.21, 17914.68, 21362.23], "color": "#38bdf8" },
-                    "line": { "name": "Gewinn", "values": [420.97, 603.87, 1005.83, 829.95, 1505.85, 1252.64], "color": "#fbbf24" },
-                    "maxBar": 24000, "maxLine": 1800,
-                    "unitBar": "EUR", "unitLine": "EUR"
-                  }
+                  "type": "list",
+                  "items": [
+                    "Besser: höchste Technologie (142,6), Preis 490 €, Kundenzufriedenheit 69,1",
+                    "Schlechter: Fremdkapitalquote 41 %, Anlagen zu 109 % ausgelastet"
+                  ]
                 }
-              ]
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 428,
+                "h": 210
+              }
             },
-            { "type": "foot", "html": "Fiktive Zahlen: Umsatz wächst in allen Quartalen, Gewinn macht in Q6 einen Rücklauf (1252.64 EUR)." }
-          ]
-        },
-        {
-          "title": "Von Umsatz zum Jahresergebnis",
-          "menuTitle": "GuV-Wasserfall",
-          "modules": [
             {
               "type": "panel",
-              "title": "GuV-Wasserfall (fiktiv, EUR)",
+              "title": "Unternehmen 2 · Kostenführer",
               "modules": [
                 {
-                  "type": "chart",
-                  "kind": "waterfall",
-                  "cfg": {
-                    "steps": [
-                      { "label": "Umsatz", "v": 21362.23, "type": "base" },
-                      { "label": "Material", "v": -9535.84, "type": "down" },
-                      { "label": "Personal", "v": -7971.58, "type": "down" },
-                      { "label": "AfA", "v": -464.58, "type": "down" },
-                      { "label": "Sonstiges", "v": -2137.59, "type": "down" },
-                      { "label": "Jahresergebnis", "v": 1252.64, "type": "total" }
-                    ]
-                  }
+                  "type": "list",
+                  "items": [
+                    "Besser: Herstellkosten 312 € (wir 330 €), Umsatzrendite 6,8 %, Gewinn 1,36 Mio. €",
+                    "Schlechter: Bekanntheit 60,2, Überziehungskredit 630 TEUR"
+                  ]
                 }
-              ]
+              ],
+              "_editor": {
+                "x": 492,
+                "y": 76,
+                "w": 428,
+                "h": 210
+              }
             },
-            { "type": "foot", "html": "Material und Personal sind die groessten Posten; AfA und Sonstiges bleiben klein (fiktive Demo-Zahlen)." }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Märkte & Auslastung",
-      "slides": [
-        {
-          "title": "Umsatz je Region, Marktanteile",
-          "menuTitle": "Regionen & Marktanteile",
-          "modules": [
             {
-              "type": "grid2",
-              "columns": [
+              "type": "panel",
+              "title": "Unternehmen 1 · Überlastet",
+              "modules": [
                 {
-                  "title": "Umsatz je Region (EUR, 3 Jahre)",
-                  "modules": [
-                    {
-                      "type": "chart",
-                      "kind": "groupedBars",
-                      "cfg": {
-                        "labels": ["Nord", "Süd", "Ost", "West"],
-                        "series": [
-                          { "name": "Vorjahr 2", "values": [11922.4, 16204.1, 15100.5, 15637.21], "color": "#64748b" },
-                          { "name": "Vorjahr 1", "values": [14230.9, 17764.5, 16754.2, 17914.68], "color": "#818cf8" },
-                          { "name": "Aktuell", "values": [16904.5, 20112.9, 19105.3, 21362.23], "color": "#38bdf8" }
-                        ],
-                        "max": 24000,
-                        "fmt": "k"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "title": "Marktanteile (%)",
-                  "modules": [
-                    {
-                      "type": "chart",
-                      "kind": "hbars",
-                      "cfg": {
-                        "max": 30,
-                        "unit": "%",
-                        "rows": [
-                          { "label": "Produkt Basic", "v": 26.26, "color": "#38bdf8" },
-                          { "label": "Produkt Plus", "v": 22.78, "color": "#818cf8" },
-                          { "label": "Produkt Pro", "v": 23.46, "color": "#34d399" },
-                          { "label": "Produkt Enterprise", "v": 21.31, "color": "#a3e635" },
-                          { "label": "Zusatzmodul", "v": 12.0, "color": "#fbbf24" }
-                        ]
-                      }
-                    }
+                  "type": "list",
+                  "items": [
+                    "Besser: Corporate Identity 275 TEUR, niedrigste Schulden",
+                    "Schlechter: Mitarbeiter zu 115 % ausgelastet, 585 TEUR unverkaufte E-Bikes im Lager"
                   ]
                 }
-              ]
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 304,
+                "w": 428,
+                "h": 210
+              }
             },
-            { "type": "foot", "html": "Fiktive Demo-Zahlen: Ab 3 Serien werden keine Einzelwerte mehr beschriftet, der Chart bleibt lesbar." }
-          ]
+            {
+              "type": "panel",
+              "title": "Auswirkung auf SAYTBIKES",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "Markt 2 E-Bike: U3 hält 30,7 % Anteil, wir nur 21,3 %",
+                    "Markt 1 E-Bike: U2-Preis 2.000 € zieht 27,9 % (wir 23,5 %)",
+                    "Wir führen bei CityBike Markt 1 mit 26,3 %"
+                  ]
+                }
+              ],
+              "_editor": {
+                "x": 492,
+                "y": 304,
+                "w": 428,
+                "h": 210
+              }
+            }
+          ],
+          "notes": "### Analyse der Wettbewerber (Yassi)\n- **U3:** Qualität + Marke + Preis – das beste Gesamtpaket, aber hohe Fremdkapitalquote und überlastete Anlagen\n- **U2:** Effizienz – beste Marge, aber schwache Marke und Kundenzufriedenheit, Überziehungskredit\n- **U1:** Überlastung (115 %) und Lagerbestand kosten Ergebnis\n- **Auswirkung auf uns:** U3 schnappt sich Premium-Marktanteile in Markt 2; U2 drückt den E-Bike-Preis in Markt 1\n- [⏱ 1,5 Min]",
+          "layout": "canvas"
         },
         {
-          "title": "Auslastung Anlagen und Mitarbeiter",
-          "menuTitle": "Auslastung",
+          "title": "Warum Platz 3? Der Kursrückstand zu Unternehmen 3",
           "modules": [
             {
-              "type": "grid2",
-              "columns": [
+              "type": "chart",
+              "kind": "hbars",
+              "cfg": {
+                "max": 16,
+                "unit": " €",
+                "rows": [
+                  {
+                    "label": "Produktqualität (+14,4 €)",
+                    "sub": "U3 vorn",
+                    "v": 14.4,
+                    "color": "#dc2626"
+                  },
+                  {
+                    "label": "Bekanntheit (+12,1 €)",
+                    "sub": "U3 vorn",
+                    "v": 12.1,
+                    "color": "#dc2626"
+                  },
+                  {
+                    "label": "Periodenergebnis (+4 €)",
+                    "sub": "U3 vorn",
+                    "v": 4,
+                    "color": "#dc2626"
+                  },
+                  {
+                    "label": "Kundenzufriedenheit (+2,8 €)",
+                    "sub": "U3 vorn",
+                    "v": 2.8,
+                    "color": "#dc2626"
+                  },
+                  {
+                    "label": "Fremdkapitalquote (−4 €)",
+                    "sub": "SAYTBIKES vorn",
+                    "v": 4,
+                    "color": "#2563eb"
+                  },
+                  {
+                    "label": "Eigenkapital (−3,6 €)",
+                    "sub": "SAYTBIKES vorn",
+                    "v": 3.6,
+                    "color": "#2563eb"
+                  }
+                ]
+              },
+              "_editor": {
+                "x": 40,
+                "y": 60,
+                "w": 880,
+                "h": 481
+              }
+            },
+            {
+              "type": "foot",
+              "html": "Kursbeitrag = Gewicht × Punkte (Spielleiterbericht Aktienkurs). Rot: U3 liegt vorn · Blau: wir liegen vorn · Sonstige Faktoren: +1,5 € · Gesamtrückstand 27,2 € (360,37 € − 333,15 €).",
+              "_editor": {
+                "x": 40,
+                "y": 480,
+                "w": 880,
+                "h": 40
+              }
+            }
+          ],
+          "notes": "### Kurslücke (Yassi)\n- Der Aktienkurs ist die Summe aus Gewicht × Punkten je Faktor\n- Unser Rückstand zu U3 beträgt **27.2 €**\n- Fast alles entsteht aus zwei Faktoren: **Produktqualität (+14.4 €)** und **Bekanntheit (+12.1 €)**\n- Bei Eigenkapital (3.6 €) und Fremdkapitalquote (4 €) liegen wir vorn\n- Genau hier setzen unsere Maßnahmen an – Übergabe an **Tobias**\n- [⏱ 0,5 Min]",
+          "layout": "flow"
+        }
+      ],
+      "speaker": "Yassi",
+      "speakerColor": "#d97706",
+      "durationMin": 4
+    },
+    {
+      "name": "Bilanz",
+      "slides": [
+        {
+          "title": "Bilanz Periode 5: 5 Positionen im Fokus",
+          "modules": [
+            {
+              "type": "balanceSheet",
+              "mode": "bars",
+              "aktiva": [
                 {
-                  "title": "Auslastung Anlagen (%)",
-                  "modules": [
-                    { "type": "chart", "kind": "gauge", "cfg": { "label": "Zielbereich 90 bis 100 %", "value": 98.93, "max": 120, "color": "#38bdf8", "dec": 1, "unit": "%" } }
-                  ]
+                  "label": "Kassenbestand",
+                  "value": 3.44,
+                  "delta": "+3,42 Mio.",
+                  "highlight": true,
+                  "note": "Vorjahr nur 20 TEUR",
+                  "color": "#059669"
                 },
                 {
-                  "title": "Auslastung Mitarbeiter (%)",
-                  "modules": [
-                    { "type": "chart", "kind": "gauge", "cfg": { "label": "Zielbereich 90 bis 100 %", "value": 101.35, "max": 120, "color": "#f87171", "dec": 1, "unit": "%" } }
-                  ]
+                  "label": "Anlagevermögen",
+                  "value": 2.54,
+                  "delta": "−15 %",
+                  "highlight": true,
+                  "note": "Abschreibung, keine Investition",
+                  "color": "#2563eb"
+                },
+                {
+                  "label": "Forderungen",
+                  "value": 1.55,
+                  "delta": "+18 %",
+                  "highlight": false,
+                  "note": "",
+                  "color": "#60a5fa"
+                },
+                {
+                  "label": "Wertpapiere",
+                  "value": 1,
+                  "delta": "−41 %",
+                  "highlight": false,
+                  "note": "",
+                  "color": "#a78bfa"
                 }
-              ]
+              ],
+              "passiva": [
+                {
+                  "label": "Eigenkapital",
+                  "value": 5.4,
+                  "delta": "+18 %",
+                  "highlight": true,
+                  "note": "Gewinne thesauriert",
+                  "color": "#059669"
+                },
+                {
+                  "label": "Verb. LuL",
+                  "value": 1.81,
+                  "delta": "Bank → Lieferanten",
+                  "highlight": true,
+                  "note": "Keine Bankschulden",
+                  "color": "#dc2626"
+                },
+                {
+                  "label": "Pensionsrückstellungen",
+                  "value": 1.32,
+                  "delta": "+27 %",
+                  "highlight": true,
+                  "note": "Wächst mit Personal",
+                  "color": "#d97706"
+                }
+              ],
+              "title": "Bilanz Periode 5 (Aktiva vs. Passiva)",
+              "unit": "Mio. €",
+              "aktivaTitle": "Aktiva",
+              "passivaTitle": "Passiva",
+              "ratios": [
+                {
+                  "label": "Bilanzsumme",
+                  "value": "8,53 Mio. €",
+                  "tone": "blue"
+                },
+                {
+                  "label": "EK-Quote",
+                  "value": "63,3 %",
+                  "tone": "green"
+                },
+                {
+                  "label": "Anlagendeckung I",
+                  "value": "213 %",
+                  "tone": "green"
+                },
+                {
+                  "label": "Liquidität (Kasse + WP)",
+                  "value": "245 %",
+                  "tone": "blue"
+                }
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 438
+              }
+            }
+          ],
+          "notes": "### Bilanz (Tobias)\n- Bilanzsumme 8,53 Mio. € (+41 %)\n- Fünf Positionen im Fokus: **Kassenbestand, Eigenkapital, Anlagevermögen, Verbindlichkeiten, Pensionsrückstellungen**\n- Bank­schulden gibt es nicht mehr – die Verbindlichkeiten sind Lieferantenverbindlichkeiten\n- [⏱ 1 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "Die 5 Positionen: Was dahinter steckt",
+          "modules": [
+            {
+              "type": "table",
+              "headers": [
+                "Position",
+                "Wert P5",
+                "Entwicklung",
+                "Unsere Einschätzung"
+              ],
+              "rows": [
+                [
+                  "Kassenbestand",
+                  "3,44 Mio. €",
+                  "20 TEUR → 3,44 Mio. €",
+                  "Sehr liquide, aber unproduktiv; Rendite nur 40 TEUR auf Wertpapiere"
+                ],
+                [
+                  "Eigenkapital",
+                  "5,40 Mio. €",
+                  "+0,84 Mio. € (+18 %)",
+                  "Platz 1 im Wettbewerb; EK-Quote 63,3 % (P4: 75,6 %)"
+                ],
+                [
+                  "Anlagevermögen",
+                  "2,54 Mio. €",
+                  "−0,46 Mio. € (−15 %)",
+                  "Nur Abschreibung, keine Investition; Anlagen zu 98,9 % ausgelastet"
+                ],
+                [
+                  "Verbindlichkeiten",
+                  "1,81 Mio. €",
+                  "Bank 434 TEUR → 0; Lieferanten +1,81 Mio. €",
+                  "Günstiges Lieferantenziel, Fremdkapitalquote 36,7 %"
+                ],
+                [
+                  "Pensionsrückstellungen",
+                  "1,32 Mio. €",
+                  "+0,28 Mio. € (+27 %)",
+                  "Langfristige Last, wächst mit dem Personalaufbau"
+                ]
+              ],
+              "highlightCol": 0,
+              "compact": true,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 438
+              }
+            }
+          ],
+          "notes": "### Einschätzung der 5 Positionen (Tobias)\n1. **Kassenbestand 3,44 Mio. €:** stark gestiegen, aber teils durch Lieferantenziel (1,81 Mio. €) finanziert\n2. **Eigenkapital 5,40 Mio. €:** höchster Wert aller Unternehmen und wichtigster Kurstreiber (Gewicht 50 %)\n3. **Anlagevermögen 2,54 Mio. €:** schrumpft, weil wir seit P4 nicht investiert haben – Kapazität ist zu 99 % ausgelastet\n4. **Verbindlichkeiten 1,81 Mio. €:** keine Bankschulden, aber Fremdkapitalquote 36,7 %\n5. **Pensionsrückstellungen 1,32 Mio. €:** wachsen automatisch mit dem Personalaufbau\n- [⏱ 1,5 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "Kapitalstruktur und Rentabilität",
+          "modules": [
+            {
+              "type": "kpiCards",
+              "items": [
+                {
+                  "label": "EK-Quote",
+                  "value": 63.3,
+                  "dec": 1,
+                  "unit": "%"
+                },
+                {
+                  "label": "ROCE",
+                  "value": 35.8,
+                  "dec": 1,
+                  "unit": "%",
+                  "delta": 17.5
+                },
+                {
+                  "label": "EVA",
+                  "value": 622,
+                  "dec": 0,
+                  "unit": "TEUR",
+                  "delta": 369
+                },
+                {
+                  "label": "Net Working Capital",
+                  "valueText": "−264 TEUR"
+                },
+                {
+                  "label": "Free Cashflow",
+                  "value": 1.35,
+                  "dec": 2,
+                  "unit": "Mio. €"
+                }
+              ],
+              "columns": 5,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 126
+              }
             },
-            { "type": "paragraph", "html": "<div class=\"legend\"><span class=\"sw\"><i style=\"background:#38bdf8\"></i><span>unter 100 % (im Zielkorridor)</span></span><span class=\"sw\"><i style=\"background:#f87171\"></i><span>ueber 100 % (rot)</span></span></div>" },
-            { "type": "foot", "html": "Fiktive Demo-Zahlen: Mitarbeiter-Auslastung in Q6 mit 101.35 % ueber der Schwelle, daher rot." }
-          ]
+            {
+              "type": "chart",
+              "kind": "combo",
+              "cfg": {
+                "title": "Passivseite in Mio. € (P0–P5)",
+                "labels": [
+                  "P0",
+                  "P1",
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P5"
+                ],
+                "unitLeft": "Mio. €",
+                "minLeft": 0,
+                "maxLeft": 10,
+                "series": [
+                  {
+                    "name": "Eigenkapital",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#2563eb",
+                    "values": [
+                      2.8,
+                      2.98,
+                      3.46,
+                      3.8,
+                      4.56,
+                      5.4
+                    ],
+                    "showVals": true
+                  },
+                  {
+                    "name": "Pensionsrückstellungen",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#d97706",
+                    "values": [
+                      0.26,
+                      0.4,
+                      0.6,
+                      0.81,
+                      1.04,
+                      1.32
+                    ],
+                    "showVals": false
+                  },
+                  {
+                    "name": "Verbindlichkeiten",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#dc2626",
+                    "values": [
+                      1.47,
+                      2.6,
+                      0.57,
+                      1.02,
+                      0.43,
+                      1.81
+                    ],
+                    "showVals": false
+                  }
+                ]
+              },
+              "legend": [
+                [
+                  "Eigenkapital",
+                  "#2563eb"
+                ],
+                [
+                  "Pensionsrückstellungen",
+                  "#d97706"
+                ],
+                [
+                  "Verbindlichkeiten",
+                  "#dc2626"
+                ]
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 220,
+                "w": 880,
+                "h": 294
+              }
+            }
+          ],
+          "notes": "### Kennzahlen (Tobias)\n- Eigenkapital hat sich seit P0 fast verdoppelt, die Bankschulden sind auf null\n- EK-Quote sank in P5 von 75,6 % auf 63,3 %, weil Lieferantenverbindlichkeiten und Pensionen stiegen – bleibt solide\n- **ROCE 35,8 %** und **EVA 622 TEUR** zeigen: Das gebundene Kapital arbeitet gut\n- Net Working Capital ist negativ (−264 TEUR): Lieferanten finanzieren uns mit\n- Übergabe an **Sebastian** für den Ausblick\n- [⏱ 1 Min]",
+          "layout": "canvas"
         }
-      ]
+      ],
+      "speaker": "Tobias",
+      "speakerColor": "#2563eb",
+      "durationMin": 3.5
+    },
+    {
+      "name": "Ausblick",
+      "slides": [
+        {
+          "title": "Ausblick: 3 Maßnahmen für einen höheren Aktienkurs",
+          "modules": [
+            {
+              "type": "pillars",
+              "items": [
+                {
+                  "num": "01",
+                  "title": "Technologie-Offensive CityBike",
+                  "badge": "Sebastian",
+                  "tone": "green",
+                  "summary": "Mehr F&E-Personal hebt Technologie und damit die Produktqualität auf das Niveau von U3.",
+                  "bullets": [
+                    "F&E CityBike: 5 → 8 Mitarbeiter",
+                    "Tech-Index 132 → 140+"
+                  ],
+                  "metric": "Kurseffekt netto ≈ +7 €"
+                },
+                {
+                  "num": "02",
+                  "title": "Marken-Offensive",
+                  "badge": "Yassi",
+                  "tone": "amber",
+                  "summary": "Corporate Identity und Werbung schließen den Bekanntheitsrückstand, unseren zweitgrößten Hebel.",
+                  "bullets": [
+                    "CI 150 → 250 TEUR",
+                    "Werbung E-Bike und Markt 2 anheben"
+                  ],
+                  "metric": "Kurseffekt netto ≈ +5 €"
+                },
+                {
+                  "num": "03",
+                  "title": "Preis- und Margenmanagement",
+                  "badge": "Tobias",
+                  "tone": "blue",
+                  "summary": "Preise auf Marktniveau anheben: Unsere CityBike-Marge ist mit 19 € je Stück zu dünn.",
+                  "bullets": [
+                    "Markt 1: 445 → 460 €",
+                    "Markt 2: 1.840 → 1.940 FCU"
+                  ],
+                  "metric": "Kurseffekt netto ≈ +10 €"
+                }
+              ],
+              "columns": 3
+            },
+            {
+              "type": "paragraph",
+              "html": "<b>Gesamtwirkung:</b> zusammen ≈ +22 € auf rund 355 € je Aktie – vor Unternehmen 2 und fast auf Augenhöhe mit Unternehmen 3.",
+              "textAlign": "center",
+              "fontSize": 20
+            }
+          ],
+          "notes": "### Überblick Ausblick (Sebastian)\n- Wir haben die Kurslücke zu U3 zerlegt: Produktqualität und Bekanntheit sind die großen Hebel\n- Daraus folgen drei Maßnahmen, die ineinandergreifen: **Qualität** und **Marke** begründen höhere **Preise**, die Preise finanzieren Qualität und Marke\n- Die Effekte sind Modellrechnungen aus der Punktetabelle des Spielleiterberichts (ceteris paribus)\n- [⏱ 0,5 Min]",
+          "layout": "flow"
+        },
+        {
+          "title": "Maßnahme 1: Technologie-Offensive CityBike",
+          "modules": [
+            {
+              "type": "kpiCards",
+              "items": [
+                {
+                  "label": "Tech-Index CityBike",
+                  "valueText": "132 → 140+",
+                  "color": "#059669"
+                },
+                {
+                  "label": "Kosten pro Periode",
+                  "valueText": "≈ 0,3 Mio. €",
+                  "color": "#dc2626"
+                },
+                {
+                  "label": "Kurseffekt netto",
+                  "valueText": "≈ +7 €",
+                  "color": "#2563eb"
+                }
+              ],
+              "columns": 3,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 126
+              }
+            },
+            {
+              "type": "panel",
+              "title": "Warum dieser Hebel?",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "Produktqualität = absatzgewichteter Technologie-Index (91 % CityBike)",
+                    "Wir sind Letzter: 132,1 vs. U3 142,6 (Ø 136,5)",
+                    "Rückstand kostet 14,4 € Kurs (Gewicht 9 %)",
+                    "U3 zeigt: F&E 1,82 Mio. € und trotzdem 1,0 Mio. € Gewinn"
+                  ],
+                  "fontSize": 16
+                }
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 220,
+                "w": 428,
+                "h": 294
+              }
+            },
+            {
+              "type": "panel",
+              "title": "Umsetzung und Rechnung",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "F&E CityBike: 5 → 8 Mitarbeiter, E-Bike-Team (11) halten",
+                    "Brutto +14 € (Qualität 748 → 908 Punkte)",
+                    "Kosten ≈ −7 € (300 TEUR vor Steuern)",
+                    "Risiko: Wirkung erst nach ca. 2 Perioden"
+                  ],
+                  "fontSize": 16
+                }
+              ],
+              "_editor": {
+                "x": 492,
+                "y": 220,
+                "w": 428,
+                "h": 294
+              }
+            }
+          ],
+          "speaker": "Sebastian",
+          "speakerColor": "#059669",
+          "notes": "### Maßnahme 1 (Sebastian)\n**Ausgangslage:** CityBike-Technologie 132,1 – letzter Platz. U3 hat 9 F&E-Mitarbeiter und 142,6.\n**Warum dieser Hebel?** Die Produktqualität entspricht dem absatzgewichteten Technologie-Index. 1 Indexpunkt ≈ +1,4 € Aktienkurs.\n**Maßnahme:** 3 zusätzliche F&E-Mitarbeiter für das CityBike, E-Bike-Team (11) halten.\n**Rechnung:** Brutto ca. +14 € (Produktqualität auf U3-Niveau 908 Punkte, Gewicht 9 %). Kosten ca. 0,3 Mio. € je Periode (≈ 100 TEUR je F&E-Kopf) ≈ −7 € → netto ≈ +7 €.\n**Beleg für Machbarkeit:** U3 gibt 1,82 Mio. € für F&E aus und verdient trotzdem 1,0 Mio. €.\n**Risiko:** Wirkung baut sich über 2 Perioden auf.\n- [⏱ 1,5 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "Maßnahme 2: Marken-Offensive",
+          "modules": [
+            {
+              "type": "kpiCards",
+              "items": [
+                {
+                  "label": "Bekanntheit (Index)",
+                  "valueText": "60 → 66",
+                  "color": "#d97706"
+                },
+                {
+                  "label": "Zusatzbudget",
+                  "valueText": "≈ 270 TEUR",
+                  "color": "#dc2626"
+                },
+                {
+                  "label": "Kurseffekt netto",
+                  "valueText": "≈ +5 €",
+                  "color": "#2563eb"
+                }
+              ],
+              "columns": 3,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 126
+              }
+            },
+            {
+              "type": "panel",
+              "title": "Warum dieser Hebel?",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "Bekanntheit 60,0: letzter Platz (U3 66,5, U1 66,0)",
+                    "Corporate Identity nur 150 TEUR (U3 300, U1 275)",
+                    "1 Indexpunkt ≈ 1,9 € Kurs, Rückstand = 12,1 €",
+                    "E-Bike Markt 2: Kundenzufriedenheit nur 50,4"
+                  ],
+                  "fontSize": 16
+                }
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 220,
+                "w": 428,
+                "h": 294
+              }
+            },
+            {
+              "type": "panel",
+              "title": "Umsetzung und Rechnung",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "CI 150 → 250 TEUR (+100)",
+                    "Werbung E-Bike Markt 1 und 2: je +60 TEUR",
+                    "CityBike Markt 2: nur +50 TEUR (Kapazität knapp)",
+                    "Brutto +12 €, Kosten ≈ −7 € → netto ≈ +5 €"
+                  ],
+                  "fontSize": 16
+                }
+              ],
+              "_editor": {
+                "x": 492,
+                "y": 220,
+                "w": 428,
+                "h": 294
+              }
+            }
+          ],
+          "speaker": "Yassi",
+          "speakerColor": "#d97706",
+          "notes": "### Maßnahme 2 (Yassi)\n**Ausgangslage:** Bekanntheit 60,0 – letzter Platz, U3 hat 66,5. Corporate Identity bei nur 150 TEUR (U3 300, U1 275).\n**Warum?** Bekanntheit hat Gewicht 6 %. Jeder Indexpunkt bringt ca. 31 Punkte, also ≈ 1,9 € Kurs. Der Rückstand von 6,5 Punkten kostet uns 12,1 €.\n**Maßnahme:** CI +100 TEUR, E-Bike-Werbung in beiden Märkten +120 TEUR, CityBike Markt 2 +50 TEUR.\n**Rechnung:** Brutto ca. +12 €. Zusatzkosten ≈ 270 TEUR → ≈ −7 € → netto ≈ +5 €.\n**Synergie:** Mehr Bekanntheit stützt die Preisanhebung aus Maßnahme 3 und verbessert die Kundenzufriedenheit in Markt 2.\n**Risiko:** Markt 2 CityBike ist heute schon kapazitätsbegrenzt – Werbung dort bewusst moderat.\n- [⏱ 1,5 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "Maßnahme 3: Preis- und Margenmanagement",
+          "modules": [
+            {
+              "type": "kpiCards",
+              "items": [
+                {
+                  "label": "CityBike-Preis Markt 1",
+                  "valueText": "445 → 460 €",
+                  "color": "#2563eb"
+                },
+                {
+                  "label": "Ergebnis vor Steuern",
+                  "valueText": "≈ +0,43 Mio. €",
+                  "color": "#059669"
+                },
+                {
+                  "label": "Kurseffekt",
+                  "valueText": "≈ +10 €",
+                  "color": "#2563eb"
+                }
+              ],
+              "columns": 3,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 126
+              }
+            },
+            {
+              "type": "panel",
+              "title": "Warum Preis statt Menge?",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "Deckungsbeitrag CityBike nur 19 € je Stück",
+                    "Wir liegen 3 % unter dem Marktpreis (459 €)",
+                    "Markt 2: 1.500 CityBikes Nachfrage unbedient",
+                    "Anlagen zu 99 % ausgelastet: Menge ist kein Hebel"
+                  ],
+                  "fontSize": 16
+                }
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 220,
+                "w": 428,
+                "h": 294
+              }
+            },
+            {
+              "type": "panel",
+              "title": "Umsetzung und Rechnung",
+              "modules": [
+                {
+                  "type": "list",
+                  "items": [
+                    "Markt 1: 445 → 460 €, Markt 2: 1.840 → 1.940 FCU",
+                    "Konservativ: 10 % Absatzverlust eingepreist → +426 TEUR",
+                    "Break-even erst bei −44 % Absatz in Markt 1",
+                    "Finanziert Maßnahme 1 und 2 vollständig"
+                  ],
+                  "fontSize": 16
+                }
+              ],
+              "_editor": {
+                "x": 492,
+                "y": 220,
+                "w": 428,
+                "h": 294
+              }
+            }
+          ],
+          "speaker": "Tobias",
+          "speakerColor": "#2563eb",
+          "notes": "### Maßnahme 3 (Tobias)\n**Ausgangslage:** Deckungsbeitrag CityBike nur 19 € je Stück (P4: 44 €). Wir liegen 3 % unter dem Marktpreis. In Markt 2 konnten wir 1.500 CityBikes nicht liefern – Nachfrage übersteigt Angebot. Anlagen zu 99 %, Mitarbeiter zu 101 % ausgelastet.\n**Warum Preis statt Menge?** Mengenwachstum scheitert an der Kapazität, Preis kostet nichts extra.\n**Maßnahme:** Markt 1: 445 → 460 € (Marktschnitt 459 €). Markt 2: 1.840 → 1.940 FCU (Ø 1.942).\n**Rechnung konservativ:** 10 % Absatzverlust in Markt 1 eingepreist → +320 TEUR; Markt 2 +106 TEUR (Menge bleibt, da Nachfrage > Angebot). Zusammen ≈ +426 TEUR vor Steuern ≈ 277 TEUR nach Steuern ≈ +10,5 € Kurs (je 1 TEUR Gewinn ≈ 0,038 € über Periodenergebnis- und Eigenkapital-Punkte).\n**Break-even:** Erst bei −44 % Absatz in Markt 1 wäre die Anhebung ein Verlustgeschäft.\n**Option:** Mit 4,4 Mio. € Liquidität lässt sich später eine Anlage zur Kapazitätserweiterung finanzieren.\n- [⏱ 1,5 Min]",
+          "layout": "canvas"
+        },
+        {
+          "title": "Gesamtwirkung und Fazit",
+          "modules": [
+            {
+              "type": "kpiCards",
+              "items": [
+                {
+                  "label": "Rückblick",
+                  "valueText": "+107 % Kurs",
+                  "color": "#2563eb"
+                },
+                {
+                  "label": "Wettbewerb",
+                  "valueText": "Platz 3 von 4",
+                  "color": "#d97706"
+                },
+                {
+                  "label": "Ausblick",
+                  "valueText": "≈ 355 € Kurs",
+                  "color": "#059669"
+                }
+              ],
+              "columns": 3,
+              "_editor": {
+                "x": 40,
+                "y": 76,
+                "w": 880,
+                "h": 118
+              }
+            },
+            {
+              "type": "chart",
+              "kind": "combo",
+              "cfg": {
+                "title": "Aktienkurs in € – heute vs. mit 3 Maßnahmen",
+                "labels": [
+                  "SAYTBIKES heute",
+                  "SAYTBIKES + 3 Maßnahmen",
+                  "Unternehmen 2",
+                  "Unternehmen 3"
+                ],
+                "unitLeft": "€",
+                "minLeft": 0,
+                "maxLeft": 380,
+                "series": [
+                  {
+                    "name": "Aktienkurs P5",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#94a3b8",
+                    "values": [
+                      333.15,
+                      333.15,
+                      338.16,
+                      360.37
+                    ],
+                    "showVals": true
+                  },
+                  {
+                    "name": "1 Technologie",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#059669",
+                    "values": [
+                      0,
+                      7,
+                      0,
+                      0
+                    ],
+                    "showVals": false
+                  },
+                  {
+                    "name": "2 Marke",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#d97706",
+                    "values": [
+                      0,
+                      5,
+                      0,
+                      0
+                    ],
+                    "showVals": false
+                  },
+                  {
+                    "name": "3 Preis",
+                    "type": "stackedBar",
+                    "axis": "left",
+                    "color": "#2563eb",
+                    "values": [
+                      0,
+                      10,
+                      0,
+                      0
+                    ],
+                    "showVals": false
+                  }
+                ]
+              },
+              "legend": [
+                [
+                  "Aktienkurs P5",
+                  "#94a3b8"
+                ],
+                [
+                  "+7 € Technologie",
+                  "#059669"
+                ],
+                [
+                  "+5 € Marke",
+                  "#d97706"
+                ],
+                [
+                  "+10 € Preis",
+                  "#2563eb"
+                ]
+              ],
+              "_editor": {
+                "x": 40,
+                "y": 212,
+                "w": 880,
+                "h": 258
+              }
+            },
+            {
+              "type": "foot",
+              "html": "<b>Vielen Dank! Fragen?</b> · Modellrechnung aus der Punktetabelle des Spielleiterberichts (ceteris paribus)",
+              "_editor": {
+                "x": 40,
+                "y": 482,
+                "w": 880,
+                "h": 32
+              }
+            }
+          ],
+          "speaker": "Tobias",
+          "speakerColor": "#2563eb",
+          "notes": "### Fazit (Tobias)\n- Netto steigt der Kurs von 333 € auf ca. **355 €** (Modellrechnung)\n- Die Maßnahmen finanzieren sich selbst: Maßnahme 3 bringt ≈ +0,43 Mio. € Ergebnis, Maßnahme 1 und 2 kosten ≈ 0,57 Mio. €\n- Langfristig wirken Qualität und Marke weiter, während die Preismaßnahme einmalig greift\n- Unser Weg: von Platz 3 auf Augenhöhe mit Unternehmen 3\n- Vielen Dank – wir freuen uns auf Ihre Fragen\n- [⏱ 1 Min]",
+          "layout": "canvas"
+        }
+      ],
+      "speaker": "Sebastian",
+      "speakerColor": "#059669",
+      "durationMin": 4.5
     }
-  ]
+  ],
+  "transition": "fade"
 }

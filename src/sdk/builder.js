@@ -24,6 +24,10 @@ function applyModCommonOpts(mod, opts = null) {
   if (typeof opts.fontSize === 'number' && opts.fontSize > 0) mod.fontSize = opts.fontSize;
   if (typeof opts.color === 'string' && opts.color) mod.color = opts.color;
   if (typeof opts.variant === 'string' && opts.variant) mod.variant = opts.variant;
+  if (opts.customStyle && typeof opts.customStyle === 'object') mod.customStyle = structuredClone(opts.customStyle);
+  if (typeof opts.morphId === 'string' && opts.morphId) mod.morphId = opts.morphId;
+  if (typeof opts.label === 'string' && opts.label) mod.label = opts.label;
+  if (opts.hidden !== undefined) mod.hidden = Boolean(opts.hidden);
   if (opts.box && typeof opts.box === 'object') mod._editor = clampBoxToStage(opts.box);
   else if (opts._editor && typeof opts._editor === 'object') mod._editor = clampBoxToStage(opts._editor);
   return mod;
@@ -467,6 +471,53 @@ class ModuleContainerBuilder {
     this._modules.push(applyModCommonOpts(mod, opts));
     return this;
   }
+
+  /** Vektor-Icon aus der eingebauten Icon-Bibliothek. */
+  icon(name, opts = {}) {
+    const mod = { type: 'icon', name: String(name || 'star') };
+    if (opts.size != null) mod.size = Number(opts.size);
+    if (opts.color != null) mod.color = String(opts.color);
+    if (opts.strokeWidth != null) mod.strokeWidth = Number(opts.strokeWidth);
+    if (opts.bg != null) mod.bg = String(opts.bg);
+    if (opts.label != null) mod.label = String(opts.label);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Geometrische Vektorform / Pfeil / Linie. */
+  shape(kind, opts = {}) {
+    const mod = { type: 'shape', kind: String(kind || 'rect') };
+    if (opts.fill != null) mod.fill = String(opts.fill);
+    if (opts.stroke != null) mod.stroke = String(opts.stroke);
+    if (opts.strokeWidth != null) mod.strokeWidth = Number(opts.strokeWidth);
+    if (opts.radius != null) mod.radius = Number(opts.radius);
+    if (opts.text != null) mod.text = String(opts.text);
+    if (opts.arrowHead != null) mod.arrowHead = String(opts.arrowHead);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Interaktive Tab-Gruppe / Akkordeon-Sektionen. */
+  tabs(tabs, opts = {}) {
+    const mod = { type: 'tabs', tabs: structuredClone(tabs || []) };
+    if (opts.activeIndex != null) mod.activeIndex = Number(opts.activeIndex);
+    if (opts.variant != null) mod.variant = String(opts.variant);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
+
+  /** Interaktive Live-Abstimmung / Umfrage. */
+  poll(question, options, opts = {}) {
+    const mod = {
+      type: 'poll',
+      question: String(question || ''),
+      options: structuredClone(options || [])
+    };
+    if (opts.allowMultiple != null) mod.allowMultiple = Boolean(opts.allowMultiple);
+    if (opts.showResults != null) mod.showResults = Boolean(opts.showResults);
+    this._modules.push(applyModCommonOpts(mod, opts));
+    return this;
+  }
 }
 
 export class SlideBuilder extends ModuleContainerBuilder {
@@ -511,6 +562,24 @@ export class SlideBuilder extends ModuleContainerBuilder {
     if (name) this._slide.speaker = String(name);
     else delete this._slide.speaker;
     if (color) this._slide.speakerColor = String(color);
+    return this;
+  }
+
+  /** Setzt einen Folien-Hintergrund (Farbe, Gradient, Bild-URL oder Objekt). */
+  background(bg) {
+    this._slide.background = typeof bg === 'object' && bg !== null ? structuredClone(bg) : bg;
+    return this;
+  }
+
+  /** Blendet die Folie in der Praesentation aus oder ein. */
+  hidden(flag = true) {
+    this._slide.hidden = Boolean(flag);
+    return this;
+  }
+
+  /** Setzt den Workflow-Status der Folie ('draft'|'review'|'approved'|'final'). */
+  status(status) {
+    this._slide.status = String(status);
     return this;
   }
 }

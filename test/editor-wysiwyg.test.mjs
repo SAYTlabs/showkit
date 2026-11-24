@@ -165,8 +165,8 @@ const ALL_13 = [
   'stackRow', 'staircase', 'stackCol', 'stackLegend', 'image', 'video', 'qr', 'paramControls'
 ];
 
-A('All 28 modules present in MODULE_KINDS & MODULE_SIZES',
-  MODULE_KINDS.length === 31 && ALL_13.every((k) => {
+A('All 35 modules present in MODULE_KINDS & MODULE_SIZES',
+  MODULE_KINDS.length === 35 && ALL_13.every((k) => {
     const s = MODULE_SIZES[k];
     return MODULE_KINDS.includes(k) && s && s.w > 0 && s.h > 0 && !!MODULE_ICONS[k] && !!MODULE_NAMES[k];
   }));

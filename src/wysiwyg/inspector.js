@@ -5,7 +5,10 @@
  * and Deck & Theme Color Inspector.
  */
 
-import { THEME_DEFAULTS, SLIDE_TRANSITIONS, STEP_ANIMATIONS, THEME_DESIGN_STYLES, THEME_HEADER_STYLES, MODULE_VARIANTS, applyTheme } from '../style.js';
+import { THEME_DEFAULTS, SLIDE_TRANSITIONS, STEP_ANIMATIONS, THEME_DESIGN_STYLES, THEME_HEADER_STYLES, MODULE_VARIANTS, MODULE_STYLE_PRESETS, applyTheme } from '../style.js';
+import { ICON_CATEGORIES, ICON_NAMES, renderIconSvg } from '../icons.js';
+
+let customStylePanelOpen = false;
 import { renderNotesMarkdown } from '../dom.js';
 import { buildAgendaItemsFromTopics } from '../modules.js';
 import { validateMathExpr } from '../math-expr.js';
@@ -228,13 +231,19 @@ export function renderOutline(containerEl, state, callbacks) {
     delBulkBtn.disabled = selectedRefs.length >= totalSlides;
     delBulkBtn.addEventListener('click', () => callbacks.onBulkDeleteSlides?.(selectedRefs));
 
+    const hideBulkBtn = mk('button', 'ed-btn ed-btn-xs', '👁 Ausblenden');
+    hideBulkBtn.type = 'button';
+    hideBulkBtn.id = 'btn-bulk-hide';
+    hideBulkBtn.title = 'Ausgewählte Folien ein-/ausblenden';
+    hideBulkBtn.addEventListener('click', () => callbacks.onBulkToggleSlideHidden?.(selectedRefs));
+
     const clrBulkBtn = mk('button', 'ed-btn ed-btn-xs', '✕');
     clrBulkBtn.type = 'button';
     clrBulkBtn.id = 'btn-bulk-clear';
     clrBulkBtn.title = 'Auswahl aufheben';
     clrBulkBtn.addEventListener('click', () => callbacks.onClearSlideSelection?.());
 
-    actRow.append(dupBulkBtn, delBulkBtn, clrBulkBtn);
+    actRow.append(dupBulkBtn, hideBulkBtn, delBulkBtn, clrBulkBtn);
     bulkBar.append(cntLbl, targetRow, actRow);
     containerEl.appendChild(bulkBar);
   }
@@ -370,7 +379,13 @@ export function renderOutline(containerEl, state, callbacks) {
       globalCounter++;
       const isActive = ti === curTopic && si === curSlide;
       const isMultiSelected = selectedSlideKeys.has(`${ti}:${si}`);
-      const item = mk('div', 'ed-slide-item' + (isActive ? ' active' : '') + (isMultiSelected ? ' selected' : ''));
+      const item = mk(
+        'div',
+        'ed-slide-item'
+          + (isActive ? ' active' : '')
+          + (isMultiSelected ? ' selected' : '')
+          + (slide.hidden ? ' is-hidden-slide' : '')
+      );
       item.dataset.topic = String(ti);
       item.dataset.slide = String(si);
       item.draggable = true;
@@ -390,6 +405,9 @@ export function renderOutline(containerEl, state, callbacks) {
       });
 
       const tools = mk('span', 'ed-outline-tools ed-slide-card-tools');
+      const hideS = iconBtn(slide.hidden ? '🙈' : '👁', slide.hidden ? 'Folie einblenden' : 'Folie ausblenden', () => callbacks.onToggleSlideHidden?.(ti, si));
+      hideS.dataset.slideHide = '1';
+      if (slide.hidden) hideS.classList.add('active');
       const favS = iconBtn('★', 'Folie als globalen Favoriten speichern', () => callbacks.onSaveSlideAsFavorite?.(ti, si));
       favS.classList.add('ed-slide-fav-btn');
       const upS = iconBtn('↑', 'Folie nach oben', () => callbacks.onMoveSlide(ti, si, -1), si === 0);
@@ -397,7 +415,7 @@ export function renderOutline(containerEl, state, callbacks) {
       const dupS = iconBtn('⧉', 'Folie duplizieren', () => callbacks.onDuplicateSlideAt(ti, si));
       const delS = iconBtn('×', 'Folie löschen', () => callbacks.onDeleteSlideAt(ti, si), slides.length <= 1 && topics.length <= 1);
       delS.classList.add('danger');
-      tools.append(favS, dupS, upS, dnS, delS);
+      tools.append(hideS, favS, dupS, upS, dnS, delS);
       cardTop.append(thumbEl, selChk, tools);
 
       const metaRow = mk('div', 'ed-slide-meta');
@@ -408,6 +426,12 @@ export function renderOutline(containerEl, state, callbacks) {
       const titleSpan = mk('span', 'ed-slide-title', titleText);
       const countSpan = mk('span', 'ed-slide-count', String((slide.modules || []).length));
       metaRow.append(slGrip, numSpan, titleSpan);
+      if (slide.status === 'draft' || slide.status === 'review' || slide.status === 'approved') {
+        const dot = mk('span', `ed-slide-status-dot status-${slide.status}`);
+        const statusLabels = { draft: 'Entwurf', review: 'Review', approved: 'Fertig' };
+        dot.title = `Status: ${statusLabels[slide.status]}`;
+        metaRow.appendChild(dot);
+      }
       if (slide.notes && String(slide.notes).trim()) {
         const noteInd = mk('span', 'ed-slide-note-badge', '📝');
         noteInd.title = 'Sprechernotizen vorhanden';
@@ -630,7 +654,26 @@ export function renderInspector(containerEl, state, callbacks) {
     : (spec?.topics?.[curTopic]?.slides?.[curSlide]?.modules || []);
 
   if (activeTab === 'module' && selectedModule) {
-    renderModuleInspector(body, selectedModule, callbacks, { slideModules, topics: spec?.topics || [], curTopic });
+    let prevSlide = null;
+    if (curSlide > 0) {
+      prevSlide = spec?.topics?.[curTopic]?.slides?.[curSlide - 1] || null;
+    } else if (curTopic > 0) {
+      const prevSlides = spec?.topics?.[curTopic - 1]?.slides || [];
+      prevSlide = prevSlides[prevSlides.length - 1] || null;
+    }
+    const prevSlideMorphIds = Array.from(
+      new Set(
+        (prevSlide?.modules || [])
+          .map((m) => (m && typeof m.morphId === 'string' ? m.morphId.trim() : ''))
+          .filter(Boolean)
+      )
+    );
+    renderModuleInspector(body, selectedModule, callbacks, {
+      slideModules,
+      topics: spec?.topics || [],
+      curTopic,
+      prevSlideMorphIds
+    });
   } else if (activeTab === 'deck') {
     renderDeckThemeInspector(body, spec, callbacks);
   } else {
@@ -711,6 +754,190 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
   secSlide.appendChild(slideDesignRow);
   container.appendChild(secSlide);
 
+  const secBg = section('Folien-Hintergrund');
+  secBg.id = 'ed-slide-bg-section';
+  const curBg = slide.background ? { ...slide.background } : {};
+  const emitBg = (patch, commit = true) => {
+    const next = { ...curBg, ...patch };
+    Object.keys(next).forEach((k) => {
+      if (next[k] === '' || next[k] === undefined || next[k] === null) delete next[k];
+    });
+    const isEmpty = Object.keys(next).length === 0;
+    Object.assign(curBg, patch);
+    callbacks.onUpdateSlideProps({ background: isEmpty ? null : next }, commit);
+  };
+
+  // Theme-Flip (Standard | Dunkel | Hell)
+  const themeFlipRow = mk('div', 'ed-field');
+  themeFlipRow.appendChild(mk('label', 'ed-field-label', 'Folien-Theme'));
+  const themeFlipBtns = mk('div', 'ed-seg-group');
+  [
+    ['', 'Standard'],
+    ['dark', 'Dunkel'],
+    ['light', 'Hell']
+  ].forEach(([mode, lbl]) => {
+    const b = mk('button', 'ed-btn ed-btn-xs' + ((curBg.themeMode || '') === mode ? ' active' : ''), lbl);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      themeFlipBtns.querySelectorAll('button').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      emitBg({ themeMode: mode || undefined }, true);
+    });
+    themeFlipBtns.appendChild(b);
+  });
+  themeFlipRow.appendChild(themeFlipBtns);
+  secBg.appendChild(themeFlipRow);
+
+  // Farbe + Verlauf-Presets
+  const bgColorRow = mk('div', 'ed-field');
+  bgColorRow.appendChild(mk('label', 'ed-field-label', 'Hintergrund-Farbe / Verlauf'));
+  const bgColorInpWrap = mk('div', 'ed-row-gap');
+  const bgColorInp = document.createElement('input');
+  bgColorInp.type = 'text';
+  bgColorInp.className = 'ed-input';
+  bgColorInp.placeholder = '#0f172a oder linear-gradient(...)';
+  bgColorInp.value = curBg.gradient || curBg.color || '';
+  bgColorInp.addEventListener('change', () => {
+    const v = bgColorInp.value.trim();
+    if (!v) emitBg({ color: undefined, gradient: undefined }, true);
+    else if (v.includes('gradient')) emitBg({ gradient: v, color: undefined }, true);
+    else emitBg({ color: v, gradient: undefined }, true);
+  });
+  bgColorInpWrap.appendChild(bgColorInp);
+  bgColorRow.appendChild(bgColorInpWrap);
+
+  const bgPresetGrid = mk('div', 'ed-bg-preset-grid');
+  [
+    ['#070d1a', 'Tiefblau'],
+    ['#0f172a', 'Slate'],
+    ['#f8fafc', 'Hellgrau'],
+    ['#ffffff', 'Weiß'],
+    ['linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', 'Navy-Verlauf'],
+    ['linear-gradient(135deg, #090d16 0%, #3b0764 100%)', 'Violett-Verlauf'],
+    ['linear-gradient(135deg, #042f2e 0%, #0f172a 100%)', 'Teal-Verlauf'],
+    ['linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)', 'Silber-Verlauf']
+  ].forEach(([val, title]) => {
+    const sw = mk('button', 'ed-btn ed-btn-xs');
+    sw.type = 'button';
+    sw.title = title;
+    sw.style.background = val;
+    sw.style.height = '22px';
+    sw.style.border = '1px solid rgba(148,163,184,0.35)';
+    sw.addEventListener('click', () => {
+      bgColorInp.value = val;
+      if (val.includes('gradient')) emitBg({ gradient: val, color: undefined }, true);
+      else emitBg({ color: val, gradient: undefined }, true);
+    });
+    bgPresetGrid.appendChild(sw);
+  });
+  bgColorRow.appendChild(bgPresetGrid);
+  secBg.appendChild(bgColorRow);
+
+  // Bild-URL + Medien-Picker-Button
+  const bgImgRow = mk('div', 'ed-field');
+  bgImgRow.appendChild(mk('label', 'ed-field-label', 'Hintergrund-Bild (URL)'));
+  const bgImgWrap = mk('div', 'ed-row-gap');
+  const bgImgInp = document.createElement('input');
+  bgImgInp.type = 'text';
+  bgImgInp.className = 'ed-input';
+  bgImgInp.placeholder = 'https://... oder assets/...';
+  bgImgInp.value = curBg.image || '';
+  bgImgInp.addEventListener('change', () => {
+    emitBg({ image: bgImgInp.value.trim() || undefined }, true);
+  });
+  bgImgWrap.appendChild(bgImgInp);
+  if (typeof callbacks.onOpenMediaPicker === 'function') {
+    const pickBtn = mk('button', 'ed-btn ed-btn-xs', 'Medien');
+    pickBtn.type = 'button';
+    pickBtn.addEventListener('click', () => {
+      callbacks.onOpenMediaPicker((url) => {
+        if (url) {
+          bgImgInp.value = url;
+          emitBg({ image: url }, true);
+        }
+      });
+    });
+    bgImgWrap.appendChild(pickBtn);
+  }
+  bgImgRow.appendChild(bgImgWrap);
+  secBg.appendChild(bgImgRow);
+
+  // imageFit & imagePos
+  const bgFitRow = mk('div', 'ed-row-2');
+  const fitField = mk('div', 'ed-field');
+  fitField.appendChild(mk('label', 'ed-field-label', 'Einpassung'));
+  const fitSel = document.createElement('select');
+  fitSel.className = 'ed-select';
+  [['cover', 'Cover'], ['contain', 'Contain'], ['fill', 'Fill']].forEach(([v, l]) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = l;
+    fitSel.appendChild(o);
+  });
+  fitSel.value = curBg.imageFit || 'cover';
+  fitSel.addEventListener('change', () => emitBg({ imageFit: fitSel.value }, true));
+  fitField.appendChild(fitSel);
+
+  const posField = mk('div', 'ed-field');
+  posField.appendChild(mk('label', 'ed-field-label', 'Position'));
+  const posSel = document.createElement('select');
+  posSel.className = 'ed-select';
+  [['center', 'Mitte'], ['top', 'Oben'], ['bottom', 'Unten'], ['left', 'Links'], ['right', 'Rechts']].forEach(([v, l]) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = l;
+    posSel.appendChild(o);
+  });
+  posSel.value = curBg.imagePos || 'center';
+  posSel.addEventListener('change', () => emitBg({ imagePos: posSel.value }, true));
+  posField.appendChild(posSel);
+  bgFitRow.append(fitField, posField);
+  secBg.appendChild(bgFitRow);
+
+  // Overlay-Farbe & Overlay-Deckkraft-Slider
+  const bgOvRow = mk('div', 'ed-row-2');
+  const ovColorField = mk('div', 'ed-field');
+  ovColorField.appendChild(mk('label', 'ed-field-label', 'Overlay-Farbe'));
+  const ovColorInp = document.createElement('input');
+  ovColorInp.type = 'color';
+  ovColorInp.className = 'ed-input';
+  ovColorInp.value = curBg.overlay && /^#[0-9a-f]{6}$/i.test(curBg.overlay) ? curBg.overlay : '#070d1a';
+  ovColorInp.addEventListener('input', () => emitBg({ overlay: ovColorInp.value }, false));
+  ovColorInp.addEventListener('change', () => emitBg({ overlay: ovColorInp.value }, true));
+  ovColorField.appendChild(ovColorInp);
+
+  const ovOpField = mk('div', 'ed-field');
+  const ovOpVal = curBg.overlayOpacity !== undefined ? Number(curBg.overlayOpacity) : 0.45;
+  const ovOpLbl = mk('label', 'ed-field-label', `Deckkraft (${Math.round(ovOpVal * 100)}%)`);
+  const ovOpRange = document.createElement('input');
+  ovOpRange.type = 'range';
+  ovOpRange.min = '0';
+  ovOpRange.max = '1';
+  ovOpRange.step = '0.05';
+  ovOpRange.value = String(ovOpVal);
+  ovOpRange.addEventListener('input', () => {
+    const v = Number(ovOpRange.value);
+    ovOpLbl.textContent = `Deckkraft (${Math.round(v * 100)}%)`;
+    emitBg({ overlayOpacity: v }, false);
+  });
+  ovOpRange.addEventListener('change', () => emitBg({ overlayOpacity: Number(ovOpRange.value) }, true));
+  ovOpField.append(ovOpLbl, ovOpRange);
+  bgOvRow.append(ovColorField, ovOpField);
+  secBg.appendChild(bgOvRow);
+
+  // Reset-Button
+  const bgResetBtn = mk('button', 'ed-btn ed-btn-xs', 'Hintergrund zurücksetzen');
+  bgResetBtn.type = 'button';
+  bgResetBtn.addEventListener('click', () => {
+    Object.keys(curBg).forEach((k) => delete curBg[k]);
+    callbacks.onUpdateSlideProps({ background: null }, true);
+    bgColorInp.value = '';
+    bgImgInp.value = '';
+    themeFlipBtns.querySelectorAll('button').forEach((x, idx) => x.classList.toggle('active', idx === 0));
+  });
+  secBg.appendChild(bgResetBtn);
+  container.appendChild(secBg);
+
   const secNotes = section('Sprechernotizen (Markdown & Referent)');
   const notesWrap = mk('div', 'ed-field');
   const notesHeadRow = mk('div', 'ed-insp-notes-head');
@@ -788,6 +1015,92 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
     secNotes.appendChild(presBtn);
   }
   container.appendChild(secNotes);
+
+  // Sichtbarkeit, Status & Kommentare
+  const secMeta = section('Status & Kommentare');
+
+  const hiddenWrap = mk('label', 'ed-check-row');
+  const hiddenChk = document.createElement('input');
+  hiddenChk.type = 'checkbox';
+  hiddenChk.id = 'inp-slide-hidden';
+  hiddenChk.checked = Boolean(slide.hidden);
+  hiddenChk.addEventListener('change', () => {
+    callbacks.onUpdateSlideProps({ hidden: hiddenChk.checked ? true : undefined }, true);
+  });
+  hiddenWrap.append(hiddenChk, mk('span', '', 'Folie im Export / Präsentation ausblenden'));
+  secMeta.appendChild(hiddenWrap);
+
+  const statusSel = document.createElement('select');
+  statusSel.id = 'inp-slide-status';
+  statusSel.className = 'ed-input';
+  [
+    { v: '', label: 'Kein Status' },
+    { v: 'draft', label: 'Entwurf' },
+    { v: 'review', label: 'Review' },
+    { v: 'approved', label: 'Fertig' }
+  ].forEach((opt) => {
+    const o = document.createElement('option');
+    o.value = opt.v;
+    o.textContent = opt.label;
+    statusSel.appendChild(o);
+  });
+  statusSel.value = slide.status || '';
+  statusSel.addEventListener('change', () => {
+    callbacks.onUpdateSlideProps({ status: statusSel.value || undefined }, true);
+  });
+  secMeta.appendChild(field('Folien-Status', statusSel));
+
+  const commentsWrap = mk('div', 'ed-slide-comments');
+  commentsWrap.id = 'ed-slide-comments';
+  const comments = Array.isArray(slide.comments) ? slide.comments : [];
+  const renderCommentsList = () => {
+    commentsWrap.innerHTML = '';
+    const hdr = mk('div', 'ed-subsection-title', `Kommentare (${comments.length})`);
+    commentsWrap.appendChild(hdr);
+    comments.forEach((c, cIdx) => {
+      const cRow = mk('div', `ed-comment-item${c.resolved ? ' is-resolved' : ''}`);
+      const cChk = document.createElement('input');
+      cChk.type = 'checkbox';
+      cChk.checked = Boolean(c.resolved);
+      cChk.title = 'Als erledigt markieren';
+      cChk.addEventListener('change', () => {
+        const next = comments.map((it, idx) => (idx === cIdx ? { ...it, resolved: cChk.checked } : it));
+        callbacks.onUpdateSlideProps({ comments: next }, true);
+      });
+      const cTxt = mk('span', 'ed-comment-text', c.text || '');
+      const cDel = mk('button', 'ed-btn ed-btn-xs danger', '×');
+      cDel.type = 'button';
+      cDel.title = 'Kommentar löschen';
+      cDel.addEventListener('click', () => {
+        const next = comments.filter((_, idx) => idx !== cIdx);
+        callbacks.onUpdateSlideProps({ comments: next.length ? next : undefined }, true);
+      });
+      cRow.append(cChk, cTxt, cDel);
+      commentsWrap.appendChild(cRow);
+    });
+    const addRow = mk('div', 'ed-comment-add-row');
+    const cInp = document.createElement('input');
+    cInp.type = 'text';
+    cInp.className = 'ed-input';
+    cInp.placeholder = 'Neuer Kommentar...';
+    const cAddBtn = mk('button', 'ed-btn ed-btn-xs', '+');
+    cAddBtn.type = 'button';
+    const submitComment = () => {
+      const txt = cInp.value.trim();
+      if (!txt) return;
+      const next = [...comments, { id: `c_${Date.now()}`, text: txt, resolved: false }];
+      callbacks.onUpdateSlideProps({ comments: next }, true);
+    };
+    cAddBtn.addEventListener('click', submitComment);
+    cInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submitComment(); }
+    });
+    addRow.append(cInp, cAddBtn);
+    commentsWrap.appendChild(addRow);
+  };
+  renderCommentsList();
+  secMeta.appendChild(commentsWrap);
+  container.appendChild(secMeta);
 
   // Uebergang & Klick-Reihenfolge (Step-Timeline)
   const secAnim = section('Übergang & Klick-Reihenfolge');
@@ -1339,13 +1652,13 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   const headerStyleSel = document.createElement('select');
   headerStyleSel.className = 'ed-input';
   headerStyleSel.id = 'inp-theme-header-style';
-  Object.entries(THEME_HEADER_STYLES).forEach(([key, meta]) => {
+  THEME_HEADER_STYLES.forEach((meta) => {
     const opt = document.createElement('option');
-    opt.value = key;
-    opt.textContent = meta.label || key;
+    opt.value = meta.id;
+    opt.textContent = meta.name || meta.id;
     headerStyleSel.appendChild(opt);
   });
-  headerStyleSel.value = theme.headerStyle || 'clean';
+  headerStyleSel.value = theme.headerStyle || 'auto';
   headerStyleSel.addEventListener('change', () => {
     callbacks.onUpdateThemeMeta?.({ headerStyle: headerStyleSel.value }, true);
   });
@@ -1670,22 +1983,294 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
   header.append(titleBadge, actionRow);
   container.appendChild(header);
 
+  const VARIANT_LABELS = {
+    auto: 'Auto',
+    card: 'Karte',
+    frameless: 'Rahmenlos',
+    minimal: 'Minimal',
+    'metric-strip': 'KPI-Leiste',
+    'accent-top': 'Akzent oben',
+    executive: 'Executive',
+    striped: 'Gestreift',
+    flat: 'Flach',
+    inline: 'Inline',
+    compact: 'Kompakt',
+    'accent-left': 'Akzent links',
+    tinted: 'Getönt',
+    divided: 'Geteilt',
+    numbered: 'Nummeriert',
+    'clean-split': 'Trennlinie',
+    'horizontal-line': 'Linien-Zeitstrahl',
+    'clean-list': 'Klare Liste',
+    'clean-grid': 'Linien-Raster',
+    featured: 'Hervorgehoben',
+    filled: 'Gefüllt',
+    dashed: 'Gestrichelt',
+    glow: 'Leuchtend',
+    clean: 'Clean',
+    underline: 'Unterstrichen',
+    segmented: 'Segmentiert',
+    bars: 'Balken',
+    'accent-bar': 'Akzent-Balken',
+    kicker: 'Kicker',
+    lead: 'Lead-Text',
+    muted: 'Dezent',
+    spaced: 'Luftig',
+    editorial: 'Editorial',
+    pill: 'Pill',
+    outline: 'Outline',
+    'rule-top': 'Linie oben',
+    shadow: 'Schatten'
+  };
   const variants = MODULE_VARIANTS[kind];
-  if (Array.isArray(variants) && variants.length > 0) {
+  if (Array.isArray(variants) && variants.length > 0 && kind !== 'callout') {
+    const uniqueVariants = [...new Set(['auto', ...variants])];
+    const varWrap = mk('div', 'ed-field');
+    const varLabel = mk('label', 'ed-field-label', 'Modul-Stil');
+    varWrap.appendChild(varLabel);
     const varBar = mk('div', 'ed-mod-variant-bar');
     const curVariant = modCfg.variant || 'auto';
-    ['auto', ...variants].forEach((v) => {
+    uniqueVariants.forEach((v) => {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'ed-variant-chip' + (curVariant === v ? ' active' : '');
-      chip.dataset.modVariant = v;
-      chip.textContent = v === 'auto' ? 'Auto' : v;
+      chip.dataset.pickVariant = v;
+      chip.textContent = VARIANT_LABELS[v] || v;
       chip.addEventListener('click', () => {
-        callbacks.onUpdateModuleConfig?.(id, { ...modCfg, variant: v === 'auto' ? undefined : v }, true);
+        if (v === 'auto') delete modCfg.variant;
+        else modCfg.variant = v;
+        callbacks.onUpdateModuleCfg?.(id, deepClone(modCfg), true, true);
       });
       varBar.appendChild(chip);
     });
-    container.appendChild(varBar);
+    varWrap.appendChild(varBar);
+    container.appendChild(varWrap);
+  }
+
+  // ---- Individuelles Design (mod.customStyle) ----
+  {
+    const MULTI_ITEM_KINDS = new Set(['kpiCards', 'grid2', 'pillars', 'compare', 'timeline', 'agenda', 'matrix', 'pricing', 'tags']);
+    const cs = (modCfg.customStyle && typeof modCfg.customStyle === 'object') ? { ...modCfg.customStyle } : {};
+    const activeKeys = Object.keys(cs).filter((k) => cs[k] !== undefined && cs[k] !== '' && !(k === 'bgOpacity' && cs[k] === 100) && !(k === 'fontScale' && cs[k] === 100) && !(k === 'opacity' && cs[k] === 100) && !(k === 'rotate' && cs[k] === 0));
+    const details = document.createElement('details');
+    details.className = 'ed-cs-panel';
+    if (customStylePanelOpen) details.open = true;
+    details.addEventListener('toggle', () => { customStylePanelOpen = details.open; });
+
+    const summary = document.createElement('summary');
+    summary.className = 'ed-cs-summary';
+    const sumLeft = mk('span', 'ed-cs-summary-left', 'Individuelles Design');
+    if (activeKeys.length > 0) {
+      sumLeft.appendChild(mk('span', 'ed-cs-badge', `${activeKeys.length} aktiv`));
+    }
+    const resetBtn = mk('button', 'ed-cs-reset-btn', '\u21ba Reset');
+    resetBtn.type = 'button';
+    resetBtn.dataset.csReset = '1';
+    resetBtn.title = 'Individuelles Design & Variante zurücksetzen';
+    resetBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      delete modCfg.customStyle;
+      delete modCfg.variant;
+      callbacks.onUpdateModuleCfg?.(id, deepClone(modCfg), true, true);
+    });
+    summary.append(sumLeft, resetBtn);
+    details.appendChild(summary);
+
+    const body = mk('div', 'ed-cs-body');
+    const patchCs = (patch, commit = true, rebuild = false) => {
+      const next = { ...(modCfg.customStyle || {}), ...patch };
+      Object.keys(next).forEach((k) => {
+        const val = next[k];
+        if (val === undefined || val === '' || (k === 'bgOpacity' && val === 100) || (k === 'fontScale' && val === 100) || (k === 'opacity' && val === 100) || (k === 'rotate' && val === 0)) {
+          delete next[k];
+        }
+      });
+      if (Object.keys(next).length === 0) delete modCfg.customStyle;
+      else modCfg.customStyle = next;
+      callbacks.onUpdateModuleCfg?.(id, deepClone(modCfg), commit, rebuild);
+    };
+    const mkGroup = (title) => {
+      const g = mk('div', 'ed-cs-group');
+      g.appendChild(mk('div', 'ed-cs-group-title', title));
+      return g;
+    };
+    const mkChip = (label, active, onClick, attrKey, attrVal) => {
+      const b = mk('button', 'ed-cs-chip' + (active ? ' active' : ''), label);
+      b.type = 'button';
+      if (attrKey) b.dataset[attrKey] = attrVal;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    const mkSlider = (label, key, min, max, step, defVal, unit, dataAttr) => {
+      const row = mk('div', 'ed-cs-slider-row');
+      row.appendChild(mk('span', '', label));
+      const inp = document.createElement('input');
+      inp.type = 'range';
+      inp.min = String(min);
+      inp.max = String(max);
+      inp.step = String(step);
+      const curVal = typeof cs[key] === 'number' ? cs[key] : defVal;
+      inp.value = String(curVal);
+      if (dataAttr) inp.dataset[dataAttr] = '1';
+      const valBtn = mk('button', 'ed-cs-val-btn', cs[key] == null ? 'Auto' : `${curVal}${unit}`);
+      valBtn.type = 'button';
+      valBtn.title = 'Klicken zum Zurücksetzen';
+      valBtn.addEventListener('click', () => patchCs({ [key]: undefined }, true, true));
+      inp.addEventListener('input', () => {
+        const n = Number(inp.value);
+        valBtn.textContent = `${n}${unit}`;
+        patchCs({ [key]: n }, false, false);
+      });
+      inp.addEventListener('change', () => {
+        const n = Number(inp.value);
+        patchCs({ [key]: n }, true, true);
+      });
+      row.append(inp, valBtn);
+      return row;
+    };
+
+    // 1. Schnell-Looks
+    const gPresets = mkGroup('Schnell-Looks');
+    const pChips = mk('div', 'ed-cs-chips');
+    MODULE_STYLE_PRESETS.forEach((p) => {
+      pChips.appendChild(mkChip(p.name, false, () => {
+        const nextStyle = { ...p.style };
+        if (cs.target) nextStyle.target = cs.target;
+        modCfg.customStyle = nextStyle;
+        callbacks.onUpdateModuleCfg?.(id, deepClone(modCfg), true, true);
+      }, 'csPreset', p.id));
+    });
+    gPresets.appendChild(pChips);
+    body.appendChild(gPresets);
+
+    // 2. Ziel (fuer Multi-Item Module)
+    if (MULTI_ITEM_KINDS.has(kind)) {
+      const gTarget = mkGroup('Ziel');
+      const tChips = mk('div', 'ed-cs-chips');
+      const curT = cs.target || 'items';
+      tChips.appendChild(mkChip('Einzelne Karten', curT === 'items', () => patchCs({ target: 'items' }, true, true), 'csTargetBtn', 'items'));
+      tChips.appendChild(mkChip('Gesamt-Box', curT === 'container', () => patchCs({ target: 'container' }, true, true), 'csTargetBtn', 'container'));
+      gTarget.appendChild(tChips);
+      body.appendChild(gTarget);
+    }
+
+    // 3. Flaeche & Hintergrund
+    const gBg = mkGroup('Fläche & Hintergrund');
+    const bgChips = mk('div', 'ed-cs-chips');
+    [
+      ['', 'Auto'], ['transparent', 'Transp.'], ['panel', 'Panel'],
+      ['accent-tint', 'Akzent'], ['glass', 'Glas'], ['gradient', 'Verlauf']
+    ].forEach(([val, lbl]) => {
+      bgChips.appendChild(mkChip(lbl, (cs.bg || '') === val, () => patchCs({ bg: val || undefined }, true, true), 'csBgOpt', val || 'auto'));
+    });
+    const bgPick = document.createElement('input');
+    bgPick.type = 'color';
+    bgPick.className = 'ed-cs-color-inp';
+    bgPick.dataset.csBgPicker = '1';
+    bgPick.title = 'Eigene Hintergrundfarbe';
+    if (typeof cs.bg === 'string' && /^#[0-9a-f]{6}$/i.test(cs.bg)) bgPick.value = cs.bg;
+    bgPick.addEventListener('input', () => patchCs({ bg: bgPick.value }, false, false));
+    bgPick.addEventListener('change', () => patchCs({ bg: bgPick.value }, true, true));
+    bgChips.appendChild(bgPick);
+    gBg.appendChild(bgChips);
+    gBg.appendChild(mkSlider('Deckkraft HG', 'bgOpacity', 0, 100, 5, 100, '%', 'csBgOpacity'));
+    gBg.appendChild(mkSlider('Glas-Blur', 'blur', 0, 24, 1, 0, 'px', 'csBlur'));
+    body.appendChild(gBg);
+
+    // 4. Rahmen & Akzent-Kante
+    const gBorder = mkGroup('Rahmen & Akzent-Kante');
+    const bChips = mk('div', 'ed-cs-chips');
+    [['', 'Auto'], ['none', 'Aus'], ['solid', 'Linie'], ['dashed', 'Strich'], ['dotted', 'Punkt']].forEach(([val, lbl]) => {
+      bChips.appendChild(mkChip(lbl, (cs.borderStyle || '') === val, () => patchCs({ borderStyle: val || undefined }, true, true), 'csBorderStyle', val || 'auto'));
+    });
+    gBorder.appendChild(bChips);
+    gBorder.appendChild(mkSlider('Rahmenstärke', 'borderWidth', 0, 6, 1, 1, 'px', 'csBorderWidth'));
+    const bcChips = mk('div', 'ed-cs-chips');
+    bcChips.appendChild(mkChip('Farbe: Auto', !cs.borderColor, () => patchCs({ borderColor: undefined }, true, true)));
+    bcChips.appendChild(mkChip('Akzent', cs.borderColor === 'accent', () => patchCs({ borderColor: 'accent' }, true, true)));
+    const bcPick = document.createElement('input');
+    bcPick.type = 'color';
+    bcPick.className = 'ed-cs-color-inp';
+    bcPick.dataset.csBorderColor = '1';
+    bcPick.title = 'Eigene Rahmenfarbe';
+    if (typeof cs.borderColor === 'string' && /^#[0-9a-f]{6}$/i.test(cs.borderColor)) bcPick.value = cs.borderColor;
+    bcPick.addEventListener('input', () => patchCs({ borderColor: bcPick.value }, false, false));
+    bcPick.addEventListener('change', () => patchCs({ borderColor: bcPick.value }, true, true));
+    bcChips.appendChild(bcPick);
+    gBorder.appendChild(bcChips);
+
+    const aChips = mk('div', 'ed-cs-chips');
+    [['', 'Kante: Aus'], ['left', 'Links'], ['top', 'Oben'], ['bottom', 'Unten'], ['right', 'Rechts']].forEach(([val, lbl]) => {
+      aChips.appendChild(mkChip(lbl, (cs.accentEdge || '') === val, () => patchCs({ accentEdge: val || undefined }, true, true), 'csAccentEdge', val || 'none'));
+    });
+    gBorder.appendChild(aChips);
+    gBorder.appendChild(mkSlider('Akzentstärke', 'accentWidth', 2, 8, 1, 4, 'px', 'csAccentWidth'));
+    const acSwatches = mk('div', 'ed-cs-swatches');
+    acSwatches.appendChild(mkChip('Auto', !cs.accentColor, () => patchCs({ accentColor: undefined }, true, true)));
+    ['#38bdf8', '#34d399', '#fbbf24', '#f87171', '#c084fc', '#e6edf7'].forEach((col) => {
+      const sw = mk('button', 'ed-cs-swatch' + (cs.accentColor === col ? ' active' : ''), '');
+      sw.type = 'button';
+      sw.style.background = col;
+      sw.title = col;
+      sw.addEventListener('click', () => patchCs({ accentColor: col }, true, true));
+      acSwatches.appendChild(sw);
+    });
+    const acPick = document.createElement('input');
+    acPick.type = 'color';
+    acPick.className = 'ed-cs-color-inp';
+    acPick.dataset.csAccentColor = '1';
+    if (typeof cs.accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(cs.accentColor)) acPick.value = cs.accentColor;
+    acPick.addEventListener('input', () => patchCs({ accentColor: acPick.value }, false, false));
+    acPick.addEventListener('change', () => patchCs({ accentColor: acPick.value }, true, true));
+    acSwatches.appendChild(acPick);
+    gBorder.appendChild(acSwatches);
+    body.appendChild(gBorder);
+
+    // 5. Form, Abstand & Schatten
+    const gForm = mkGroup('Form, Abstand & Schatten');
+    gForm.appendChild(mkSlider('Eckenradius', 'radius', 0, 32, 1, 10, 'px', 'csRadius'));
+    gForm.appendChild(mkSlider('Innenabstand', 'padding', 0, 40, 2, 14, 'px', 'csPadding'));
+    const shChips = mk('div', 'ed-cs-chips');
+    [['', 'Auto'], ['none', 'Aus'], ['soft', 'Soft'], ['medium', 'Medium'], ['strong', 'Stark'], ['glow', 'Glow']].forEach(([val, lbl]) => {
+      shChips.appendChild(mkChip(lbl, (cs.shadow || '') === val, () => patchCs({ shadow: val || undefined }, true, true), 'csShadow', val || 'auto'));
+    });
+    gForm.appendChild(shChips);
+    body.appendChild(gForm);
+
+    // 6. Typografie & Effekte
+    const gTypo = mkGroup('Typografie & Effekte');
+    const fChips = mk('div', 'ed-cs-chips');
+    [['', 'Auto'], ['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono'], ['display', 'Display']].forEach(([val, lbl]) => {
+      fChips.appendChild(mkChip(lbl, (cs.fontFamily || '') === val, () => patchCs({ fontFamily: val || undefined }, true, true), 'csFont', val || 'auto'));
+    });
+    gTypo.appendChild(fChips);
+    const tcSwatches = mk('div', 'ed-cs-swatches');
+    tcSwatches.appendChild(mkChip('Text: Auto', !cs.textColor, () => patchCs({ textColor: undefined }, true, true)));
+    ['#e6edf7', '#93a4bf', '#0f172a', '#38bdf8', '#34d399', '#fbbf24', '#f87171'].forEach((col) => {
+      const sw = mk('button', 'ed-cs-swatch' + (cs.textColor === col ? ' active' : ''), '');
+      sw.type = 'button';
+      sw.style.background = col;
+      sw.title = col;
+      sw.addEventListener('click', () => patchCs({ textColor: col }, true, true));
+      tcSwatches.appendChild(sw);
+    });
+    const tcPick = document.createElement('input');
+    tcPick.type = 'color';
+    tcPick.className = 'ed-cs-color-inp';
+    tcPick.dataset.csTextColor = '1';
+    if (typeof cs.textColor === 'string' && /^#[0-9a-f]{6}$/i.test(cs.textColor)) tcPick.value = cs.textColor;
+    tcPick.addEventListener('input', () => patchCs({ textColor: tcPick.value }, false, false));
+    tcPick.addEventListener('change', () => patchCs({ textColor: tcPick.value }, true, true));
+    tcSwatches.appendChild(tcPick);
+    gTypo.appendChild(tcSwatches);
+    gTypo.appendChild(mkSlider('Textgröße', 'fontScale', 75, 150, 5, 100, '%', 'csFontScale'));
+    gTypo.appendChild(mkSlider('Deckkraft', 'opacity', 15, 100, 5, 100, '%', 'csOpacity'));
+    gTypo.appendChild(mkSlider('Rotation', 'rotate', -45, 45, 1, 0, '°', 'csRotate'));
+    body.appendChild(gTypo);
+
+    details.appendChild(body);
+    container.appendChild(details);
   }
 
   const posSec = section('Position & Größe (960 × 540)');
@@ -1754,6 +2339,7 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
   }
   stepSel.value = String(curStepNum);
   stepTop.append(stepLbl, stepSel);
+
 
   const dimRow = mk('label', 'ed-checkbox-row');
   dimRow.style.cssText = 'display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #94a3b8; cursor: pointer;';
@@ -1880,6 +2466,37 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
   };
   buildModuleCfgEditor(contentSec, kind, modCfg, notifyCfg, chartCtx);
   container.appendChild(contentSec);
+  const morphSec = section('Magic Move (Morph)');
+  const morphRow = mk('div', '');
+  morphRow.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px;';
+  const morphLbl = mk('label', 'ed-pos-lbl', 'Morph-ID');
+  const morphInp = document.createElement('input');
+  morphInp.type = 'text';
+  morphInp.className = 'ed-input';
+  morphInp.dataset.modMorphId = '1';
+  morphInp.placeholder = 'z.B. hero-box';
+  morphInp.style.cssText = 'width: auto; min-width: 130px; padding: 3px 6px; font-size: 12px;';
+  morphInp.value = modCfg?.morphId || '';
+  const dlId = `ed-morph-dl-${selected.id || 'mod'}`;
+  morphInp.setAttribute('list', dlId);
+  const morphDl = document.createElement('datalist');
+  morphDl.id = dlId;
+  (extraCtx.prevSlideMorphIds || []).forEach((mid) => {
+    const opt = document.createElement('option');
+    opt.value = mid;
+    morphDl.appendChild(opt);
+  });
+  const commitMorph = (commit) => {
+    const val = morphInp.value.trim();
+    if (val) modCfg.morphId = val;
+    else delete modCfg.morphId;
+    callbacks.onUpdateModuleCfg?.(id, deepClone(modCfg), commit, false);
+  };
+  morphInp.addEventListener('input', () => commitMorph(false));
+  morphInp.addEventListener('change', () => commitMorph(true));
+  morphRow.append(morphLbl, morphInp, morphDl);
+  morphSec.appendChild(morphRow);
+  container.appendChild(morphSec);
 }
 
 const TEXT_COLOR_SWATCHES = [
@@ -2974,6 +3591,426 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
         notifyCfg(true, false);
       })
     );
+
+    // Frame / Mockup selector
+    parentEl.appendChild(
+      fieldSelect('Rahmen / Mockup (frame)', cfg.frame || 'none', [
+        ['none', 'Keiner'],
+        ['circle', 'Kreis'],
+        ['rounded-xl', 'Stark abgerundet'],
+        ['browser', 'Browser-Fenster'],
+        ['phone', 'Smartphone'],
+        ['laptop', 'Laptop'],
+        ['polaroid', 'Polaroid']
+      ], (v) => {
+        cfg.frame = v === 'none' ? undefined : v;
+        notifyCfg(true, false);
+      })
+    );
+
+    // 3x3 Fokus-Raster + Zoom
+    const focusZoomRow = mk('div', 'ed-row-2');
+    const focusField = mk('div', 'ed-field');
+    focusField.appendChild(mk('label', 'ed-field-label', 'Bild-Fokus (3x3)'));
+    const focusGrid = mk('div', 'ed-focus-grid-3x3');
+    const curFx = cfg.focusX ?? 50;
+    const curFy = cfg.focusY ?? 50;
+    [0, 50, 100].forEach((fy) => {
+      [0, 50, 100].forEach((fx) => {
+        const cell = mk('button', 'ed-focus-cell' + (curFx === fx && curFy === fy ? ' active' : ''));
+        cell.type = 'button';
+        cell.title = `Fokus ${fx}% / ${fy}%`;
+        cell.addEventListener('click', () => {
+          cfg.focusX = fx;
+          cfg.focusY = fy;
+          focusGrid.querySelectorAll('.ed-focus-cell').forEach((c) => c.classList.remove('active'));
+          cell.classList.add('active');
+          notifyCfg(true, false);
+        });
+        focusGrid.appendChild(cell);
+      });
+    });
+    focusField.appendChild(focusGrid);
+
+    const zoomField = mk('div', 'ed-field');
+    const curZoom = Number(cfg.zoom ?? 1);
+    const zoomLbl = mk('label', 'ed-field-label', `Zoom (${curZoom.toFixed(2)}x)`);
+    const zoomRange = document.createElement('input');
+    zoomRange.type = 'range';
+    zoomRange.min = '1';
+    zoomRange.max = '2.5';
+    zoomRange.step = '0.05';
+    zoomRange.value = String(curZoom);
+    zoomRange.addEventListener('input', () => {
+      const v = Number(zoomRange.value);
+      zoomLbl.textContent = `Zoom (${v.toFixed(2)}x)`;
+      cfg.zoom = v === 1 ? undefined : v;
+      notifyCfg(false, false);
+    });
+    zoomRange.addEventListener('change', () => {
+      const v = Number(zoomRange.value);
+      cfg.zoom = v === 1 ? undefined : v;
+      notifyCfg(true, false);
+    });
+    zoomField.append(zoomLbl, zoomRange);
+    focusZoomRow.append(focusField, zoomField);
+    parentEl.appendChild(focusZoomRow);
+
+    // Filter-Slider
+    const filtersWrap = mk('div', 'ed-field');
+    filtersWrap.appendChild(mk('label', 'ed-field-label', 'Bild-Filter'));
+    const curF = cfg.filters || {};
+    [
+      ['brightness', 'Helligkeit', 50, 150, 5, 100, '%'],
+      ['contrast', 'Kontrast', 50, 150, 5, 100, '%'],
+      ['saturate', 'Sättigung', 0, 200, 5, 100, '%'],
+      ['grayscale', 'Graustufen', 0, 100, 5, 0, '%'],
+      ['blur', 'Weichzeichner', 0, 12, 1, 0, 'px']
+    ].forEach(([key, label, min, max, step, defVal, unit]) => {
+      const val = Number(curF[key] ?? defVal);
+      const row = mk('div', 'ed-field');
+      const lbl = mk('label', 'ed-field-label', `${label}: ${val}${unit}`);
+      const rng = document.createElement('input');
+      rng.type = 'range';
+      rng.min = String(min);
+      rng.max = String(max);
+      rng.step = String(step);
+      rng.value = String(val);
+      const applyFilter = (commit) => {
+        const v = Number(rng.value);
+        lbl.textContent = `${label}: ${v}${unit}`;
+        cfg.filters = { ...(cfg.filters || {}), [key]: v };
+        if (v === defVal) delete cfg.filters[key];
+        if (Object.keys(cfg.filters).length === 0) delete cfg.filters;
+        notifyCfg(commit, false);
+      };
+      rng.addEventListener('input', () => applyFilter(false));
+      rng.addEventListener('change', () => applyFilter(true));
+      row.append(lbl, rng);
+      filtersWrap.appendChild(row);
+    });
+    parentEl.appendChild(filtersWrap);
+    return;
+  }
+
+  if (kind === 'icon') {
+    const searchField = mk('div', 'ed-field');
+    searchField.appendChild(mk('label', 'ed-field-label', 'Icon suchen & wählen'));
+    const searchInp = document.createElement('input');
+    searchInp.type = 'search';
+    searchInp.className = 'ed-input';
+    searchInp.placeholder = 'Icon-Name filtern (z.B. rocket, chart, shield)...';
+    searchField.appendChild(searchInp);
+
+    const grid = mk('div', 'ed-icon-picker-grid');
+    const renderGrid = (q = '') => {
+      grid.innerHTML = '';
+      const needle = q.trim().toLowerCase();
+      const list = needle ? ICON_NAMES.filter((n) => n.toLowerCase().includes(needle)) : ICON_NAMES;
+      list.forEach((name) => {
+        const btn = mk('button', 'ed-icon-picker-btn' + (cfg.name === name ? ' active' : ''));
+        btn.type = 'button';
+        btn.title = name;
+        btn.innerHTML = renderIconSvg(name, { size: 18, color: 'currentColor' });
+        btn.addEventListener('click', () => {
+          cfg.name = name;
+          grid.querySelectorAll('.ed-icon-picker-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          notifyCfg(true, false);
+        });
+        grid.appendChild(btn);
+      });
+    };
+    renderGrid('');
+    searchInp.addEventListener('input', () => renderGrid(searchInp.value));
+    searchField.appendChild(grid);
+    parentEl.appendChild(searchField);
+
+    parentEl.appendChild(
+      fieldSelect('Form (shape)', cfg.shape || 'none', [
+        ['none', 'Ohne Rahmen'],
+        ['circle', 'Kreis'],
+        ['rounded', 'Abgerundet'],
+        ['square', 'Quadrat']
+      ], (v) => {
+        cfg.shape = v;
+        notifyCfg(true, false);
+      })
+    );
+
+    const sizeRow = mk('div', 'ed-two-col');
+    sizeRow.appendChild(
+      fieldInput('Größe (px)', cfg.size ?? 48, 'number', (v, commit) => {
+        cfg.size = Math.max(12, Math.min(240, Number(v) || 48));
+        notifyCfg(commit, false);
+      })
+    );
+    sizeRow.appendChild(
+      fieldInput('Strichstärke', cfg.strokeWidth ?? 2, 'number', (v, commit) => {
+        cfg.strokeWidth = Math.max(1, Math.min(6, Number(v) || 2));
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(sizeRow);
+
+    const colorRow = mk('div', 'ed-two-col');
+    colorRow.appendChild(
+      fieldInput('Icon-Farbe', cfg.color ?? '', 'text', (v, commit) => {
+        cfg.color = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
+    colorRow.appendChild(
+      fieldInput('Hintergrund', cfg.bg ?? '', 'text', (v, commit) => {
+        cfg.bg = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(colorRow);
+
+    parentEl.appendChild(
+      fieldInput('Label', cfg.label ?? '', 'text', (v, commit) => {
+        cfg.label = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Untertitel (sub)', cfg.sub ?? '', 'text', (v, commit) => {
+        cfg.sub = v;
+        notifyCfg(commit, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'shape') {
+    parentEl.appendChild(
+      fieldSelect('Form-Typ (kind)', cfg.kind || 'arrow', [
+        ['rect', 'Rechteck'],
+        ['circle', 'Kreis / Ellipse'],
+        ['pill', 'Pille'],
+        ['diamond', 'Raute'],
+        ['line', 'Linie'],
+        ['arrow', 'Pfeil'],
+        ['arrow-curved', 'Gebogener Pfeil'],
+        ['bracket', 'Klammer'],
+        ['callout-bubble', 'Sprechblase']
+      ], (v) => {
+        cfg.kind = v;
+        notifyCfg(true, false);
+      })
+    );
+
+    const styleRow = mk('div', 'ed-two-col');
+    styleRow.appendChild(
+      fieldInput('Füllung (fill)', cfg.fill ?? '', 'text', (v, commit) => {
+        cfg.fill = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
+    styleRow.appendChild(
+      fieldInput('Kontur (stroke)', cfg.stroke ?? '#38bdf8', 'text', (v, commit) => {
+        cfg.stroke = v || '#38bdf8';
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(styleRow);
+
+    const strokeRow = mk('div', 'ed-two-col');
+    strokeRow.appendChild(
+      fieldInput('Strichstärke', cfg.strokeWidth ?? 3, 'number', (v, commit) => {
+        cfg.strokeWidth = Math.max(1, Math.min(20, Number(v) || 3));
+        notifyCfg(commit, false);
+      })
+    );
+    strokeRow.appendChild(
+      fieldSelect('Linienstil', cfg.strokeStyle || 'solid', [
+        ['solid', 'Durchgezogen'],
+        ['dashed', 'Gestrichelt'],
+        ['dotted', 'Gepunktet']
+      ], (v) => {
+        cfg.strokeStyle = v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(strokeRow);
+
+    const arrowRow = mk('div', 'ed-two-col');
+    arrowRow.appendChild(
+      fieldSelect('Pfeilspitzen', cfg.arrowHead || 'end', [
+        ['none', 'Keine'],
+        ['end', 'Ende'],
+        ['start', 'Anfang'],
+        ['both', 'Beide']
+      ], (v) => {
+        cfg.arrowHead = v;
+        notifyCfg(true, false);
+      })
+    );
+    arrowRow.appendChild(
+      fieldInput('Winkel (deg)', cfg.angle ?? 0, 'number', (v, commit) => {
+        cfg.angle = Number(v) || 0;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(arrowRow);
+
+    parentEl.appendChild(
+      fieldInput('Beschriftung (label)', cfg.label ?? '', 'text', (v, commit) => {
+        cfg.label = v;
+        notifyCfg(commit, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'tabs') {
+    if (!Array.isArray(cfg.tabs)) cfg.tabs = [];
+    parentEl.appendChild(
+      fieldSelect('Stil (style)', cfg.style || 'pills', [
+        ['pills', 'Pills'],
+        ['underline', 'Unterstrichen'],
+        ['segmented', 'Segmentiert']
+      ], (v) => {
+        cfg.style = v;
+        notifyCfg(true, false);
+      })
+    );
+
+    const optRow = mk('div', 'ed-two-col');
+    optRow.appendChild(
+      fieldInput('Standard-Tab (Index)', cfg.defaultTab ?? 0, 'number', (v, commit) => {
+        cfg.defaultTab = Math.max(0, Math.min(Math.max(0, cfg.tabs.length - 1), parseInt(v, 10) || 0));
+        notifyCfg(commit, false);
+      })
+    );
+    optRow.appendChild(
+      fieldCheckbox('Alle Tabs drucken (printAll)', !!cfg.printAll, (v) => {
+        cfg.printAll = !!v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(optRow);
+
+    const listTitle = mk('div', 'ed-sec-label', 'Tabs (' + cfg.tabs.length + ')');
+    parentEl.appendChild(listTitle);
+
+    cfg.tabs.forEach((tab, idx) => {
+      const row = mk('div', 'ed-list-row');
+      row.appendChild(
+        fieldInput('Tab ' + (idx + 1) + ' Titel', tab && tab.label ? tab.label : '', 'text', (v, commit) => {
+          if (!cfg.tabs[idx]) cfg.tabs[idx] = { label: '', modules: [] };
+          cfg.tabs[idx].label = v;
+          notifyCfg(commit, false);
+        })
+      );
+      const rmBtn = mk('button', 'ed-btn ed-btn-danger', '✕');
+      rmBtn.type = 'button';
+      rmBtn.title = 'Tab entfernen';
+      rmBtn.disabled = cfg.tabs.length <= 1;
+      rmBtn.addEventListener('click', () => {
+        cfg.tabs.splice(idx, 1);
+        if ((cfg.defaultTab || 0) >= cfg.tabs.length) {
+          cfg.defaultTab = Math.max(0, cfg.tabs.length - 1);
+        }
+        notifyCfg(true, true);
+      });
+      row.appendChild(rmBtn);
+      parentEl.appendChild(row);
+    });
+
+    const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Tab hinzufügen');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => {
+      cfg.tabs.push({
+        label: 'Tab ' + (cfg.tabs.length + 1),
+        modules: [{ type: 'paragraph', html: 'Inhalt für Tab ' + (cfg.tabs.length + 1) + '.' }]
+      });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addBtn);
+    return;
+  }
+
+  if (kind === 'poll') {
+    if (!Array.isArray(cfg.options)) cfg.options = ['Option A', 'Option B'];
+    parentEl.appendChild(
+      fieldInput('Poll-ID (pollId)', cfg.pollId || 'poll-1', 'text', (v, commit) => {
+        cfg.pollId = v || 'poll-1';
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Frage (question)', cfg.question || '', 'text', (v, commit) => {
+        cfg.question = v;
+        notifyCfg(commit, false);
+      })
+    );
+
+    const optRow = mk('div', 'ed-two-col');
+    optRow.appendChild(
+      fieldCheckbox('QR-Code anzeigen (showQr)', cfg.showQr !== false, (v) => {
+        cfg.showQr = !!v;
+        notifyCfg(true, false);
+      })
+    );
+    optRow.appendChild(
+      fieldCheckbox('Mehrfachauswahl (multi)', !!cfg.multi, (v) => {
+        cfg.multi = !!v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(optRow);
+
+    const optTitle = mk('div', 'ed-sec-label', 'Antwortoptionen (' + cfg.options.length + ')');
+    parentEl.appendChild(optTitle);
+
+    cfg.options.forEach((opt, idx) => {
+      const row = mk('div', 'ed-list-row');
+      row.appendChild(
+        fieldInput('Option ' + (idx + 1), typeof opt === 'string' ? opt : '', 'text', (v, commit) => {
+          cfg.options[idx] = v;
+          notifyCfg(commit, false);
+        })
+      );
+      const rmBtn = mk('button', 'ed-btn ed-btn-danger', '✕');
+      rmBtn.type = 'button';
+      rmBtn.title = 'Option entfernen';
+      rmBtn.disabled = cfg.options.length <= 1;
+      rmBtn.addEventListener('click', () => {
+        cfg.options.splice(idx, 1);
+        if (Array.isArray(cfg.results)) cfg.results.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      row.appendChild(rmBtn);
+      parentEl.appendChild(row);
+    });
+
+    const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Option hinzufügen');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => {
+      cfg.options.push('Option ' + (cfg.options.length + 1));
+      if (Array.isArray(cfg.results)) cfg.results.push(0);
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addBtn);
+
+    parentEl.appendChild(
+      fieldInput(
+        'Demo-Ergebnisse (Komma-getrennt, optional)',
+        Array.isArray(cfg.results) ? cfg.results.join(', ') : '',
+        'text',
+        (v, commit) => {
+          const trimmed = String(v || '').trim();
+          if (!trimmed) {
+            delete cfg.results;
+          } else {
+            cfg.results = trimmed.split(',').map((s) => Math.max(0, parseInt(s.trim(), 10) || 0));
+          }
+          notifyCfg(commit, false);
+        }
+      )
+    );
     return;
   }
 
@@ -3158,6 +4195,426 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
         cfg.rounded = checked;
         notifyCfg(true, false);
       })
+    );
+
+    // Frame / Mockup selector
+    parentEl.appendChild(
+      fieldSelect('Rahmen / Mockup (frame)', cfg.frame || 'none', [
+        ['none', 'Keiner'],
+        ['circle', 'Kreis'],
+        ['rounded-xl', 'Stark abgerundet'],
+        ['browser', 'Browser-Fenster'],
+        ['phone', 'Smartphone'],
+        ['laptop', 'Laptop'],
+        ['polaroid', 'Polaroid']
+      ], (v) => {
+        cfg.frame = v === 'none' ? undefined : v;
+        notifyCfg(true, false);
+      })
+    );
+
+    // 3x3 Fokus-Raster + Zoom
+    const focusZoomRow = mk('div', 'ed-row-2');
+    const focusField = mk('div', 'ed-field');
+    focusField.appendChild(mk('label', 'ed-field-label', 'Bild-Fokus (3x3)'));
+    const focusGrid = mk('div', 'ed-focus-grid-3x3');
+    const curFx = cfg.focusX ?? 50;
+    const curFy = cfg.focusY ?? 50;
+    [0, 50, 100].forEach((fy) => {
+      [0, 50, 100].forEach((fx) => {
+        const cell = mk('button', 'ed-focus-cell' + (curFx === fx && curFy === fy ? ' active' : ''));
+        cell.type = 'button';
+        cell.title = `Fokus ${fx}% / ${fy}%`;
+        cell.addEventListener('click', () => {
+          cfg.focusX = fx;
+          cfg.focusY = fy;
+          focusGrid.querySelectorAll('.ed-focus-cell').forEach((c) => c.classList.remove('active'));
+          cell.classList.add('active');
+          notifyCfg(true, false);
+        });
+        focusGrid.appendChild(cell);
+      });
+    });
+    focusField.appendChild(focusGrid);
+
+    const zoomField = mk('div', 'ed-field');
+    const curZoom = Number(cfg.zoom ?? 1);
+    const zoomLbl = mk('label', 'ed-field-label', `Zoom (${curZoom.toFixed(2)}x)`);
+    const zoomRange = document.createElement('input');
+    zoomRange.type = 'range';
+    zoomRange.min = '1';
+    zoomRange.max = '2.5';
+    zoomRange.step = '0.05';
+    zoomRange.value = String(curZoom);
+    zoomRange.addEventListener('input', () => {
+      const v = Number(zoomRange.value);
+      zoomLbl.textContent = `Zoom (${v.toFixed(2)}x)`;
+      cfg.zoom = v === 1 ? undefined : v;
+      notifyCfg(false, false);
+    });
+    zoomRange.addEventListener('change', () => {
+      const v = Number(zoomRange.value);
+      cfg.zoom = v === 1 ? undefined : v;
+      notifyCfg(true, false);
+    });
+    zoomField.append(zoomLbl, zoomRange);
+    focusZoomRow.append(focusField, zoomField);
+    parentEl.appendChild(focusZoomRow);
+
+    // Filter-Slider
+    const filtersWrap = mk('div', 'ed-field');
+    filtersWrap.appendChild(mk('label', 'ed-field-label', 'Bild-Filter'));
+    const curF = cfg.filters || {};
+    [
+      ['brightness', 'Helligkeit', 50, 150, 5, 100, '%'],
+      ['contrast', 'Kontrast', 50, 150, 5, 100, '%'],
+      ['saturate', 'Sättigung', 0, 200, 5, 100, '%'],
+      ['grayscale', 'Graustufen', 0, 100, 5, 0, '%'],
+      ['blur', 'Weichzeichner', 0, 12, 1, 0, 'px']
+    ].forEach(([key, label, min, max, step, defVal, unit]) => {
+      const val = Number(curF[key] ?? defVal);
+      const row = mk('div', 'ed-field');
+      const lbl = mk('label', 'ed-field-label', `${label}: ${val}${unit}`);
+      const rng = document.createElement('input');
+      rng.type = 'range';
+      rng.min = String(min);
+      rng.max = String(max);
+      rng.step = String(step);
+      rng.value = String(val);
+      const applyFilter = (commit) => {
+        const v = Number(rng.value);
+        lbl.textContent = `${label}: ${v}${unit}`;
+        cfg.filters = { ...(cfg.filters || {}), [key]: v };
+        if (v === defVal) delete cfg.filters[key];
+        if (Object.keys(cfg.filters).length === 0) delete cfg.filters;
+        notifyCfg(commit, false);
+      };
+      rng.addEventListener('input', () => applyFilter(false));
+      rng.addEventListener('change', () => applyFilter(true));
+      row.append(lbl, rng);
+      filtersWrap.appendChild(row);
+    });
+    parentEl.appendChild(filtersWrap);
+    return;
+  }
+
+  if (kind === 'icon') {
+    const searchField = mk('div', 'ed-field');
+    searchField.appendChild(mk('label', 'ed-field-label', 'Icon suchen & wählen'));
+    const searchInp = document.createElement('input');
+    searchInp.type = 'search';
+    searchInp.className = 'ed-input';
+    searchInp.placeholder = 'Icon-Name filtern (z.B. rocket, chart, shield)...';
+    searchField.appendChild(searchInp);
+
+    const grid = mk('div', 'ed-icon-picker-grid');
+    const renderGrid = (q = '') => {
+      grid.innerHTML = '';
+      const needle = q.trim().toLowerCase();
+      const list = needle ? ICON_NAMES.filter((n) => n.toLowerCase().includes(needle)) : ICON_NAMES;
+      list.forEach((name) => {
+        const btn = mk('button', 'ed-icon-picker-btn' + (cfg.name === name ? ' active' : ''));
+        btn.type = 'button';
+        btn.title = name;
+        btn.innerHTML = renderIconSvg(name, { size: 18, color: 'currentColor' });
+        btn.addEventListener('click', () => {
+          cfg.name = name;
+          grid.querySelectorAll('.ed-icon-picker-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          notifyCfg(true, false);
+        });
+        grid.appendChild(btn);
+      });
+    };
+    renderGrid('');
+    searchInp.addEventListener('input', () => renderGrid(searchInp.value));
+    searchField.appendChild(grid);
+    parentEl.appendChild(searchField);
+
+    parentEl.appendChild(
+      fieldSelect('Form (shape)', cfg.shape || 'none', [
+        ['none', 'Ohne Rahmen'],
+        ['circle', 'Kreis'],
+        ['rounded', 'Abgerundet'],
+        ['square', 'Quadrat']
+      ], (v) => {
+        cfg.shape = v;
+        notifyCfg(true, false);
+      })
+    );
+
+    const sizeRow = mk('div', 'ed-two-col');
+    sizeRow.appendChild(
+      fieldInput('Größe (px)', cfg.size ?? 48, 'number', (v, commit) => {
+        cfg.size = Math.max(12, Math.min(240, Number(v) || 48));
+        notifyCfg(commit, false);
+      })
+    );
+    sizeRow.appendChild(
+      fieldInput('Strichstärke', cfg.strokeWidth ?? 2, 'number', (v, commit) => {
+        cfg.strokeWidth = Math.max(1, Math.min(6, Number(v) || 2));
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(sizeRow);
+
+    const colorRow = mk('div', 'ed-two-col');
+    colorRow.appendChild(
+      fieldInput('Icon-Farbe', cfg.color ?? '', 'text', (v, commit) => {
+        cfg.color = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
+    colorRow.appendChild(
+      fieldInput('Hintergrund', cfg.bg ?? '', 'text', (v, commit) => {
+        cfg.bg = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(colorRow);
+
+    parentEl.appendChild(
+      fieldInput('Label', cfg.label ?? '', 'text', (v, commit) => {
+        cfg.label = v;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Untertitel (sub)', cfg.sub ?? '', 'text', (v, commit) => {
+        cfg.sub = v;
+        notifyCfg(commit, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'shape') {
+    parentEl.appendChild(
+      fieldSelect('Form-Typ (kind)', cfg.kind || 'arrow', [
+        ['rect', 'Rechteck'],
+        ['circle', 'Kreis / Ellipse'],
+        ['pill', 'Pille'],
+        ['diamond', 'Raute'],
+        ['line', 'Linie'],
+        ['arrow', 'Pfeil'],
+        ['arrow-curved', 'Gebogener Pfeil'],
+        ['bracket', 'Klammer'],
+        ['callout-bubble', 'Sprechblase']
+      ], (v) => {
+        cfg.kind = v;
+        notifyCfg(true, false);
+      })
+    );
+
+    const styleRow = mk('div', 'ed-two-col');
+    styleRow.appendChild(
+      fieldInput('Füllung (fill)', cfg.fill ?? '', 'text', (v, commit) => {
+        cfg.fill = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
+    styleRow.appendChild(
+      fieldInput('Kontur (stroke)', cfg.stroke ?? '#38bdf8', 'text', (v, commit) => {
+        cfg.stroke = v || '#38bdf8';
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(styleRow);
+
+    const strokeRow = mk('div', 'ed-two-col');
+    strokeRow.appendChild(
+      fieldInput('Strichstärke', cfg.strokeWidth ?? 3, 'number', (v, commit) => {
+        cfg.strokeWidth = Math.max(1, Math.min(20, Number(v) || 3));
+        notifyCfg(commit, false);
+      })
+    );
+    strokeRow.appendChild(
+      fieldSelect('Linienstil', cfg.strokeStyle || 'solid', [
+        ['solid', 'Durchgezogen'],
+        ['dashed', 'Gestrichelt'],
+        ['dotted', 'Gepunktet']
+      ], (v) => {
+        cfg.strokeStyle = v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(strokeRow);
+
+    const arrowRow = mk('div', 'ed-two-col');
+    arrowRow.appendChild(
+      fieldSelect('Pfeilspitzen', cfg.arrowHead || 'end', [
+        ['none', 'Keine'],
+        ['end', 'Ende'],
+        ['start', 'Anfang'],
+        ['both', 'Beide']
+      ], (v) => {
+        cfg.arrowHead = v;
+        notifyCfg(true, false);
+      })
+    );
+    arrowRow.appendChild(
+      fieldInput('Winkel (deg)', cfg.angle ?? 0, 'number', (v, commit) => {
+        cfg.angle = Number(v) || 0;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(arrowRow);
+
+    parentEl.appendChild(
+      fieldInput('Beschriftung (label)', cfg.label ?? '', 'text', (v, commit) => {
+        cfg.label = v;
+        notifyCfg(commit, false);
+      })
+    );
+    return;
+  }
+
+  if (kind === 'tabs') {
+    if (!Array.isArray(cfg.tabs)) cfg.tabs = [];
+    parentEl.appendChild(
+      fieldSelect('Stil (style)', cfg.style || 'pills', [
+        ['pills', 'Pills'],
+        ['underline', 'Unterstrichen'],
+        ['segmented', 'Segmentiert']
+      ], (v) => {
+        cfg.style = v;
+        notifyCfg(true, false);
+      })
+    );
+
+    const optRow = mk('div', 'ed-two-col');
+    optRow.appendChild(
+      fieldInput('Standard-Tab (Index)', cfg.defaultTab ?? 0, 'number', (v, commit) => {
+        cfg.defaultTab = Math.max(0, Math.min(Math.max(0, cfg.tabs.length - 1), parseInt(v, 10) || 0));
+        notifyCfg(commit, false);
+      })
+    );
+    optRow.appendChild(
+      fieldCheckbox('Alle Tabs drucken (printAll)', !!cfg.printAll, (v) => {
+        cfg.printAll = !!v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(optRow);
+
+    const listTitle = mk('div', 'ed-sec-label', 'Tabs (' + cfg.tabs.length + ')');
+    parentEl.appendChild(listTitle);
+
+    cfg.tabs.forEach((tab, idx) => {
+      const row = mk('div', 'ed-list-row');
+      row.appendChild(
+        fieldInput('Tab ' + (idx + 1) + ' Titel', tab && tab.label ? tab.label : '', 'text', (v, commit) => {
+          if (!cfg.tabs[idx]) cfg.tabs[idx] = { label: '', modules: [] };
+          cfg.tabs[idx].label = v;
+          notifyCfg(commit, false);
+        })
+      );
+      const rmBtn = mk('button', 'ed-btn ed-btn-danger', '✕');
+      rmBtn.type = 'button';
+      rmBtn.title = 'Tab entfernen';
+      rmBtn.disabled = cfg.tabs.length <= 1;
+      rmBtn.addEventListener('click', () => {
+        cfg.tabs.splice(idx, 1);
+        if ((cfg.defaultTab || 0) >= cfg.tabs.length) {
+          cfg.defaultTab = Math.max(0, cfg.tabs.length - 1);
+        }
+        notifyCfg(true, true);
+      });
+      row.appendChild(rmBtn);
+      parentEl.appendChild(row);
+    });
+
+    const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Tab hinzufügen');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => {
+      cfg.tabs.push({
+        label: 'Tab ' + (cfg.tabs.length + 1),
+        modules: [{ type: 'paragraph', html: 'Inhalt für Tab ' + (cfg.tabs.length + 1) + '.' }]
+      });
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addBtn);
+    return;
+  }
+
+  if (kind === 'poll') {
+    if (!Array.isArray(cfg.options)) cfg.options = ['Option A', 'Option B'];
+    parentEl.appendChild(
+      fieldInput('Poll-ID (pollId)', cfg.pollId || 'poll-1', 'text', (v, commit) => {
+        cfg.pollId = v || 'poll-1';
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(
+      fieldInput('Frage (question)', cfg.question || '', 'text', (v, commit) => {
+        cfg.question = v;
+        notifyCfg(commit, false);
+      })
+    );
+
+    const optRow = mk('div', 'ed-two-col');
+    optRow.appendChild(
+      fieldCheckbox('QR-Code anzeigen (showQr)', cfg.showQr !== false, (v) => {
+        cfg.showQr = !!v;
+        notifyCfg(true, false);
+      })
+    );
+    optRow.appendChild(
+      fieldCheckbox('Mehrfachauswahl (multi)', !!cfg.multi, (v) => {
+        cfg.multi = !!v;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(optRow);
+
+    const optTitle = mk('div', 'ed-sec-label', 'Antwortoptionen (' + cfg.options.length + ')');
+    parentEl.appendChild(optTitle);
+
+    cfg.options.forEach((opt, idx) => {
+      const row = mk('div', 'ed-list-row');
+      row.appendChild(
+        fieldInput('Option ' + (idx + 1), typeof opt === 'string' ? opt : '', 'text', (v, commit) => {
+          cfg.options[idx] = v;
+          notifyCfg(commit, false);
+        })
+      );
+      const rmBtn = mk('button', 'ed-btn ed-btn-danger', '✕');
+      rmBtn.type = 'button';
+      rmBtn.title = 'Option entfernen';
+      rmBtn.disabled = cfg.options.length <= 1;
+      rmBtn.addEventListener('click', () => {
+        cfg.options.splice(idx, 1);
+        if (Array.isArray(cfg.results)) cfg.results.splice(idx, 1);
+        notifyCfg(true, true);
+      });
+      row.appendChild(rmBtn);
+      parentEl.appendChild(row);
+    });
+
+    const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Option hinzufügen');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', () => {
+      cfg.options.push('Option ' + (cfg.options.length + 1));
+      if (Array.isArray(cfg.results)) cfg.results.push(0);
+      notifyCfg(true, true);
+    });
+    parentEl.appendChild(addBtn);
+
+    parentEl.appendChild(
+      fieldInput(
+        'Demo-Ergebnisse (Komma-getrennt, optional)',
+        Array.isArray(cfg.results) ? cfg.results.join(', ') : '',
+        'text',
+        (v, commit) => {
+          const trimmed = String(v || '').trim();
+          if (!trimmed) {
+            delete cfg.results;
+          } else {
+            cfg.results = trimmed.split(',').map((s) => Math.max(0, parseInt(s.trim(), 10) || 0));
+          }
+          notifyCfg(commit, false);
+        }
+      )
     );
     return;
   }
@@ -6333,9 +7790,11 @@ function fieldSelect(labelText, value, options, onChange) {
   sel.className = 'ed-input';
   options.forEach((o) => {
     const opt = document.createElement('option');
-    opt.value = o.value;
-    opt.textContent = o.label;
-    if (String(value) === String(o.value)) opt.selected = true;
+    const val = Array.isArray(o) ? o[0] : o.value;
+    const lbl = Array.isArray(o) ? o[1] : o.label;
+    opt.value = val;
+    opt.textContent = lbl;
+    if (String(value) === String(val)) opt.selected = true;
     sel.appendChild(opt);
   });
   sel.addEventListener('change', () => onChange(sel.value));
@@ -6384,4 +7843,137 @@ function fieldColor(labelText, value, onChange) {
   controls.append(picker, hex);
   row.appendChild(controls);
   return row;
+}
+
+/**
+ * Rendert das Ebenen-Panel (Layers) in umgekehrter Z-Reihenfolge (vorderste Ebene oben).
+ * @param {HTMLElement} container
+ * @param {Array<Object>} objects
+ * @param {string|null} selectedId
+ * @param {Object} callbacks
+ */
+export function renderLayersPanel(container, objects = [], selectedId = null, callbacks = {}) {
+  if (!container) return;
+  container.innerHTML = '';
+  const list = Array.isArray(objects) ? objects : [];
+  if (!list.length) {
+    const empty = mk('div', 'ed-empty-hint', 'Keine Module auf dieser Folie.');
+    container.appendChild(empty);
+    return;
+  }
+
+  let draggedId = null;
+  const wrap = mk('div', 'ed-layers-list');
+  // Top-to-bottom Z-order (frontmost first)
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const o = list[i];
+    const origIdx = i;
+    const isHidden = Boolean(o.cfg?.hidden);
+    const isLocked = Boolean(o.locked);
+    const isSelected = o.id === selectedId;
+    const row = mk(
+      'div',
+      `ed-layer-row${isSelected ? ' is-selected' : ''}${isHidden ? ' is-hidden' : ''}${isLocked ? ' is-locked' : ''}`
+    );
+    row.draggable = true;
+    row.dataset.layerId = o.id;
+    row.dataset.origIdx = String(origIdx);
+
+    const handle = mk('span', 'ed-layer-handle', '⋮⋮');
+    handle.title = 'Ziehen zum Neuordnen';
+
+    const labelText = (o.cfg?.label && String(o.cfg.label).trim())
+      || (typeof MODULE_NAMES !== 'undefined' && MODULE_NAMES[o.kind])
+      || o.kind
+      || 'Modul';
+    const labelEl = mk('span', 'ed-layer-label', labelText);
+    labelEl.title = 'Doppelklick zum Umbenennen';
+    labelEl.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ed-input ed-layer-rename-inp';
+      inp.value = o.cfg?.label || labelText;
+      let done = false;
+      const finish = (commit) => {
+        if (done) return;
+        done = true;
+        if (commit) {
+          callbacks.onRenameLayer?.(o.id, inp.value.trim());
+        } else {
+          renderLayersPanel(container, objects, selectedId, callbacks);
+        }
+      };
+      inp.addEventListener('keydown', (ke) => {
+        if (ke.key === 'Enter') { ke.preventDefault(); finish(true); }
+        if (ke.key === 'Escape') { ke.preventDefault(); finish(false); }
+      });
+      inp.addEventListener('blur', () => finish(true));
+      labelEl.replaceWith(inp);
+      inp.focus();
+      inp.select();
+    });
+
+    row.append(handle, labelEl);
+
+    if (o.groupId) {
+      const grp = mk('span', 'ed-layer-group-pill', 'Grp');
+      grp.title = `Gruppe: ${o.groupId}`;
+      row.appendChild(grp);
+    }
+
+    const eyeBtn = mk('button', `ed-layer-btn ed-layer-eye${isHidden ? ' active' : ''}`, isHidden ? '🙈' : '👁');
+    eyeBtn.type = 'button';
+    eyeBtn.title = isHidden ? 'Ebene einblenden' : 'Ebene ausblenden';
+    eyeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      callbacks.onToggleHidden?.(o.id, !isHidden);
+    });
+
+    const lockBtn = mk('button', `ed-layer-btn${isLocked ? ' active' : ''}`, isLocked ? '🔒' : '🔓');
+    lockBtn.type = 'button';
+    lockBtn.title = isLocked ? 'Entsperren' : 'Sperren';
+    lockBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      callbacks.onToggleLock?.(o.id, !isLocked);
+    });
+
+    row.append(eyeBtn, lockBtn);
+
+    row.addEventListener('click', () => {
+      callbacks.onSelectLayer?.(o.id);
+    });
+
+    row.addEventListener('dragstart', (e) => {
+      draggedId = o.id;
+      row.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', o.id);
+      }
+    });
+    row.addEventListener('dragend', () => {
+      draggedId = null;
+      row.classList.remove('is-dragging');
+      wrap.querySelectorAll('.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
+    });
+    row.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (draggedId && draggedId !== o.id) row.classList.add('is-drag-over');
+    });
+    row.addEventListener('dragleave', () => {
+      row.classList.remove('is-drag-over');
+    });
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('is-drag-over');
+      const srcId = draggedId || e.dataTransfer?.getData('text/plain');
+      if (srcId && srcId !== o.id) {
+        callbacks.onReorderLayer?.(srcId, origIdx);
+      }
+    });
+
+    wrap.appendChild(row);
+  }
+  container.appendChild(wrap);
 }
