@@ -177,7 +177,7 @@ A('All 35 modules present in MODULE_KINDS & MODULE_SIZES',
     const cfg = getDefaultConfig(kind);
     if (!cfg || typeof cfg !== 'object' || 'type' in cfg || '_editor' in cfg) bad++;
   }
-  A('getDefaultConfig(kind) returns clean object without type/_editor for all 28 modules', bad === 0);
+  A('getDefaultConfig(kind) returns clean object without type/_editor for all 35 modules', bad === 0);
 
   let threw = '';
   try { getDefaultConfig('doesNotExist'); } catch (e) { threw = e.message; }
@@ -326,7 +326,7 @@ console.log('\n=== Slide Templates, Alignment & Z-Order ===\n');
     'agenda-auto', 'problem-solution', 'testimonial-quote', 'pricing-tiers', 'sales-funnel',
     'geschaeftsverlauf-5kpi', 'wettbewerb-matrix', 'bilanz-analyse', 'massnahmen-3'
   ];
-  A('All 21 SLIDE_TEMPLATES registered with id, name, icon, description, build',
+  A('All 24 SLIDE_TEMPLATES registered with id, name, icon, description, build',
     SLIDE_TEMPLATES.length === 24
     && expectedIds.every((id) => {
       const t = SLIDE_TEMPLATES.find((x) => x.id === id);
@@ -338,7 +338,7 @@ console.log('\n=== Slide Templates, Alignment & Z-Order ===\n');
     return s && typeof s.title === 'string' && Array.isArray(s.modules) && s.modules.length >= 2
       && s.modules.every((m) => MODULE_KINDS.includes(m.type) && m._editor && typeof m._editor.x === 'number');
   });
-  A('createSlideFromTemplate(id) builds valid module specs with _editor bounds for all 21 templates', slidesOk);
+  A('createSlideFromTemplate(id) builds valid module specs with _editor bounds for all 24 templates', slidesOk);
 
   const b = { x: 100, y: 120, w: 300, h: 160 };
   A('alignModuleBounds supports left, center, right, top, middle, bottom, fullWidth',

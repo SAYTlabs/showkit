@@ -100,18 +100,19 @@ show.topics.forEach((t, ti) => t.slides.forEach((sl, ri) => {
 }));
 A('specR alle Folien baubar', built);
 
-/* ------------------------------------------------ Module API (alle 31 Module) */
+/* ------------------------------------------------ Module API (alle 35 Module) */
 
-const BUILTIN_31 = [
+const BUILTIN_35 = [
   'heading', 'paragraph', 'list', 'kpiCards', 'chart', 'paramControls', 'table',
   'stackRow', 'staircase', 'stackCol', 'stackLegend', 'panel', 'grid2', 'foot',
   'image', 'video', 'code', 'timeline', 'qr',
   'quote', 'callout', 'compare', 'agenda', 'pricing', 'funnel', 'tags',
-  'balanceSheet', 'pillars', 'diagram', 'formula', 'matrix'
+  'balanceSheet', 'pillars', 'diagram', 'formula', 'matrix',
+  'icon', 'shape', 'tabs', 'poll'
 ];
 const currentKinds = moduleKinds();
-A('modM alle 31 eingebauten Modultypen registriert',
-  currentKinds.length === 31 && BUILTIN_31.every((k) => currentKinds.includes(k)));
+A('modM alle 35 eingebauten Modultypen registriert',
+  currentKinds.length === 35 && BUILTIN_35.every((k) => currentKinds.includes(k)));
 
 let threw = '';
 try { renderModule({ type: 'gibtsnicht' }); } catch (e) { threw = e.message; }
@@ -288,7 +289,7 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
   A('demo deck-spec.json parses', typeof ds === 'object' && !!ds.topics);
   A('demo validateSpec ohne Fehler', validateSpec(ds).length === 0);
   const dshow = renderSpec(ds);
-  A('demo 3 Themen, 6 Folien', dshow.topics.length === 3 && dshow.topics.reduce((a, t) => a + t.slides.length, 0) === 6);
+  A('demo 5 Themen, 20 Folien', dshow.topics.length === 5 && dshow.topics.reduce((a, t) => a + t.slides.length, 0) === 20);
   let err = null;
   try {
     dshow.mount(mkEl('div'));
@@ -397,11 +398,28 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
       && Buffer.compare(zipEntries.get('ppt/media/image2.png'), fakePng2) === 0);
 
     const pptxNotesBuf = buildPptxBuffer([fakePng1, fakePng2], { notes: ['**Kernpunkt** <1> & 2', ''] });
+    const parseZipEntries = (buf) => {
+      const entries = new Map();
+      let off = 0;
+      while (off + 30 <= buf.length && buf.readUInt32LE(off) === 0x04034b50) {
+        const method = buf.readUInt16LE(off + 8);
+        const compSize = buf.readUInt32LE(off + 18);
+        const nameLen = buf.readUInt16LE(off + 26);
+        const extraLen = buf.readUInt16LE(off + 28);
+        const name = buf.slice(off + 30, off + 30 + nameLen).toString('utf8');
+        const dataStart = off + 30 + nameLen + extraLen;
+        const rawPayload = buf.slice(dataStart, dataStart + compSize);
+        entries.set(name, method === 8 ? zlib.inflateRawSync(rawPayload) : rawPayload);
+        off = dataStart + compSize;
+      }
+      return entries;
+    };
+    const notesZip = parseZipEntries(pptxNotesBuf);
     A('pptx buildPptxBuffer bettet Sprechernotizen als notesSlide1.xml + notesMaster1.xml ein',
-      pptxNotesBuf.includes(Buffer.from('ppt/notesMasters/notesMaster1.xml'))
-      && pptxNotesBuf.includes(Buffer.from('ppt/notesSlides/notesSlide1.xml'))
-      && !pptxNotesBuf.includes(Buffer.from('ppt/notesSlides/notesSlide2.xml'))
-      && pptxNotesBuf.includes(Buffer.from('Kernpunkt &lt;1&gt; &amp; 2')));
+      notesZip.has('ppt/notesMasters/notesMaster1.xml')
+      && notesZip.has('ppt/notesSlides/notesSlide1.xml')
+      && !notesZip.has('ppt/notesSlides/notesSlide2.xml')
+      && notesZip.get('ppt/notesSlides/notesSlide1.xml').toString('utf8').includes('Kernpunkt &lt;1&gt; &amp; 2'));
 
     // CLI Argument-Parser & --help
     const parsedOutPdf = parseExportArgs(['examples/spec-demo', '--out', 'dist/out.pdf', '--title=Quartal']);

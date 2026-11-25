@@ -162,10 +162,22 @@ export function applySemanticLayout(slide, presetOverride = null, opts = {}) {
     return out;
   }
 
+  const mods = out.modules;
+  const assignBox = (modIdx, box) => {
+    const m = mods[modIdx];
+    if (!m) return;
+    if (!opts?.force && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
+      m._editor = { ...m._editor, ...clampBoxToStage(m._editor, { centered: !!out.centered }) };
+    } else if (opts?.force && m._editor?.locked) {
+      m._editor = { ...m._editor, ...clampBoxToStage(m._editor, { centered: !!out.centered }) };
+    } else {
+      m._editor = { ...(m._editor || {}), ...clampBoxToStage(box, { centered: !!out.centered }) };
+    }
+  };
+
   if (preset === 'hero') {
     out.centered = true;
     out.layout = 'canvas';
-    const mods = out.modules;
     const footIdxs = [];
     const bodyIdxs = [];
     mods.forEach((m, i) => {
@@ -177,19 +189,14 @@ export function applySemanticLayout(slide, presetOverride = null, opts = {}) {
     const bodyW = 740;
     const bodyX = Math.round((STAGE_W - bodyW) / 2);
     const bodyBoxes = stackColumnBoxes(bodyIdxs.length, bodyX, SAFE_HERO_TOP, bodyW, Math.min(availH, bodyIdxs.length * 116 + Math.max(0, bodyIdxs.length - 1) * ROW_GAP));
-    bodyIdxs.forEach((mi, bi) => {
-      const m = mods[mi];
-      if (!m._editor) m._editor = clampBoxToStage(bodyBoxes[bi], { centered: true });
-      else m._editor = clampBoxToStage(m._editor, { centered: true });
-    });
+    bodyIdxs.forEach((mi, bi) => assignBox(mi, bodyBoxes[bi]));
     footIdxs.forEach((mi) => {
-      mods[mi]._editor = clampBoxToStage(mods[mi]._editor || { x: SAFE_X, y: SAFE_BOTTOM - FOOT_HEIGHT, w: SAFE_W, h: FOOT_HEIGHT }, { centered: true });
+      assignBox(mi, { x: SAFE_X, y: SAFE_BOTTOM - FOOT_HEIGHT, w: SAFE_W, h: FOOT_HEIGHT });
     });
     return out;
   }
 
   out.layout = 'canvas';
-  const mods = out.modules;
   const footIdxs = [];
   const mainIdxs = [];
   mods.forEach((m, i) => {
@@ -200,18 +207,6 @@ export function applySemanticLayout(slide, presetOverride = null, opts = {}) {
   const topY = out.centered ? SAFE_HERO_TOP : SAFE_TOP;
   const bottomLimit = footIdxs.length ? (SAFE_BOTTOM - FOOT_HEIGHT - 12) : SAFE_BOTTOM;
   const availH = Math.max(140, bottomLimit - topY);
-
-  const assignBox = (modIdx, box) => {
-    const m = mods[modIdx];
-    if (!m) return;
-    if (!opts?.force && m._editor && typeof m._editor.x === 'number' && typeof m._editor.y === 'number') {
-      m._editor = { ...m._editor, ...clampBoxToStage(m._editor, { centered: !!out.centered }) };
-    } else if (opts?.force && m._editor?.locked) {
-      m._editor = { ...m._editor, ...clampBoxToStage(m._editor, { centered: !!out.centered }) };
-    } else {
-      m._editor = clampBoxToStage(box, { centered: !!out.centered });
-    }
-  };
 
   if (preset === 'single') {
     const boxes = stackColumnBoxes(mainIdxs.length, SAFE_X, topY, SAFE_W, availH);
@@ -294,8 +289,13 @@ export function applySemanticLayout(slide, presetOverride = null, opts = {}) {
       { x: SAFE_X, y: topY + rowH + ROW_GAP, w: colW, h: availH - rowH - ROW_GAP },
       { x: SAFE_X + colW + COL_GAP, y: topY + rowH + ROW_GAP, w: colW, h: availH - rowH - ROW_GAP }
     ];
-    mainIdxs.forEach((mi, idx) => {
-      assignBox(mi, cells[Math.min(idx, cells.length - 1)]);
+    const cellBuckets = [[], [], [], []];
+    mainIdxs.forEach((mi, idx) => cellBuckets[idx % 4].push(mi));
+    cellBuckets.forEach((bucket, ci) => {
+      if (!bucket.length) return;
+      const c = cells[ci];
+      const boxes = stackColumnBoxes(bucket.length, c.x, c.y, c.w, c.h);
+      bucket.forEach((mi, bi) => assignBox(mi, boxes[bi]));
     });
   }
 

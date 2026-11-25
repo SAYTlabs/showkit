@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DECK_THEMES, createSlideFromTemplate } from '../wysiwyg/defaults.js';
-import { exportSpecHtml, exportSpecPdf } from '../export.js';
+import { exportSpecHtml, exportSpecPdf, inlineSpecAssets } from '../export.js';
 import { hasSpecImports, resolveSpecImports } from '../spec-imports.js';
 import { applySemanticLayout, clampBoxToStage, resolveLayoutPresetId } from './layouts.js';
 import { normalizeSpec } from './repair.js';
@@ -486,12 +486,18 @@ class ModuleContainerBuilder {
 
   /** Geometrische Vektorform / Pfeil / Linie. */
   shape(kind, opts = {}) {
-    const mod = { type: 'shape', kind: String(kind || 'rect') };
+    const mod = {
+      type: 'shape',
+      kind: String(kind || 'rect'),
+      label: String(opts.label ?? opts.text ?? '')
+    };
     if (opts.fill != null) mod.fill = String(opts.fill);
     if (opts.stroke != null) mod.stroke = String(opts.stroke);
     if (opts.strokeWidth != null) mod.strokeWidth = Number(opts.strokeWidth);
+    if (opts.strokeStyle != null) mod.strokeStyle = String(opts.strokeStyle);
     if (opts.radius != null) mod.radius = Number(opts.radius);
-    if (opts.text != null) mod.text = String(opts.text);
+    if (opts.angle != null) mod.angle = Number(opts.angle);
+    if (opts.labelColor != null) mod.labelColor = String(opts.labelColor);
     if (opts.arrowHead != null) mod.arrowHead = String(opts.arrowHead);
     this._modules.push(applyModCommonOpts(mod, opts));
     return this;
@@ -499,21 +505,53 @@ class ModuleContainerBuilder {
 
   /** Interaktive Tab-Gruppe / Akkordeon-Sektionen. */
   tabs(tabs, opts = {}) {
-    const mod = { type: 'tabs', tabs: structuredClone(tabs || []) };
-    if (opts.activeIndex != null) mod.activeIndex = Number(opts.activeIndex);
-    if (opts.variant != null) mod.variant = String(opts.variant);
+    const normTabs = (Array.isArray(tabs) ? tabs : []).map((t) => {
+      const tab = structuredClone(t || {});
+      if (!Array.isArray(tab.modules) && tab.content != null) {
+        tab.modules = [{ type: 'paragraph', html: String(tab.content) }];
+        delete tab.content;
+      }
+      return tab;
+    });
+    const mod = { type: 'tabs', tabs: normTabs };
+    if (opts.defaultTab != null) mod.defaultTab = Number(opts.defaultTab);
+    else if (opts.activeIndex != null) mod.defaultTab = Number(opts.activeIndex);
+    if (opts.style != null) mod.style = String(opts.style);
+    else if (opts.variant != null) mod.style = String(opts.variant);
     this._modules.push(applyModCommonOpts(mod, opts));
     return this;
   }
 
   /** Interaktive Live-Abstimmung / Umfrage. */
   poll(question, options, opts = {}) {
+    const rawOpts = Array.isArray(options) ? options : [];
+    const normOpts = [];
+    const normResults = [];
+    let hasVotes = false;
+    for (const o of rawOpts) {
+      if (o && typeof o === 'object') {
+        normOpts.push(String(o.label ?? o.text ?? ''));
+        if (o.votes != null) {
+          hasVotes = true;
+          normResults.push(Number(o.votes) || 0);
+        } else {
+          normResults.push(0);
+        }
+      } else {
+        normOpts.push(String(o ?? ''));
+        normResults.push(0);
+      }
+    }
     const mod = {
       type: 'poll',
+      pollId: String(opts.pollId || `poll-${Math.random().toString(36).slice(2, 8)}`),
       question: String(question || ''),
-      options: structuredClone(options || [])
+      options: normOpts
     };
-    if (opts.allowMultiple != null) mod.allowMultiple = Boolean(opts.allowMultiple);
+    if (Array.isArray(opts.results)) mod.results = structuredClone(opts.results);
+    else if (hasVotes) mod.results = normResults;
+    if (opts.multi != null) mod.multi = Boolean(opts.multi);
+    else if (opts.allowMultiple != null) mod.multi = Boolean(opts.allowMultiple);
     if (opts.showResults != null) mod.showResults = Boolean(opts.showResults);
     this._modules.push(applyModCommonOpts(mod, opts));
     return this;
@@ -609,6 +647,9 @@ export class TopicBuilder {
     };
     if (opts.menuTitle) slideObj.menuTitle = opts.menuTitle;
     if (opts.centered) slideObj.centered = true;
+    if (opts.hidden) slideObj.hidden = true;
+    if (opts.status) slideObj.status = String(opts.status);
+    if (opts.background) slideObj.background = opts.background;
     if (opts.countUp) slideObj.countUp = true;
     if (opts.transition) slideObj.transition = opts.transition;
     if (typeof opts.designStyle === 'string' && opts.designStyle) slideObj.designStyle = opts.designStyle;
@@ -682,7 +723,11 @@ export class TopicBuilder {
 export class DeckBuilder {
   constructor(opts = {}) {
     this._spec = {
-      brand: typeof opts.brand === 'string' ? opts.brand : (opts.title ? `<b>${opts.title}</b>` : '<b>ShowKit</b>'),
+      brand: typeof opts.brand === 'string'
+        ? opts.brand
+        : (opts.title
+          ? `<b>${String(opts.title).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}</b>`
+          : '<b>ShowKit</b>'),
       menuTitle: typeof opts.menuTitle === 'string' ? opts.menuTitle : 'Inhalt',
       theme: structuredClone((DECK_THEMES.find((t) => t.id === 'midnight') || DECK_THEMES[0]).theme),
       master: {
@@ -774,7 +819,11 @@ export class DeckBuilder {
     let source = this._spec;
     let resolvedImports = [];
     if (opts.resolveImports !== false && hasSpecImports(source)) {
-      const imp = resolveSpecImports(source, { baseDir: opts.baseDir || process.cwd() });
+      const imp = resolveSpecImports(source, {
+        baseDir: opts.baseDir || process.cwd(),
+        allowRoots: opts.allowRoots,
+        allowRoot: opts.allowRoot
+      });
       source = imp.spec;
       resolvedImports = imp.resolvedImports;
     }
@@ -814,8 +863,9 @@ export class DeckBuilder {
     }
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-sdk-html-'));
     try {
+      const inlinedSpec = inlineSpecAssets(res.spec, opts.baseDir || process.cwd(), opts);
       const tmpSpec = path.join(tmpDir, 'deck-spec.json');
-      fs.writeFileSync(tmpSpec, JSON.stringify(res.spec, null, 2), 'utf8');
+      fs.writeFileSync(tmpSpec, JSON.stringify(inlinedSpec, null, 2), 'utf8');
       const exp = exportSpecHtml(tmpSpec, { outFile, title: opts.title });
       return { ...exp, score: res.score, repairs: res.repairs };
     } finally {
@@ -831,8 +881,9 @@ export class DeckBuilder {
     }
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-sdk-pdf-'));
     try {
+      const inlinedSpec = inlineSpecAssets(res.spec, opts.baseDir || process.cwd(), opts);
       const tmpSpec = path.join(tmpDir, 'deck-spec.json');
-      fs.writeFileSync(tmpSpec, JSON.stringify(res.spec, null, 2), 'utf8');
+      fs.writeFileSync(tmpSpec, JSON.stringify(inlinedSpec, null, 2), 'utf8');
       const exp = await exportSpecPdf(tmpSpec, {
         outFile,
         title: opts.title,

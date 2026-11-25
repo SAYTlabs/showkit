@@ -1,4 +1,4 @@
-# ShowKit v2.1 — LLM & Agent Reference (`llms.txt`)
+# ShowKit v3.0.0 — LLM & Agent Reference (`llms.txt`)
 
 > Zero-dependency presentation framework + LLM-First SDK (`showkit/sdk`), Agent CLI (`showkit-sdk`), and STDIO MCP Server (`showkit-mcp`).
 > Stage coordinate system: `960 x 540` (16:9). Always prefer **semantic layout presets** over manual pixel coordinates.

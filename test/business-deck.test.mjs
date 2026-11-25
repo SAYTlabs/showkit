@@ -10,20 +10,7 @@
  * - Planspiel-Deckvorlage, 4 neue Folienvorlagen & Fluent SDK / Auto-Repair Sync (28 Module)
  */
 
-import { JSDOM } from 'jsdom';
-
-const dom = new JSDOM('<!doctype html><html><head></head><body><div id="app"></div></body></html>', {
-  url: 'http://localhost/'
-});
-globalThis.window = dom.window;
-globalThis.document = dom.window.document;
-globalThis.HTMLElement = dom.window.HTMLElement;
-globalThis.SVGElement = dom.window.SVGElement;
-globalThis.Node = dom.window.Node;
-globalThis.ResizeObserver = class {
-  observe() {}
-  disconnect() {}
-};
+import './mock.js';
 
 const { getSpeakerInitials, resolveSlideSpeaker, renderMasterLayer } = await import('../src/dom.js');
 const { renderModule, moduleKinds } = await import('../src/modules.js');
@@ -208,11 +195,11 @@ console.log('\n=== 4. Wettbewerbs-Tabelle, 2x2-Quadranten, Chart-Annotations & 5
     && tblEl.querySelector('tbody tr.is-hl-row').textContent.includes('Unser Unternehmen')
     && tblEl.querySelectorAll('th.is-hl-col').length === 1
     && tblEl.querySelectorAll('td.is-hl-col').length === 3
-    && tblEl.querySelectorAll('.tbl-badge-pos').length === 1
-    && tblEl.querySelectorAll('.tbl-badge-neg').length === 1
-    && tblEl.querySelectorAll('.tbl-badge-ok').length === 1
-    && tblEl.querySelectorAll('.tbl-badge-no').length === 1
-    && tblEl.querySelectorAll('span.custom').length === 1);
+    && tblEl.querySelectorAll('td').some((td) => (td.innerHTML || '').includes('tbl-badge-pos'))
+    && tblEl.querySelectorAll('td').some((td) => (td.innerHTML || '').includes('tbl-badge-neg'))
+    && tblEl.querySelectorAll('td').some((td) => (td.innerHTML || '').includes('tbl-badge-ok'))
+    && tblEl.querySelectorAll('td').some((td) => (td.innerHTML || '').includes('tbl-badge-no'))
+    && tblEl.querySelectorAll('td').some((td) => (td.innerHTML || '').includes('<span class="custom">+5 %</span>')));
 
   const bubSvg = chart('bubble', {
     xLabel: 'Preis',

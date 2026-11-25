@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { exportSpecHtml } from '../export.js';
+import { exportSpecHtml, filterVisibleSpec, inlineSpecAssets } from '../export.js';
 import { loadSpecFromFile } from '../spec-imports.js';
 import { normalizeSpec } from './repair.js';
 
@@ -61,7 +61,7 @@ export async function renderSlidePreviews(specOrPath, opts = {}) {
     parsedSpec = loadSpecFromFile(specPath).spec;
   } else if (specOrPath && typeof specOrPath === 'object') {
     const norm = normalizeSpec(specOrPath, { mode: 'repair' });
-    parsedSpec = norm.spec;
+    parsedSpec = inlineSpecAssets(norm.spec, opts.baseDir || process.cwd(), opts);
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-visual-'));
     specPath = path.join(tmpDir, 'deck-spec.json');
     fs.writeFileSync(specPath, JSON.stringify(parsedSpec, null, 2), 'utf8');
@@ -71,8 +71,9 @@ export async function renderSlidePreviews(specOrPath, opts = {}) {
 
   if (outDir) fs.mkdirSync(outDir, { recursive: true });
 
+  const visibleSpec = filterVisibleSpec(parsedSpec);
   const flatMeta = [];
-  (parsedSpec?.topics || []).forEach((t) => {
+  (visibleSpec?.topics || []).forEach((t) => {
     (t?.slides || []).forEach((s) => {
       flatMeta.push({ topic: t?.name || '', title: s?.title || '' });
     });
@@ -106,6 +107,8 @@ export async function renderSlidePreviews(specOrPath, opts = {}) {
           const items = document.querySelectorAll('#menuList li.detail');
           if (items[i]) items[i].click();
         }, idx);
+      } else if (idx > 0) {
+        await page.keyboard.press('ArrowRight');
       }
       await page.waitForTimeout(waitMs);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -120,7 +123,10 @@ export async function renderSlidePreviews(specOrPath, opts = {}) {
           return { warns, issues };
         }
         const sRect = slide.getBoundingClientRect();
-        const modEls = Array.from(slide.querySelectorAll('.wysiwyg-module-runtime'));
+        let modEls = Array.from(slide.querySelectorAll('.wysiwyg-module-runtime'));
+        if (modEls.length === 0) {
+          modEls = Array.from(slide.querySelectorAll('.slide-body > *'));
+        }
         const rects = [];
 
         const hdrEl = slide.querySelector('.slide-fit > h1');

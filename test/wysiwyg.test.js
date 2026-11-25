@@ -436,7 +436,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 35 Module ohne Luecke',
   A('prv  renderSlideMiniPreview rendert skalierte 16:9 Live-Miniatur',
     !!miniWrapper && miniWrapper.style.transform === 'scale(0.2000)' && miniSvgCount === 1);
 
-  // Alle 21 SLIDE_TEMPLATES & createSlideFromTemplate
+  // Alle 24 SLIDE_TEMPLATES & createSlideFromTemplate
   const expectedTplIds = [
     'blank', 'title', 'kpi-dashboard', 'two-col', 'chart-insights', 'table-summary', 'architecture',
     'executive-summary', 'donut-breakdown', 'roadmap-timeline', 'quote-spotlight', 'gauge-health',
@@ -466,7 +466,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 35 Module ohne Luecke',
   tplA.modules[0]._editor.x = 999;
   const tplB = createSlideFromTemplate('kpi-dashboard');
   const tplFallback = createSlideFromTemplate('unbekannt');
-  A('tpl  alle 21 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
+  A('tpl  alle 24 SLIDE_TEMPLATES bestehen validateSpec() und renderModule()',
     tplValid && tplRender && tplB.modules[0]._editor.x !== 999
     && tplFallback.title === createSlideFromTemplate('blank').title);
 
@@ -475,7 +475,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 35 Module ohne Luecke',
     const minY = s.centered ? 120 : 62;
     return (s.modules || []).every((m) => m._editor && m._editor.y >= minY && (m._editor.y + m._editor.h) <= 530);
   });
-  A('tpl  alle 21 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
+  A('tpl  alle 24 SLIDE_TEMPLATES lassen Kopfbereich und Slide-Bottom frei', tplHeaderClearance);
 
   const deckTplsOk = DECK_TEMPLATES.length === 7
     && DECK_THEMES.length === 12
@@ -1110,7 +1110,7 @@ A('def  MODULE_CATEGORIES enthaelt alle 35 Module ohne Luecke',
   } = await import('../src/style.js');
   const { moduleKinds } = await import('../src/modules.js');
   const allMods = moduleKinds();
-  A('v2.4 THEME_DESIGN_STYLES (4), THEME_HEADER_STYLES (6) & MODULE_VARIANTS fuer alle 31 Module',
+  A('v2.4 THEME_DESIGN_STYLES (4), THEME_HEADER_STYLES (6) & MODULE_VARIANTS fuer alle 35 Module',
     THEME_DESIGN_STYLES.length === 4
     && THEME_HEADER_STYLES.length === 6
     && allMods.every((k) => Array.isArray(MODULE_VARIANTS[k]) && MODULE_VARIANTS[k].includes('auto'))

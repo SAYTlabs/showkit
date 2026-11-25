@@ -59,7 +59,7 @@ try {
     const promptDe = getSystemPrompt({ format: 'sdk', language: 'de' });
     const promptEn = getSystemPrompt({ format: 'json', language: 'en', compact: true });
 
-    A('getCatalog() deckt live alle 31 Module, 17 Charts, 6 Linienstile, 12 Themes & 9 Layouts ab',
+    A('getCatalog() deckt live alle 35 Module, 17 Charts, 6 Linienstile, 12 Themes & 9 Layouts ab',
       cat.modules.length === moduleKinds().length && cat.modules.length >= 28
       && cat.charts.length === chartKinds().length && cat.charts.length >= 17
       && cat.lineStyles.length === CHART_LINE_STYLES.length && cat.lineStyles.length === 6
@@ -209,12 +209,15 @@ try {
     const savedSpecPath = path.join(tmpDir, 'builder-deck.json');
     const savedHtmlPath = path.join(tmpDir, 'builder-deck.html');
     const b = deck({ title: 'SDK Builder Test' })
-      .theme('ocean', { pattern: 'tiles', fontPreset: 'humanist' })
+      .theme('nordic', { pattern: 'tiles', fontPreset: 'humanist' })
       .topic('Kapitel 1', (t) => {
         t.heroSlide('Hallo SDK', { subtitle: 'Fluent API Test' });
         t.templateSlide('pricing-tiers', { title: 'Unsere Pakete' });
         t.slide('Alle Charts & Module', { layout: 'two-col' }, (s) => {
           s.lineChart({ title: 'Trend', data: [{ label: 'Jan', value: 10 }, { label: 'Feb', value: 25 }], lineStyle: 'dotted', w: 5, smooth: true });
+          s.tabs([{ label: 'A', content: 'Alpha' }, { label: 'B', content: 'Beta' }]);
+          s.poll('Wahl?', ['Ja', 'Nein']);
+          s.shape('pill', { label: 'NEU' });
           s.grid2(
             { title: 'Links', build: (c) => c.heading('H2', { level: 2 }).paragraph('Text') },
             { title: 'Rechts', build: (c) => c.tags(['A', 'B']).qr('https://showkit.dev') }
@@ -352,7 +355,7 @@ try {
         rInit.result?.serverInfo?.name === 'showkit-mcp'
         && rTools.result?.tools?.length === 14
         && rRes.result?.resources?.length === 3
-        && rLlms.result?.contents?.[0]?.text?.includes('ShowKit v2.1')
+        && rLlms.result?.contents?.[0]?.text?.includes('ShowKit v3.0')
         && createPayload.ok === true && fs.existsSync(mcpDeckPath)
         && addPayload.ok === true && addPayload.slideIndex === 1
         && lintPayload.ok === true && lintPayload.score >= 95

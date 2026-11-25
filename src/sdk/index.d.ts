@@ -2,7 +2,7 @@
  * TypeScript-Definitionen fuer das ShowKit v2.1 LLM-First SDK (`showkit/sdk`).
  */
 
-export type SlideTransition = 'slide' | 'fade' | 'zoom' | 'none';
+export type SlideTransition = 'slide' | 'fade' | 'zoom' | 'morph' | 'none';
 export type StepAnimation = 'fade' | 'slide-up' | 'pop' | 'zoom';
 export type LineStyle = 'solid' | 'dashed' | 'shortDash' | 'dotted' | 'dashDot' | 'longDash';
 export type LayoutPreset =
@@ -18,13 +18,17 @@ export type LayoutPreset =
 
 export type ThemePresetId =
   | 'midnight'
-  | 'ocean'
+  | 'sayt'
+  | 'arctic'
+  | 'nordic'
   | 'emerald'
+  | 'royal'
   | 'sunset'
-  | 'paper'
-  | 'nord'
-  | 'graphite'
-  | 'sayt';
+  | 'crimson'
+  | 'executive-consulting'
+  | 'boardroom-uni'
+  | 'keynote-editorial'
+  | 'dark-keynote';
 
 export type BackgroundPattern = 'none' | 'dots' | 'grid' | 'tiles' | 'diagonal' | 'cross' | 'glow';
 export type FontPreset = 'modern' | 'editorial' | 'geometric' | 'tech' | 'humanist' | 'classic';
@@ -61,6 +65,9 @@ export type ModuleKind =
   | 'kpiCards'
   | 'table'
   | 'balanceSheet'
+  | 'diagram'
+  | 'formula'
+  | 'matrix'
   | 'chart'
   | 'paramControls'
   | 'timeline'
@@ -106,6 +113,7 @@ export interface ModuleCommonOptions {
   label?: string;
   hidden?: boolean;
   variant?: string;
+  customStyle?: Record<string, unknown>;
   box?: Partial<EditorBox>;
   _editor?: Partial<EditorBox>;
 }
@@ -240,6 +248,7 @@ export interface SlidePreviewEntry {
   bytes: number;
   width: number;
   height: number;
+  domIssues?: string[];
   domWarnings: string[];
 }
 
@@ -273,6 +282,9 @@ export interface SlideOptions {
   speakerColor?: string;
   transition?: SlideTransition;
   designStyle?: DesignStyle | 'auto';
+  hidden?: boolean;
+  background?: string | Record<string, unknown>;
+  status?: 'draft' | 'review' | 'approved' | 'final';
   notes?: string;
 }
 
@@ -295,7 +307,11 @@ export interface PillarItem {
   metric?: string;
 }
 
-export declare class SlideBuilder {
+export interface ModuleContainerBuilder {
+  [key: string]: unknown;
+}
+
+export declare class SlideBuilder implements ModuleContainerBuilder {
   raw(modSpec: Record<string, unknown>): this;
   importModule(ref: string, opts?: ModuleCommonOptions): this;
   tableFromFile(dataRef: string, opts?: ModuleCommonOptions & { sheet?: string; columns?: Array<string | number>; limit?: number; headers?: string[]; refId?: string }): this;
@@ -337,10 +353,10 @@ export declare class SlideBuilder {
   paramControls(params: Array<{ name: string; label?: string; min: number; max: number; step?: number; value: number }>, opts?: ModuleCommonOptions & { title?: string }): this;
   timeline(steps: Array<{ date: string; title: string; desc?: string; color?: string }>, opts?: ModuleCommonOptions & { title?: string; direction?: 'horizontal' | 'vertical' }): this;
   funnel(steps: Array<{ label: string; value: number; sub?: string; color?: string }>, opts?: ModuleCommonOptions & { title?: string; showRates?: boolean }): this;
-  panel(title: string, buildFnOrModules: ((p: SlideBuilder) => void) | Array<Record<string, unknown>>, opts?: ModuleCommonOptions): this;
+  panel(title: string, buildFnOrModules: ((p: ModuleContainerBuilder) => void) | Array<Record<string, unknown>>, opts?: ModuleCommonOptions): this;
   grid2(
-    left: ((c: SlideBuilder) => void) | { title?: string; modules?: Array<Record<string, unknown>>; build?: (c: SlideBuilder) => void },
-    right: ((c: SlideBuilder) => void) | { title?: string; modules?: Array<Record<string, unknown>>; build?: (c: SlideBuilder) => void },
+    left: ((c: ModuleContainerBuilder) => void) | { title?: string; modules?: Array<Record<string, unknown>>; build?: (c: ModuleContainerBuilder) => void },
+    right: ((c: ModuleContainerBuilder) => void) | { title?: string; modules?: Array<Record<string, unknown>>; build?: (c: ModuleContainerBuilder) => void },
     opts?: ModuleCommonOptions
   ): this;
   compare(cfg: { leftTitle?: string; leftItems: string[]; rightTitle?: string; rightItems: string[]; leftTone?: string; rightTone?: string }, opts?: ModuleCommonOptions): this;

@@ -60,9 +60,9 @@ const MODULE_DESCRIPTIONS = {
   stackCol: 'Vertikale gestapelte Anteils-Saeule. Felder: "segs" ([{nm, v, color?}]), "total", "height".',
   stackLegend: 'Legende fuer stackRow/stackCol-Visualisierungen. Feld: "segs" ([{nm, color}]).',
   icon: 'Vektor-Icon aus der eingebauten Icon-Bibliothek. Felder: "name", "size", "color", "strokeWidth", "bg", "label".',
-  shape: 'Geometrische Vektorform / Pfeil / Linie. Felder: "kind" (rect|circle|arrow|line|diamond|triangle|badge), "fill", "stroke", "strokeWidth", "radius", "text", "arrowHead".',
-  tabs: 'Interaktive Tab-Gruppe / Akkordeon-Sektionen. Felder: "tabs" ([{label, content}]), "activeIndex", "variant" (tabs|pills|accordion).',
-  poll: 'Interaktive Live-Abstimmung / Umfrage. Felder: "question", "options" ([string|{label, votes?}]), "allowMultiple", "showResults".'
+  shape: 'Geometrische Vektorform / Pfeil / Linie. Felder: "kind" (rect|circle|arrow|line|diamond|triangle|badge|pill|star|hexagon), "fill", "stroke", "strokeWidth", "strokeStyle", "radius", "angle", "label", "labelColor", "arrowHead".',
+  tabs: 'Interaktive Tab-Gruppe / Akkordeon-Sektionen. Felder: "tabs" ([{label, modules}]), "defaultTab", "style" (tabs|pills|accordion).',
+  poll: 'Interaktive Live-Abstimmung / Umfrage. Felder: "pollId", "question", "options" ([string]), "results" ([number]), "multi", "showResults".'
 };
 
 const MODULE_REQUIRED_FIELDS = {
@@ -145,7 +145,7 @@ export function getCatalog() {
   });
 
   return {
-    version: '2.1.0',
+    version: '3.0.0',
     stage: { width: 960, height: 540, safeArea: { x: 40, y: 76, w: 880, h: 438 } },
     modules,
     charts,
@@ -201,8 +201,8 @@ export function getJsonSchema(opts = {}) {
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://showkit.dev/schemas/deck-spec.schema.json',
-    title: 'ShowKit Deck Spec v2.1',
-    description: 'Deklarative Praesentations-Spezifikation fuer ShowKit (28 Module, 17 Diagramme, 6 Linienstile, 9 semantische Layouts, Team-Sprecher-System).',
+    title: 'ShowKit Deck Spec v3.0',
+    description: 'Deklarative Praesentations-Spezifikation fuer ShowKit (35 Module, 17 Diagramme, 6 Linienstile, 12 Themes, 9 semantische Layouts, Team-Sprecher-System).',
     type: 'object',
     required: ['topics'],
     properties: {
@@ -210,6 +210,8 @@ export function getJsonSchema(opts = {}) {
       menuTitle: { type: 'string', description: 'Ueberschrift des Inhalts-Menues (Default: "Inhalt").' },
       transition: { type: 'string', enum: allTransitions, description: 'Deck-weiter Folienuebergang.' },
       detailHint: { type: 'boolean', description: 'Optionales Detail-Pill auf Themen-Startfolien (Default: false).' },
+      fitDelay: { type: 'number', minimum: 0, description: 'Optionale Verzoegerung fuer Auto-Fit in ms.' },
+      team: { type: 'object', description: 'Optionales Team-Sprecher-System (speakers, defaultSpeaker).' },
       theme: {
         description: 'Theme-Objekt mit Hex-Farben, Strukturmuster & Schrift-Paar (oder Preset-ID im Auto-Repair-Modus).',
         oneOf: [
@@ -223,7 +225,9 @@ export function getJsonSchema(opts = {}) {
               patternScale: { type: 'number', minimum: 12, maximum: 64 },
               fontPreset: { type: 'string', enum: allFontPresets },
               fontHeading: { type: 'string' },
-              fontBody: { type: 'string' }
+              fontBody: { type: 'string' },
+              designStyle: { type: 'string', enum: THEME_DESIGN_STYLES.map((d) => d.id) },
+              headerStyle: { type: 'string', enum: THEME_HEADER_STYLES.map((h) => h.id) }
             },
             additionalProperties: !strict
           }
@@ -234,14 +238,16 @@ export function getJsonSchema(opts = {}) {
         description: 'Master-Layout (Logo, Fusszeile, Foliennummern, Kapitel-Anzeige).',
         properties: {
           logo: { type: 'string' },
+          logoSrc: { type: 'string' },
           logoPos: { type: 'string', enum: ['top-left', 'top-right', 'bottom-left', 'bottom-right'] },
           footer: { type: 'string' },
+          footerText: { type: 'string' },
           showSlideNumbers: { type: 'boolean' },
           slideNumberPos: { type: 'string', enum: ['top-left', 'top-right', 'bottom-left', 'bottom-right'] },
           hideOnTitleSlides: { type: 'boolean' },
           topicTagMode: { type: 'string', enum: ['subtle', 'titleOnly', 'hidden'] },
           showSpeakerBadge: { type: 'boolean' },
-          speakerBadgePos: { type: 'string', enum: ['top-right', 'top-left', 'bottom-left', 'header'] },
+          speakerBadgePos: { type: 'string', enum: ['top-right', 'top-left', 'bottom-left', 'bottom-right', 'header'] },
           targetDurationMin: { type: 'number', minimum: 0 }
         },
         additionalProperties: !strict
@@ -278,6 +284,8 @@ export function getJsonSchema(opts = {}) {
                   background: { description: 'Folien-Hintergrund (Farbe, Gradient, Bild-URL oder Objekt).' },
                   hidden: { type: 'boolean', description: 'Blendet die Folie in der Praesentation aus.' },
                   status: { type: 'string', enum: ['draft', 'review', 'approved', 'final'], description: 'Workflow-Status der Folie.' },
+                  designStyle: { type: 'string', enum: THEME_DESIGN_STYLES.map((d) => d.id) },
+                  rehearsedSec: { type: 'number', minimum: 0 },
                   comments: { type: 'array', description: 'Review-Kommentare zur Folie.' },
                   modules: {
                     type: 'array',
@@ -383,8 +391,15 @@ export function getJsonSchema(opts = {}) {
           rounded: { type: 'boolean' },
           caption: { type: 'string' },
           url: { type: 'string' },
-          label: { type: 'string' },
-          params: { type: 'array' }
+          params: { type: 'array' },
+          strokeStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+          angle: { type: 'number' },
+          labelColor: { type: 'string' },
+          defaultTab: { type: 'integer', minimum: 0 },
+          style: { type: 'string' },
+          pollId: { type: 'string' },
+          multi: { type: 'boolean' },
+          results: { type: 'array' }
         },
         additionalProperties: true
       }
@@ -414,7 +429,7 @@ export function getSystemPrompt(opts = {}) {
 
   if (lang === 'en') {
     const header = [
-      'You are creating a presentation with the ShowKit v2.1 SDK.',
+      'You are creating a presentation with the ShowKit v3.0 SDK.',
       format === 'sdk'
         ? 'Use the fluent JavaScript SDK (`import { createDeck } from "showkit/sdk"`) and call `.build()` to auto-layout, validate, and lint every slide.'
         : 'Output a valid ShowKit Deck-Spec JSON object with `topics: [{ name, slides: [{ title, layout, modules, notes }] }]`.',
@@ -426,7 +441,7 @@ export function getSystemPrompt(opts = {}) {
       `- Available themes: ${themeList}. Patterns: ${patternList}. Font presets: ${fontList}.`,
       `- Transitions: ${cat.transitions.map((t) => t.id).join(', ')}. Step animations: ${cat.stepAnimations.map((a) => a.id).join(', ')}.`,
       `- Charts (17 kinds): ${chartList}. Line styles: ${lineStyleList}.`,
-      `- Modules (28): ${modList}.`
+      `- Modules (35): ${modList}.`
     ];
     if (!compact) {
       header.push(
@@ -442,7 +457,7 @@ export function getSystemPrompt(opts = {}) {
   }
 
   const lines = [
-    'Du erstellst eine Praesentation mit dem ShowKit v2.1 LLM-SDK.',
+    'Du erstellst eine Praesentation mit dem ShowKit v3.0 LLM-SDK.',
     format === 'sdk'
       ? 'Nutze die Fluent-Builder-API (`import { createDeck } from "showkit/sdk"`) und schliesse mit `.build()` ab (automatisches Layout, Auto-Repair, Schema-Check & Pre-Flight-Linter).'
       : 'Gib ein gueltiges ShowKit Deck-Spec JSON-Objekt mit `topics: [{ name, slides: [{ title, layout, modules, notes }] }]` aus.',
@@ -451,10 +466,10 @@ export function getSystemPrompt(opts = {}) {
     `- Nutze semantische Folien-Layouts statt Pixel-Koordinaten zu raten: ${layoutList}.`,
     '- Halte Folien ruhig: 1-3 starke Module pro Folie, max. 6 Punkte pro Liste, Schriftgroesse >= 14 px.',
     '- Wichtige Feldnamen: `paragraph` und `foot` nutzen `html` (<b>, <i>, <mark>); `funnel` nutzt `steps`; `callout.variant` ist info|success|warning|tip; `agenda` unterstuetzt mode="auto"|"semi"|"manual".',
-    `- Themes (8): ${themeList}. Muster (7): ${patternList}. Schrift-Paare (6): ${fontList}.`,
+    `- Themes (12): ${themeList}. Muster (7): ${patternList}. Schrift-Paare (6): ${fontList}.`,
     `- Uebergaenge: ${cat.transitions.map((t) => t.id).join(', ')}. Step-Effekte: ${cat.stepAnimations.map((a) => a.id).join(', ')}.`,
     `- Diagramme (17): ${chartList}. Linienstile (6): ${lineStyleList}.`,
-    `- Module (28): ${modList}.`
+    `- Module (35): ${modList}.`
   ];
   if (!compact) {
     lines.push(

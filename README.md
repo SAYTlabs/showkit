@@ -1,8 +1,8 @@
-# ShowKit v2.2.0
+# ShowKit v3.0.0
 
 **Zero-Dependency HTML5/SVG Präsentations- und Dashboard-Framework** mit **Auto-Fit v5**, **Hybrid-Layout (Flow & 16:9 Canvas Stage)**, **JSON-Spec-Format** (`deck-spec.json`), **einem einheitlichen Unified Studio Editor** (`/?edit` & `?home=1`) inkl. **7 Studio-UI-Themes**, **integrierter Git-Versionierung** (`/__git`), **Vollbild- & Referentenansicht**, **14 MCP-Tools für KI-Agenten** sowie **Single-File HTML-, PDF-, A4-Handout- und PPTX-Export**.
 
-- **Zero Runtime Dependencies**: Die komplette Präsentations-Engine, alle 17 Chart-Typen, alle 31 Spec-Module, Dev-Server, MCP-Server, SDK und HTML-Bundler laufen ohne externe Laufzeitabhängigkeiten unter Node.js (`>= 20`).
+- **Zero Runtime Dependencies**: Die komplette Präsentations-Engine, alle 17 Chart-Typen, alle 35 Spec-Module, Dev-Server, MCP-Server, SDK und HTML-Bundler laufen ohne externe Laufzeitabhängigkeiten unter Node.js (`>= 20`).
 - **Offline-fähiger Unified Studio Editor**: Fabric.js `5.3.1` liegt direkt in [`vendor/fabric.min.js`](vendor/fabric.min.js). Alle Editor-URLs (`/?edit`, `/?edit=1`, `/?edit=2`) öffnen denselben Studio Editor; `/?home=1` (`npm run studio`) startet den Startbildschirm mit Deck-Vorlagen.
 - **Optionale DevDependency (`playwright`)**: Wird ausschließlich für die Browser-E2E-Tests (`npm run test:e2e`) sowie den PDF- und PPTX-Export (`--pdf`, `--pptx`, `/__export?format=pdf|pptx`) benötigt.
 
@@ -132,7 +132,7 @@ ShowKit unterstützt in `src/spec.js` nahtlos zwei Layout-Modi pro Folie:
 
 ---
 
-## Alle 31 Spec-Module (`src/modules.js`)
+## Alle 35 Spec-Module (`src/modules.js`)
 
 | Typ | Kategorie (`modules.js`) | Pflicht- & Nutzfelder | Hinweise / Normalisierung |
 |---|---|---|---|
@@ -195,7 +195,7 @@ registerModule('callout', {
 
 ### Eingebaute Diagramme
 
-Neben den 12 Basis-Diagrammen (`bar`, `groupedBars`, `stackedBar`, `hbars`, `line`, `lineMulti`, `comboBarLine`, `donut`, `pie`, `gauge`, `waterfall`, `xyPlot`) stehen 5 weitere spezialisierte Typen bereit: `radar`, `heatmap`, `treemap`, `bullet` und `scatter` (bzw. `bubble`).
+Neben den 12 Basis-Diagrammen (`bar`, `groupedBars`, `stackedBar`, `hbars`, `line`, `lineMulti`, `comboBarLine`, `donut`, `pie`, `gauge`, `waterfall`, `xyPlot`) stehen 5 weitere spezialisierte Typen bereit: `combo`, `area`, `bubble`, `radar` und `bullet`.
 
 Alle Chart-Renderer nutzen die CSS-Theme-Variablen (`--line`, `--mut`, `--txt`, `--blue`, `--purple`, `--green`, `--amber`, `--red`, `--lime`, `--slate`) direkt in ihren SVG-Elementen.
 
@@ -220,7 +220,7 @@ registerChart('sparkline', (cfg) => {
 
 ## Unified Studio Editor (`/?edit`, `?home=1`)
 
-In ShowKit v2.2.0 gibt es einen einheitlichen Studio Editor (`src/editor-wysiwyg.js` + `src/wysiwyg/*`), basierend auf dem lokal vendorierten [`vendor/fabric.min.js`](vendor/fabric.min.js) (`5.3.1`):
+In ShowKit v3.0.0 gibt es einen einheitlichen Studio Editor (`src/editor-wysiwyg.js` + `src/wysiwyg/*`), basierend auf dem lokal vendorierten [`vendor/fabric.min.js`](vendor/fabric.min.js) (`5.3.0`):
 
 - **Studio UI-Themes (`◐ UI`, `src/wysiwyg/ui-themes.js`)**: 7 isolierte Oberflächen-Themes (*Midnight Studio*, *Graphite Pro*, *Daylight Paper*, *SAYT Minimal*, *Nord Frost*, *Forest Studio*, *Warm Espresso*) plus `System folgen`, `Folien-Theme folgen` (`match-deck`) und Akzent-Presets — komplett getrennt von den Folienfarben.
 - **Startbildschirm (`?home=1` / `npm run studio`)**: Dokument-Manager für eigene Decks unter `decks/`, externe Deck-Ordner (`~/.showkit/recent-decks.json`), Pin/Forget, **6 Deck-Vorlagen (`DECK_TEMPLATES`)**, **Themes**, Auto-Git-Initialisierung, Duplizieren und Löschen (`/__decks/*`).

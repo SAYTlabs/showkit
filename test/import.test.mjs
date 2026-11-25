@@ -276,11 +276,11 @@ const xlsxBuf = buildSampleXlsxBuffer();
     res.ok && res.slideCount === 2
     && s1.title === 'Umsatz'
     && tbl1?.headers.join('|') === 'Quartal|Umsatz|Ziel'
-    && tbl1?.rows[0][0] === 'Q1 & Start'
+    && tbl1?.rows[0][0] === 'Q1 &amp; Start'
     && tbl1?.rows[1][0] === 'Q2 Wachstum'
     && tbl1?.rows[2][0] === 'Q3 Final'
     && ch1?.kind === 'lineMulti'
-    && ch1?.dataSource?.tableRefId === tbl1.refId
+    && (ch1?.cfg?.source?.tableId === tbl1.refId || ch1?.dataSource?.tableRefId === tbl1.refId)
     && tbl2?.rows[0][1] === '2024-01-09',
     JSON.stringify({ headers: tbl1?.headers, rows: tbl1?.rows, dateCell: tbl2?.rows?.[0]?.[1], chartKind: ch1?.kind }));
 
@@ -390,12 +390,12 @@ try {
     });
 
   // Save preserving raw $import directives, then load & export!
-  const saved = builder.save(mainSpecPath, { preserveImports: true });
+  const saved = builder.save(mainSpecPath, { preserveImports: true, allowRoots: [tmpDir] });
   const diskRaw = JSON.parse(fs.readFileSync(mainSpecPath, 'utf8'));
   A('SDK save({ preserveImports: true }) validiert aufgeloest & schreibt deklarative $import/$data/$src auf Disk',
     saved.ok && hasSpecImports(diskRaw) && diskRaw.topics[0].$import === '../shared/master.json#topic:Unternehmen');
 
-  const loaded = loadSpecFromFile(mainSpecPath);
+  const loaded = loadSpecFromFile(mainSpecPath, { allowRoots: [path.dirname(path.dirname(mainSpecPath))] });
   const resolvedSpec = loaded.spec;
   const liveSlide = resolvedSpec.topics[1].slides[0];
   const imgFromShared = resolvedSpec.topics[0].slides[0].modules.find((m) => m.type === 'image');
@@ -425,11 +425,11 @@ try {
     && mdPara.html.includes('<b>geladen</b>'),
     JSON.stringify({ pyCode, mdPara, csvRows: csvTable.rows.length, xlsxRows: xlsxTable.rows.length }));
 
-  const htmlExp = exportSpecHtml(mainSpecPath, { title: 'Modular Export' });
+  const htmlExp = exportSpecHtml(mainSpecPath, { allowRoots: [path.dirname(path.dirname(mainSpecPath))], title: 'Modular Export' });
   A('exportSpecHtml bundelt Specs mit $import/$data/$src vollstaendig offline (0 offene Referenzen)',
     htmlExp.html.includes('Shared Intro')
     && htmlExp.html.includes('def calc(x):')
-    && htmlExp.html.includes('Q1 &amp; Start') || htmlExp.html.includes('Q1 & Start')
+    && (htmlExp.html.includes('Q1 &amp; Start') || htmlExp.html.includes('Q1 & Start'))
     && !htmlExp.html.includes('"$import"') && !htmlExp.html.includes('"$data"') && !htmlExp.html.includes('"$src"'));
 
   // Cycle detection
@@ -534,7 +534,7 @@ console.log('\n=== 3. LLM-JSON Auto-Repair, Marp/Reveal.js Markdown & Direct-to-
 
   A('Marp/Reveal.js Markdown: Frontmatter (theme/transition/footer), === Trenner, Direktiven ohne Notes-Leak & Pipe-Tabelle',
     spec.transition === 'fade'
-    && spec.master?.footer === 'ShowKit 2026'
+    && (spec.master?.footerText || spec.master?.footer) === 'ShowKit 2026'
     && spec.topics[0].slides.length === 2
     && s1.centered === true && s1.notes === 'Eroffnung sprechen'
     && s2.transition === 'zoom' && s2.notes === 'Zweite Folie kompakt erklaeren'

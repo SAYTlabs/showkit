@@ -1,6 +1,6 @@
 ---
 name: showkit
-description: Create, validate, visually verify, and export animated HTML/PDF/Handout presentations using the ShowKit v2.1 LLM-First SDK, CLI, or MCP server.
+description: Create, validate, visually verify, and export animated HTML/PDF/Handout presentations using the ShowKit v3.0.0 LLM-First SDK, CLI, or MCP server.
 ---
 
 # ShowKit Presentation Skill
@@ -22,7 +22,7 @@ Use this skill whenever the user asks to create, edit, audit, or export a ShowKi
    - 1–3 focused modules per slide, max 6 concise bullets per list, `fontSize >= 14`.
    - 35 modules available (including `icon`, `shape`, `tabs`, `poll`), plus `slide.background`, `slide.hidden`, `slide.status`, `transition: "morph"`, and module `morphId`.
    - Use `combo` charts with distinct `lineStyle` (`solid`, `dashed`, `shortDash`, `dotted`, `dashDot`, `longDash`) when showing actual vs. plan/target/margin lines.
-   - Check contrast if switching between dark themes (`midnight`, `ocean`, `emerald`, `sunset`, `nord`, `graphite`) and light themes (`sayt`, `paper`).
+   - Check contrast if switching between dark themes (`midnight`, `arctic`, `nordic`, `emerald`, `royal`, `sunset`, `crimson`, `dark-keynote`) and light themes (`sayt`, `executive-consulting`, `boardroom-uni`, `keynote-editorial`).
 
 4. **Visual Verification (Multimodal Agents):**
    - Run `node bin/showkit-sdk.js preview <deck-spec.json> --out-dir /tmp/showkit-preview` (or MCP tool `showkit_preview_slides`) and inspect the rendered PNG images + `domWarnings[]` before delivering the final deck.

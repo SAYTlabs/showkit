@@ -44,7 +44,6 @@ const MODULE_TYPE_ALIASES = {
   stats: 'kpiCards',
   cards: 'kpiCards',
   graph: 'chart',
-  diagram: 'chart',
   plot: 'chart',
   barchart: 'chart',
   linechart: 'chart',
@@ -275,8 +274,11 @@ function resolveThemePreset(name) {
   const exact = DECK_THEMES.find((t) => t.id.toLowerCase() === q || t.name.toLowerCase() === q);
   if (exact) return exact;
   if (q === 'dark' || q === 'default') return DECK_THEMES.find((t) => t.id === 'midnight') || DECK_THEMES[0];
-  if (q === 'light' || q === 'white') return DECK_THEMES.find((t) => t.id === 'paper' || t.id === 'sayt') || DECK_THEMES[0];
+  if (q === 'light' || q === 'white') return DECK_THEMES.find((t) => t.id === 'sand' || t.id === 'sayt') || DECK_THEMES[0];
   if (q === 'mono' || q === 'monochrome' || q === 'minimal') return DECK_THEMES.find((t) => t.id === 'sayt') || null;
+  if (q === 'ocean') return DECK_THEMES.find((t) => t.id === 'arctic') || null;
+  if (q === 'nord' || q === 'graphite') return DECK_THEMES.find((t) => t.id === 'slate') || null;
+  if (q === 'paper') return DECK_THEMES.find((t) => t.id === 'sand' || t.id === 'sayt') || null;
   return DECK_THEMES.find((t) => t.id.toLowerCase().includes(q) || t.name.toLowerCase().includes(q)) || null;
 }
 
@@ -299,11 +301,12 @@ function repairLineStyleObj(obj, path, logRepair) {
     }
   }
   if (obj.strokeWidth != null && obj.w == null) {
-    const n = coerceNumber(obj.strokeWidth);
+    const rawSw = obj.strokeWidth;
+    const n = coerceNumber(rawSw);
     if (n !== null && n > 0) {
       obj.w = n;
       delete obj.strokeWidth;
-      logRepair(path + '.w', 'alias-stroke-width', obj.strokeWidth, n);
+      logRepair(path + '.w', 'alias-stroke-width', rawSw, n);
     }
   }
 }
@@ -637,6 +640,63 @@ function repairModule(rawMod, path, validModSet, validChartSet, logRepair, cente
     });
   }
 
+  // Tabs: Kind-Module rekursiv reparieren & content -> modules normalisieren
+  if (m.type === 'tabs' && Array.isArray(m.tabs)) {
+    m.tabs = m.tabs.map((tab, ti) => {
+      if (!tab || typeof tab !== 'object') return tab;
+      const nextTab = { ...tab };
+      if (!Array.isArray(nextTab.modules) && nextTab.content != null) {
+        nextTab.modules = [{ type: 'paragraph', html: String(nextTab.content) }];
+        delete nextTab.content;
+        logRepair(`${path}.tabs[${ti}].modules`, 'alias-field', 'content', 'modules');
+      }
+      if (Array.isArray(nextTab.modules)) {
+        nextTab.modules = nextTab.modules.map((tm, mi) =>
+          repairModule(tm, `${path}.tabs[${ti}].modules[${mi}]`, validModSet, validChartSet, logRepair, centered)
+        );
+      }
+      return nextTab;
+    });
+  }
+
+  // Poll: pollId auto-generieren, allowMultiple -> multi, { label, votes } -> options[] + results[]
+  if (m.type === 'poll') {
+    if (!m.pollId) {
+      m.pollId = `poll-${Math.random().toString(36).slice(2, 8)}`;
+      logRepair(`${path}.pollId`, 'default-poll-id', undefined, m.pollId);
+    }
+    if (m.allowMultiple !== undefined && m.multi === undefined) {
+      m.multi = Boolean(m.allowMultiple);
+      delete m.allowMultiple;
+      logRepair(`${path}.multi`, 'alias-field', 'allowMultiple', 'multi');
+    }
+    if (Array.isArray(m.options) && m.options.some((o) => o && typeof o === 'object')) {
+      const opts = [];
+      const res = [];
+      let hasVotes = false;
+      for (const o of m.options) {
+        if (o && typeof o === 'object') {
+          opts.push(String(o.label ?? o.text ?? ''));
+          if (o.votes != null) { hasVotes = true; res.push(Number(o.votes) || 0); }
+          else res.push(0);
+        } else {
+          opts.push(String(o ?? ''));
+          res.push(0);
+        }
+      }
+      m.options = opts;
+      if (hasVotes && !Array.isArray(m.results)) m.results = res;
+      logRepair(`${path}.options`, 'normalize-poll-options', 'object[]', 'string[]');
+    }
+  }
+
+  // Shape: text -> label
+  if (m.type === 'shape' && m.text != null && m.label == null) {
+    m.label = String(m.text);
+    delete m.text;
+    logRepair(`${path}.label`, 'alias-field', 'text', 'label');
+  }
+
   return m;
 }
 
@@ -713,7 +773,7 @@ export function normalizeSpec(rawInput, opts = {}) {
         logRepair('topics', 'alias-field', 'chapters', 'topics');
       } else if (Array.isArray(spec.slides)) {
         const tName = typeof spec.title === 'string' && spec.title.trim() ? spec.title.trim() : 'Präsentation';
-        if (!spec.brand && spec.title) spec.brand = `<b>${tName}</b>`;
+        if (!spec.brand && spec.title) spec.brand = `<b>${tName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}</b>`;
         spec.topics = [{ name: tName, slides: spec.slides }];
         delete spec.slides;
         delete spec.title;
@@ -796,6 +856,24 @@ export function normalizeSpec(rawInput, opts = {}) {
         delete spec.master.slideNumbers;
         logRepair('master.showSlideNumbers', 'alias-field', 'slideNumbers', 'showSlideNumbers');
       }
+      if (spec.master.logo !== undefined && spec.master.logoSrc === undefined) {
+        spec.master.logoSrc = spec.master.logo;
+        logRepair('master.logoSrc', 'alias-field', 'logo', 'logoSrc');
+      }
+      if (spec.master.footer !== undefined && spec.master.footerText === undefined) {
+        spec.master.footerText = spec.master.footer;
+        logRepair('master.footerText', 'alias-field', 'footer', 'footerText');
+      }
+      if (spec.master.logo !== undefined && spec.master.logoSrc === undefined) {
+        spec.master.logoSrc = String(spec.master.logo);
+        delete spec.master.logo;
+        logRepair('master.logoSrc', 'alias-field', 'logo', 'logoSrc');
+      }
+      if (spec.master.footer !== undefined && spec.master.footerText === undefined) {
+        spec.master.footerText = String(spec.master.footer);
+        delete spec.master.footer;
+        logRepair('master.footerText', 'alias-field', 'footer', 'footerText');
+      }
     }
 
     // Topics & Slides reparieren + semantische Layouts aufloesen
@@ -821,11 +899,24 @@ export function normalizeSpec(rawInput, opts = {}) {
               sOut.title = `Folie ${si + 1}`;
               logRepair(`${sPath}.title`, 'default-slide-title', undefined, sOut.title);
             }
+            if (typeof sOut.background === 'string' && sOut.background.trim()) {
+              const bg = sOut.background.trim();
+              const isImg = /^https?:\/\/|^data:image\/|^assets\/|\.(png|jpe?g|webp|gif|svg)$/i.test(bg);
+              sOut.background = isImg ? { image: bg } : { color: bg };
+              logRepair(`${sPath}.background`, 'normalize-background', bg, sOut.background);
+            }
             if (sOut.notes == null && (typeof sOut.speakerNotes === 'string' || typeof sOut.speaker_notes === 'string')) {
               sOut.notes = sOut.speakerNotes ?? sOut.speaker_notes;
               delete sOut.speakerNotes;
               delete sOut.speaker_notes;
               logRepair(`${sPath}.notes`, 'alias-field', 'speakerNotes', 'notes');
+            }
+            if (typeof sOut.background === 'string' && sOut.background.trim()) {
+              const rawBg = sOut.background.trim();
+              sOut.background = rawBg.includes('gradient(')
+                ? { type: 'gradient', gradient: rawBg }
+                : { type: 'solid', color: rawBg };
+              logRepair(`${sPath}.background`, 'normalize-background', rawBg, sOut.background);
             }
             if (!Array.isArray(sOut.modules) && Array.isArray(sOut.content)) {
               sOut.modules = sOut.content;

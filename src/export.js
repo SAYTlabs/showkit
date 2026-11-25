@@ -488,7 +488,9 @@ export function exportSpecHtml(specPath, titleOrOpts) {
   if (hasSpecImports(spec)) {
     const resolvedImports = resolveSpecImports(spec, {
       baseDir: path.dirname(specAbs),
-      sourceFile: specAbs
+      sourceFile: specAbs,
+      allowRoots: opts.allowRoots,
+      allowRoot: opts.allowRoot
     });
     spec = resolvedImports.spec;
   }

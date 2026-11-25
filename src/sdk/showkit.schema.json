@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://showkit.dev/schemas/deck-spec.schema.json",
-  "title": "ShowKit Deck Spec v2.1",
-  "description": "Deklarative Praesentations-Spezifikation fuer ShowKit (28 Module, 17 Diagramme, 6 Linienstile, 9 semantische Layouts, Team-Sprecher-System).",
+  "title": "ShowKit Deck Spec v3.0",
+  "description": "Deklarative Praesentations-Spezifikation fuer ShowKit (35 Module, 17 Diagramme, 6 Linienstile, 12 Themes, 9 semantische Layouts, Team-Sprecher-System).",
   "type": "object",
   "required": [
     "topics"
@@ -30,6 +30,15 @@
     "detailHint": {
       "type": "boolean",
       "description": "Optionales Detail-Pill auf Themen-Startfolien (Default: false)."
+    },
+    "fitDelay": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Optionale Verzoegerung fuer Auto-Fit in ms."
+    },
+    "team": {
+      "type": "object",
+      "description": "Optionales Team-Sprecher-System (speakers, defaultSpeaker)."
     },
     "theme": {
       "description": "Theme-Objekt mit Hex-Farben, Strukturmuster & Schrift-Paar (oder Preset-ID im Auto-Repair-Modus).",
@@ -148,6 +157,26 @@
             },
             "fontBody": {
               "type": "string"
+            },
+            "designStyle": {
+              "type": "string",
+              "enum": [
+                "dashboard",
+                "consulting",
+                "corporate",
+                "editorial"
+              ]
+            },
+            "headerStyle": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "clean",
+                "underline",
+                "accent-bar",
+                "band",
+                "editorial"
+              ]
             }
           },
           "additionalProperties": true
@@ -161,6 +190,9 @@
         "logo": {
           "type": "string"
         },
+        "logoSrc": {
+          "type": "string"
+        },
         "logoPos": {
           "type": "string",
           "enum": [
@@ -171,6 +203,9 @@
           ]
         },
         "footer": {
+          "type": "string"
+        },
+        "footerText": {
           "type": "string"
         },
         "showSlideNumbers": {
@@ -205,6 +240,7 @@
             "top-right",
             "top-left",
             "bottom-left",
+            "bottom-right",
             "header"
           ]
         },
@@ -332,6 +368,19 @@
                     "final"
                   ],
                   "description": "Workflow-Status der Folie."
+                },
+                "designStyle": {
+                  "type": "string",
+                  "enum": [
+                    "dashboard",
+                    "consulting",
+                    "corporate",
+                    "editorial"
+                  ]
+                },
+                "rehearsedSec": {
+                  "type": "number",
+                  "minimum": 0
                 },
                 "comments": {
                   "type": "array",
@@ -505,7 +554,8 @@
           "description": "Eindeutige ID fuer Morph-Uebergaenge zwischen Folien."
         },
         "label": {
-          "type": "string"
+          "type": "string",
+          "description": "Optionales Element-Label im Editor."
         },
         "hidden": {
           "type": "boolean",
@@ -737,6 +787,33 @@
           "type": "string"
         },
         "params": {
+          "type": "array"
+        },
+        "strokeStyle": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ]
+        },
+        "angle": {
+          "type": "number"
+        },
+        "labelColor": {
+          "type": "string"
+        },
+        "defaultTab": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pollId": {
+          "type": "string"
+        },
+        "multi": {
+          "type": "boolean"
+        },
+        "results": {
           "type": "array"
         }
       },

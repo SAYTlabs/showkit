@@ -1,6 +1,6 @@
 {
   "name": "showkit",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "description": "Zero-dependency framework for animated, auto-fitting 2D web presentations and dashboards with a unified visual studio editor, plug-and-play charts, Git versioning, and HTML/PDF/PPTX export.",
   "type": "module",
   "main": "src/engine.js",
@@ -35,7 +35,7 @@
     "export": "node bin/showkit-export.js examples/demo --out dist/demo.html",
     "export:spec": "node bin/showkit-export.js examples/spec-demo --out dist/spec-demo.html",
     "mcp": "node bin/showkit-mcp.js",
-    "test": "node test/engine.test.js && node test/spec.test.js && node test/wysiwyg.test.js && node test/editor-wysiwyg.test.mjs && node test/sdk.test.mjs",
+    "test": "node test/engine.test.js && node test/spec.test.js && node test/wysiwyg.test.js && node test/editor-wysiwyg.test.mjs && node test/sdk.test.mjs && node test/import.test.mjs && node test/media-video.test.mjs && node test/business-deck.test.mjs && node test/audit-static.mjs",
     "test:engine": "node test/engine.test.js",
     "test:spec": "node test/spec.test.js",
     "test:wysiwyg": "node test/wysiwyg.test.js && node test/editor-wysiwyg.test.mjs",
