@@ -264,17 +264,24 @@ export function createRemoteSession(initialPort = 4173, opts = {}) {
   }
 
   function castVote(pollId, optionIdx, voterToken) {
-    const pid = String(pollId || 'default');
-    const idx = Math.max(0, Math.floor(Number(optionIdx) || 0));
-    const tok = String(voterToken || 'anon-' + Math.random().toString(36).slice(2, 10));
-    if (!pollVotes.has(pid)) pollVotes.set(pid, new Map());
-    pollVotes.get(pid).set(tok, idx);
+    const pid = String(pollId || 'default').slice(0, 64);
+    const idx = Number(optionIdx);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= 32) return null;
+    const tok = String(voterToken || 'anon-' + Math.random().toString(36).slice(2, 10)).slice(0, 64);
+    if (!pollVotes.has(pid)) {
+      if (pollVotes.size >= 64) return null;
+      pollVotes.set(pid, new Map());
+    }
+    const voters = pollVotes.get(pid);
+    if (!voters.has(tok) && voters.size >= 2000) return computePollResult(pid);
+    voters.set(tok, idx);
     return computePollResult(pid);
   }
 
   function submitQuestion(text, author = '') {
     const cleanText = String(text || '').trim().slice(0, 500);
     if (!cleanText) return null;
+    if (questions.length >= 200) questions.shift();
     const item = {
       id: 'q-' + (++qSeq),
       text: cleanText,
@@ -859,9 +866,11 @@ export function buildAudienceHtml(opts = {}) {
         body: JSON.stringify({ pollId, optionIdx: idx, voterToken })
       });
       const data = await res.json();
-      if (data && data.ok) {
+      if (res.ok && data && data.ok) {
         pollStatus.textContent = 'Stimme gespeichert!';
         renderDefaultOptions(data.result && data.result.counts);
+      } else {
+        pollStatus.textContent = 'Fehler beim Senden.';
       }
     } catch {
       pollStatus.textContent = 'Fehler beim Senden.';
@@ -880,9 +889,11 @@ export function buildAudienceHtml(opts = {}) {
         body: JSON.stringify({ text, author: authorEl.value.trim() })
       });
       const data = await res.json();
-      if (data && data.ok) {
+      if (res.ok && data && data.ok) {
         textEl.value = '';
         qaStatus.textContent = 'Frage gesendet!';
+      } else {
+        qaStatus.textContent = 'Fehler beim Senden.';
       }
     } catch {
       qaStatus.textContent = 'Fehler beim Senden.';
@@ -890,6 +901,11 @@ export function buildAudienceHtml(opts = {}) {
   });
 
   renderDefaultOptions([]);
+  fetch('/__audience-state').then((r) => r.ok ? r.json() : null).then((data) => {
+    if (data && data.polls && data.polls[pollId] && Array.isArray(data.polls[pollId].counts)) {
+      renderDefaultOptions(data.polls[pollId].counts);
+    }
+  }).catch(() => {});
   if (typeof EventSource !== 'undefined') {
     const es = new EventSource('/__audience-stream');
     es.onmessage = (ev) => {

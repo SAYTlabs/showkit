@@ -1,4 +1,5 @@
 .DS_Store
+**/.DS_Store
 dist/
 decks/
 node_modules/

@@ -149,7 +149,7 @@ function readModule(file) {
     }
     if (/^export\s+/.test(t)) {
       if (/^export\s+(const|function)\b/.test(t)) {
-        out.push(line.replace(/^export\s+/, ''));
+        out.push(line.replace(/^(\s*)export\s+/, '$1'));
         return;
       }
       throw new Error('showkit-export: nur export const / export function / export {} werden unterstuetzt (' + file + ':' + (i + 1) + '): ' + t);
@@ -355,7 +355,7 @@ export function filterSpecBySlideIndices(rawSpec, slideIndices, opts = {}) {
         .map((n) => parseInt(String(n), 10))
         .filter((n) => Number.isFinite(n) && n >= 0)
     );
-  if (!idxSet.size) return spec;
+  if (!idxSet.size) return filterVisibleSpec(spec, opts);
   let globalIdx = 0;
   const nextTopics = [];
   (Array.isArray(spec.topics) ? spec.topics : []).forEach((topic) => {
@@ -373,7 +373,6 @@ export function filterSpecBySlideIndices(rawSpec, slideIndices, opts = {}) {
     spec.topics = nextTopics;
   }
   return filterVisibleSpec(spec, opts);
-  return spec;
 }
 
 /**
@@ -513,7 +512,7 @@ export function exportSpecHtml(specPath, titleOrOpts) {
     const specJson = JSON.stringify(spec).replace(/</g, '\\u003c');
     const html = wrapHtmlDocument({
       title: opts.title,
-      headScripts: '<script>window.SHOWKIT_SPEC = ' + specJson + ';</script>\n',
+      headScripts: '<script>window.SHOWKIT_STATIC_EXPORT = true;\nwindow.SHOWKIT_SPEC = ' + specJson + ';</script>\n',
       code
     });
     const bytes = Buffer.byteLength(html, 'utf8');
@@ -758,7 +757,8 @@ async function renderHtmlToPdf(html, opts = {}) {
           const active = document.querySelector('.slide.active');
           const h1 = active?.querySelector('h1')?.textContent?.trim() || '';
           const tag = active?.querySelector('.topic-tag')?.textContent?.trim() || '';
-          return { title: h1, topic: tag };
+          const notes = active?.dataset?.notes?.trim() || '';
+          return { title: h1, topic: tag, notes };
         });
         const pngBuf = Buffer.from(await page.screenshot({ type: 'png' }));
         const sm = metaList.flatMeta[i] || {};
@@ -767,7 +767,7 @@ async function renderHtmlToPdf(html, opts = {}) {
           total: metaList.count,
           topic: sm.topic || domMeta.topic || '',
           title: sm.title || domMeta.title || `Folie ${i + 1}`,
-          notes: sm.notes || '',
+          notes: sm.notes || domMeta.notes || '',
           imageDataUrl: 'data:image/png;base64,' + pngBuf.toString('base64')
         });
       }
@@ -881,6 +881,14 @@ async function renderHtmlToPptx(html, opts = {}) {
     const count = info.menuCount || info.slideCount || 1;
     const slideWaitMs = typeof opts.slideWaitMs === 'number' ? opts.slideWaitMs : 1500;
     const pngs = [];
+    const slideNotes = [];
+    const readActiveNote = () => page.evaluate(() => {
+      const s = document.querySelector('.slide.active');
+      if (!s) return '';
+      const sp = s.dataset.speaker ? ('Referent: ' + s.dataset.speaker + '\n\n') : '';
+      const n = s.dataset.notes || '';
+      return n.trim() ? sp + n.trim() : (sp ? sp.trim() : '');
+    });
 
     for (let i = 0; i < count; i++) {
       if (info.menuCount > 0) {
@@ -894,6 +902,7 @@ async function renderHtmlToPptx(html, opts = {}) {
       await page.waitForTimeout(slideWaitMs);
       await waitTwoFrames(page);
       pngs.push(Buffer.from(await page.screenshot({ type: 'png' })));
+      slideNotes.push(await readActiveNote());
 
       if (stepSlides) {
         const slideMax = await page.evaluate(() => Math.max(
@@ -906,18 +915,11 @@ async function renderHtmlToPptx(html, opts = {}) {
           await page.waitForTimeout(320);
           await waitTwoFrames(page);
           pngs.push(Buffer.from(await page.screenshot({ type: 'png' })));
+          slideNotes.push(await readActiveNote());
         }
       }
     }
 
-    const slideNotes = await page.evaluate(() => {
-      const slides = Array.from(document.querySelectorAll('.slide'));
-      return slides.map((s) => {
-        const sp = s.dataset.speaker ? ('Referent: ' + s.dataset.speaker + '\n\n') : '';
-        const n = s.dataset.notes || '';
-        return (n.trim() ? sp + n.trim() : (sp ? sp.trim() : ''));
-      });
-    });
     const buffer = buildPptxBuffer(pngs, { notes: slideNotes });
     return { buffer, slides: pngs.length };
   } finally {
@@ -1077,6 +1079,7 @@ export function buildZipBuffer(entries) {
 
 function escXml(s) {
   return String(s ?? '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -1437,7 +1440,7 @@ function xmlEditablePresentation(count, hasNotes = false) {
     sldIds.push(`    <p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`);
   }
   const notesMasterXml = hasNotes
-    ? '  <p:notesMasterIdLst>\n    <p:notesMasterId r:id="rId' + (count + 2) + '"/>\n  </p:notesMasterIdLst>\n'
+    ? '  <p:notesMasterIdLst>\n    <p:notesMasterId r:id="rId' + (count + 5) + '"/>\n  </p:notesMasterIdLst>\n'
     : '';
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
@@ -1461,6 +1464,8 @@ function xmlEditableContentTypes(count, notesIndices = [], mediaExts = []) {
     if (ext === 'png') defaults.push('  <Default Extension="png" ContentType="image/png"/>');
     else if (ext === 'jpg' || ext === 'jpeg') defaults.push('  <Default Extension="' + ext + '" ContentType="image/jpeg"/>');
     else if (ext === 'webp') defaults.push('  <Default Extension="webp" ContentType="image/webp"/>');
+    else if (ext === 'gif') defaults.push('  <Default Extension="gif" ContentType="image/gif"/>');
+    else if (ext === 'gif') defaults.push('  <Default Extension="gif" ContentType="image/gif"/>');
   }
   const overrides = [
     '  <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>',
@@ -1556,7 +1561,8 @@ function pptxTableXml(id, name, rect, columns, rows, isDark) {
   for (const r of rows) {
     allRows.push({ cells: Array.isArray(r) ? r : Object.values(r || {}), isHeader: false });
   }
-  const rowH = Math.max(228600, Math.round(cy / Math.max(1, allRows.length)));
+  if (allRows.length === 0) return '';
+  const rowH = Math.max(228600, Math.round(cy / allRows.length));
   const gridCols = Array.from({ length: colCount }, () => `          <a:gridCol w="${colW}"/>`).join('\n');
   const headerFill = isDark ? '1E293B' : 'E2E8F0';
   const rowFill = isDark ? '0F172A' : 'FFFFFF';
@@ -1565,7 +1571,15 @@ function pptxTableXml(id, name, rect, columns, rows, isDark) {
     const fill = r.isHeader ? headerFill : rowFill;
     const bold = r.isHeader ? ' b="1"' : '';
     const tcs = Array.from({ length: colCount }, (_, ci) => {
-      const val = r.cells[ci] != null ? String(r.cells[ci]) : '';
+      const cell = r.cells[ci];
+      let val = '';
+      if (cell && typeof cell === 'object') {
+        val = typeof cell.html === 'string'
+          ? cell.html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+          : String(cell.text ?? cell.label ?? '');
+      } else if (cell != null) {
+        val = String(cell);
+      }
       return `            <a:tc>
               <a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="de-DE" sz="1200"${bold}><a:solidFill><a:srgbClr val="${textColor}"/></a:solidFill></a:rPr><a:t>${escXml(val)}</a:t></a:r></a:p></a:txBody>
               <a:tcPr><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></a:tcPr>
@@ -1605,32 +1619,50 @@ function pptxPicXml(id, name, rect, rId) {
       </p:pic>`;
 }
 
-function resolveImageBuffer(src, baseDir) {
+function resolveImageBuffer(src, baseDir, sharedAssetsDir) {
   if (!src || typeof src !== 'string') return null;
   if (src.startsWith('data:image/')) {
     const m = src.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
     if (!m) return null;
     const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase().replace('svg+xml', 'svg');
-    if (ext === 'svg') return null;
+    if (!['png', 'jpg', 'webp', 'gif'].includes(ext)) return null;
     return { buf: Buffer.from(m[2], 'base64'), ext };
   }
   if (baseDir && !/^https?:\/\//i.test(src)) {
-    const clean = src.split('?')[0].split('#')[0];
-    const abs = path.resolve(baseDir, clean);
-    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
-      const ext = path.extname(abs).toLowerCase().replace(/^\./, '') || 'png';
-      if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
-        return { buf: fs.readFileSync(abs), ext: ext === 'jpeg' ? 'jpg' : ext };
+    const clean = src.split('?')[0].split('#')[0].replace(/\\/g, '/');
+    const isShared = clean.startsWith('shared-assets/');
+    const rootDir = isShared
+      ? (sharedAssetsDir ? path.resolve(sharedAssetsDir) : path.resolve(baseDir, 'shared-assets'))
+      : path.resolve(baseDir, 'assets');
+    const rel = isShared
+      ? clean.slice('shared-assets/'.length)
+      : (clean.startsWith('assets/') ? clean.slice('assets/'.length) : clean);
+    const candidate = path.resolve(rootDir, rel);
+    try {
+      const realRoot = fs.realpathSync(rootDir);
+      const realFile = fs.realpathSync(candidate);
+      if (realFile !== realRoot && !realFile.startsWith(realRoot + path.sep)) return null;
+      if (fs.statSync(realFile).isFile()) {
+        const ext = path.extname(realFile).toLowerCase().replace(/^\./, '') || 'png';
+        if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+          return { buf: fs.readFileSync(realFile), ext: ext === 'jpeg' ? 'jpg' : ext };
+        }
       }
+    } catch {
+      return null;
     }
   }
   return null;
 }
 
+function stripHtmlTags(s) {
+  return String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function moduleToTextLines(mod) {
   const t = mod.type;
   if (t === 'heading' || t === 'paragraph' || t === 'foot') {
-    return [mod.text || mod.title || ''];
+    return [mod.text || mod.title || (mod.html ? stripHtmlTags(mod.html) : '')];
   }
   if (t === 'quote') {
     const lines = [mod.text ? `"${mod.text}"` : ''];
@@ -1641,10 +1673,11 @@ function moduleToTextLines(mod) {
     const lines = [];
     if (mod.title) lines.push(mod.title);
     if (mod.text) lines.push(mod.text);
+    else if (mod.html) lines.push(stripHtmlTags(mod.html));
     return lines;
   }
   if (t === 'list') {
-    return (mod.items || []).map((it) => `• ${typeof it === 'string' ? it : (it.text || it.title || '')}`);
+    return (mod.items || []).map((it) => `• ${typeof it === 'string' ? it : (it.text || it.title || (it.html ? stripHtmlTags(it.html) : ''))}`);
   }
   if (t === 'code') {
     return String(mod.code || mod.text || '').split(/\r?\n/);
@@ -1653,15 +1686,33 @@ function moduleToTextLines(mod) {
     return [(mod.items || mod.tags || []).map((x) => (typeof x === 'string' ? x : x.label || x.text || '')).join('  |  ')];
   }
   if (t === 'kpiCards') {
-    return (mod.items || mod.cards || []).map((c) => `${c.label || c.title || ''}: ${c.value || ''}${c.delta ? ' (' + c.delta + ')' : ''}`);
+    return (mod.items || mod.cards || []).map((c) => {
+      const val = c.valueText ?? c.value ?? '';
+      const unit = c.unit ? ' ' + c.unit : '';
+      return `${c.label || c.title || ''}: ${val}${unit}${c.delta ? ' (' + c.delta + ')' : ''}`;
+    });
   }
-  if (t === 'pillars' || t === 'timeline' || t === 'agenda' || t === 'pricing') {
-    return (mod.items || mod.steps || mod.tiers || []).map((it) => `${it.title || it.label || it.time || ''}: ${it.text || it.desc || it.price || ''}`);
+  if (t === 'pricing') {
+    return (mod.tiers || mod.items || []).map((tier) => {
+      const name = tier.name || tier.title || tier.label || '';
+      const price = tier.price || tier.text || tier.desc || '';
+      const feats = Array.isArray(tier.features) && tier.features.length ? ` (${tier.features.join(', ')})` : '';
+      return `${name}${price ? ': ' + price : ''}${feats}`;
+    });
+  }
+  if (t === 'pillars' || t === 'timeline' || t === 'agenda') {
+    const list = mod.pillars || mod.events || mod.items || mod.steps || mod.entries || [];
+    return list.map((it) => `${it.title || it.label || it.time || ''}: ${it.text || it.desc || ''}`);
   }
   if (t === 'compare') {
-    const left = mod.left ? `${mod.left.title || 'Links'}: ${(mod.left.items || []).join(', ')}` : '';
-    const right = mod.right ? `${mod.right.title || 'Rechts'}: ${(mod.right.items || []).join(', ')}` : '';
-    return [left, right].filter(Boolean);
+    const lTitle = mod.leftTitle || mod.left?.title || 'Links';
+    const lItems = mod.leftItems || mod.left?.items || [];
+    const rTitle = mod.rightTitle || mod.right?.title || 'Rechts';
+    const rItems = mod.rightItems || mod.right?.items || [];
+    const out = [];
+    if (mod.left || mod.leftTitle || mod.leftItems) out.push(`${lTitle}: ${lItems.join(', ')}`);
+    if (mod.right || mod.rightTitle || mod.rightItems) out.push(`${rTitle}: ${rItems.join(', ')}`);
+    return out;
   }
   if (t === 'matrix') {
     return (mod.quadrants || mod.items || []).map((q) => `${q.title || q.label || ''}: ${q.text || ''}`);
@@ -1669,7 +1720,24 @@ function moduleToTextLines(mod) {
   if (t === 'tabs') {
     const activeIdx = Number.isFinite(mod.activeTab) ? mod.activeTab : 0;
     const tab = (mod.tabs || [])[activeIdx] || (mod.tabs || [])[0];
-    return tab ? [tab.title || tab.label || '', tab.text || tab.content || ''].filter(Boolean) : ['Tabs'];
+    return tab ? [tab.title || tab.label || '', tab.text || tab.content || (tab.html ? stripHtmlTags(tab.html) : '')].filter(Boolean) : ['Tabs'];
+  }
+  if (t === 'panel') {
+    const lines = [];
+    if (mod.title) lines.push(mod.title);
+    if (Array.isArray(mod.modules)) lines.push(...mod.modules.flatMap(moduleToTextLines));
+    else if (mod.text) lines.push(mod.text);
+    else if (mod.html) lines.push(stripHtmlTags(mod.html));
+    return lines;
+  }
+  if (t === 'grid2') {
+    const left = Array.isArray(mod.left) ? mod.left.flatMap(moduleToTextLines) : [];
+    const right = Array.isArray(mod.right) ? mod.right.flatMap(moduleToTextLines) : [];
+    const cols = Array.isArray(mod.cols) ? mod.cols.flatMap(moduleToTextLines) : [];
+    return [...left, ...right, ...cols].filter(Boolean);
+  }
+  if (t === 'funnel') {
+    return (mod.stages || mod.steps || mod.items || []).map((s) => `${s.label || s.title || ''}: ${s.value ?? s.text ?? ''}`);
   }
   if (t === 'poll') {
     const lines = [mod.question || 'Umfrage'];
@@ -1680,11 +1748,16 @@ function moduleToTextLines(mod) {
   }
   if (t === 'chart') return [`[Diagramm: ${mod.title || mod.chartType || 'Chart'}]`];
   if (t === 'diagram') return [`[Schaubild: ${mod.title || mod.diagramType || 'Diagram'}]`];
-  if (t === 'balanceSheet') return [`[Bilanz: ${mod.title || 'Balance Sheet'}]`];
-  if (t === 'formula') return [mod.latex || mod.formula || mod.text || '[Formel]'];
+  if (t === 'balanceSheet') {
+    const lines = [mod.title || 'Balance Sheet'];
+    for (const a of (mod.assets || [])) lines.push(`${a.label || a.name || ''}: ${a.value ?? ''}`);
+    for (const l of (mod.liabilities || [])) lines.push(`${l.label || l.name || ''}: ${l.value ?? ''}`);
+    return lines.length > 1 ? lines : [`[Bilanz: ${mod.title || 'Balance Sheet'}]`];
+  }
+  if (t === 'formula') return [mod.latex || mod.formula || mod.expr || mod.text || '[Formel]'];
   if (t === 'qr') return [`[QR-Code: ${mod.url || mod.text || ''}]`];
   if (t === 'icon') return [`[Icon: ${mod.name || mod.icon || ''}]`];
-  return [mod.title || mod.text || `[${t}]`];
+  return [mod.title || mod.text || (mod.html ? stripHtmlTags(mod.html) : `[${t}]`)];
 }
 
 /**
@@ -1704,12 +1777,16 @@ export function buildEditablePptxBuffer(rawSpec, opts = {}) {
   }
 
   const count = slides.length;
-  const themeMode = spec.theme?.mode === 'light' ? 'light' : 'dark';
-  const isDark = themeMode === 'dark';
-  const defaultBg = normHexColor(spec.theme?.bg, isDark ? '070D1A' : 'F8FAFC');
-  const defaultFg = isDark ? 'F8FAFC' : '0F172A';
-  const cardBg = isDark ? '0F172A' : 'FFFFFF';
-  const cardBorder = isDark ? '334155' : 'CBD5E1';
+  const rawBg = normHexColor(spec.theme?.bg, spec.theme?.mode === 'light' ? 'F8FAFC' : '070D1A');
+  const explicitMode = spec.theme?.mode === 'light' || spec.theme?.mode === 'dark' ? spec.theme.mode : null;
+  const lum = (parseInt(rawBg.slice(0, 2), 16) * 0.2126) +
+    (parseInt(rawBg.slice(2, 4), 16) * 0.7152) +
+    (parseInt(rawBg.slice(4, 6), 16) * 0.0722);
+  const isDark = explicitMode ? explicitMode === 'dark' : lum < 128;
+  const defaultBg = rawBg;
+  const defaultFg = normHexColor(spec.theme?.txt, isDark ? 'F8FAFC' : '0F172A');
+  const cardBg = normHexColor(spec.theme?.panel, isDark ? '0F172A' : 'FFFFFF');
+  const cardBorder = normHexColor(spec.theme?.line, isDark ? '334155' : 'CBD5E1');
 
   const notesIndices = [];
   const slideNotes = slides.map((s, i) => {
@@ -1777,22 +1854,29 @@ export function buildEditablePptxBuffer(rawSpec, opts = {}) {
       }
 
       if (mod.type === 'table') {
-        shapes.push(pptxTableXml(spId++, 'Table', ed, mod.columns || [], mod.rows || [], isDark));
+        const tblXml = pptxTableXml(spId++, 'Table', ed, mod.headers || mod.columns || [], mod.rows || [], isDark);
+        if (tblXml) shapes.push(tblXml);
       } else if (mod.type === 'shape') {
         const prstMap = {
           rect: 'rect',
           ellipse: 'ellipse',
+          circle: 'ellipse',
           roundRect: 'roundRect',
+          pill: 'roundRect',
           diamond: 'diamond',
           rightArrow: 'rightArrow',
+          arrow: 'rightArrow',
+          'arrow-curved': 'rightArrow',
+          'callout-bubble': 'wedgeRoundRectCallout',
           line: 'line'
         };
-        const prst = prstMap[mod.shape] || 'rect';
+        const prst = prstMap[mod.kind || mod.shape] || 'rect';
+        const shapeLabel = mod.label || mod.text;
         shapes.push(pptxTextBoxXml(
           spId++,
           'Shape',
           ed,
-          mod.label ? [mod.label] : [],
+          shapeLabel ? [shapeLabel] : [],
           {
             prst,
             fill: mod.fill ? normHexColor(mod.fill, cardBg) : cardBg,
@@ -1802,7 +1886,7 @@ export function buildEditablePptxBuffer(rawSpec, opts = {}) {
           }
         ));
       } else if (mod.type === 'image') {
-        const img = resolveImageBuffer(mod.src, opts.baseDir);
+        const img = resolveImageBuffer(mod.src, opts.baseDir, opts.sharedAssetsDir);
         if (img) {
           const fileName = `media${mediaCounter++}.${img.ext}`;
           const rId = `rId${nextRelId++}`;

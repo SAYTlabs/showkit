@@ -263,7 +263,7 @@ html, body {
 [data-bg-pattern="glow"] .slide::before {
   background-image:
     radial-gradient(circle at 86% 14%, color-mix(in srgb, var(--blue) calc(var(--pattern-alpha, 0.18) * 100%), transparent) 0%, transparent 52%),
-    radial-gradient(circle at 14% 86%, color-mix(in srgb, var(--purple) calc(var(--pattern-alpha, 0.12) * 100%), transparent) 0%, transparent 48%);
+    radial-gradient(circle at 14% 86%, color-mix(in srgb, var(--blue, #a855f7) calc(var(--pattern-alpha, 0.12) * 100%), transparent) 0%, transparent 48%);
 }
 .slide.active { opacity: 1; visibility: visible; transform: none }
 .slide.anim { opacity: 1; visibility: visible; transform: none }
@@ -539,7 +539,7 @@ h4.mod-heading { font-size: 14px; font-weight: 700; letter-spacing: .1em; text-t
 .md-notes-rendered .md-cue {
   display: inline-block; padding: 1px 6px; border-radius: 999px;
   font-size: 0.82em; font-weight: 700;
-  background: color-mix(in srgb, var(--purple) 18%, transparent); border: 1px solid color-mix(in srgb, var(--purple) 45%, transparent); color: var(--purple);
+  background: color-mix(in srgb, var(--blue, #a855f7) 18%, transparent); border: 1px solid color-mix(in srgb, var(--blue, #a855f7) 45%, transparent); color: var(--blue, #a855f7);
 }
 .md-notes-rendered .md-link { color: var(--blue, #38bdf8); text-decoration: underline }
 .md-notes-rendered .md-hr { border: none; border-top: 1px solid var(--line, #22304d); margin: 0.6em 0 }
@@ -661,7 +661,7 @@ h4.mod-heading { font-size: 14px; font-weight: 700; letter-spacing: .1em; text-t
 
 #presAnnotLayer {
   position: fixed; inset: 0; width: 100%; height: 100%;
-  z-index: 48; pointer-events: none; display: block;
+  z-index: 15; pointer-events: none; display: block;
 }
 .pres-pm-annot {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -1214,9 +1214,9 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   background: color-mix(in srgb, var(--amber) 11%, var(--panel));
 }
 .mod-callout-tip {
-  border-left-color: var(--purple);
-  border-color: color-mix(in srgb, var(--purple) 36%, var(--line));
-  background: color-mix(in srgb, var(--purple) 10%, var(--panel));
+  border-left-color: var(--blue, #a855f7);
+  border-color: color-mix(in srgb, var(--blue, #a855f7) 36%, var(--line));
+  background: color-mix(in srgb, var(--blue, #a855f7) 10%, var(--panel));
 }
 .mod-callout-icon {
   width: 26px;
@@ -1239,8 +1239,8 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   background: color-mix(in srgb, var(--amber) 18%, transparent);
 }
 .mod-callout-tip .mod-callout-icon {
-  color: var(--purple);
-  background: color-mix(in srgb, var(--purple) 16%, transparent);
+  color: var(--blue, #a855f7);
+  background: color-mix(in srgb, var(--blue, #a855f7) 16%, transparent);
 }
 .mod-callout-body {
   display: flex;
@@ -1775,8 +1775,8 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   border-color: color-mix(in srgb, var(--green) 38%, var(--line));
 }
 .mod-tag-tone-purple {
-  background: color-mix(in srgb, var(--purple) 12%, var(--panel));
-  border-color: color-mix(in srgb, var(--purple) 38%, var(--line));
+  background: color-mix(in srgb, var(--blue, #a855f7) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--blue, #a855f7) 38%, var(--line));
 }
 .mod-tag-tone-amber {
   background: color-mix(in srgb, var(--amber) 12%, var(--panel));
@@ -2166,7 +2166,7 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
 }
 .mod-bs-ratio-red .mod-bs-ratio-val { color: var(--red) }
 .mod-bs-ratio-purple {
-  border-color: color-mix(in srgb, var(--purple) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--blue, #a855f7) 45%, var(--line));
 }
 
 /* Pillars (2-4 strategische Massnahmen- / Saeulen-Karten) */
@@ -2208,7 +2208,7 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
 }
 .mod-pillar-tone-blue { --pillar-accent: var(--blue); }
 .mod-pillar-tone-green { --pillar-accent: var(--green); }
-.mod-pillar-tone-purple { --pillar-accent: var(--purple); }
+.mod-pillar-tone-purple { --pillar-accent: var(--blue, #a855f7); }
 .mod-pillar-tone-amber { --pillar-accent: var(--amber); }
 .mod-pillar-tone-red { --pillar-accent: var(--red); }
 .mod-pillar-tone-neutral { --pillar-accent: var(--mut); }
@@ -2298,7 +2298,7 @@ svg .axis { color: var(--mut) }
   padding: 0;
 }
 .wysiwyg-preview-host .slide.canvas-slide .slide-fit,
-#deck .slide:has(.wysiwyg-stage-runtime) .slide-fit {
+.slide:has(.wysiwyg-stage-runtime) .slide-fit {
   position: relative;
   width: 100%;
   height: 100%;
@@ -2306,7 +2306,7 @@ svg .axis { color: var(--mut) }
   display: block;
 }
 .wysiwyg-preview-host .slide.canvas-slide > .slide-fit > .topic-tag,
-#deck .slide:has(.wysiwyg-stage-runtime) > .slide-fit > .topic-tag {
+.slide:has(.wysiwyg-stage-runtime) > .slide-fit > .topic-tag {
   position: absolute;
   top: 2.22%;
   left: 4.1667%;
@@ -2316,7 +2316,7 @@ svg .axis { color: var(--mut) }
   pointer-events: none;
 }
 .wysiwyg-preview-host .slide.canvas-slide > .slide-fit > h1,
-#deck .slide:has(.wysiwyg-stage-runtime) > .slide-fit > h1 {
+.slide:has(.wysiwyg-stage-runtime) > .slide-fit > h1 {
   position: absolute;
   top: 4.85%;
   left: 4.1667%;
@@ -2329,14 +2329,14 @@ svg .axis { color: var(--mut) }
   text-overflow: ellipsis;
 }
 .wysiwyg-preview-host .slide.title-slide.canvas-slide > .slide-fit > .topic-tag,
-#deck .slide.title-slide:has(.wysiwyg-stage-runtime) > .slide-fit > .topic-tag {
+.slide.title-slide:has(.wysiwyg-stage-runtime) > .slide-fit > .topic-tag {
   top: 5.2%;
   left: 4.1667%;
   right: 4.1667%;
   text-align: center;
 }
 .wysiwyg-preview-host .slide.title-slide.canvas-slide > .slide-fit > h1,
-#deck .slide.title-slide:has(.wysiwyg-stage-runtime) > .slide-fit > h1 {
+.slide.title-slide:has(.wysiwyg-stage-runtime) > .slide-fit > h1 {
   top: 8.6%;
   left: 4.1667%;
   right: 4.1667%;
@@ -2344,14 +2344,14 @@ svg .axis { color: var(--mut) }
   margin: 0;
 }
 .wysiwyg-preview-host .slide.canvas-slide .slide-body,
-#deck .slide:has(.wysiwyg-stage-runtime) .slide-body {
+.slide:has(.wysiwyg-stage-runtime) .slide-body {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 .wysiwyg-preview-host .slide.canvas-slide .wysiwyg-stage-runtime,
-#deck .slide:has(.wysiwyg-stage-runtime) .wysiwyg-stage-runtime {
+.slide:has(.wysiwyg-stage-runtime) .wysiwyg-stage-runtime {
   width: 100%;
   height: 100%;
   aspect-ratio: auto;
@@ -3724,7 +3724,9 @@ svg.chart path.donut-seg:hover {
   margin-bottom: 2px;
 }
 
+#spotlightOverlay .tbl tbody tr, #spotlightOverlay .bar, #spotlightOverlay rect.cbar, #spotlightOverlay rect.hrect, #spotlightOverlay .pbar, #spotlightOverlay .xbar, #spotlightOverlay .garc, #spotlightOverlay .hbar { opacity: 1 !important; transform: none !important; animation: none !important; }
 @media print {
+  .showkit-static-export .mod-tabs[data-print-all="1"] .mod-tabs-panel { display: block !important; }
   .mod-tabs[data-print-all="1"] .mod-tabs-panel { display: block !important; }
   .mod-video-player { display: none !important; }
   .mod-video-print-card { display: flex !important; }
@@ -3780,7 +3782,7 @@ svg.chart path.donut-seg:hover {
   background: color-mix(in srgb, var(--blue) 14%, transparent);
 }
 #presFocusBar {
-  position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 245;
+  position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 190;
   display: none; align-items: center; gap: 8px; padding: 6px 12px;
   border-radius: 999px; background: var(--panel);
   border: 1px solid var(--blue); box-shadow: 0 10px 30px rgba(0,0,0,0.35);
@@ -3952,9 +3954,21 @@ svg.chart .focus-hit {
 .mod-matrix-tone-green .mod-matrix-badge { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
 .mod-matrix-tone-amber .mod-matrix-badge { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
 .mod-matrix-tone-red .mod-matrix-badge { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
-.mod-matrix-tone-purple .mod-matrix-badge { background: color-mix(in srgb, var(--purple) 18%, transparent); color: var(--purple); }
+.mod-matrix-tone-purple .mod-matrix-badge { background: color-mix(in srgb, var(--blue, #a855f7) 18%, transparent); color: var(--blue, #a855f7); }
 .mod-matrix-cell-title { font-size: 15px; font-weight: 800; color: var(--txt); }
 .mod-matrix-list { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--txt); line-height: 1.45; }
+
+.slide[data-transition="morph"].anim.fromR,
+.slide[data-transition="morph"].anim.fromL,
+.slide[data-transition="morph"].anim.fromD,
+.slide[data-transition="morph"].anim.fromU,
+.slide[data-transition="morph"].anim.exitL,
+.slide[data-transition="morph"].anim.exitR,
+.slide[data-transition="morph"].anim.exitU,
+.slide[data-transition="morph"].anim.exitD { transform: none !important; }
+
+.chart-wrap-interactive.focus-hit { outline: 2px solid var(--blue, #38bdf8); outline-offset: 4px; border-radius: 8px; }
+
 `;
 
 const THEME_ALIASES = {

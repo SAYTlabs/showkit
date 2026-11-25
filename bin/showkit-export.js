@@ -18,8 +18,10 @@ import {
   exportDeckPptx,
   exportSpecHtml,
   exportSpecPdf,
-  exportSpecPptx
+  exportSpecPptx,
+  inlineSpecAssets
 } from '../src/export.js';
+import { resolveSpecImports } from '../src/spec-imports.js';
 
 function die(msg) {
   console.error('showkit-export: ' + msg);
@@ -155,6 +157,8 @@ async function runCli(argv) {
       outFile: t.outFile,
       spec: opts.specMode,
       stepSlides: opts.stepSlides,
+      includeHidden: opts.includeHidden,
+      includeHidden: opts.includeHidden,
       layout: opts.handout || undefined
     };
     if (t.format === 'html') {
@@ -179,8 +183,10 @@ async function runCli(argv) {
       if (!fs.existsSync(specPath)) {
         die('deck-spec.json fuer --pptx-editable nicht gefunden: ' + specPath);
       }
-      const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+      const rawSpec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
       const baseDir = path.dirname(specPath);
+      const resolved = resolveSpecImports(rawSpec, { baseDir });
+      const spec = inlineSpecAssets(resolved && resolved.spec ? resolved.spec : rawSpec, baseDir);
       const buf = buildEditablePptxBuffer(spec, { baseDir, includeHidden: opts.includeHidden });
       fs.mkdirSync(path.dirname(path.resolve(t.outFile)), { recursive: true });
       fs.writeFileSync(t.outFile, buf);

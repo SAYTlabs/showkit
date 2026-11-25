@@ -184,12 +184,17 @@ export const ICON_CATALOG = {
 
 export const ICON_NAMES = Object.keys(ICON_CATALOG);
 
-export function renderIconSvg(name, opts = {}) {
-  const inner = ICON_CATALOG[name];
+function escAttr(v) {
+  return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+export function renderIconSvg(name, opts) {
+  opts = opts && typeof opts === 'object' ? opts : {};
+  const inner = Object.prototype.hasOwnProperty.call(ICON_CATALOG, name) ? ICON_CATALOG[name] : '';
   if (!inner) return '';
   const size = Number(opts.size) > 0 ? Number(opts.size) : 24;
   const sw = Number(opts.strokeWidth) > 0 ? Number(opts.strokeWidth) : 1.8;
-  const color = opts.color ? String(opts.color) : 'currentColor';
-  const cls = opts.className ? ` class="${String(opts.className).replace(/"/g, '&quot;')}"` : '';
+  const color = opts.color ? escAttr(opts.color) : 'currentColor';
+  const cls = opts.className ? ` class="${escAttr(opts.className)}"` : '';
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${cls}>${inner}</svg>`;
 }

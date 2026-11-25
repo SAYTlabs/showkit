@@ -403,8 +403,10 @@ export function qrSvgString(text, opts = {}) {
   const { size, matrix } = encodeQrMatrix(text);
   const margin = opts.margin != null ? Math.max(1, opts.margin | 0) : 2;
   const total = size + margin * 2;
-  const fg = String(opts.color || '#0f172a').replace(/"/g, '');
+  const fg = String(opts.fg || opts.color || '#0f172a').replace(/"/g, '');
   const bg = String(opts.bg || '#ffffff').replace(/"/g, '');
+  const pxSize = opts.size != null && Number(opts.size) > 0 ? Math.round(Number(opts.size)) : 0;
+  const sizeAttr = pxSize ? ' width="' + pxSize + '" height="' + pxSize + '"' : '';
 
   let d = '';
   for (let r = 0; r < size; r++) {
@@ -415,7 +417,7 @@ export function qrSvgString(text, opts = {}) {
       }
     }
   }
-  return '<svg class="mod-qr-svg" viewBox="0 0 ' + total + ' ' + total + '" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">' +
+  return '<svg class="mod-qr-svg"' + sizeAttr + ' viewBox="0 0 ' + total + ' ' + total + '" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">' +
     '<rect width="' + total + '" height="' + total + '" fill="' + bg + '"/>' +
     '<path d="' + d + '" fill="' + fg + '"/>' +
     '</svg>';

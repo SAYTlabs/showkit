@@ -51,7 +51,10 @@ export function bootSpec() {
     || (typeof globalThis !== 'undefined' && globalThis.__SHOWKIT_EDIT)
     || (params && params.has('edit'))
   );
-  const isStaticOffline = Boolean(loc && (loc.protocol === 'file:' || loc.protocol === 'about:'));
+  const isStaticOffline = Boolean(
+    (typeof window !== 'undefined' && window.SHOWKIT_STATIC_EXPORT) ||
+    (loc && (loc.protocol === 'file:' || loc.protocol === 'about:'))
+  );
 
   if (!isEdit && !isStaticOffline && typeof show.setEditHandler === 'function') {
     show.setEditHandler((idx) => {

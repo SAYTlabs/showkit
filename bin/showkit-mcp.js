@@ -24,22 +24,22 @@ import {
   loadSpecFromFile
 } from '../src/sdk/index.js';
 import { createSlideFromTemplate } from '../src/wysiwyg/defaults.js';
-import { exportSpecHtml, exportSpecPdf } from '../src/export.js';
+import { exportSpecHtml, exportSpecPdf, inlineSpecAssets } from '../src/export.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SERVER_INFO = { name: 'showkit-mcp', version: '2.1.0' };
+const SERVER_INFO = { name: 'showkit-mcp', version: '3.0.0' };
 const PROTOCOL_VERSION = '2024-11-05';
 
 export const MCP_TOOLS = [
   {
     name: 'showkit_get_catalog',
-    description: 'Returns the live ShowKit v3.0 capability catalog (35 modules including icon/shape/tabs/poll, 17 chart kinds, 6 line styles, 8 themes, 7 patterns, 6 font presets, 9 semantic layouts, 24 slide templates, morph transitions, slide background/hidden/status). Pass optional "section" to save tokens.',
+    description: 'Returns the live ShowKit v3.0 capability catalog (35 modules including icon/shape/tabs/poll, 17 chart kinds, 6 line styles, 12 themes, 7 patterns, 6 font presets, 9 semantic layouts, 24 slide templates, morph transitions, slide background/hidden/status). Pass optional "section" to save tokens.',
     inputSchema: {
       type: 'object',
       properties: {
         section: {
           type: 'string',
-          enum: ['all', 'modules', 'charts', 'lineStyles', 'themes', 'patterns', 'fontPresets', 'layouts', 'slideTemplates', 'deckTemplates', 'transitions'],
+          enum: ['all', 'modules', 'charts', 'lineStyles', 'themes', 'patterns', 'fontPresets', 'layouts', 'slideTemplates', 'deckTemplates', 'transitions', 'designStyles', 'headerStyles', 'stepAnimations'],
           description: 'Optional subset of the catalog to return.'
         }
       }
@@ -271,7 +271,7 @@ export const MCP_RESOURCES = [
   {
     uri: 'showkit://catalog.json',
     name: 'ShowKit Capability Catalog',
-    description: 'Live machine-readable list of all 35 modules, 17 charts, 6 line styles, 8 themes, 9 layouts, and 24 slide templates.',
+    description: 'Live machine-readable list of all 35 modules, 17 charts, 6 line styles, 12 themes, 9 layouts, and 24 slide templates.',
     mimeType: 'application/json'
   }
 ];
@@ -485,7 +485,9 @@ export async function handleToolCall(name, args = {}) {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-mcp-exp-'));
       try {
         const tmpSpec = path.join(tmpDir, 'deck-spec.json');
-        fs.writeFileSync(tmpSpec, JSON.stringify(norm.spec, null, 2), 'utf8');
+        const baseDir = path.dirname(loaded.filePath || path.resolve(args.filePath));
+        const specToExport = inlineSpecAssets(norm.spec, baseDir);
+        fs.writeFileSync(tmpSpec, JSON.stringify(specToExport, null, 2), 'utf8');
         if (fmt === 'pdf') {
           const out = await exportSpecPdf(tmpSpec, {
             outFile: path.resolve(args.outFile),
@@ -576,6 +578,10 @@ export async function handleToolCall(name, args = {}) {
           ? Math.max(0, Math.min(dstTopic.slides.length, args.toSlide))
           : dstTopic.slides.length;
         dstTopic.slides.splice(dstSi, 0, moved);
+        if (srcTopic !== dstTopic && srcTopic.slides.length === 0) {
+          const emptyIdx = raw.topics.indexOf(srcTopic);
+          if (emptyIdx !== -1) raw.topics.splice(emptyIdx, 1);
+        }
       } else {
         const [movedTopic] = raw.topics.splice(args.fromTopic, 1);
         const dstTi = Math.max(0, Math.min(raw.topics.length, args.toTopic));
@@ -599,9 +605,19 @@ export async function handleToolCall(name, args = {}) {
         return errorResult(`Nicht unterstuetztes Medienformat: ${ext}`);
       }
       const mediaKind = vidExts.has(ext) ? 'video' : 'image';
+      let insertRaw = null;
+      let insertSlide = null;
+      if (args.insertOnSlide && typeof args.insertOnSlide === 'object') {
+        insertRaw = JSON.parse(fs.readFileSync(abs, 'utf8'));
+        const ti = Number(args.insertOnSlide.topicIndex) || 0;
+        const si = Number(args.insertOnSlide.slideIndex) || 0;
+        insertSlide = insertRaw.topics?.[ti]?.slides?.[si];
+        if (!insertSlide) return errorResult(`Ziel-Folie ${ti}:${si} existiert nicht.`);
+      }
       const deckDir = path.dirname(abs);
+      const decksRoot = process.env.SHOWKIT_DECKS_DIR ? path.resolve(process.env.SHOWKIT_DECKS_DIR) : path.join(ROOT_DIR, 'decks');
       const targetDir = args.scope === 'shared'
-        ? path.join(ROOT_DIR, 'decks', '_shared', 'assets')
+        ? path.join(decksRoot, '_shared', 'assets')
         : path.join(deckDir, 'assets');
       fs.mkdirSync(targetDir, { recursive: true });
       const baseSlug = path.basename(srcAbs, ext).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'media';
@@ -616,23 +632,24 @@ export async function handleToolCall(name, args = {}) {
       const relSrc = (args.scope === 'shared' ? 'shared-assets/' : 'assets/') + destName;
 
       let inserted = false;
-      if (args.insertOnSlide && typeof args.insertOnSlide === 'object') {
-        const raw = JSON.parse(fs.readFileSync(abs, 'utf8'));
-        const ti = Number(args.insertOnSlide.topicIndex) || 0;
-        const si = Number(args.insertOnSlide.slideIndex) || 0;
-        const slide = raw.topics?.[ti]?.slides?.[si];
-        if (!slide) return errorResult(`Ziel-Folie ${ti}:${si} existiert nicht.`);
-        if (!Array.isArray(slide.modules)) slide.modules = [];
+      let ok = true;
+      let errors;
+      if (insertSlide && insertRaw) {
+        if (!Array.isArray(insertSlide.modules)) insertSlide.modules = [];
         const modKind = args.insertOnSlide.kind || mediaKind;
         const mod = modKind === 'video'
           ? { type: 'video', src: relSrc, title: args.insertOnSlide.title || baseSlug, caption: args.insertOnSlide.caption || '' }
           : { type: 'image', src: relSrc, alt: args.insertOnSlide.alt || baseSlug, caption: args.insertOnSlide.caption || '' };
-        slide.modules.push(mod);
-        const res = normalizeSpec(raw, { mode: 'repair', applyAutoFixes: true });
-        if (res.ok) fs.writeFileSync(abs, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
-        inserted = true;
+        insertSlide.modules.push(mod);
+        const res = normalizeSpec(insertRaw, { mode: 'repair', applyAutoFixes: true });
+        ok = res.ok;
+        errors = res.errors;
+        if (res.ok) {
+          fs.writeFileSync(abs, JSON.stringify(res.spec, null, 2) + '\n', 'utf8');
+          inserted = true;
+        }
       }
-      return textResult({ ok: true, src: relSrc, destPath, kind: mediaKind, inserted });
+      return textResult({ ok, src: relSrc, destPath, kind: mediaKind, inserted, ...(errors ? { errors } : {}) });
     }
 
     if (name === 'showkit_set_theme') {
@@ -695,16 +712,29 @@ export function handleResourceRead(uri) {
   if (uri === 'showkit://catalog.json') {
     return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(getCatalog(), null, 2) }] };
   }
-  throw new Error(`Unbekannte Resource-URI: ${uri}`);
+  const err = new Error(`Unbekannte Resource-URI: ${uri}`);
+  err.rpcCode = -32002;
+  throw err;
 }
 
 export async function handleRpcMessage(msg) {
-  if (!msg || typeof msg !== 'object') return null;
+  if (Array.isArray(msg)) {
+    if (msg.length === 0) {
+      return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
+    }
+    const responses = (await Promise.all(msg.map((m) => handleRpcMessage(m)))).filter(Boolean);
+    return responses.length ? responses : null;
+  }
+  if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
+    const errId = msg && typeof msg === 'object' && msg.id !== undefined ? msg.id : null;
+    return { jsonrpc: '2.0', id: errId, error: { code: -32600, message: 'Invalid Request' } };
+  }
   const { id, method, params } = msg;
-  const isNotification = id === undefined || id === null;
+  const isNotification = !Object.prototype.hasOwnProperty.call(msg, 'id') || id === undefined || id === null;
 
   try {
     if (method === 'initialize') {
+      if (isNotification) return null;
       return {
         jsonrpc: '2.0',
         id,
@@ -722,18 +752,26 @@ export async function handleRpcMessage(msg) {
       return isNotification ? null : { jsonrpc: '2.0', id, result: {} };
     }
     if (method === 'tools/list') {
-      return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
+      return isNotification ? null : { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
     }
     if (method === 'tools/call') {
-      const result = await handleToolCall(params?.name, params?.arguments || {});
-      return { jsonrpc: '2.0', id, result };
+      if (!params || typeof params.name !== 'string' || !params.name) {
+        if (isNotification) return null;
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid params: missing tool name' } };
+      }
+      const result = await handleToolCall(params.name, params.arguments || {});
+      return isNotification ? null : { jsonrpc: '2.0', id, result };
     }
     if (method === 'resources/list') {
-      return { jsonrpc: '2.0', id, result: { resources: MCP_RESOURCES } };
+      return isNotification ? null : { jsonrpc: '2.0', id, result: { resources: MCP_RESOURCES } };
     }
     if (method === 'resources/read') {
-      const result = handleResourceRead(params?.uri);
-      return { jsonrpc: '2.0', id, result };
+      if (!params || typeof params.uri !== 'string' || !params.uri) {
+        if (isNotification) return null;
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid params: missing resource uri' } };
+      }
+      const result = handleResourceRead(params.uri);
+      return isNotification ? null : { jsonrpc: '2.0', id, result };
     }
 
     if (isNotification) return null;
@@ -747,31 +785,36 @@ export async function handleRpcMessage(msg) {
     return {
       jsonrpc: '2.0',
       id,
-      error: { code: -32603, message: err?.message || 'Internal error' }
+      error: { code: err?.rpcCode || -32603, message: err?.message || 'Internal error' }
     };
   }
 }
 
 function startStdioServer() {
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-  rl.on('line', async (line) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-    let msg;
-    try {
-      msg = JSON.parse(trimmed);
-    } catch (err) {
-      process.stdout.write(JSON.stringify({
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32700, message: 'Parse error: ' + err.message }
-      }) + '\n');
-      return;
-    }
-    const resp = await handleRpcMessage(msg);
-    if (resp) {
-      process.stdout.write(JSON.stringify(resp) + '\n');
-    }
+  let lineQueue = Promise.resolve();
+  rl.on('line', (line) => {
+    lineQueue = lineQueue.then(async () => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      let msg;
+      try {
+        msg = JSON.parse(trimmed);
+      } catch (err) {
+        process.stdout.write(JSON.stringify({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32700, message: 'Parse error: ' + err.message }
+        }) + '\n');
+        return;
+      }
+      const resp = await handleRpcMessage(msg);
+      if (resp) {
+        process.stdout.write(JSON.stringify(resp) + '\n');
+      }
+    }).catch((err) => {
+      process.stderr.write('[showkit-mcp] line error: ' + (err?.message || String(err)) + '\n');
+    });
   });
 }
 

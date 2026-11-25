@@ -88,7 +88,15 @@ const audienceClients = new Set();
 function broadcastAudience(payload) {
   const line = `data: ${JSON.stringify(payload)}\n\n`;
   for (const client of audienceClients) {
-    try { client.write(line); } catch {}
+    try {
+      if (client.destroyed || client.writableEnded) {
+        audienceClients.delete(client);
+        continue;
+      }
+      client.write(line);
+    } catch (_) {
+      audienceClients.delete(client);
+    }
   }
 }
 
@@ -128,6 +136,11 @@ function handleAudienceRoute(req, res, u, p) {
   }
   if (p === '/__audience-qa-stage' && req.method === 'POST') {
     readJsonBody(req).then((body) => {
+      const tok = remoteSession ? remoteSession.extractToken(req, u, body) : null;
+      if (!isLoopbackRequest(req) && !(remoteSession && remoteSession.isValidToken(tok))) {
+        sendJson(res, 403, { ok: false, error: 'PIN-Token oder Loopback erforderlich' });
+        return;
+      }
       const q = audienceSession.toggleQuestionOnStage(body && body.id);
       broadcastAudience({ type: 'qa-stage', question: q, state: audienceSession.getAudienceState() });
       sendJson(res, 200, { ok: true, question: q, state: audienceSession.getAudienceState() });
@@ -144,7 +157,19 @@ function handleAudienceRoute(req, res, u, p) {
     });
     res.write(': ok\n\n');
     audienceClients.add(res);
-    req.on('close', () => { audienceClients.delete(res); });
+    const keepalive = setInterval(() => {
+      if (res.destroyed || res.writableEnded) { cleanup(); return; }
+      try { res.write(': ping\n\n'); } catch (_) { cleanup(); }
+    }, 25000);
+    if (keepalive.unref) keepalive.unref();
+    const cleanup = () => {
+      clearInterval(keepalive);
+      audienceClients.delete(res);
+    };
+    req.on('close', cleanup);
+    req.on('aborted', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
     return;
   }
   sendJson(res, 404, { ok: false, error: 'Unbekannte Audience-Route' });
@@ -155,7 +180,15 @@ const remotePhoneClients = new Set();
 function broadcastRemoteClients(clients, eventName, data) {
   const frame = 'event: ' + eventName + '\ndata: ' + JSON.stringify(data) + '\n\n';
   for (const client of clients) {
-    try { client.write(frame); } catch (_) { clients.delete(client); }
+    try {
+      if (client.destroyed || client.writableEnded) {
+        clients.delete(client);
+        continue;
+      }
+      client.write(frame);
+    } catch (_) {
+      clients.delete(client);
+    }
   }
 }
 
@@ -270,12 +303,25 @@ function handleRemoteRoute(req, res, u, p) {
         res.write('event: phones\ndata: ' + JSON.stringify({ count: remotePhoneClients.size }) + '\n\n');
       } catch (_) {}
     }
-    req.on('close', () => {
+    let cleaned = false;
+    const keepalive = setInterval(() => {
+      if (res.destroyed || res.writableEnded) { cleanup(); return; }
+      try { res.write(': ping\n\n'); } catch (_) { cleanup(); }
+    }, 25000);
+    if (keepalive.unref) keepalive.unref();
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearInterval(keepalive);
       set.delete(res);
       if (role === 'phone') {
         broadcastRemoteClients(remoteDeckClients, 'phones', { count: remotePhoneClients.size });
       }
-    });
+    };
+    req.on('close', cleanup);
+    req.on('aborted', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
     return;
   }
 
@@ -512,10 +558,24 @@ function serveStatic(req, res, urlPath) {
  */
 function handleSave(req, res, urlObj) {
   let body = '';
+  let bytes = 0;
   let tooBig = false;
+  req.on('error', () => {
+    if (!res.headersSent) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'Request-Fehler' }));
+    }
+  });
   req.on('data', (c) => {
+    if (tooBig) return;
+    bytes += Buffer.byteLength(c);
+    if (bytes > 4 * 1024 * 1024) {
+      tooBig = true;
+      res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Connection': 'close' });
+      res.end(JSON.stringify({ ok: false, error: 'Payload zu gross (max 4 MB)' }), () => req.destroy());
+      return;
+    }
     body += c;
-    if (body.length > 4 * 1024 * 1024) { tooBig = true; req.destroy(); }
   });
   req.on('end', () => {
     if (tooBig) return;
@@ -543,29 +603,34 @@ function handleSave(req, res, urlObj) {
       let committed = false;
       let commitHash = '';
       let gitState = null;
+      let gitError = null;
       const wantAutoCommit = urlObj && urlObj.searchParams.get('autoCommit') === '1';
       if (wantAutoCommit) {
         const ctx = resolveGitContext();
         if (ctx.isRepo && ctx.isOwnRepo && ctx.specExists && ctx.specRelPath) {
           try {
             ensureGitIdentity(ctx.gitRoot);
-            runGit(ctx.gitRoot, ['add', '--', ctx.specRelPath]);
-            const assetsRel = path.join(path.dirname(ctx.specRelPath), 'assets').split(path.sep).join('/');
+            const pathspecs = [ctx.specRelPath];
+            const assetsRelRaw = path.join(path.dirname(ctx.specRelPath), 'assets').split(path.sep).join('/');
+            const assetsRel = assetsRelRaw === './assets' ? 'assets' : assetsRelRaw;
             if (fs.existsSync(path.join(deckDir, 'assets'))) {
-              try { runGit(ctx.gitRoot, ['add', '--', assetsRel === '.' ? 'assets' : assetsRel]); } catch (_) {}
+              pathspecs.push(assetsRel);
             }
-            const st = runGit(ctx.gitRoot, ['status', '--porcelain', '--', ctx.specRelPath]).trim();
+            runGit(ctx.gitRoot, ['add', '--', ...pathspecs]);
+            const st = runGit(ctx.gitRoot, ['status', '--porcelain', '--', ...pathspecs]).trim();
             if (st) {
               const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
               const reason = urlObj.searchParams.get('reason') === 'manual' ? 'Speichern' : 'Auto-Save';
-              runGit(ctx.gitRoot, ['commit', '-m', 'Auto-Snapshot (' + reason + ' ' + nowStr + ')', '--', ctx.specRelPath]);
+              runGit(ctx.gitRoot, ['commit', '-m', 'Auto-Snapshot (' + reason + ' ' + nowStr + ')', '--', ...pathspecs]);
               committed = true;
               try {
                 commitHash = runGit(ctx.gitRoot, ['rev-parse', '--short', 'HEAD']).trim();
               } catch (_) {}
             }
             gitState = getGitStatusAndLog(ctx);
-          } catch (_) {}
+          } catch (err) {
+            gitError = err && err.message ? err.message : String(err);
+          }
         }
       }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -573,6 +638,7 @@ function handleSave(req, res, urlObj) {
         ok: true,
         bytes: Buffer.byteLength(serialized),
         committed,
+        ...(gitError ? { gitError } : {}),
         commitHash,
         git: gitState
       }));
@@ -1348,8 +1414,14 @@ async function handleGit(req, res) {
     }
 
     try {
-      runGit(ctx.gitRoot, ['add', '--', ctx.specRelPath]);
-      const statusOut = runGit(ctx.gitRoot, ['status', '--porcelain', '--', ctx.specRelPath]).trim();
+      const pathspecs = [ctx.specRelPath];
+      const assetsRelRaw = path.join(path.dirname(ctx.specRelPath), 'assets').split(path.sep).join('/');
+      const assetsRel = assetsRelRaw === './assets' ? 'assets' : assetsRelRaw;
+      if (fs.existsSync(path.join(deckDir, 'assets'))) {
+        pathspecs.push(assetsRel);
+      }
+      runGit(ctx.gitRoot, ['add', '--', ...pathspecs]);
+      const statusOut = runGit(ctx.gitRoot, ['status', '--porcelain', '--', ...pathspecs]).trim();
       if (!statusOut) {
         sendJson(res, 200, {
           ok: true,
@@ -1522,16 +1594,18 @@ async function handleGit(req, res) {
     }
 
     try {
+      runGit(ctx.gitRoot, ['show-ref', '--verify', '--quiet', 'refs/heads/' + name]);
+    } catch (_) {
+      sendJson(res, 404, { ok: false, error: 'Branch existiert nicht: ' + name });
+      return;
+    }
+
+    try {
       try {
         runGit(ctx.gitRoot, ['checkout', name]);
-      } catch (_) {
-        // Falls deck-spec.json lokale Auto-Save-Änderungen hat, beim Branch-Wechsel sauber auf Zielbranch wechseln
-        if (ctx.specRelPath) {
-          try {
-            runGit(ctx.gitRoot, ['checkout', '--', ctx.specRelPath]);
-          } catch (_2) {}
-        }
-        runGit(ctx.gitRoot, ['checkout', name]);
+      } catch (err) {
+        sendJson(res, 409, { ok: false, error: 'Branch-Wechsel fehlgeschlagen (lokale Aenderungen?): ' + (err && err.message ? err.message : String(err)) });
+        return;
       }
 
       let spec = null;
@@ -1708,7 +1782,9 @@ function inspectDeckDir(dirPath, isExample = false) {
   try { realActive = fs.realpathSync(deckDir); } catch (_) {}
 
   let relPath = path.basename(dirPath);
-  if (isInsideDir(dirPath, DECKS_DIR)) {
+  if (isExternalDeckDir(dirPath)) {
+    relPath = normPath(realDir);
+  } else if (isInsideDir(dirPath, DECKS_DIR)) {
     relPath = 'decks/' + path.relative(DECKS_DIR, dirPath).split(path.sep).join('/');
   } else {
     const r = path.relative(ROOT, dirPath).split(path.sep).join('/');
@@ -1936,9 +2012,11 @@ async function handleDecks(req, res, pathname, urlObj) {
         initDeckGitRepo(targetDir, 'Initiale Präsentation erstellt (' + tplName + ')');
       }
       setActiveDeck(targetDir);
+      const deckMeta = buildActiveDeckMeta();
       sendJson(res, 200, {
         ok: true,
-        deck: buildActiveDeckMeta(),
+        deck: deckMeta,
+        activeDeck: deckMeta,
         spec,
         git: getGitStatusAndLog(resolveGitContext())
       });
@@ -1962,9 +2040,11 @@ async function handleDecks(req, res, pathname, urlObj) {
     try {
       const spec = JSON.parse(fs.readFileSync(targetSpec, 'utf8'));
       setActiveDeck(targetDir);
+      const deckMeta = buildActiveDeckMeta();
       sendJson(res, 200, {
         ok: true,
-        deck: buildActiveDeckMeta(),
+        deck: deckMeta,
+        activeDeck: deckMeta,
         spec,
         git: getGitStatusAndLog(resolveGitContext())
       });
@@ -1985,7 +2065,7 @@ async function handleDecks(req, res, pathname, urlObj) {
     try {
       fs.cpSync(srcDir, targetDir, {
         recursive: true,
-        filter: (src) => path.basename(src) !== '.git' && path.basename(src) !== 'node_modules'
+        filter: (src) => path.basename(src) !== '.git' && path.basename(src) !== 'node_modules' && path.basename(src) !== '.DS_Store'
       });
       const targetSpecPath = path.join(targetDir, 'deck-spec.json');
       const spec = JSON.parse(fs.readFileSync(targetSpecPath, 'utf8'));
@@ -2000,9 +2080,11 @@ async function handleDecks(req, res, pathname, urlObj) {
         initDeckGitRepo(targetDir, 'Kopie erstellt von ' + path.basename(srcDir));
       }
       setActiveDeck(targetDir);
+      const deckMeta = buildActiveDeckMeta();
       sendJson(res, 200, {
         ok: true,
-        deck: buildActiveDeckMeta(),
+        deck: deckMeta,
+        activeDeck: deckMeta,
         spec,
         git: getGitStatusAndLog(resolveGitContext())
       });
@@ -2113,7 +2195,8 @@ async function handleDecks(req, res, pathname, urlObj) {
 /** @type {Set<import('node:http').ServerResponse>} */
 const sseClients = new Set();
 let debounceTimer = null;
-function notifyReload() {
+function notifyReload(_ev, filename) {
+  if (filename && /(^|[\\/])(\.git|node_modules|dist)([\\/]|$)/.test(String(filename))) return;
   if (debounceTimer) return;
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
@@ -2138,9 +2221,32 @@ function startWatch() {
 
 /* --------------------------------------------------------------- Server */
 
+function isProtectedStudioRoute(u, p) {
+  if (p === '/__save' || p === '/__git' || p === '/__export' || p === '/__assets/delete' || p === '/__assets/promote') return true;
+  if (p.startsWith('/__decks') || p.startsWith('/__favorites') || p.startsWith('/__assets/upload') || p.startsWith('/__import') || p.startsWith('/__sdk/')) return true;
+  if (p === '/' || p === '/index.html') {
+    if (u.searchParams.has('edit') || u.searchParams.has('home')) return true;
+    const isPresent = ['present', 's', 'presenter', 'fs', 'fullscreen'].some((k) => u.searchParams.has(k));
+    if (defaultHomeMode && !isPresent) return true;
+  }
+  return false;
+}
+
 const server = http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://127.0.0.1');
-  const p = decodeURIComponent(u.pathname);
+  let u;
+  let p;
+  try {
+    u = new URL(req.url, 'http://127.0.0.1');
+    p = decodeURIComponent(u.pathname);
+  } catch (_) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('400 Bad Request');
+    return;
+  }
+  if (remoteSession && !isLoopbackRequest(req) && isProtectedStudioRoute(u, p)) {
+    sendJson(res, 403, { ok: false, error: 'Studio/FS/Git/Export-Routen sind ueber --remote gesperrt (nur Loopback)' });
+    return;
+  }
 
   if (p === '/__save') {
     if (req.method !== 'PUT') {
@@ -2270,13 +2376,26 @@ const server = http.createServer((req, res) => {
     });
     res.write(': ok\n\n');
     sseClients.add(res);
-    req.on('close', () => sseClients.delete(res));
+    const keepalive = setInterval(() => {
+      if (res.destroyed || res.writableEnded) { cleanup(); return; }
+      try { res.write(': ping\n\n'); } catch (_) { cleanup(); }
+    }, 25000);
+    if (keepalive.unref) keepalive.unref();
+    const cleanup = () => {
+      clearInterval(keepalive);
+      sseClients.delete(res);
+    };
+    req.on('close', cleanup);
+    req.on('aborted', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
     return;
   }
 
   if (p === '/' || p === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    const wantHome = u.searchParams.has('home') || (defaultHomeMode && !u.searchParams.has('edit') && !u.searchParams.has('present') && !u.searchParams.has('s'));
+    const isPresent = ['present', 's', 'presenter', 'fs', 'fullscreen'].some((k) => u.searchParams.has(k));
+    const wantHome = u.searchParams.has('home') || (defaultHomeMode && !u.searchParams.has('edit') && !isPresent);
     const isEdit = u.searchParams.has('edit') || wantHome;
     res.end(indexHtml(isEdit, wantHome));
     return;
@@ -2292,7 +2411,7 @@ const server = http.createServer((req, res) => {
       sendJson(res, 405, { ok: false, error: '405 nur POST oder DELETE' });
       return;
     }
-    handleAssetDelete(req, res).catch((err) => {
+    handleAssetDelete(req, res, u).catch((err) => {
       if (!res.headersSent) sendJson(res, 500, { ok: false, error: err && err.message ? err.message : String(err) });
     });
     return;
@@ -2456,15 +2575,18 @@ function resolveManagedAssetPath(rawSrc) {
   return { scope, baseDir, rel, candidate };
 }
 
-async function handleAssetDelete(req, res) {
-  let body;
-  try {
-    body = await readJsonBody(req);
-  } catch (err) {
-    sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err.message });
-    return;
+async function handleAssetDelete(req, res, u) {
+  let body = {};
+  if (!(req.method === 'DELETE' && u && u.searchParams.has('src'))) {
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendJson(res, err && err.statusCode ? err.statusCode : 400, { ok: false, error: err.message });
+      return;
+    }
   }
-  const resolved = resolveManagedAssetPath(body && body.src);
+  const srcParam = (body && body.src) || (u && u.searchParams.get('src')) || '';
+  const resolved = resolveManagedAssetPath(srcParam);
   if (!resolved) {
     sendJson(res, 400, { ok: false, error: 'Ungueltiger Asset-Pfad (erlaubt: assets/... oder shared-assets/...)' });
     return;
@@ -2530,20 +2652,22 @@ function handleAssetUploadRaw(req, res, urlObj) {
   const chunks = [];
   let total = 0;
   let tooBig = false;
+  req.on('error', () => {
+    if (!res.headersSent) sendJson(res, 400, { ok: false, error: 'Request-Fehler' });
+  });
   req.on('data', (c) => {
-    total += c.length;
+    if (tooBig) return;
+    total += Buffer.byteLength(c);
     if (total > MAX_RAW_BYTES) {
       tooBig = true;
-      req.destroy();
+      res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Connection': 'close' });
+      res.end(JSON.stringify({ ok: false, error: 'Datei zu gross (max. 100 MB)' }), () => req.destroy());
       return;
     }
     chunks.push(c);
   });
   req.on('end', () => {
-    if (tooBig) {
-      sendJson(res, 413, { ok: false, error: 'Datei zu gross (max. 100 MB)' });
-      return;
-    }
+    if (tooBig) return;
     const buf = Buffer.concat(chunks);
     if (!buf.length) {
       sendJson(res, 400, { ok: false, error: 'Leere Datei' });
@@ -2569,19 +2693,24 @@ function handleAssetUploadRaw(req, res, urlObj) {
 
 function handleOoxmlImport(req, res) {
   let raw = '';
+  let bytes = 0;
   let tooBig = false;
-  req.on('data', (c) => {
-    raw += c;
-    if (raw.length > 22 * 1024 * 1024) {
-      tooBig = true;
-      req.destroy();
-    }
+  req.on('error', () => {
+    if (!res.headersSent) sendJson(res, 400, { ok: false, error: 'Request-Fehler' });
   });
-  req.on('end', () => {
-    if (tooBig) {
-      sendJson(res, 413, { ok: false, error: 'Datei zu gross (max. 15 MB)' });
+  req.on('data', (c) => {
+    if (tooBig) return;
+    bytes += Buffer.byteLength(c);
+    if (bytes > 22 * 1024 * 1024) {
+      tooBig = true;
+      res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Connection': 'close' });
+      res.end(JSON.stringify({ ok: false, error: 'Datei zu gross (max. 15 MB)' }), () => req.destroy());
       return;
     }
+    raw += c;
+  });
+  req.on('end', () => {
+    if (tooBig) return;
     let body;
     try {
       body = JSON.parse(raw || '{}');
@@ -2629,19 +2758,24 @@ function handleOoxmlImport(req, res) {
 
 function handleAssetUpload(req, res) {
   let raw = '';
+  let bytes = 0;
   let tooBig = false;
-  req.on('data', (c) => {
-    raw += c;
-    if (raw.length > 26 * 1024 * 1024) {
-      tooBig = true;
-      req.destroy();
-    }
+  req.on('error', () => {
+    if (!res.headersSent) sendJson(res, 400, { ok: false, error: 'Request-Fehler' });
   });
-  req.on('end', () => {
-    if (tooBig) {
-      sendJson(res, 413, { ok: false, error: 'Datei zu gross (fuer Videos > 18 MB bitte Binaer-Upload nutzen)' });
+  req.on('data', (c) => {
+    if (tooBig) return;
+    bytes += Buffer.byteLength(c);
+    if (bytes > 26 * 1024 * 1024) {
+      tooBig = true;
+      res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Connection': 'close' });
+      res.end(JSON.stringify({ ok: false, error: 'Datei zu gross (fuer Videos > 18 MB bitte Binaer-Upload nutzen)' }), () => req.destroy());
       return;
     }
+    raw += c;
+  });
+  req.on('end', () => {
+    if (tooBig) return;
     let body;
     try {
       body = JSON.parse(raw || '{}');
@@ -2783,6 +2917,19 @@ server.on('error', (err) => {
     listenAttempts += 1;
     console.log('showkit dev: Port ' + occupied + ' belegt, weiche aus auf Port ' + currentPort);
     server.listen(currentPort, listenHost);
+
+function gracefulShutdown() {
+  for (const set of [sseClients, audienceClients, remoteDeckClients, remotePhoneClients]) {
+    for (const c of set) {
+      try { c.end(); } catch (_) {}
+    }
+    set.clear();
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+}
+process.on('SIGINT', gracefulShutdown);
+process.on('SIGTERM', gracefulShutdown);
     return;
   }
   die('Serverfehler: ' + (err && err.message ? err.message : String(err)));
@@ -2826,3 +2973,16 @@ server.once('listening', () => {
 });
 
 server.listen(currentPort, listenHost);
+
+function gracefulShutdown() {
+  for (const set of [sseClients, audienceClients, remoteDeckClients, remotePhoneClients]) {
+    for (const c of set) {
+      try { c.end(); } catch (_) {}
+    }
+    set.clear();
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+}
+process.on('SIGINT', gracefulShutdown);
+process.on('SIGTERM', gracefulShutdown);

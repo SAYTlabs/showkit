@@ -132,11 +132,10 @@ function resolveSafeFile(filePart, baseDir, ctx) {
     throw new Error(`Import-Datei nicht gefunden: "${filePart}" (aufgeloest: ${candidate})`);
   }
 
-  if (ctx.allowRoots && ctx.allowRoots.length > 0) {
-    const allowed = ctx.allowRoots.some((root) => isInsideRoot(real, root));
-    if (!allowed) {
-      throw new Error(`Import-Pfad liegt ausserhalb des erlaubten Bereichs: "${filePart}"`);
-    }
+  const allowed = Array.isArray(ctx.allowRoots) && ctx.allowRoots.length > 0
+    && ctx.allowRoots.some((root) => isInsideRoot(real, root));
+  if (!allowed) {
+    throw new Error(`Import-Pfad liegt ausserhalb des erlaubten Bereichs: "${filePart}"`);
   }
   return real;
 }
@@ -193,9 +192,11 @@ function inlineExternalAssetsInSubtree(node, sourceDir, rootBaseDir) {
       return;
     }
     if (typeof item.src === 'string') item.src = convertSrc(item.src);
+    if (typeof item.poster === 'string') item.poster = convertSrc(item.poster);
     if (Array.isArray(item.slides)) walk(item.slides);
     if (Array.isArray(item.modules)) walk(item.modules);
     if (Array.isArray(item.columns)) item.columns.forEach((c) => walk(c && c.modules));
+    if (Array.isArray(item.tabs)) item.tabs.forEach((t) => walk(t && t.modules));
   };
 
   walk(node);
@@ -340,7 +341,7 @@ function selectModulesFromDoc(doc, fragment, ref) {
     }
   }
   if (doc && typeof doc === 'object') {
-    if (typeof doc.type === 'string' || typeof doc.$data === 'string' || typeof doc.$src === 'string') {
+    if (typeof doc.type === 'string' || typeof doc.$import === 'string' || typeof doc.$data === 'string' || typeof doc.$src === 'string') {
       return [deepClone(doc)];
     }
     if (Array.isArray(doc.modules)) {
@@ -394,7 +395,7 @@ function loadTabularFile(realPath, fragment, opts = {}) {
             });
           }
         });
-        const rows = data.map((row) => keys.map((k) => (row && row[k] != null ? String(row[k]) : '')));
+        const rows = data.map((row) => keys.map((k) => (row && Object.prototype.hasOwnProperty.call(row, k) && row[k] != null ? String(row[k]) : '')));
         return { headers: keys, rows };
       }
     }
@@ -554,6 +555,15 @@ function resolveModuleDirectives(rawMod, curDir, ctx) {
       return {
         ...col,
         modules: Array.isArray(col.modules) ? resolveModulesList(col.modules, curDir, ctx) : col.modules
+      };
+    });
+  }
+  if (Array.isArray(mod.tabs)) {
+    mod.tabs = mod.tabs.map((tab) => {
+      if (!tab || typeof tab !== 'object') return tab;
+      return {
+        ...tab,
+        modules: Array.isArray(tab.modules) ? resolveModulesList(tab.modules, curDir, ctx) : tab.modules
       };
     });
   }
@@ -752,6 +762,7 @@ export function resolveSpecImports(rawSpec, opts = {}) {
   const rawRoots = [];
   if (typeof opts.allowRoot === 'string' && opts.allowRoot) rawRoots.push(opts.allowRoot);
   if (Array.isArray(opts.allowRoots)) rawRoots.push(...opts.allowRoots.filter(Boolean));
+  if (rawRoots.length === 0) rawRoots.push(baseDir);
   const allowRoots = rawRoots
     .map((r) => {
       try { return fs.realpathSync(path.resolve(r)); } catch (_) { return path.resolve(r); }

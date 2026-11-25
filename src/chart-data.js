@@ -23,9 +23,9 @@ export function parseChartNumber(raw) {
   s = s.replace(/\s*(?:EUR|€|%)\s*$/i, '').replace(/\s+/g, '');
   if (!s) return NaN;
 
-  if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(s)) {
+  if (/^-?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(s)) {
     s = s.replace(/\./g, '').replace(',', '.');
-  } else if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s)) {
+  } else if (/^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(s)) {
     s = s.replace(/,/g, '');
   } else if (/^-?\d+,\d+$/.test(s)) {
     s = s.replace(',', '.');
@@ -519,8 +519,20 @@ function applyParamScalingToChartCfg(kind, cfg, params) {
   };
 
   if (Array.isArray(cfg.data)) {
-    cfg.data = cfg.data.map((d, i) => (d && typeof d === 'object'
-      ? Object.assign({}, d, { value: tx(d.value, i) })
+    cfg.data = cfg.data.map((d, i) => {
+      if (d && typeof d === 'object') {
+        const patch = {};
+        if (d.value != null) patch.value = tx(d.value, i);
+        if (d.v != null) patch.v = tx(d.v, i);
+        if (d.value == null && d.v == null) patch.value = tx(d.value, i);
+        return Object.assign({}, d, patch);
+      }
+      return tx(d, i);
+    });
+  }
+  if (Array.isArray(cfg.segments)) {
+    cfg.segments = cfg.segments.map((d, i) => (d && typeof d === 'object'
+      ? Object.assign({}, d, { value: tx(d.value != null ? d.value : d.v, i) })
       : tx(d, i)));
   }
   if (Array.isArray(cfg.values)) {
@@ -535,8 +547,20 @@ function applyParamScalingToChartCfg(kind, cfg, params) {
       return copy;
     });
   }
-  if (cfg.bars && Array.isArray(cfg.bars.values)) {
+  if (Array.isArray(cfg.bars)) {
+    cfg.bars = cfg.bars.map((b, i) => (b && typeof b === 'object'
+      ? Object.assign({}, b, { v: tx(b.v != null ? b.v : b.value, i) })
+      : tx(b, i)));
+  } else if (cfg.bars && Array.isArray(cfg.bars.values)) {
     cfg.bars = Object.assign({}, cfg.bars, { values: cfg.bars.values.map((v, i) => tx(v, i)) });
+  }
+  if (Array.isArray(cfg.lines)) {
+    cfg.lines = cfg.lines.map((l) => {
+      if (!l || typeof l !== 'object') return l;
+      const copy = Object.assign({}, l);
+      if (Array.isArray(copy.values)) copy.values = copy.values.map((v, i) => tx(v, i));
+      return copy;
+    });
   }
   if (cfg.line && Array.isArray(cfg.line.values)) {
     cfg.line = Object.assign({}, cfg.line, { values: cfg.line.values.map((v, i) => tx(v, i)) });
@@ -551,10 +575,28 @@ function applyParamScalingToChartCfg(kind, cfg, params) {
     });
   }
   if (Array.isArray(cfg.steps)) {
-    cfg.steps = cfg.steps.map((st, i) => (st && typeof st === 'object' ? Object.assign({}, st, { v: tx(st.v, i) }) : st));
+    cfg.steps = cfg.steps.map((st, i) => {
+      if (!st || typeof st !== 'object') return st;
+      const patch = {};
+      if (st.v != null) patch.v = tx(st.v, i);
+      if (st.value != null) patch.value = tx(st.value, i);
+      return Object.assign({}, st, patch);
+    });
   }
-  if (kind === 'gauge' && typeof cfg.value === 'number') {
+  if (Array.isArray(cfg.points)) {
+    cfg.points = cfg.points.map((pt, i) => {
+      if (!pt || typeof pt !== 'object') return pt;
+      const patch = {};
+      if (pt.v != null) patch.v = tx(pt.v, i);
+      if (pt.value != null) patch.value = tx(pt.value, i);
+      return Object.assign({}, pt, patch);
+    });
+  }
+  if ((kind === 'gauge' || kind === 'bullet') && typeof cfg.value === 'number') {
     cfg.value = tx(cfg.value, 0);
+  }
+  if (kind === 'bullet' && typeof cfg.target === 'number') {
+    cfg.target = tx(cfg.target, 0);
   }
   if (typeof cfg.max === 'number' && maxVal > cfg.max && typeof cfg.fixedMax !== 'number') {
     cfg.max = Math.ceil(maxVal * 1.1);

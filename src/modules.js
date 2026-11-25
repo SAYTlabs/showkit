@@ -498,11 +498,11 @@ function buildParamSlidersBox({ title, defs, valuesMap, className, onChange, onR
   (defs || []).forEach((raw) => {
     if (!raw || typeof raw.name !== 'string' || !raw.name) return;
     const name = raw.name;
-    const min = isFinite(Number(raw.min)) ? Number(raw.min) : 0;
-    const max = isFinite(Number(raw.max)) ? Number(raw.max) : 10;
-    const step = isFinite(Number(raw.step)) && Number(raw.step) > 0 ? Number(raw.step) : 0.1;
-    const defVal = isFinite(Number(raw.value)) ? Number(raw.value) : (min + max) / 2;
-    const curVal = isFinite(Number(valuesMap[name])) ? Number(valuesMap[name]) : defVal;
+    const min = raw.min !== null && raw.min !== '' && isFinite(Number(raw.min)) ? Number(raw.min) : 0;
+    const max = raw.max !== null && raw.max !== '' && isFinite(Number(raw.max)) ? Number(raw.max) : 10;
+    const step = raw.step !== null && raw.step !== '' && isFinite(Number(raw.step)) && Number(raw.step) > 0 ? Number(raw.step) : 0.1;
+    const defVal = raw.value !== null && raw.value !== '' && isFinite(Number(raw.value)) ? Number(raw.value) : (min + max) / 2;
+    const curVal = valuesMap[name] !== null && valuesMap[name] !== '' && isFinite(Number(valuesMap[name])) ? Number(valuesMap[name]) : defVal;
     defaults[name] = defVal;
     valuesMap[name] = curVal;
 
@@ -790,10 +790,10 @@ registerModule('chart', {
       wrap.appendChild(legEl);
       syncLegendAttrs();
     } else if (!ctx?.staticOnly && (spec.kind === 'lineMulti' || spec.kind === 'groupedBars' || spec.kind === 'stackedBar' || spec.kind === 'combo' || spec.kind === 'area') && Array.isArray(curEffCfg.series) && curEffCfg.series.length > 1) {
-      const autoLeg = curEffCfg.series.map((s, idx) => ({
-        c: (s && s.color) || '#38bdf8',
-        label: (s && s.name) || `Serie ${idx + 1}`
-      }));
+      const autoLeg = curEffCfg.series.map((s, idx) => [
+        (s && s.name) || `Serie ${idx + 1}`,
+        (s && s.color) || '#38bdf8'
+      ]);
       legEl = cmpLegend(autoLeg);
       if (legEl.classList) legEl.classList.add('chart-auto-legend');
       else legEl.className += ' chart-auto-legend';
@@ -1298,7 +1298,7 @@ registerModule('image', {
 
     if (spec.caption && String(spec.caption).trim()) {
       const cap = el('figcaption', 'mod-image-caption', String(spec.caption).trim());
-      cap.style.cssText = 'padding:6px 10px;font-size:12px;color:var(--mut, #93a4bf);background:rgba(7,13,26,0.72);border-top:1px solid var(--line, #22304d);text-align:center;';
+      cap.style.cssText = 'padding:6px 10px;font-size:12px;color:var(--mut, #93a4bf);background:var(--panel2, rgba(7,13,26,0.72));border-top:1px solid var(--line, #22304d);text-align:center;';
       wrap.appendChild(cap);
     }
 
@@ -1510,7 +1510,7 @@ registerModule('video', {
 
     if (spec.caption && String(spec.caption).trim()) {
       const cap = el('figcaption', 'mod-video-caption', String(spec.caption).trim());
-      cap.style.cssText = 'padding:6px 10px;font-size:12px;color:var(--mut, #93a4bf);background:rgba(7,13,26,0.78);border-top:1px solid var(--line, #22304d);text-align:center;';
+      cap.style.cssText = 'padding:6px 10px;font-size:12px;color:var(--mut, #93a4bf);background:var(--panel2, rgba(7,13,26,0.78));border-top:1px solid var(--line, #22304d);text-align:center;';
       wrap.appendChild(cap);
     }
 
@@ -2832,8 +2832,8 @@ function formatFormulaExpr(raw) {
     .replace(/\\pi/g, '\u03c0')
     .replace(/\\times/g, '\u00d7')
     .replace(/\\cdot/g, '\u00b7')
-    .replace(/<=/g, '\u2264')
-    .replace(/>=/g, '\u2265')
+    .replace(/&lt;=/g, '\u2264')
+    .replace(/&gt;=/g, '\u2265')
     .replace(/!=/g, '\u2260')
     .replace(/->/g, '\u2192')
     .replace(/\^\{([^}]+)\}/g, '<sup>$1</sup>')
@@ -3276,12 +3276,19 @@ registerModule('poll', {
     }
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener('showkit:poll-update', (ev) => {
+      const onPollUpdate = (ev) => {
+        if (typeof wrap.isConnected === 'boolean' && !wrap.isConnected) {
+          if (typeof window.removeEventListener === 'function') {
+            window.removeEventListener('showkit:poll-update', onPollUpdate);
+          }
+          return;
+        }
         const d = ev && ev.detail;
         if (d && String(d.pollId) === pollId && Array.isArray(d.counts)) {
           applyCounts(d.counts);
         }
-      });
+      };
+      window.addEventListener('showkit:poll-update', onPollUpdate);
     }
 
     return applyTextStyle(wrap, spec);

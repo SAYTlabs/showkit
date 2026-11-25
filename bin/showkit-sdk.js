@@ -26,7 +26,7 @@ import {
   renderSlidePreviews,
   loadSpecFromFile
 } from '../src/sdk/index.js';
-import { exportSpecHtml, exportSpecPdf } from '../src/export.js';
+import { exportSpecHtml, exportSpecPdf, exportSpecPptx, inlineSpecAssets } from '../src/export.js';
 
 function printHelp() {
   console.log('ShowKit LLM-SDK CLI (showkit-sdk)');
@@ -70,7 +70,7 @@ function parseFlags(argv) {
     const key = (eq !== -1 ? a.slice(0, eq) : a).replace(/^--+/, '');
     if (eq !== -1) {
       flags[key] = a.slice(eq + 1);
-    } else if (['strict', 'write', 'fix', 'compact', 'base64', 'help', 'h'].includes(key)) {
+    } else if (['strict', 'write', 'fix', 'compact', 'base64', 'include-hidden', 'editable', 'spec', 'step-slides', 'help', 'h'].includes(key)) {
       flags[key] = true;
     } else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
       flags[key] = argv[i + 1];
@@ -200,16 +200,19 @@ export async function runSdkCli(argv) {
       writeJson({ ok: false, error: 'Option --out <datei.html|datei.pdf> erforderlich' });
       return 1;
     }
-    const { data } = await readJsonSource(positional[0] || '-');
+    const { data, filePath } = await readJsonSource(positional[0] || '-');
     const norm = normalizeSpec(data, { mode: 'repair', applyAutoFixes: true });
     if (!norm.ok) {
       writeJson({ ok: false, errors: norm.errors, repairs: norm.repairs });
       return 1;
     }
+    fs.mkdirSync(path.dirname(path.resolve(outTarget)), { recursive: true });
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showkit-sdk-cli-exp-'));
     try {
       const tmpSpec = path.join(tmpDir, 'deck-spec.json');
-      fs.writeFileSync(tmpSpec, JSON.stringify(norm.spec, null, 2), 'utf8');
+      const baseDir = filePath ? path.dirname(path.resolve(filePath)) : process.cwd();
+      const specToExport = inlineSpecAssets(norm.spec, baseDir);
+      fs.writeFileSync(tmpSpec, JSON.stringify(specToExport, null, 2), 'utf8');
       const ext = path.extname(outTarget).toLowerCase();
       if (ext === '.pdf') {
         const pdfRes = await exportSpecPdf(tmpSpec, {
@@ -224,6 +227,20 @@ export async function runSdkCli(argv) {
           pages: pdfRes.pages,
           bytes: pdfRes.bytes,
           outFile: pdfRes.outFile,
+          score: norm.score,
+          repairs: norm.repairs
+        }, Boolean(flags.compact));
+      } else if (ext === '.pptx') {
+        const pptxRes = await exportSpecPptx(tmpSpec, {
+          outFile: outTarget,
+          title: flags.title
+        });
+        writeJson({
+          ok: true,
+          format: 'pptx',
+          slides: pptxRes.slides,
+          bytes: pptxRes.bytes,
+          outFile: pptxRes.outFile,
           score: norm.score,
           repairs: norm.repairs
         }, Boolean(flags.compact));

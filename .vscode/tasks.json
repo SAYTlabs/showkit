@@ -5,7 +5,7 @@
       "label": "showkit: Dev-Server (Hintergrund)",
       "type": "shell",
       "command": "node",
-      "args": ["bin/showkit-dev.js", "examples/demo"],
+      "args": ["bin/showkit-dev.js", "--home", "--port", "4174"],
       "isBackground": true,
       "problemMatcher": {
         "owner": "showkit",
@@ -13,7 +13,7 @@
         "background": {
           "activeOnStart": true,
           "beginsPattern": "^.",
-          "endsPattern": "showkit dev:"
+          "endsPattern": "showkit dev: http://"
         }
       },
       "runOptions": { "runOn": "folderOpen" },
@@ -31,7 +31,7 @@
         "background": {
           "activeOnStart": true,
           "beginsPattern": "^.",
-          "endsPattern": "showkit dev:"
+          "endsPattern": "showkit dev: http://"
         }
       },
       "presentation": { "reveal": "silent", "panel": "dedicated" }

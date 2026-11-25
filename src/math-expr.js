@@ -70,7 +70,7 @@ function tokenizeMathRaw(input) {
           seenDot = true;
           numStr += c;
           i++;
-        } else if ((c === 'e' || c === 'E') && !/[a-zA-Z_]/.test(src[i + 1] || '')) {
+        } else if ((c === 'e' || c === 'E') && (/[0-9]/.test(src[i + 1] || '') || ((src[i + 1] === '+' || src[i + 1] === '-') && /[0-9]/.test(src[i + 2] || '')))) {
           numStr += c;
           i++;
           if (src[i] === '+' || src[i] === '-') {
@@ -231,7 +231,7 @@ function parseMathTokens(tokens) {
     if (t.type === 'ident') {
       consume();
       if (peek() && peek().type === '(') {
-        const fn = MATH_FUNCS[t.val];
+        const fn = Object.prototype.hasOwnProperty.call(MATH_FUNCS, t.val) ? MATH_FUNCS[t.val] : null;
         if (!fn) {
           throw new Error('Unbekannte Funktion "' + t.val + '()"');
         }
@@ -318,7 +318,7 @@ function evalMathAstNode(node, scope) {
 export function compileMathExpr(exprStr) {
   let clean = String(exprStr || '').trim();
   // Akzeptiere optionales "f(x) = ..." oder "y = ..."
-  const lhsMatch = clean.match(/^[A-Za-z_][A-Za-z0-9_]*\s*(?:\([^)]*\))?\s*=\s*(.+)$/);
+  const lhsMatch = clean.match(/^[A-Za-z_][A-Za-z0-9_]*\s*(?:\([^)]*\))?\s*=(?!=)\s*(.+)$/);
   if (lhsMatch) clean = lhsMatch[1].trim();
   if (!clean) throw new Error('Leere Formel');
 
@@ -539,12 +539,15 @@ export function computeNiceTicks(minVal, maxVal, targetCount = 5, opts = {}) {
 
   if (log) {
     lo = Math.max(lo, 1e-4);
-    hi = Math.max(hi, lo * 10);
+    hi = Math.min(Number.MAX_VALUE, Math.max(hi, lo * 10));
     const minExp = Math.floor(Math.log10(lo));
     const maxExp = Math.ceil(Math.log10(hi));
     const ticks = [];
     const stepExp = Math.max(1, Math.ceil((maxExp - minExp) / 6));
-    for (let e = minExp; e <= maxExp; e += stepExp) {
+    if (!Number.isFinite(stepExp)) {
+      return { min: lo, max: hi, step: 10, ticks: [lo, hi], decimals: 0 };
+    }
+    for (let e = minExp; e <= maxExp && ticks.length < 64; e += stepExp) {
       ticks.push(Math.pow(10, e));
     }
     return {
@@ -570,9 +573,11 @@ export function computeNiceTicks(minVal, maxVal, targetCount = 5, opts = {}) {
 
   const firstTick = Math.ceil(niceMin / step - 1e-9) * step;
   const ticks = [];
-  for (let v = firstTick; v <= niceMax + step * 1e-6; v += step) {
+  const maxTicks = 64;
+  for (let v = firstTick; v <= niceMax + step * 1e-6 && ticks.length < maxTicks; v += step) {
     const clean = Math.abs(v) < step * 1e-6 ? 0 : Number(v.toPrecision(10));
     ticks.push(clean);
+    if (v + step === v) break;
   }
   const decimals = step < 1 ? Math.min(4, Math.max(1, -Math.floor(Math.log10(step)) + (String(step).includes('5') && step < 0.5 ? 0 : 0))) : 0;
   return {

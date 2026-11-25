@@ -130,6 +130,7 @@ export function createShow(o = {}) {
   let fsRequestInFlight = false;
   let fsCancelledWhilePending = false;
   let presModeOpen = false;
+  let audEs = null;
   let rehearseActive = false;
   let rehearseSlideStartMs = 0;
   const rehearseTimings = new Map();
@@ -167,7 +168,7 @@ export function createShow(o = {}) {
       list.className = 'pm-reh-list';
       top3.forEach((item) => {
         const li = document.createElement('li');
-        li.textContent = '#' + item.gi + ' ' + item.title + ' (' + formatPresTimer(item.sec) + ')';
+        li.textContent = '#' + (item.gi + 1) + ' ' + item.title + ' (' + formatPresTimer(item.sec) + ')';
         list.appendChild(li);
       });
       sumEl.appendChild(list);
@@ -397,7 +398,9 @@ export function createShow(o = {}) {
 
   /** Baut eine Folie synchron (falls noetig) und passt sie einmal ein. */
   function applySlideBackground(sec, bg) {
-    if (!sec || !bg || typeof bg !== 'object') return;
+    if (!sec || !bg) return;
+    if (typeof bg === 'string') { if (sec.style) sec.style.background = bg; return; }
+    if (typeof bg !== 'object') return;
     if ((bg.themeMode === 'dark' || bg.themeMode === 'light') && sec.dataset) {
       sec.dataset.slideTheme = bg.themeMode;
     }
@@ -415,11 +418,11 @@ export function createShow(o = {}) {
         }
         layer.appendChild(img);
       }
-      if (bg.overlayColor || bg.overlayOpacity != null) {
+      if (bg.overlayColor || bg.overlay || bg.overlayOpacity != null) {
         const overlay = document.createElement('div');
         overlay.classList.add('slide-bg-overlay');
         if (overlay.style) {
-          overlay.style.background = bg.overlayColor || '#000000';
+          overlay.style.background = bg.overlayColor || bg.overlay || '#000000';
           overlay.style.opacity = String(bg.overlayOpacity ?? 0.45);
         }
         layer.appendChild(overlay);
@@ -517,7 +520,7 @@ export function createShow(o = {}) {
     presNotesHead.classList.add('pres-notes-head');
     const presNotesTitle = document.createElement('span');
     presNotesTitle.id = 'presNotesTitle';
-    presNotesTitle.innerHTML = '<b>\uD83D\uDCDD Sprechernotizen</b>';
+    presNotesTitle.textContent = '\uD83D\uDCDD Sprechernotizen';
     const presNotesCtrls = document.createElement('div');
     presNotesCtrls.classList.add('pres-notes-ctrls');
     const presNotesFontDown = document.createElement('button');
@@ -636,7 +639,9 @@ export function createShow(o = {}) {
       const li = document.createElement('li');
       li.classList.add('topic');
       li.dataset.t = ti;
-      li.innerHTML = '<b>' + (ti + 1) + '</b>' + t.name;
+      const b = document.createElement('b');
+      b.textContent = String(ti + 1);
+      const tn = document.createElement('span'); tn.textContent = t.name || ''; li.append(b, tn);
       menuList.appendChild(li);
       menuItems.push({ el: li, t: ti, r: undefined });
       t.slides.forEach((sl, ri) => {
@@ -753,9 +758,7 @@ export function createShow(o = {}) {
     presPacing.classList.add('pm-pacing');
     const pmRehearseBtn = mkNavBtn('pmRehearseBtn', '\u23F1 Proben', 'Proben-Modus starten/stoppen');
     pmRehearseBtn.classList.add('pm-btn');
-    if (typeof pmRehearseBtn.addEventListener === 'function') {
-      pmRehearseBtn.addEventListener('click', toggleRehearsal);
-    }
+    on(pmRehearseBtn, 'click', toggleRehearsal);
     const pmRehearseSummary = document.createElement('div');
     pmRehearseSummary.id = 'pmRehearseSummary';
     chrome.pmRehearseBtn = pmRehearseBtn;
@@ -879,7 +882,7 @@ export function createShow(o = {}) {
       };
 
       try {
-        const audEs = new EventSource('/__audience-stream');
+        audEs = new EventSource('/__audience-stream');
         audEs.onmessage = (ev) => {
           try {
             const msg = JSON.parse(ev.data);
@@ -1148,7 +1151,7 @@ export function createShow(o = {}) {
       chrome.notesBtn.classList.toggle('has-notes', Boolean(rawNotes));
     }
     if (chrome.presNotesTitle && curSlide) {
-      chrome.presNotesTitle.innerHTML = '<b>\uD83D\uDCDD Sprechernotizen</b> \u00B7 ' + (curSlide.title || 'Folie');
+      chrome.presNotesTitle.textContent = '\uD83D\uDCDD Sprechernotizen \u00B7 ' + (curSlide.title || 'Folie');
     }
     if (chrome.presNotesBody) {
       if (rawNotes) {
@@ -1243,6 +1246,7 @@ export function createShow(o = {}) {
   }
 
   function go(t, r, dir, skipBroadcast = false, initialStep = 0) {
+    if (!mounted) return;
     const ti = Math.max(0, Math.min(TOPICS.length - 1, t | 0));
     const tp = TOPICS[ti];
     if (!tp) return;
@@ -1256,7 +1260,8 @@ export function createShow(o = {}) {
       return;   // keine Doppel-Show
     }
 
-    const d = dir || derive(ti, ri);
+    activeFocusState = null;
+        const d = dir || derive(ti, ri);
 
     // Auto-Fit einmal VOR dem Setzen der Klassen: Elemente im Ruhezustand
     // sind der Finalzustand, Animationen laufen noch nicht.
@@ -1317,6 +1322,7 @@ export function createShow(o = {}) {
     if (doMorph && morphOldRects.size && sl.sec && typeof sl.sec.querySelectorAll === 'function') {
       const morphEls = [];
       sl.sec.querySelectorAll('[data-morph-id]').forEach((el) => {
+        if (el.dataset && el.dataset.step && el.classList && !el.classList.contains('step-visible')) return;
         const id = el.dataset ? el.dataset.morphId : (typeof el.getAttribute === 'function' ? el.getAttribute('data-morph-id') : '');
         const oldRect = id ? morphOldRects.get(id) : null;
         if (!oldRect || typeof el.getBoundingClientRect !== 'function' || !el.style) return;
@@ -1326,23 +1332,25 @@ export function createShow(o = {}) {
         const dy = oldRect.top - newRect.top;
         const sx = oldRect.width / newRect.width;
         const sy = oldRect.height / newRect.height;
+        const baseTransform = el.dataset && el.dataset.baseTransform !== undefined ? el.dataset.baseTransform : (el.style.transform || '');
+        if (el.dataset) el.dataset.baseTransform = baseTransform;
         el.style.transformOrigin = 'top left';
         el.style.transition = 'none';
-        el.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+        el.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})${baseTransform ? ' ' + baseTransform : ''}`;
         morphEls.push(el);
       });
       if (morphEls.length) {
         if (sl.sec) void sl.sec.offsetWidth;
         morphEls.forEach((el) => {
           el.style.transition = 'transform 550ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease';
-          el.style.transform = '';
+          el.style.transform = (el.dataset && el.dataset.baseTransform) ? el.dataset.baseTransform : '';
         });
         setManagedTimeout(() => {
           morphEls.forEach((el) => {
             if (!el || !el.style) return;
             el.style.transition = '';
             el.style.transformOrigin = '';
-            el.style.transform = '';
+            el.style.transform = (el.dataset && el.dataset.baseTransform) ? el.dataset.baseTransform : '';
           });
         }, 580);
       }
@@ -1814,8 +1822,8 @@ export function createShow(o = {}) {
   function setDrawColor(color) {
     if (!color) return;
     drawColor = String(color);
-    if (chrome.presAnnotBar && Array.isArray(chrome.presAnnotBar.children)) {
-      chrome.presAnnotBar.children.forEach((el) => {
+    if (chrome.presAnnotBar && chrome.presAnnotBar.children) {
+      Array.from(chrome.presAnnotBar.children).forEach((el) => {
         if (el.dataset && el.dataset.penColor && el.classList) {
           el.classList.toggle('on', el.dataset.penColor === drawColor);
         }
@@ -1848,9 +1856,9 @@ export function createShow(o = {}) {
 
     const chartMark = clickedEl.closest('[data-series-toggle], [data-series-idx], .donut-seg, .hrect, .bar, .cbar, .xy-pt');
     if (chartMark && slideRoot.contains(chartMark)) {
-      const chartBox = chartMark.closest('.mod-chart') || chartMark.closest('svg.chart');
+      const chartBox = chartMark.closest('.chart-wrap-interactive') || chartMark.closest('.mod-chart') || chartMark.closest('svg.chart');
       if (chartBox && slideRoot.contains(chartBox)) {
-        const allCharts = [...slideRoot.querySelectorAll('.mod-chart')];
+        const allCharts = [...slideRoot.querySelectorAll('.mod-chart, .chart-wrap-interactive')];
         const fallbackCharts = allCharts.length ? allCharts : [...slideRoot.querySelectorAll('svg.chart')];
         const groupIdx = Math.max(0, fallbackCharts.indexOf(chartBox));
         const seriesNodes = [...chartBox.querySelectorAll('[data-series-idx]')];
@@ -1933,7 +1941,7 @@ export function createShow(o = {}) {
     const keySet = new Set(state.keys.map(String));
 
     if (state.groupKind === 'chart-series' || state.groupKind === 'chart-pt') {
-      const allCharts = [...slideRoot.querySelectorAll('.mod-chart')];
+      const allCharts = [...slideRoot.querySelectorAll('.mod-chart, .chart-wrap-interactive')];
       const charts = allCharts.length ? allCharts : [...slideRoot.querySelectorAll('svg.chart')];
       const box = charts[state.groupIdx];
       if (!box) return;
@@ -2024,6 +2032,10 @@ export function createShow(o = {}) {
   }
 
   function clearFocus(skipBroadcast = false) {
+    if (audEs) { try { audEs.close(); } catch (_) {} audEs = null; }
+    rehearseActive = false;
+    rehearseSlideStartMs = 0;
+    rehearseTimings.clear();
     activeFocusState = null;
     applyActiveFocus(skipBroadcast);
   }
@@ -2072,7 +2084,7 @@ export function createShow(o = {}) {
       slideNumber: globalIdx() + 1,
       totalSlides: Math.max(1, flat.length),
       slideTitle: curSlide && curSlide.title ? curSlide.title : '',
-      topicTitle: curTopic && curTopic.title ? curTopic.title : '',
+      topicTitle: curTopic && (curTopic.name || curTopic.title) ? (curTopic.name || curTopic.title) : '',
       notes: rawNotes,
       blackout: blackoutMode,
       timerSeconds: presSeconds,
@@ -2384,6 +2396,13 @@ export function createShow(o = {}) {
     const committed = activeStroke;
     activeStroke = null;
     renderAnnotations();
+    if (audEs) {
+      try { audEs.close(); } catch (_) {}
+      audEs = null;
+    }
+    rehearseActive = false;
+    rehearseSlideStartMs = 0;
+    rehearseTimings.clear();
     if (bc) {
       try { bc.postMessage({ type: 'draw-add', key, stroke: committed, sender: syncId }); } catch (_) {}
     }

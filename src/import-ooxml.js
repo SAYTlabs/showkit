@@ -45,11 +45,15 @@ export function decodeXmlEntities(str) {
   return String(str)
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
       const cp = parseInt(hex, 16);
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10FFFF && (cp < 0xD800 || cp > 0xDFFF)
+        ? String.fromCodePoint(cp)
+        : '';
     })
     .replace(/&#(\d+);/g, (_, dec) => {
       const cp = parseInt(dec, 10);
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10FFFF && (cp < 0xD800 || cp > 0xDFFF)
+        ? String.fromCodePoint(cp)
+        : '';
     })
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
@@ -159,6 +163,7 @@ export function extractZipEntries(rawBuf, opts = {}) {
     if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== CD_SIG) {
       throw new Error('ZIP-Archiv beschaedigt (ungueltiger Central-Directory-Eintrag).');
     }
+    const flags = buf.readUInt16LE(pos + 8);
     const method = buf.readUInt16LE(pos + 10);
     const compSize = buf.readUInt32LE(pos + 20);
     const uncompSize = buf.readUInt32LE(pos + 24);
@@ -173,7 +178,10 @@ export function extractZipEntries(rawBuf, opts = {}) {
     const normPath = normalizeZipPath(rawName);
     if (!normPath) continue;
 
-    if (uncompSize > maxEntryBytes) {
+    if ((flags & 1) !== 0) {
+      throw new Error(`Verschluesselter ZIP-Eintrag "${normPath}" wird nicht unterstuetzt.`);
+    }
+    if (compSize > maxEntryBytes || uncompSize > maxEntryBytes) {
       throw new Error(`ZIP-Eintrag "${normPath}" ueberschreitet Groessenlimit.`);
     }
     if (localHeaderOffset + 30 > buf.length || buf.readUInt32LE(localHeaderOffset) !== LFH_SIG) {
@@ -190,6 +198,9 @@ export function extractZipEntries(rawBuf, opts = {}) {
     const compressed = buf.subarray(dataStart, dataEnd);
     let out;
     if (method === 0) {
+      if (compSize !== uncompSize) {
+        throw new Error(`ZIP-Eintrag "${normPath}" hat inkonsistente STORE-Groesse.`);
+      }
       out = Buffer.from(compressed);
     } else if (method === 8) {
       out = zlib.inflateRawSync(compressed, { maxOutputLength: maxEntryBytes });
@@ -209,7 +220,10 @@ export function extractZipEntries(rawBuf, opts = {}) {
 
 function getEntryText(entries, key) {
   const b = entries.get(key);
-  return b ? b.toString('utf8') : '';
+  if (!b) return '';
+  return b.toString('utf8')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, inner) => escHtml(inner));
 }
 
 /* ============================================================================
@@ -527,8 +541,8 @@ export function parseXlsxBuffer(buffer, opts = {}) {
     const tableMod = {
       type: 'table',
       refId,
-      headers: sh.headers.slice(0, 12),
-      rows: displayRows.map((r) => r.slice(0, 12)),
+      headers: sh.headers.slice(0, 12).map((h) => escHtml(h)),
+      rows: displayRows.map((r) => r.slice(0, 12).map((c) => escHtml(c))),
       _editor: canChart
         ? { x: 40, y: 84, w: 410, h: 370 }
         : { x: 40, y: 84, w: 880, h: 390 }
@@ -541,11 +555,11 @@ export function parseXlsxBuffer(buffer, opts = {}) {
       const cfg = applyTabularDataToChartCfg(chartKind, { title: sh.name }, chartHeaders, chartRows, {
         setAxisLabels: true
       });
+      cfg.source = { type: 'table', tableId: refId };
       modules.push({
         type: 'chart',
         kind: chartKind,
         cfg,
-        dataSource: { tableRefId: refId },
         _editor: { x: 470, y: 84, w: 450, h: 370 }
       });
     }
@@ -723,8 +737,8 @@ function extractPptxTable(tblXml, box) {
     while (copy.length < maxCols) copy.push('');
     return copy;
   });
-  const headers = norm[0].map((c, i) => c || `Spalte ${i + 1}`);
-  const rows = norm.length > 1 ? norm.slice(1) : [];
+  const headers = norm[0].map((c, i) => escHtml(c || `Spalte ${i + 1}`));
+  const rows = norm.length > 1 ? norm.slice(1).map((r) => r.map((c) => escHtml(c))) : [];
   return {
     type: 'table',
     headers,

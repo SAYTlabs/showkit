@@ -315,9 +315,16 @@ export function countUp(root) {
       const target = parseFloat(node.dataset && node.dataset.v) || 0;
       const dec = (node.dataset && parseInt(node.dataset.d, 10)) || 0;
       const t0 = now();
+      let frames = 0;
       const step = () => {
         if (rt._cuRun !== run) return;   // Folienwechsel: abbrechen
-        const t = Math.min((now() - t0) / 750, 1);
+        const elapsed = now() - t0;
+        if (typeof requestAnimationFrame !== 'function' || (frames > 0 && elapsed <= 0) || frames > 120) {
+          node.textContent = nf(target, dec);
+          return;
+        }
+        frames++;
+        const t = Math.min(elapsed / 750, 1);
         const e = 1 - Math.pow(1 - t, 3);
         node.textContent = nf(target * e, dec);
         if (t < 1) requestAnimationFrame(step);

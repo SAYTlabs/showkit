@@ -260,8 +260,10 @@ export function renderMasterLayer(master, opts = {}) {
   const m = (master && typeof master === 'object' && !Array.isArray(master)) ? master : {};
   const hideOnTitle = m.hideOnTitleSlides !== false && Boolean(opts.isTitleSlide);
 
-  const hasLogo = !hideOnTitle && typeof m.logoSrc === 'string' && m.logoSrc.trim().length > 0;
-  const hasFooter = !hideOnTitle && typeof m.footerText === 'string' && m.footerText.trim().length > 0;
+  const rawLogo = typeof m.logoSrc === 'string' && m.logoSrc.trim() ? m.logoSrc : (typeof m.logo === 'string' ? m.logo : '');
+  const rawFooter = typeof m.footerText === 'string' && m.footerText.trim() ? m.footerText : (typeof m.footer === 'string' ? m.footer : '');
+  const hasLogo = !hideOnTitle && rawLogo.trim().length > 0;
+  const hasFooter = !hideOnTitle && rawFooter.trim().length > 0;
   const showNum = !hideOnTitle && m.showSlideNumbers === true;
   const speakerName = typeof opts.speaker === 'string' ? opts.speaker.trim() : '';
   const showSpeaker = Boolean(speakerName) && m.showSpeakerBadge !== false && (!hideOnTitle || m.showSpeakerOnTitle === true);
@@ -273,7 +275,7 @@ export function renderMasterLayer(master, opts = {}) {
   if (hasLogo) {
     const imgWrap = el('div', 'show-master-logo master-pos-' + lPos);
     const img = el('img');
-    img.src = m.logoSrc.trim();
+    img.src = rawLogo.trim();
     img.alt = 'Logo';
     const lh = Number(m.logoHeight);
     if (Number.isFinite(lh) && lh >= 16 && lh <= 80) img.style.maxHeight = `${Math.round(lh)}px`;
@@ -285,15 +287,15 @@ export function renderMasterLayer(master, opts = {}) {
   if (showSpeaker) {
     const sPos = MASTER_CORNERS.has(m.speakerBadgePos) ? m.speakerBadgePos : 'top-right';
     const spEl = el('div', 'slide-speaker-badge master-pos-' + sPos + (hasLogo && sPos === lPos ? ' has-logo-offset' : ''));
-    const av = el('span', 'slide-speaker-avatar', getSpeakerInitials(speakerName));
+    const av = el('span', 'slide-speaker-avatar'); av.textContent = getSpeakerInitials(speakerName);
     if (opts.speakerColor) av.style.background = opts.speakerColor;
-    const nm = el('span', 'slide-speaker-name', speakerName);
+    const nm = el('span', 'slide-speaker-name'); nm.textContent = speakerName;
     spEl.append(av, nm);
     layer.appendChild(spEl);
   }
   if (hasFooter) {
     const f = el('div', 'show-master-footer');
-    f.textContent = m.footerText.trim();
+    f.textContent = rawFooter.trim();
     layer.appendChild(f);
   }
   if (showNum) {

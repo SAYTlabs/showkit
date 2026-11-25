@@ -742,8 +742,9 @@ function hbars(cfg) {
 function gauge(cfg) {
   cfg = cfg || {};
   const svg = chartBase(480);
-  const max = cfg.max || 1;
-  const frac = Math.min((cfg.value || 0) / max, 1);
+  const max = Number(cfg.max) || 1;
+  const val = Number(cfg.value);
+  const frac = Math.max(0, Math.min((Number.isFinite(val) ? val : 0) / max, 1));
   const cx = 620, cy = 430, r = 300, sw = 44;
   const len = Math.PI * r;
 
@@ -782,22 +783,27 @@ function waterfall(cfg) {
   const n = Math.max(steps.length, 1);
 
   let run = 0;
+  let minV = 0;
   let maxV = 0;
   const calc = steps.map((s) => {
     s = s || {};
-    const v = s.v || 0;
+    const v = Number.isFinite(Number(s.v)) ? Number(s.v) : 0;
     let prev, cum;
     if (s.type === 'base' || s.type === 'total') {
       prev = 0; cum = v; run = v;
     } else {
       prev = run; run = run + v; cum = run;
     }
-    maxV = Math.max(maxV, Math.abs(prev), Math.abs(cum));
+    minV = Math.min(minV, prev, cum);
+    maxV = Math.max(maxV, prev, cum);
     return { s, v, prev, cum };
   });
-  maxV = maxV || 1;
-  maxV *= 1.08;
-  const y = (val) => y1 - (y1 - y0) * (Math.max(val, 0) / maxV);
+  if (minV === 0 && maxV === 0) maxV = 1;
+  const span = (maxV - minV) || 1;
+  const pad = span * 0.08;
+  const loV = minV < 0 ? minV - pad : 0;
+  const hiV = maxV + pad;
+  const y = (val) => y1 - (y1 - y0) * ((val - loV) / ((hiV - loV) || 1));
 
   const slot = (x1 - x0) / n;
   const bw = Math.min(slot * 0.55, 110);
@@ -1132,7 +1138,7 @@ function circularChart(cfg, isPie) {
   });
 
   if (!isPie) {
-    const cLabel = cfg.centerLabel != null ? cfg.centerLabel : cfg.centerText;
+    const cLabel = cfg.centerLabel != null ? cfg.centerLabel : (cfg.centerValue != null ? cfg.centerValue : cfg.centerText);
     const cSub = cfg.centerSub;
     if (cLabel != null && cLabel !== '') {
       const t = S('text', {
@@ -1229,6 +1235,7 @@ function line(cfg) {
 
   let allVals = [];
   series.forEach((s) => {
+    if (s && s.hidden) return;
     (s.values || []).forEach((v) => {
       const num = Number(v);
       if (isFinite(num)) allVals.push(num);
@@ -1237,7 +1244,7 @@ function line(cfg) {
 
   const min = cfg.min != null ? cfg.min : (allVals.length ? Math.min(0, ...allVals) : 0);
   const rawMax = allVals.length ? Math.max(...allVals) : 0;
-  const max = cfg.max != null ? cfg.max : (rawMax > min ? rawMax * 1.15 : min + 1);
+  const max = cfg.max != null ? cfg.max : (rawMax > min ? rawMax + (rawMax - min) * 0.15 : min + 1);
   const suffix = cfg.suffix != null ? cfg.suffix : (cfg.unit ? ' ' + cfg.unit : '');
 
   return lineMulti({ labels, series, min, max, suffix, annotations: cfg.annotations });

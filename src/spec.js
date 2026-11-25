@@ -136,8 +136,8 @@ export function validateSpec(spec) {
           add(mp + '.question', 'question muss ein String sein');
           ok = false;
         }
-        if (!Array.isArray(m.options) || m.options.length === 0) {
-          add(mp + '.options', 'options muss ein nicht-leeres Array sein');
+        if (!Array.isArray(m.options) || m.options.length < 2) {
+          add(mp + '.options', 'options muss mindestens 2 Eintraege haben');
           ok = false;
         }
       }
@@ -160,7 +160,8 @@ export function validateSpec(spec) {
       if (spec.master.slideNumberPos != null && !validPos.has(spec.master.slideNumberPos)) {
         add('master.slideNumberPos', 'ungueltige Position "' + spec.master.slideNumberPos + '"');
       }
-      if (spec.master.speakerBadgePos != null && !validPos.has(spec.master.speakerBadgePos)) {
+      const validSpeakerPos = new Set(['top-left', 'top-right', 'bottom-left', 'bottom-right', 'header']);
+      if (spec.master.speakerBadgePos != null && !validSpeakerPos.has(spec.master.speakerBadgePos)) {
         add('master.speakerBadgePos', 'ungueltige Position "' + spec.master.speakerBadgePos + '"');
       }
       if (spec.master.targetDurationMin != null && (typeof spec.master.targetDurationMin !== 'number' || !Number.isFinite(spec.master.targetDurationMin) || spec.master.targetDurationMin < 0)) {
@@ -193,13 +194,14 @@ export function validateSpec(spec) {
     t.slides.forEach((s, ri) => {
       const sp = tp + '.slides[' + ri + ']';
       if (!s || typeof s.title !== 'string' || !s.title) { add(sp + '.title', 'Folientitel fehlt'); }
-      if (s && s.layout != null && s.layout !== 'flow' && s.layout !== 'canvas') {
-        add(sp + '.layout', 'layout muss "flow" oder "canvas" sein');
+      const validLayouts = new Set(['flow', 'canvas', 'cover', 'split', 'center', 'two-col']);
+      if (s && s.layout != null && !validLayouts.has(s.layout)) {
+        add(sp + '.layout', 'ungueltiges layout "' + s.layout + '"');
       }
       if (s && s.hidden !== undefined && typeof s.hidden !== 'boolean') {
         add(sp + '.hidden', 'hidden muss ein Boolean sein');
       }
-      if (s && s.status !== undefined && !['draft', 'review', 'approved'].includes(s.status)) {
+      if (s && s.status !== undefined && !['draft', 'review', 'approved', 'final'].includes(s.status)) {
         add(sp + '.status', 'ungueltiger status "' + s.status + '"');
       }
       if (s && s.comments !== undefined && !Array.isArray(s.comments)) {
@@ -214,9 +216,11 @@ export function validateSpec(spec) {
           add(sp + '.designStyle', 'ungueltiger designStyle "' + s.designStyle + '"');
         }
       }
-      if (s && s.background !== undefined && s.background !== null) {
-        if (typeof s.background !== 'object' || Array.isArray(s.background)) {
-          add(sp + '.background', 'background muss ein Objekt sein');
+      if (s && s.background !== undefined && s.background !== null && typeof s.background !== 'string') {
+        if (typeof s.background === 'string') {
+          if (!s.background.trim()) add(sp + '.background', 'background-String darf nicht leer sein');
+        } else if (typeof s.background !== 'object' || Array.isArray(s.background)) {
+          add(sp + '.background', 'background muss ein Objekt oder String sein');
         } else {
           if (s.background.themeMode !== undefined && !['inherit', 'dark', 'light'].includes(s.background.themeMode)) {
             add(sp + '.background.themeMode', 'ungueltiger themeMode "' + s.background.themeMode + '"');
@@ -233,7 +237,7 @@ export function validateSpec(spec) {
 }
 
 function tagStepElement(node, m) {
-  if (!node || !m || typeof m.step !== 'number' || m.step <= 0) return node;
+  if (!node || !m || m.hidden === true || typeof m.step !== 'number' || m.step <= 0) return node;
   if (!node.dataset) node.dataset = {};
   node.dataset.step = String(m.step);
   if (m.stepDimPast) node.dataset.stepDimPast = '1';
