@@ -1851,7 +1851,7 @@ export const SLIDE_TEMPLATES = [
           kind: 'donut',
           cfg: {
             title: 'Anteil nach Geschäftsbereich',
-            centerValue: '100%',
+            centerLabel: '100%',
             centerSub: 'Gesamtvolumen',
             data: [
               { label: 'Cloud & SaaS', value: 45, color: '#38bdf8' },
