@@ -90,6 +90,12 @@ function collectSlideStringRefs(slide, ti, si) {
           walkMods(c && c.modules);
         });
       }
+      if (Array.isArray(m.tabs)) {
+        m.tabs.forEach((tb) => {
+          addRef(tb, 'label', `${prefix} Tab`);
+          walkMods(tb && tb.modules);
+        });
+      }
     });
   };
   walkMods(slide.modules);

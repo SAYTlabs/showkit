@@ -264,7 +264,7 @@ function parseSingleSlideChunk(chunkLines, state) {
       modules.push({
         type: 'panel',
         title: 'Zitat / Hinweis',
-        modules: [{ type: 'paragraph', html: formatInlineMd(quoteLines.join('<br>')) }]
+        modules: [{ type: 'paragraph', html: quoteLines.map(formatInlineMd).join('<br>') }]
       });
       continue;
     }
@@ -349,10 +349,11 @@ function resolveFrontmatterTheme(meta, opts) {
   if (meta.theme && typeof meta.theme === 'object') return cloneSafe(meta.theme);
   const rawId = String(opts.themeId || meta.theme || 'midnight').trim().toLowerCase();
   const aliasMap = {
-    default: 'paper',
-    gaia: 'ocean',
-    uncover: 'paper',
-    light: 'paper',
+    default: 'arctic',
+    gaia: 'nordic',
+    paper: 'nordic',
+    uncover: 'arctic',
+    light: 'arctic',
     dark: 'midnight'
   };
   const lookup = aliasMap[rawId] || rawId;
@@ -369,7 +370,8 @@ function buildDeckShell(topics, opts = {}, meta = {}) {
     hideOnTitleSlides: true,
     logoPos: 'top-right'
   });
-  if (meta.footer && !master.footer) master.footer = String(meta.footer);
+  if (meta.footer && !master.footerText) master.footerText = String(meta.footer);
+  if (meta.logo && !master.logoSrc) master.logoSrc = String(meta.logo);
 
   const shell = {
     brand: meta.brand || `<b>${escHtml(deckTitle)}</b>`,
@@ -1056,6 +1058,8 @@ export function parseImportSource(rawText, opts = {}) {
       spec = parseCsvToSpec(text, opts);
     } else if (format === 'html') {
       spec = parseHtmlToSpec(text, opts);
+    } else if (format === 'xlsx' || format === 'pptx') {
+      throw new Error(`Direkt-Import für .${format}-Dateien wird in parseImportSource nicht unterstützt; bitte den Datei-Import-Dialog verwenden.`);
     } else {
       spec = parseMarkdownToSpec(text, opts);
     }

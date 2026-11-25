@@ -45,7 +45,7 @@ function ensureChartOverlayStyles() {
 .ed-chart-studio-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; padding: 12px 16px;
-  background: #0b1220; border-bottom: 1px solid var(--ui-border, #1e293b);
+  background: var(--ui-bg, #0b1220); border-bottom: 1px solid var(--ui-border, #1e293b);
 }
 .ed-chart-studio-title {
   font-size: 14px; font-weight: 700; color: var(--ui-txt-strong, #f8fafc);
@@ -59,7 +59,7 @@ function ensureChartOverlayStyles() {
 .ed-chart-studio-left {
   display: flex; flex-direction: column; gap: 10px;
   padding: 14px; overflow-y: auto;
-  border-right: 1px solid var(--ui-border, #1e293b); background: #0d1526;
+  border-right: 1px solid var(--ui-border, #1e293b); background: var(--ui-panel2, #0d1526);
 }
 .ed-chart-studio-right {
   display: flex; flex-direction: column; gap: 10px;
@@ -98,7 +98,7 @@ function ensureChartOverlayStyles() {
 .ed-chart-btn.primary:hover { background: #0369a1; }
 .ed-chart-btn.danger { color: var(--ui-danger, #f87171); }
 .ed-chart-inp, .ed-chart-sel, .ed-chart-ta {
-  background: #09101f; color: #f1f5f9; border: 1px solid var(--ui-border-strong, #334155);
+  background: var(--ui-input, #09101f); color: var(--ui-txt-strong, #f1f5f9); border: 1px solid var(--ui-border-strong, #334155);
   border-radius: 6px; padding: 5px 8px; font-size: 12px;
   box-sizing: border-box; font-family: inherit;
 }
@@ -108,7 +108,7 @@ function ensureChartOverlayStyles() {
 .ed-chart-ta { width: 100%; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; resize: vertical; }
 .ed-chart-grid-wrap {
   max-height: 270px; overflow: auto;
-  border: 1px solid var(--ui-border, #1e293b); border-radius: 6px; background: #09101f;
+  border: 1px solid var(--ui-border, #1e293b); border-radius: 6px; background: var(--ui-input, #09101f);
 }
 .ed-chart-grid-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
 .ed-chart-grid-tbl th, .ed-chart-grid-tbl td {
@@ -116,7 +116,7 @@ function ensureChartOverlayStyles() {
   padding: 2px;
 }
 .ed-chart-grid-tbl th {
-  position: sticky; top: 0; background: #16223a; z-index: 2;
+  position: sticky; top: 0; background: var(--ui-surface, #16223a); z-index: 2;
   color: var(--ui-txt, #cbd5e1); font-weight: 600; text-align: left;
 }
 .ed-chart-grid-cell {
@@ -136,15 +136,15 @@ function ensureChartOverlayStyles() {
 }
 .ed-chart-live-svg {
   flex: 1; min-height: 0; border-radius: 10px;
-  border: 1px solid var(--ui-border, #1e293b); background: #0b1220;
+  border: 1px solid var(--ui-border, #1e293b); background: var(--ui-bg, #0b1220);
   padding: 10px; display: flex; align-items: center; justify-content: center;
   position: relative; user-select: none;
 }
 .ed-chart-live-svg svg { width: 100%; height: 100%; max-height: 100%; }
 .ed-chart-live-svg .xy-pt { cursor: grab; }
 .ed-chart-live-svg .xy-pt:hover { stroke: #ffffff; stroke-width: 2px; }
-.ed-chart-live-svg rect.bar[data-pt-idx] { cursor: ns-resize; }
-.ed-chart-live-svg rect.bar[data-pt-idx]:hover { stroke: #ffffff; stroke-width: 2px; }
+.ed-chart-live-svg rect.bar[data-pt-idx], .ed-chart-live-svg rect.cbar[data-pt-idx] { cursor: ns-resize; }
+.ed-chart-live-svg rect.bar[data-pt-idx]:hover, .ed-chart-live-svg rect.cbar[data-pt-idx]:hover { stroke: #ffffff; stroke-width: 2px; }
 .ed-chart-formula-err { color: var(--ui-danger, #f87171); font-size: 11px; min-height: 14px; }
 `;
   document.head.appendChild(style);
@@ -221,7 +221,10 @@ export function openChartStudioOverlay({
 }) {
   ensureChartOverlayStyles();
   const existing = document.querySelector('.ed-chart-studio-overlay');
-  if (existing) existing.remove();
+  if (existing) {
+    if (typeof existing._cleanup === 'function') existing._cleanup();
+    else if (typeof existing.remove === 'function') existing.remove();
+  }
 
   let draftKind = kind || 'bar';
   let draftCfg = deepClone(cfg || getDefaultChartConfig(draftKind));
@@ -353,7 +356,7 @@ export function openChartStudioOverlay({
   gridToolRow.append(addRowBtn, addColBtn, csvToggleBtn, fileBtn, fileInp);
 
   const csvBox = document.createElement('div');
-  csvBox.style.cssText = 'display:none; flex-direction:column; gap:6px; padding:8px; border-radius:6px; background:#09101f; border:1px solid #334155;';
+  csvBox.style.cssText = 'display:none; flex-direction:column; gap:6px; padding:8px; border-radius:6px; background:var(--ui-bg, #09101f); border:1px solid var(--ui-border-strong, #334155);';
   const csvTa = document.createElement('textarea');
   csvTa.className = 'ed-chart-ta ed-chart-csv-paste';
   csvTa.rows = 4;
@@ -455,7 +458,7 @@ export function openChartStudioOverlay({
 
     formulaList.forEach(({ s }) => {
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex; flex-direction:column; gap:4px; background:#09101f; padding:6px 8px; border-radius:6px; border:1px solid #1e293b;';
+      row.style.cssText = 'display:flex; flex-direction:column; gap:4px; background:var(--ui-bg, #09101f); padding:6px 8px; border-radius:6px; border:1px solid var(--ui-border, #1e293b);';
       const topR = document.createElement('div');
       topR.className = 'ed-chart-toolbar-row';
 
@@ -783,7 +786,7 @@ export function openChartStudioOverlay({
     draftCfg.series.forEach((ser, sIdx) => {
       const card = document.createElement('div');
       card.dataset.overlayComboLayer = String(sIdx);
-      card.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:6px; border-radius:6px; background:#09101f; border:1px solid #22304d;';
+      card.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:6px; border-radius:6px; background:var(--ui-bg, #09101f); border:1px solid var(--ui-border, #22304d);';
 
       const nameInp = document.createElement('input');
       nameInp.type = 'text';
@@ -1058,7 +1061,7 @@ export function openChartStudioOverlay({
 
   addColBtn.addEventListener('click', () => {
     if (draftCfg.source?.type === 'table') return;
-    if (!['xyPlot', 'bar', 'line', 'lineMulti', 'stackedBar', 'groupedBars', 'combo', 'area'].includes(draftKind)) return;
+    if (!['xyPlot', 'bar', 'line', 'lineMulti', 'stackedBar', 'groupedBars', 'comboBarLine', 'combo', 'area', 'radar'].includes(draftKind)) return;
     gridState.headers.push(`Serie ${gridState.headers.length}`);
     gridState.rows.forEach((r) => r.push('20'));
     applyGridStateToDraft();
@@ -1150,7 +1153,7 @@ export function openChartStudioOverlay({
     const meta = svg && svg.__plotMeta;
     if (!svg || !meta) return;
 
-    let ptTarget = e.target.closest?.('.xy-pt, rect.bar[data-pt-idx]');
+    let ptTarget = e.target.closest?.('.xy-pt, rect.bar[data-pt-idx], rect.cbar[data-pt-idx]');
     if (!ptTarget && draftKind === 'xyPlot') {
       let bestDist = 8;
       svg.querySelectorAll('.xy-pt').forEach((ptEl) => {
@@ -1275,11 +1278,15 @@ export function openChartStudioOverlay({
   function cleanup() {
     if (closed) return;
     closed = true;
-    window.removeEventListener('mousemove', onWindowMouseMove);
-    window.removeEventListener('mouseup', onWindowMouseUp);
-    window.removeEventListener('keydown', onKeyDown, true);
-    overlay.remove();
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('mousemove', onWindowMouseMove);
+      window.removeEventListener('mouseup', onWindowMouseUp);
+      window.removeEventListener('keydown', onKeyDown, true);
+    }
+    if (typeof overlay.remove === 'function') overlay.remove();
+    else if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
   }
+  overlay._cleanup = cleanup;
 
   function handleCancel() {
     cleanup();

@@ -191,6 +191,9 @@ export function specToMarkdown(spec) {
       if (m.title) lines.push(`${indent}**${m.title}**`);
       (m.items || []).forEach((p, idx) => lines.push(`${indent}${idx + 1}. **${p.title || ''}**${p.metric ? ' (' + p.metric + ')' : ''}`));
       lines.push('');
+    } else {
+      const label = m.title || m.label || m.text || m.code || m.url || m.type;
+      lines.push(`${indent}[${m.type}: ${stripHtml(String(label || ''))}]`, '');
     }
   };
 
@@ -335,7 +338,33 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
  * @param {number} topicIdx
  * @param {number} slideIdx
  */
+function applySlidePreviewMeta(el, slide) {
+  if (!el || !slide) return;
+  if (slide.designStyle) el.dataset.designStyle = slide.designStyle;
+  const bg = slide.background;
+  if (!bg || typeof bg !== 'object') return;
+  if (bg.color) el.style.backgroundColor = bg.color;
+  const img = bg.image || bg.src || bg.url;
+  if (img) {
+    el.style.backgroundImage = `url("${String(img).replace(/"/g, '\\"')}")`;
+    el.style.backgroundSize = bg.size || bg.fit || 'cover';
+    el.style.backgroundPosition = bg.position || 'center';
+    el.style.backgroundRepeat = 'no-repeat';
+  }
+  const overlay = bg.overlayColor || bg.overlay;
+  if (overlay) {
+    const ov = document.createElement('div');
+    ov.className = 'wysiwyg-bg-overlay';
+    ov.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:0;';
+    ov.style.background = overlay;
+    if (Number.isFinite(Number(bg.overlayOpacity))) ov.style.opacity = String(bg.overlayOpacity);
+    el.insertBefore(ov, el.firstChild);
+  }
+}
+
 export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
+  try { hostEl._ro?.disconnect?.(); } catch (_) {}
+  hostEl._ro = null;
   hostEl.innerHTML = '';
   const sec = buildSlideSectionDom(spec, topicIdx, slideIdx, false);
   if (!sec) {
@@ -355,6 +384,8 @@ export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
   stageWrap.style.width = PREVIEW_W + 'px';
   stageWrap.style.height = PREVIEW_H + 'px';
   if (spec?.theme) applyTheme(stageWrap, spec.theme);
+  const slideObj = spec?.topics?.[topicIdx]?.slides?.[slideIdx];
+  applySlidePreviewMeta(stageWrap, slideObj);
 
   stageWrap.appendChild(sec);
   scaler.appendChild(stageWrap);
@@ -364,8 +395,10 @@ export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
     const cleanFs = typeof hostEl.closest === 'function' && Boolean(hostEl.closest('.ed-modal-fs-clean'));
     const pad = cleanFs ? 0 : 24;
     const cap = cleanFs ? 3.0 : 1.2;
-    const availW = Math.max(240, hostEl.clientWidth - pad);
-    const availH = Math.max(160, hostEl.clientHeight - pad);
+    const cw = Number.isFinite(hostEl.clientWidth) ? hostEl.clientWidth : PREVIEW_W;
+    const ch = Number.isFinite(hostEl.clientHeight) ? hostEl.clientHeight : PREVIEW_H;
+    const availW = Math.max(240, cw - pad);
+    const availH = Math.max(160, ch - pad);
     const s = Math.min(availW / PREVIEW_W, availH / PREVIEW_H, cap);
     scaler.style.width = Math.round(PREVIEW_W * s) + 'px';
     scaler.style.height = Math.round(PREVIEW_H * s) + 'px';
@@ -375,9 +408,11 @@ export function renderSlideIntoContainer(hostEl, spec, topicIdx, slideIdx) {
 
   requestAnimationFrame(applyScale);
   if (typeof ResizeObserver !== 'undefined') {
+    if (hostEl._ro && typeof hostEl._ro.disconnect === 'function') hostEl._ro.disconnect();
     const ro = new ResizeObserver(applyScale);
     ro.observe(hostEl);
     scaler._ro = ro;
+    hostEl._ro = ro;
   }
 }
 
@@ -413,19 +448,22 @@ export function renderSlideMiniPreview(container, spec, topicIdx, slideIdx) {
   host.style.transformOrigin = 'top left';
   host.style.pointerEvents = 'none';
   if (spec?.theme) applyTheme(host, spec.theme);
+  const miniSlide = spec?.topics?.[topicIdx]?.slides?.[slideIdx];
+  applySlidePreviewMeta(host, miniSlide);
 
   host.appendChild(sec);
   container.appendChild(host);
 
   const applyMiniScale = () => {
-    const w = container.clientWidth > 0 ? container.clientWidth : 196;
-    const s = Math.max(0.05, w / STAGE_WIDTH);
+    const cw = Number.isFinite(container.clientWidth) && container.clientWidth > 0 ? container.clientWidth : 196;
+    const s = Math.max(0.05, cw / STAGE_WIDTH);
     host.style.transform = `scale(${s.toFixed(4)})`;
   };
 
   applyMiniScale();
   requestAnimationFrame(applyMiniScale);
   if (typeof ResizeObserver !== 'undefined') {
+    if (container._miniRo && typeof container._miniRo.disconnect === 'function') container._miniRo.disconnect();
     const ro = new ResizeObserver(applyMiniScale);
     ro.observe(container);
     container._miniRo = ro;
@@ -532,7 +570,7 @@ export function createPreviewController(opts = {}) {
       copyBtn.textContent = 'Markdown kopieren';
       copyBtn.addEventListener('click', () => {
         const md = specToMarkdown(spec);
-        navigator.clipboard?.writeText(md).then(() => onToast('Markdown kopiert ✓'));
+        navigator.clipboard?.writeText(md).then(() => onToast('Markdown kopiert ✓')).catch(() => onToast('Zwischenablage nicht verfügbar', true));
       });
       bar.appendChild(copyBtn);
       const pre = document.createElement('pre');
@@ -575,7 +613,7 @@ export function createPreviewController(opts = {}) {
       copyBtn.className = 'ed-btn';
       copyBtn.textContent = 'Markdown kopieren';
       copyBtn.addEventListener('click', () => {
-        navigator.clipboard?.writeText(specToMarkdown(spec)).then(() => onToast('Markdown kopiert ✓'));
+        navigator.clipboard?.writeText(specToMarkdown(spec)).then(() => onToast('Markdown kopiert ✓')).catch(() => onToast('Zwischenablage nicht verfügbar', true));
       });
       const pre = document.createElement('pre');
       pre.className = 'ed-md-pre';

@@ -185,6 +185,7 @@ export function createStartScreenController({
     modalEl.setAttribute('aria-hidden', 'true');
     modalEl.innerHTML = '';
     confirmDeletePath = '';
+    searchQuery = '';
   }
 
   function mountThumb(thumbEl, specObj) {
@@ -671,7 +672,7 @@ export function createStartScreenController({
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ path: d.relPath, pinned: !d.pinned })
-            }).catch(() => {});
+            }).catch((err) => { toast(`Anheften fehlgeschlagen: ${err?.message || 'Netzwerkfehler'}`, true); });
             await fetchDecks();
             renderContent();
           });
@@ -686,7 +687,7 @@ export function createStartScreenController({
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ path: d.relPath })
-            }).catch(() => {});
+            }).catch((err) => { toast(`Anheften fehlgeschlagen: ${err?.message || 'Netzwerkfehler'}`, true); });
             await fetchDecks();
             renderContent();
           });

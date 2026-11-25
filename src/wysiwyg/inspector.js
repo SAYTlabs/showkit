@@ -850,10 +850,15 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
     const pickBtn = mk('button', 'ed-btn ed-btn-xs', 'Medien');
     pickBtn.type = 'button';
     pickBtn.addEventListener('click', () => {
-      callbacks.onOpenMediaPicker((url) => {
-        if (url) {
-          bgImgInp.value = url;
-          emitBg({ image: url }, true);
+      callbacks.onOpenMediaPicker({
+        filterKind: 'image',
+        title: 'Hintergrundbild wählen',
+        onPick: (item) => {
+          const url = typeof item === 'string' ? item : item?.url;
+          if (url) {
+            bgImgInp.value = url;
+            emitBg({ image: url }, true);
+          }
         }
       });
     });
@@ -901,9 +906,10 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
   const ovColorInp = document.createElement('input');
   ovColorInp.type = 'color';
   ovColorInp.className = 'ed-input';
-  ovColorInp.value = curBg.overlay && /^#[0-9a-f]{6}$/i.test(curBg.overlay) ? curBg.overlay : '#070d1a';
-  ovColorInp.addEventListener('input', () => emitBg({ overlay: ovColorInp.value }, false));
-  ovColorInp.addEventListener('change', () => emitBg({ overlay: ovColorInp.value }, true));
+  const ovColorRaw = curBg.overlayColor || curBg.overlay;
+  ovColorInp.value = ovColorRaw && /^#[0-9a-f]{6}$/i.test(ovColorRaw) ? ovColorRaw : '#070d1a';
+  ovColorInp.addEventListener('input', () => emitBg({ overlayColor: ovColorInp.value, overlay: undefined }, false));
+  ovColorInp.addEventListener('change', () => emitBg({ overlayColor: ovColorInp.value, overlay: undefined }, true));
   ovColorField.appendChild(ovColorInp);
 
   const ovOpField = mk('div', 'ed-field');
@@ -1260,7 +1266,7 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
   } else {
     const list = mk('div', 'ed-slide-mod-list');
     mods.forEach((m, idx) => {
-      const kind = m.kind || 'heading';
+      const kind = m.type || m.kind || 'heading';
       const row = mk('button', 'ed-slide-mod-row');
       row.type = 'button';
       row.innerHTML =
@@ -2116,7 +2122,11 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
       const valBtn = mk('button', 'ed-cs-val-btn', cs[key] == null ? 'Auto' : `${curVal}${unit}`);
       valBtn.type = 'button';
       valBtn.title = 'Klicken zum Zurücksetzen';
-      valBtn.addEventListener('click', () => patchCs({ [key]: undefined }, true, true));
+      valBtn.addEventListener('click', () => {
+        inp.value = String(defVal);
+        valBtn.textContent = 'Auto';
+        patchCs({ [key]: undefined }, true, false);
+      });
       inp.addEventListener('input', () => {
         const n = Number(inp.value);
         valBtn.textContent = `${n}${unit}`;
@@ -2124,7 +2134,7 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
       });
       inp.addEventListener('change', () => {
         const n = Number(inp.value);
-        patchCs({ [key]: n }, true, true);
+        patchCs({ [key]: n }, true, false);
       });
       row.append(inp, valBtn);
       return row;
@@ -2159,7 +2169,7 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
     const gBg = mkGroup('Fläche & Hintergrund');
     const bgChips = mk('div', 'ed-cs-chips');
     [
-      ['', 'Auto'], ['transparent', 'Transp.'], ['panel', 'Panel'],
+      ['', 'Auto'], ['transparent', 'Transp.'], ['panel', 'Panel'], ['panel2', 'Panel 2'], ['panel2', 'Panel 2'],
       ['accent-tint', 'Akzent'], ['glass', 'Glas'], ['gradient', 'Verlauf']
     ].forEach(([val, lbl]) => {
       bgChips.appendChild(mkChip(lbl, (cs.bg || '') === val, () => patchCs({ bg: val || undefined }, true, true), 'csBgOpt', val || 'auto'));
@@ -2205,7 +2215,11 @@ function renderModuleInspector(container, selected, callbacks, extraCtx = {}) {
       aChips.appendChild(mkChip(lbl, (cs.accentEdge || '') === val, () => patchCs({ accentEdge: val || undefined }, true, true), 'csAccentEdge', val || 'none'));
     });
     gBorder.appendChild(aChips);
-    gBorder.appendChild(mkSlider('Akzentstärke', 'accentWidth', 2, 8, 1, 4, 'px', 'csAccentWidth'));
+    if (cs.accentEdge) {
+      if (cs.accentEdge) {
+      gBorder.appendChild(mkSlider('Akzentstärke', 'accentWidth', 2, 8, 1, 4, 'px', 'csAccentWidth'));
+    }
+    }
     const acSwatches = mk('div', 'ed-cs-swatches');
     acSwatches.appendChild(mkChip('Auto', !cs.accentColor, () => patchCs({ accentColor: undefined }, true, true)));
     ['#38bdf8', '#34d399', '#fbbf24', '#f87171', '#c084fc', '#e6edf7'].forEach((col) => {
@@ -3570,6 +3584,13 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       })
     );
     badgeRow.appendChild(
+      fieldInput('Badge-Farbe (badgeColor)', cfg.badgeColor ?? '', 'text', (v, commit) => {
+        cfg.badgeColor = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
+    parentEl.appendChild(badgeRow);
+    parentEl.appendChild(
       fieldSelect(
         'Einpassung (fit)',
         cfg.fit || 'contain',
@@ -3583,7 +3604,6 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
         }
       )
     );
-    parentEl.appendChild(badgeRow);
 
     parentEl.appendChild(
       fieldCheckbox('Abgerundete Ecken (rounded)', cfg.rounded !== false, (checked) => {
@@ -3815,6 +3835,12 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       })
     );
     parentEl.appendChild(styleRow);
+    parentEl.appendChild(
+      fieldInput('Label-Farbe (labelColor)', cfg.labelColor ?? '', 'text', (v, commit) => {
+        cfg.labelColor = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
 
     const strokeRow = mk('div', 'ed-two-col');
     strokeRow.appendChild(
@@ -3917,6 +3943,12 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       });
       row.appendChild(rmBtn);
       parentEl.appendChild(row);
+      if (tab && typeof tab === 'object') {
+        if (!Array.isArray(tab.modules)) tab.modules = [];
+        parentEl.appendChild(
+          buildNestedModulesEditor(tab.modules, (commit, rebuild) => notifyCfg(commit, rebuild), 'Tab ' + (idx + 1) + ' Module')
+        );
+      }
     });
 
     const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Tab hinzufügen');
@@ -3976,7 +4008,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       const rmBtn = mk('button', 'ed-btn ed-btn-danger', '✕');
       rmBtn.type = 'button';
       rmBtn.title = 'Option entfernen';
-      rmBtn.disabled = cfg.options.length <= 1;
+      rmBtn.disabled = cfg.options.length <= 2;
       rmBtn.addEventListener('click', () => {
         cfg.options.splice(idx, 1);
         if (Array.isArray(cfg.results)) cfg.results.splice(idx, 1);
@@ -3984,6 +4016,12 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       });
       row.appendChild(rmBtn);
       parentEl.appendChild(row);
+      if (tab && typeof tab === 'object') {
+        if (!Array.isArray(tab.modules)) tab.modules = [];
+        parentEl.appendChild(
+          buildNestedModulesEditor(tab.modules, (commit, rebuild) => notifyCfg(commit, rebuild), 'Tab ' + (idx + 1) + ' Module')
+        );
+      }
     });
 
     const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Option hinzufügen');
@@ -4420,6 +4458,12 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       })
     );
     parentEl.appendChild(styleRow);
+    parentEl.appendChild(
+      fieldInput('Label-Farbe (labelColor)', cfg.labelColor ?? '', 'text', (v, commit) => {
+        cfg.labelColor = v || undefined;
+        notifyCfg(commit, false);
+      })
+    );
 
     const strokeRow = mk('div', 'ed-two-col');
     strokeRow.appendChild(
@@ -4522,6 +4566,12 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       });
       row.appendChild(rmBtn);
       parentEl.appendChild(row);
+      if (tab && typeof tab === 'object') {
+        if (!Array.isArray(tab.modules)) tab.modules = [];
+        parentEl.appendChild(
+          buildNestedModulesEditor(tab.modules, (commit, rebuild) => notifyCfg(commit, rebuild), 'Tab ' + (idx + 1) + ' Module')
+        );
+      }
     });
 
     const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Tab hinzufügen');
@@ -4581,7 +4631,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       const rmBtn = mk('button', 'ed-btn ed-btn-danger', '✕');
       rmBtn.type = 'button';
       rmBtn.title = 'Option entfernen';
-      rmBtn.disabled = cfg.options.length <= 1;
+      rmBtn.disabled = cfg.options.length <= 2;
       rmBtn.addEventListener('click', () => {
         cfg.options.splice(idx, 1);
         if (Array.isArray(cfg.results)) cfg.results.splice(idx, 1);
@@ -4589,6 +4639,12 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       });
       row.appendChild(rmBtn);
       parentEl.appendChild(row);
+      if (tab && typeof tab === 'object') {
+        if (!Array.isArray(tab.modules)) tab.modules = [];
+        parentEl.appendChild(
+          buildNestedModulesEditor(tab.modules, (commit, rebuild) => notifyCfg(commit, rebuild), 'Tab ' + (idx + 1) + ' Module')
+        );
+      }
     });
 
     const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Option hinzufügen');
@@ -5233,7 +5289,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       })
     );
     parentEl.appendChild(
-      fieldTextarea('Kurz-Syntax (DSL, z. B. A[Start] -> B{Prüfung} -> C(Ziel))', cfg.dsl ?? '', (v, commit) => {
+      fieldTextarea('Kurz-Syntax (DSL, z. B. A[Start] -> B{Prüfung} -> C(Ziel))', cfg.dsl ?? '', 4, (v, commit) => {
         cfg.dsl = v;
         if (v.trim()) {
           cfg.nodes = [];
@@ -5437,7 +5493,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
         { value: 'neutral', label: 'Neutral' }
       ], (v) => { q.tone = v; notifyCfg(true, false); }));
       box.appendChild(row);
-      box.appendChild(fieldTextarea('Stichpunkte (1 pro Zeile)', (Array.isArray(q.items) ? q.items : []).join('\n'), (v, commit) => {
+      box.appendChild(fieldTextarea('Stichpunkte (1 pro Zeile)', (Array.isArray(q.items) ? q.items : []).join('\n'), 3, (v, commit) => {
         q.items = String(v || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         notifyCfg(commit, false);
       }));
@@ -5674,17 +5730,26 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
     return;
   }
 
+  const jsonErr = mk('div', 'ed-hint', '');
+  jsonErr.style.color = 'var(--ui-danger, #f87171)';
+  jsonErr.style.display = 'none';
   parentEl.appendChild(
     fieldTextarea('Konfiguration (JSON)', JSON.stringify(cfg, null, 2), 6, (v, commit) => {
       if (!commit) return;
       try {
         const parsed = JSON.parse(v);
+        jsonErr.style.display = 'none';
+        jsonErr.textContent = '';
         Object.keys(cfg).forEach((k) => delete cfg[k]);
         Object.assign(cfg, parsed);
         notifyCfg(true, false);
-      } catch (_) {}
+      } catch (err) {
+        jsonErr.textContent = `Ungültiges JSON: ${err?.message || 'Syntaxfehler'}`;
+        jsonErr.style.display = 'block';
+      }
     })
   );
+  parentEl.appendChild(jsonErr);
 }
 
 function buildColorValueRows(parentEl, arr, opts) {
@@ -6184,13 +6249,13 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     const tblOpts = [{ value: '', label: 'Manuell / Inline (keine Tabelle)' }];
     slideTables.forEach(({ mod }, ti) => {
       const tCfg = mod.cfg || mod;
-      const refVal = tCfg.refId || mod.refId || mod.id || `__idx_${ti}`;
+      const refVal = tCfg.refId || mod.refId || `__idx_${ti}`;
       const h0 = Array.isArray(tCfg.headers) && tCfg.headers.length ? ` (${tCfg.headers.slice(0, 2).join(', ')})` : '';
       tblOpts.push({ value: refVal, label: `Tabelle ${ti + 1}${h0}` });
     });
     const matchedVal = slideTables.some(({ mod }, ti) => {
       const tCfg = mod.cfg || mod;
-      const rv = tCfg.refId || mod.refId || mod.id || `__idx_${ti}`;
+      const rv = tCfg.refId || mod.refId || `__idx_${ti}`;
       return rv === linkedRef;
     }) ? linkedRef : '';
     parentEl.appendChild(
@@ -7771,6 +7836,10 @@ function fieldInput(labelText, value, type, onChange, opts = null) {
 }
 
 function fieldTextarea(labelText, value, rows, onChange) {
+  if (typeof rows === 'function') {
+    onChange = rows;
+    rows = 3;
+  }
   const wrap = mk('div', 'ed-field');
   wrap.appendChild(mk('label', 'ed-field-label', labelText));
   const ta = document.createElement('textarea');

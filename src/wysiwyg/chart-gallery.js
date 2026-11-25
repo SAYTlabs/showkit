@@ -51,7 +51,7 @@ function ensureChartGalleryStyles() {
       justify-content: space-between;
       gap: 12px;
       padding: 14px 18px;
-      background: #111827;
+      background: var(--ui-surface, #111827);
       border-bottom: 1px solid var(--ui-border, #1e293b);
     }
     .ed-cg-title-wrap {
@@ -109,7 +109,7 @@ function ensureChartGalleryStyles() {
       justify-content: space-between;
       gap: 10px;
       padding: 12px 18px;
-      background: #0b1120;
+      background: var(--ui-bg, #0b1120);
       border-bottom: 1px solid var(--ui-border, #1e293b);
     }
     .ed-cg-cats {
@@ -151,13 +151,13 @@ function ensureChartGalleryStyles() {
       color: var(--ui-txt, #cbd5e1);
       cursor: pointer;
       user-select: none;
-      background: #111827;
+      background: var(--ui-surface, #111827);
       border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 7px;
       padding: 5px 10px;
     }
     .ed-cg-search {
-      background: #111827;
+      background: var(--ui-surface, #111827);
       color: #f1f5f9;
       border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 7px;
@@ -181,8 +181,8 @@ function ensureChartGalleryStyles() {
       gap: 14px;
     }
     .ed-chart-gallery-card {
-      background: #111827;
-      border: 1.5px solid #263244;
+      background: var(--ui-surface, #111827);
+      border: 1.5px solid var(--ui-border-strong, #263244);
       border-radius: 10px;
       padding: 10px;
       text-align: left;
@@ -195,7 +195,7 @@ function ensureChartGalleryStyles() {
     }
     .ed-chart-gallery-card:hover {
       border-color: var(--ui-accent, #38bdf8);
-      background: #162033;
+      background: var(--ui-hover, #162033);
       transform: translateY(-1px);
     }
     .ed-chart-gallery-card.active {
@@ -217,7 +217,7 @@ function ensureChartGalleryStyles() {
       --bd: var(--ui-border-strong, #334155);
       position: relative;
       width: 100%;
-      background: #080f1e;
+      background: var(--ui-bg, #080f1e);
       border: 1px solid var(--ui-border, #1e293b);
       border-radius: 7px;
       overflow: hidden;
@@ -306,7 +306,7 @@ function ensureChartGalleryStyles() {
       margin-top: 6px;
       margin-bottom: 10px;
       padding: 8px;
-      background: #0b1220;
+      background: var(--ui-bg, #0b1220);
       border: 1px solid var(--ui-border-strong, #334155);
       border-radius: 8px;
       color: var(--ui-txt, #e2e8f0);
@@ -415,7 +415,10 @@ export function openChartGalleryModal(options = {}) {
   const existing = typeof document.querySelector === 'function'
     ? document.querySelector('.ed-chart-gallery-overlay')
     : null;
-  if (existing && typeof existing.remove === 'function') existing.remove();
+  if (existing) {
+    if (typeof existing._cleanup === 'function') existing._cleanup();
+    if (typeof existing.remove === 'function') existing.remove();
+  }
 
   const mode = options.mode === 'switch' ? 'switch' : 'insert';
   const currentKind = options.currentKind || 'bar';
@@ -549,6 +552,7 @@ export function openChartGalleryModal(options = {}) {
     }
     if (typeof overlay.remove === 'function') overlay.remove();
   }
+  overlay._cleanup = cleanup;
 
   function handleCancel() {
     cleanup();

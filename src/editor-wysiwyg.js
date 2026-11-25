@@ -1046,11 +1046,6 @@ const EDITOR_CSS = `
   }
   .ed-media-mini-btn:hover { border-color: var(--ui-accent, #38bdf8); color: #ffffff; }
   .ed-media-mini-btn.danger:hover { border-color: #ef4444; background: #ef4444; color: #ffffff; }
-  .ed-float-toolbar {
-    position: absolute; z-index: 15; display: none; align-items: center; gap: 3px;
-    padding: 4px 6px; background: rgba(15, 23, 42, 0.96); border: 1px solid var(--ui-border-strong, #334155);
-    border-radius: 8px; box-shadow: 0 10px 26px rgba(0,0,0,0.55); white-space: nowrap;
-  }
   .ed-inline-edit-overlay {
     position: absolute; z-index: 30; background: rgba(10, 17, 34, 0.96);
     border: 2px solid var(--ui-accent, #38bdf8); border-radius: 8px; padding: 8px;
@@ -1066,7 +1061,7 @@ const EDITOR_CSS = `
     display: none; align-items: center; justify-content: center; padding: 20px;
   }
   .ed-dialog-backdrop.open { display: flex; }
-  .ed-git-modal, .ed-tpl-modal, .ed-help-modal {
+  .ed-git-modal, .ed-tpl-modal, .ed-help-modal, .ed-dialog-modal {
     background: var(--ui-panel, #0f172a); border: 1px solid var(--ui-border-strong, #334155); border-radius: 10px;
     box-shadow: 0 22px 64px rgba(0,0,0,0.72); width: 100%; max-height: 86vh;
     display: flex; flex-direction: column; overflow: hidden; color: var(--ui-txt, #e2e8f0);
@@ -1388,7 +1383,7 @@ const EDITOR_CSS = `
   }
   .ed-inline-rich:focus { border-color: var(--ui-accent, #38bdf8); }
   .ed-deck-badge {
-    font-size: 10.5px; font-weight: 600; color: var(--ui-mut, #94a3b8); background: var(--ui-surface, #162033);
+    font-size: 10.5px; font-weight: 600; color: var(--ui-muted, #94a3b8); background: var(--ui-surface, #162033);
     border: 1px solid var(--ui-border, #1e293b); border-radius: 999px; padding: 2px 8px;
     max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
@@ -1399,6 +1394,45 @@ const EDITOR_CSS = `
   .ed-git-init-actions {
     margin-top: 12px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
   }
+  .ed-empty-hint {
+    font-size: 11px; color: var(--ui-muted, #94a3b8); padding: 8px 6px; text-align: center;
+  }
+  .ed-layers-list { display: flex; flex-direction: column; gap: 4px; }
+  .ed-layers-row {
+    display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 6px;
+    background: var(--ui-surface, #111c33); border: 1px solid var(--ui-border, #1e293b);
+    color: var(--ui-txt, #e2e8f0); font-size: 11.5px; cursor: pointer;
+  }
+  .ed-layers-row:hover { border-color: var(--ui-border-strong, #334155); }
+  .ed-layers-row.active { border-color: var(--ui-accent, #38bdf8); background: var(--ui-accent-soft, rgba(56,189,248,0.14)); }
+  .ed-layers-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ed-layers-actions { display: inline-flex; gap: 3px; }
+  .ed-slide-status-dot {
+    width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display: inline-block;
+    background: var(--ui-muted, #64748b);
+  }
+  .ed-slide-status-dot.status-draft { background: #f59e0b; }
+  .ed-slide-status-dot.status-review { background: #38bdf8; }
+  .ed-slide-status-dot.status-final { background: #22c55e; }
+  .is-hidden-slide { opacity: 0.48; }
+  .ed-slide-comments { display: flex; flex-direction: column; gap: 6px; }
+  .ed-comment-item {
+    padding: 6px 8px; border-radius: 6px; background: var(--ui-surface, #111c33);
+    border: 1px solid var(--ui-border, #1e293b); font-size: 11.5px; color: var(--ui-txt, #e2e8f0);
+  }
+  .ed-comment-meta { font-size: 10px; color: var(--ui-muted, #94a3b8); margin-bottom: 3px; display: flex; justify-content: space-between; }
+  .ed-comment-text { white-space: pre-wrap; word-break: break-word; }
+  .ed-select {
+    width: 100%; background: var(--ui-input-bg, #070d1a); color: var(--ui-txt-strong, #f8fafc);
+    border: 1px solid var(--ui-border-strong, #334155); border-radius: 5px; padding: 5px 7px; font-size: 12px;
+  }
+  .ed-seg-group { display: inline-flex; gap: 2px; background: var(--ui-surface, #111c33); padding: 2px; border-radius: 6px; border: 1px solid var(--ui-border, #1e293b); }
+  .ed-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ed-row-gap { display: flex; align-items: center; gap: 6px; }
+  .ed-check-row { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ui-txt, #cbd5e1); cursor: pointer; }
+  .ed-btn-danger { background: rgba(220, 38, 38, 0.16); border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+  .ed-btn-danger:hover { background: #dc2626; border-color: #ef4444; color: #ffffff; }
+  .ed-btn-add { background: var(--ui-accent-soft, rgba(56, 189, 248, 0.14)); border-color: var(--ui-accent, #38bdf8); color: var(--ui-txt-strong, #f8fafc); }
   ${START_SCREEN_CSS}
 `;
 
@@ -1521,6 +1555,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   let autoSaveEnabled = true;
   let autoSaveTimer = null;
   let saveInFlight = false;
+  let saveQueue = Promise.resolve();
+  let deckLoadSeq = 0;
   let deckMeta = (typeof window !== 'undefined' && window.SHOWKIT_DECK_META) || null;
   let lastAutoGitCommitAt = 0;
 
@@ -1557,7 +1593,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       slideIdx: curSlide,
       speaker: sp.name,
       speakerColor: sp.color,
-      background: s?.background || null
+      background: s?.background || null,
+      designStyle: s?.designStyle || spec.theme?.designStyle || null
     };
   };
 
@@ -2479,7 +2516,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             else s.hidden = true;
             refreshOutlinePanel();
             refreshInspectorPanel();
-            scheduleSave();
+            setDirty(true);
+            previewCtrl.refresh();
+            refreshPreviewAndStatus();
           });
         },
         onBulkToggleSlideHidden: (refs) => {
@@ -2494,7 +2533,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             });
             refreshOutlinePanel();
             refreshInspectorPanel();
-            scheduleSave();
+            setDirty(true);
+            previewCtrl.refresh();
+            refreshPreviewAndStatus();
           });
         },
         onToggleSlideSelect: (ti, si, mode = 'toggle') => {
@@ -3335,7 +3376,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (document.visibilityState === 'hidden') flushAutoSaveKeepalive();
   });
 
-  async function saveDeck(opts = {}) {
+  function saveDeck(opts = {}) {
     const isAuto = !!(opts && opts.isAuto);
     if (!isAuto) {
       clearTimeout(autoSaveTimer);
@@ -3346,12 +3387,20 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = setTimeout(() => saveDeck({ isAuto: true }), 600);
       }
-      return;
+      return saveQueue;
     }
+    saveQueue = saveQueue.then(() => runSaveDeck(opts), () => runSaveDeck(opts));
+    return saveQueue;
+  }
+
+  async function runSaveDeck(opts = {}) {
+    const isAuto = !!(opts && opts.isAuto);
     saveInFlight = true;
     const seqAtStart = editSeq;
+    const loadSeqAtStart = deckLoadSeq;
     try {
       syncCanvasToSlide(slideHasEditor);
+      if (loadSeqAtStart !== deckLoadSeq) return;
       const payload = JSON.stringify(spec, null, 2);
       const isFile = window.location?.protocol === 'file:';
 
@@ -3383,6 +3432,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
               }
             } catch (_) {}
             if (ok) {
+              if (loadSeqAtStart !== deckLoadSeq) return;
               if (committed) lastAutoGitCommitAt = Date.now();
               if (editSeq === seqAtStart) setDirty(false);
               showToast(
@@ -3394,13 +3444,19 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             }
           } else if (res.status !== 404 && res.status !== 405 && res.status !== 501) {
             const errText = await res.text().catch(() => '');
-            if (!isAuto) {
-              showToast(`Fehler beim Speichern (${res.status}): ${errText || 'Serverfehler'}`, 3500);
-            }
+            showToast(
+              isAuto
+                ? `Auto-Save fehlgeschlagen (${res.status}): ${errText || 'Serverfehler'}`
+                : `Fehler beim Speichern (${res.status}): ${errText || 'Serverfehler'}`,
+              3500
+            );
             return;
           }
         } catch (_) {
-          if (isAuto) return;
+          if (isAuto) {
+            showToast('Auto-Save fehlgeschlagen (Netzwerkfehler)', 3000);
+            return;
+          }
           // Fall through to JSON download fallback when dev server endpoint is unreachable
         }
       }
@@ -3428,7 +3484,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     return true;
   }
 
-  function buildFilteredSpecForSelection(selectedKeys) {
+  function buildFilteredSpecForSelection(selectedKeys, opts = {}) {
+    const includeHidden = !!opts.includeHidden;
     syncCanvasToSlide(slideHasEditor);
     const cloned = deepClone(spec);
     const nextTopics = [];
@@ -3437,7 +3494,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     (cloned.topics || []).forEach((t, ti) => {
       const kept = [];
       (t?.slides || []).forEach((s, si) => {
-        if (selectedKeys.has(`${ti}:${si}`)) {
+        if (selectedKeys.has(`${ti}:${si}`) && (includeHidden || !s?.hidden)) {
           kept.push(s);
           slideIndices.push(gIdx);
         }
@@ -3541,6 +3598,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           })
         });
       } else {
+        if (dirty) await saveDeck({ isAuto: false });
         const query = isHandoutNotes
           ? 'format=pdf&layout=handout-notes'
           : (isHandoutGrid4 ? 'format=pdf&layout=handout-grid4' : `format=${encodeURIComponent(fmt)}`);
@@ -4187,7 +4245,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       const preset = pickAutoLayoutPreset(slide);
       applySemanticLayout(slide, preset, { force: true });
       slideHasEditor = true;
-      loadCurrentSlideToCanvas();
+      selectSlide(curTopic, curSlide);
       commitSlideHistory(true);
       refreshOutlinePanel();
       refreshInspectorPanel();
@@ -4324,6 +4382,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     closeDeckLintModal();
     closeExportSelectModal();
     closeMediaPickerModal();
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.ed-chart-studio-overlay, .ed-chart-gallery-overlay').forEach((el) => el.remove());
+    }
   }
 
   function isAnyDialogOpen() {
@@ -4335,7 +4396,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       cmdPaletteModalEl?.classList.contains('open') ||
       findReplaceModalEl?.classList.contains('open') ||
       mdImportModalEl?.classList.contains('open') ||
-      deckLintModalEl?.classList.contains('open')
+      deckLintModalEl?.classList.contains('open') ||
+      exportSelectModalEl?.classList.contains('open') ||
+      mediaPickerModalEl?.classList.contains('open') ||
+      (typeof document !== 'undefined' && !!document.querySelector('.ed-chart-studio-overlay, .ed-chart-gallery-overlay'))
     );
   }
 
@@ -6603,9 +6667,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           });
           const json = await resp.json().catch(() => ({}));
           if (resp.ok && json?.ok) {
+            const nextDeck = json.deck || json.activeDeck || null;
             closeMdImportModal();
-            applyLoadedSpec(json.spec || res.spec, { resetPosition: true, nextDeckMeta: json.activeDeck || null });
-            showToast(`Neues ${res.label}-Deck "${json.activeDeck?.name || deckTitle}" erstellt ✓`);
+            applyLoadedSpec(json.spec || res.spec, { resetPosition: true, nextDeckMeta: nextDeck });
+            showToast(`Neues ${res.label}-Deck "${nextDeck?.name || deckTitle}" erstellt ✓`);
             return;
           }
         } catch (_) {}
@@ -7359,7 +7424,9 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
 
     btnRun.addEventListener('click', async () => {
       if (!selectedKeys.size) return;
-      const { filteredSpec, slideIndices } = buildFilteredSpecForSelection(selectedKeys);
+      const { filteredSpec, slideIndices } = buildFilteredSpecForSelection(selectedKeys, {
+        includeHidden: !!includeHiddenCb.checked
+      });
       const chosenFmt = fmtSel.value;
       const inlineAssets = chosenFmt === 'json' && inlineAssetsCb.checked;
       const inlineVideos = chosenFmt === 'html' ? inlineVideosCb.checked : true;
@@ -7750,6 +7817,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   }
 
   async function openMediaPickerModal(opts = {}) {
+    if (typeof opts === 'function') opts = { onSelect: opts };
+    else if (!opts || typeof opts !== 'object') opts = {};
     closePopups();
     closeAllDialogs();
     if (!mediaPickerModalEl) return;

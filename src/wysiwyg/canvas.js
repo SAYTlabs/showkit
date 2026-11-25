@@ -61,7 +61,7 @@ export function loadFabric() {
     };
     script.onerror = () => {
       const cdn = document.createElement('script');
-      cdn.src = 'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js';
+      cdn.src = 'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.0/fabric.min.js';
       cdn.crossOrigin = 'anonymous';
       cdn.onload = () => {
         if (window.fabric) resolve(window.fabric);
@@ -1693,7 +1693,8 @@ export function createCanvasController(opts = {}) {
       if (bg.overlay || bg.overlayOpacity !== undefined) {
         const bgOverlay = document.createElement('div');
         bgOverlay.className = 'slide-bg-overlay';
-        if (bg.overlay) bgOverlay.style.background = bg.overlay;
+        const ov = bg.overlayColor || bg.overlay;
+        if (ov) bgOverlay.style.background = ov;
         if (bg.overlayOpacity !== undefined) bgOverlay.style.opacity = String(bg.overlayOpacity);
         bgLayer.appendChild(bgOverlay);
       }
@@ -3048,7 +3049,8 @@ export function createCanvasController(opts = {}) {
     } else if (item.kind === 'funnel') {
       const grid = document.createElement('div');
       grid.className = 'ed-inline-grid';
-      const stages = Array.isArray(item.cfg.stages) ? item.cfg.stages : [];
+      const useSteps = Array.isArray(item.cfg.steps) || !Array.isArray(item.cfg.stages);
+      const stages = Array.isArray(item.cfg.steps) ? item.cfg.steps : (Array.isArray(item.cfg.stages) ? item.cfg.stages : []);
       const stageEditors = stages.map((st, idx) => {
         const row = document.createElement('div');
         row.style.cssText = 'display: grid; grid-template-columns: 1.2fr 0.7fr 1fr; gap: 5px;';
@@ -3074,7 +3076,7 @@ export function createCanvasController(opts = {}) {
       });
       overlay.appendChild(grid);
       readPatch = () => ({
-        stages: stageEditors.map(({ st, lInp, vInp, sInp }) => {
+        [useSteps ? 'steps' : 'stages']: stageEditors.map(({ st, lInp, vInp, sInp }) => {
           const next = deepClone(st || {});
           next.label = lInp.value;
           const numVal = Number(vInp.value.trim());
@@ -3105,7 +3107,10 @@ export function createCanvasController(opts = {}) {
       ta.className = 'ed-inline-textarea';
       ta.placeholder = 'Titel | Untertitel (eine Zeile pro Kapitel)';
       const curItems = Array.isArray(item.cfg.items) ? item.cfg.items : [];
-      ta.value = curItems.map((it) => (it?.sub ? `${it.title || ''} | ${it.sub}` : (it?.title || ''))).join('\n');
+      ta.value = curItems.map((it) => {
+        const d = it?.detail ?? it?.sub ?? '';
+        return d ? `${it.title || ''} | ${d}` : (it?.title || '');
+      }).join('\n');
       grid.append(modeRow, ta);
       overlay.appendChild(grid);
       primaryInput = ta;
@@ -4292,11 +4297,38 @@ export function createCanvasController(opts = {}) {
         topicIdx: meta.topicIdx !== undefined ? meta.topicIdx : currentMeta.topicIdx,
         slideIdx: meta.slideIdx !== undefined ? meta.slideIdx : currentMeta.slideIdx,
         speaker: meta.speaker !== undefined ? meta.speaker : '',
-        speakerColor: meta.speakerColor !== undefined ? meta.speakerColor : ''
+        speakerColor: meta.speakerColor !== undefined ? meta.speakerColor : '',
+        designStyle: meta.designStyle !== undefined ? meta.designStyle : (slide?.designStyle || ''),
+        background: meta.background !== undefined ? meta.background : (slide?.background || null)
       };
     }
     currentSlideTitle = slide?.title || 'Ohne Titel';
     currentSlideCentered = !!slide?.centered;
+    if (stageEl) {
+      const ds = currentMeta.designStyle || slide?.designStyle || '';
+      if (ds) stageEl.dataset.designStyle = ds;
+      else delete stageEl.dataset.designStyle;
+      const bg = currentMeta.background || slide?.background || null;
+      stageEl.style.backgroundColor = bg?.color || '';
+      const bgImg = bg?.image || bg?.src || bg?.url;
+      stageEl.style.backgroundImage = bgImg ? `url("${String(bgImg).replace(/"/g, '\\"')}")` : '';
+      stageEl.style.backgroundSize = bg?.size || bg?.fit || 'cover';
+      stageEl.style.backgroundPosition = bg?.position || 'center';
+      let ov = stageEl.querySelector(':scope > .ed-stage-bg-overlay');
+      const ovColor = bg?.overlayColor || bg?.overlay;
+      if (ovColor) {
+        if (!ov) {
+          ov = document.createElement('div');
+          ov.className = 'ed-stage-bg-overlay';
+          ov.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:0;';
+          stageEl.insertBefore(ov, stageEl.firstChild);
+        }
+        ov.style.background = ovColor;
+        ov.style.opacity = Number.isFinite(Number(bg?.overlayOpacity)) ? String(bg.overlayOpacity) : '1';
+      } else if (ov) {
+        ov.remove();
+      }
+    }
 
     if (!canvas) return;
     canvas.setBackgroundColor('rgba(0,0,0,0)', () => {});

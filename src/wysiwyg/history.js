@@ -580,11 +580,13 @@ export function createDeckUndoManager(maxDeckEntries = 25) {
   const undoStack = [];
   const redoStack = [];
   const cap = Math.max(1, maxDeckEntries | 0);
+  const totalCap = Math.max(100, cap * 4);
 
   return {
     pushSlideAction(slideKey) {
       undoStack.push({ kind: 'slide', key: String(slideKey) });
       redoStack.length = 0;
+      if (undoStack.length > totalCap) undoStack.splice(0, undoStack.length - totalCap);
     },
     pushDeckAction(beforeSnap, afterSnap, label = 'Struktur') {
       undoStack.push({
@@ -601,6 +603,7 @@ export function createDeckUndoManager(maxDeckEntries = 25) {
           if (deckCount > cap) undoStack.splice(i, 1);
         }
       }
+      if (undoStack.length > totalCap) undoStack.splice(0, undoStack.length - totalCap);
     },
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,

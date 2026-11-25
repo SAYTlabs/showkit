@@ -292,7 +292,7 @@ export function resolveStudioUiTheme(modeId = 'midnight', opts = {}) {
     const bgLum = dt?.bg ? hexLuminance(dt.bg) : 0.05;
     const isLightDeck = bgLum > 0.45;
     const deckAccent = dt?.blue || dt?.accent || '';
-    const isMonoLight = isLightDeck && (!deckAccent || Math.abs(hexLuminance(deckAccent) - bgLum) > 0.5 && String(deckAccent).toLowerCase() === '#0f172a');
+    const isMonoLight = isLightDeck && (!deckAccent || hexLuminance(deckAccent) < 0.15 || Math.abs(hexLuminance(deckAccent) - bgLum) > 0.5);
     const targetId = isLightDeck ? (isMonoLight ? 'sayt' : 'paper') : 'graphite';
     base = STUDIO_UI_THEMES.find((t) => t.id === targetId) || STUDIO_UI_THEMES[0];
     if (deckAccent && /^#[0-9a-fA-F]{3,6}$/.test(String(deckAccent).trim())) {
