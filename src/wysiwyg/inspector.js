@@ -6406,18 +6406,41 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
   const svSelEl = showValsSel.querySelector('select');
   if (svSelEl) svSelEl.id = 'inp-chart-show-vals';
   showValsRow.appendChild(showValsSel);
-  if (cc.labelOffsets && Object.keys(cc.labelOffsets).length > 0) {
-    const resetOffBtn = mk('button', 'ed-btn ed-btn-sm', 'Label-Pos. zurücksetzen');
+
+  const labelPosSel = fieldSelect(
+    'Label-Position',
+    cc.labelPos || '',
+    [
+      { value: '', label: 'Auto (kollisionsfrei)' },
+      { value: 'above', label: 'Darüber' },
+      { value: 'below', label: 'Darunter' },
+      { value: 'center', label: 'Auf Punkt' }
+    ],
+    (v) => {
+      if (v) cc.labelPos = v;
+      else delete cc.labelPos;
+      notifyCfg(true, false);
+    }
+  );
+  const lpSelEl = labelPosSel.querySelector('select');
+  if (lpSelEl) lpSelEl.id = 'inp-chart-label-pos';
+  showValsRow.appendChild(labelPosSel);
+  parentEl.appendChild(showValsRow);
+
+  const hasCustomLabels = (cc.labelOffsets && Object.keys(cc.labelOffsets).length > 0)
+    || (cc.hiddenLabels && Object.keys(cc.hiddenLabels).length > 0);
+  if (hasCustomLabels) {
+    const resetOffBtn = mk('button', 'ed-btn ed-btn-sm', 'Label-Positionen & ausgeblendete zurücksetzen');
     resetOffBtn.type = 'button';
     resetOffBtn.id = 'btn-reset-chart-label-offsets';
-    resetOffBtn.style.alignSelf = 'end';
+    resetOffBtn.style.cssText = 'width:100%;margin:4px 0 6px;';
     resetOffBtn.addEventListener('click', () => {
       delete cc.labelOffsets;
+      delete cc.hiddenLabels;
       notifyCfg(true, true);
     });
-    showValsRow.appendChild(resetOffBtn);
+    parentEl.appendChild(resetOffBtn);
   }
-  parentEl.appendChild(showValsRow);
 
   if (curKind === 'bar' || curKind === 'donut' || curKind === 'pie' || curKind === 'line') {
     if (!Array.isArray(cc.data)) cc.data = getDefaultChartConfig(curKind).data;

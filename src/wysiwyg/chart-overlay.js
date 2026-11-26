@@ -1147,6 +1147,18 @@ export function openChartStudioOverlay({
     }
   }
 
+  svgHost.addEventListener('dblclick', (e) => {
+    if (draftCfg.source?.type === 'table') return;
+    const lblTarget = e.target.closest?.('[data-label-key]');
+    if (!lblTarget) return;
+    const key = lblTarget.getAttribute('data-label-key');
+    if (!key) return;
+    if (!draftCfg.hiddenLabels || typeof draftCfg.hiddenLabels !== 'object') draftCfg.hiddenLabels = {};
+    draftCfg.hiddenLabels[key] = true;
+    renderPreview();
+    e.preventDefault();
+  });
+
   svgHost.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || draftCfg.source?.type === 'table') return;
     const svg = svgHost.querySelector('svg');

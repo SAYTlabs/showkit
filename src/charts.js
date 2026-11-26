@@ -227,52 +227,68 @@ function chartVlab(svg, x, y, str, i, opts = {}) {
 /**
  * Kollisionsfreie vertikale Verteilung von Werte-Pills innerhalb einer X-Spalte.
  */
-function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4) {
+function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4, opts = {}) {
   if (!entries || !entries.length) return;
-  const sorted = [...entries].sort((a, b) => a.dotY - b.dotY);
+  const hiddenMap = opts.hiddenLabels && typeof opts.hiddenLabels === 'object' ? opts.hiddenLabels : null;
+  const visible = hiddenMap ? entries.filter((e) => !hiddenMap[e.key]) : entries;
+  if (!visible.length) return;
+  const sorted = [...visible].sort((a, b) => a.dotY - b.dotY);
   const count = sorted.length;
   const minY = y0 + 22;
   const maxY = y1 - 12;
 
+  let anyAuto = false;
   sorted.forEach((e, idx) => {
     const fs = e.fontSize || 15;
     const h = Math.round(fs + 10);
+    const pos = e.labelPos || opts.labelPos || 'auto';
     let ly;
-    if (count === 1) {
-      ly = e.dotY < y0 + 36 ? e.dotY + 26 : e.dotY - 18;
-    } else if (idx === 0) {
+    if (pos === 'above') {
       ly = e.dotY - 18;
-    } else if (idx === count - 1) {
+    } else if (pos === 'below') {
       ly = e.dotY + 26;
+    } else if (pos === 'center') {
+      ly = e.dotY + 5;
     } else {
-      ly = e.dotY - 14;
+      anyAuto = true;
+      if (count === 1) {
+        ly = e.dotY < y0 + 36 ? e.dotY + 26 : e.dotY - 18;
+      } else if (idx === 0) {
+        ly = e.dotY - 18;
+      } else if (idx === count - 1) {
+        ly = e.dotY + 26;
+      } else {
+        ly = e.dotY - 14;
+      }
     }
     e._h = h;
     e._ly = Math.max(minY, Math.min(maxY, ly));
   });
 
-  // Pass 1: top -> bottom separation
-  for (let j = 1; j < sorted.length; j++) {
-    const prev = sorted[j - 1];
-    const cur = sorted[j];
-    const prevFs = prev.fontSize || 15;
-    const curFs = cur.fontSize || 15;
-    const prevBot = Math.round(prev._ly - prevFs * 0.86 - 4) + prev._h;
-    const curTop = Math.round(cur._ly - curFs * 0.86 - 4);
-    if (curTop < prevBot + gap) {
-      cur._ly = Math.min(maxY, prevBot + gap + Math.round(curFs * 0.86 + 4));
+  if (anyAuto) {
+    // Pass 1: top -> bottom separation
+    for (let j = 1; j < sorted.length; j++) {
+      const prev = sorted[j - 1];
+      const cur = sorted[j];
+      const prevFs = prev.fontSize || 15;
+      const curFs = cur.fontSize || 15;
+      const prevBot = Math.round(prev._ly - prevFs * 0.86 - 4) + prev._h;
+      const curTop = Math.round(cur._ly - curFs * 0.86 - 4);
+      if (curTop < prevBot + gap) {
+        cur._ly = Math.min(maxY, prevBot + gap + Math.round(curFs * 0.86 + 4));
+      }
     }
-  }
-  // Pass 2: bottom -> top separation (prevents bottom-clamped pileups)
-  for (let j = sorted.length - 2; j >= 0; j--) {
-    const cur = sorted[j];
-    const next = sorted[j + 1];
-    const curFs = cur.fontSize || 15;
-    const nextFs = next.fontSize || 15;
-    const nextTop = Math.round(next._ly - nextFs * 0.86 - 4);
-    const curBot = Math.round(cur._ly - curFs * 0.86 - 4) + cur._h;
-    if (curBot + gap > nextTop) {
-      cur._ly = Math.max(minY, nextTop - gap - cur._h + Math.round(curFs * 0.86 + 4));
+    // Pass 2: bottom -> top separation (prevents bottom-clamped pileups)
+    for (let j = sorted.length - 2; j >= 0; j--) {
+      const cur = sorted[j];
+      const next = sorted[j + 1];
+      const curFs = cur.fontSize || 15;
+      const nextFs = next.fontSize || 15;
+      const nextTop = Math.round(next._ly - nextFs * 0.86 - 4);
+      const curBot = Math.round(cur._ly - curFs * 0.86 - 4) + cur._h;
+      if (curBot + gap > nextTop) {
+        cur._ly = Math.max(minY, nextTop - gap - cur._h + Math.round(curFs * 0.86 + 4));
+      }
     }
   }
 
@@ -722,7 +738,10 @@ function lineMulti(cfg) {
       }
     });
   });
-  colLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1));
+  colLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1, 4, {
+    labelPos: cfg.labelPos,
+    hiddenLabels: cfg.hiddenLabels
+  }));
   renderCategoryAnnotations(svg, cfg.annotations, {
     labels,
     x0, x1, y0, y1,
@@ -2391,7 +2410,10 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
       }
     });
   });
-  comboColLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1));
+  comboColLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1, 4, {
+    labelPos: cfg.labelPos,
+    hiddenLabels: cfg.hiddenLabels
+  }));
 
   renderCategoryAnnotations(svg, cfg.annotations, {
     labels,

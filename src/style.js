@@ -2467,6 +2467,13 @@ svg .axis { color: var(--mut) }
   flex: 1 1 auto;
   min-height: 0;
 }
+.ed-chart-studio-overlay svg.chart [data-label-key] {
+  cursor: grab;
+  pointer-events: auto;
+}
+.ed-chart-studio-overlay svg.chart [data-label-key]:active {
+  cursor: grabbing;
+}
 .ed-chart-tooltip {
   position: absolute;
   pointer-events: none;
