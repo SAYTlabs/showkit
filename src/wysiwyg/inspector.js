@@ -3945,9 +3945,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       parentEl.appendChild(row);
       if (tab && typeof tab === 'object') {
         if (!Array.isArray(tab.modules)) tab.modules = [];
-        parentEl.appendChild(
-          buildNestedModulesEditor(tab.modules, (commit, rebuild) => notifyCfg(commit, rebuild), 'Tab ' + (idx + 1) + ' Module')
-        );
+        buildNestedModulesEditor(parentEl, tab.modules, 'Tab ' + (idx + 1) + ' Module', () => notifyCfg(true, true));
       }
     });
 
@@ -4018,9 +4016,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       parentEl.appendChild(row);
       if (tab && typeof tab === 'object') {
         if (!Array.isArray(tab.modules)) tab.modules = [];
-        parentEl.appendChild(
-          buildNestedModulesEditor(tab.modules, (commit, rebuild) => notifyCfg(commit, rebuild), 'Tab ' + (idx + 1) + ' Module')
-        );
+        buildNestedModulesEditor(parentEl, tab.modules, 'Tab ' + (idx + 1) + ' Module', () => notifyCfg(true, true));
       }
     });
 
@@ -4568,9 +4564,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       parentEl.appendChild(row);
       if (tab && typeof tab === 'object') {
         if (!Array.isArray(tab.modules)) tab.modules = [];
-        parentEl.appendChild(
-          buildNestedModulesEditor(tab.modules, (commit, rebuild) => notifyCfg(commit, rebuild), 'Tab ' + (idx + 1) + ' Module')
-        );
+        buildNestedModulesEditor(parentEl, tab.modules, 'Tab ' + (idx + 1) + ' Module', () => notifyCfg(true, true));
       }
     });
 
@@ -4641,9 +4635,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       parentEl.appendChild(row);
       if (tab && typeof tab === 'object') {
         if (!Array.isArray(tab.modules)) tab.modules = [];
-        parentEl.appendChild(
-          buildNestedModulesEditor(tab.modules, (commit, rebuild) => notifyCfg(commit, rebuild), 'Tab ' + (idx + 1) + ' Module')
-        );
+        buildNestedModulesEditor(parentEl, tab.modules, 'Tab ' + (idx + 1) + ' Module', () => notifyCfg(true, true));
       }
     });
 

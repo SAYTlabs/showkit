@@ -4304,24 +4304,24 @@ export function createCanvasController(opts = {}) {
     }
     currentSlideTitle = slide?.title || 'Ohne Titel';
     currentSlideCentered = !!slide?.centered;
-    if (stageEl) {
+    if (liveStageEl) {
       const ds = currentMeta.designStyle || slide?.designStyle || '';
-      if (ds) stageEl.dataset.designStyle = ds;
-      else delete stageEl.dataset.designStyle;
+      if (ds) liveStageEl.dataset.designStyle = ds;
+      else delete liveStageEl.dataset.designStyle;
       const bg = currentMeta.background || slide?.background || null;
-      stageEl.style.backgroundColor = bg?.color || '';
+      liveStageEl.style.backgroundColor = bg?.color || '';
       const bgImg = bg?.image || bg?.src || bg?.url;
-      stageEl.style.backgroundImage = bgImg ? `url("${String(bgImg).replace(/"/g, '\\"')}")` : '';
-      stageEl.style.backgroundSize = bg?.size || bg?.fit || 'cover';
-      stageEl.style.backgroundPosition = bg?.position || 'center';
-      let ov = stageEl.querySelector(':scope > .ed-stage-bg-overlay');
+      liveStageEl.style.backgroundImage = bgImg ? `url("${String(bgImg).replace(/"/g, '\\"')}")` : '';
+      liveStageEl.style.backgroundSize = bg?.size || bg?.fit || 'cover';
+      liveStageEl.style.backgroundPosition = bg?.position || 'center';
+      let ov = liveStageEl.querySelector(':scope > .ed-stage-bg-overlay');
       const ovColor = bg?.overlayColor || bg?.overlay;
       if (ovColor) {
         if (!ov) {
           ov = document.createElement('div');
           ov.className = 'ed-stage-bg-overlay';
           ov.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:0;';
-          stageEl.insertBefore(ov, stageEl.firstChild);
+          liveStageEl.insertBefore(ov, liveStageEl.firstChild);
         }
         ov.style.background = ovColor;
         ov.style.opacity = Number.isFinite(Number(bg?.overlayOpacity)) ? String(bg.overlayOpacity) : '1';

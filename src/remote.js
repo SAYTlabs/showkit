@@ -902,8 +902,9 @@ export function buildAudienceHtml(opts = {}) {
 
   renderDefaultOptions([]);
   fetch('/__audience-state').then((r) => r.ok ? r.json() : null).then((data) => {
-    if (data && data.polls && data.polls[pollId] && Array.isArray(data.polls[pollId].counts)) {
-      renderDefaultOptions(data.polls[pollId].counts);
+    const st = data && (data.state || data);
+    if (st && st.polls && st.polls[pollId] && Array.isArray(st.polls[pollId].counts)) {
+      renderDefaultOptions(st.polls[pollId].counts);
     }
   }).catch(() => {});
   if (typeof EventSource !== 'undefined') {

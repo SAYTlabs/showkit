@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { exportSpecHtml } from '../../src/export.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PORT = await new Promise((resolve, reject) => {
@@ -80,18 +81,9 @@ async function main() {
   fs.cpSync(path.join(ROOT, 'examples/spec-demo'), tmpDeckDir, { recursive: true });
   const tmpSpecPath = path.join(tmpDeckDir, 'deck-spec.json');
   const repoSpecBefore = fs.readFileSync(path.join(ROOT, 'examples/spec-demo/deck-spec.json'), 'utf8');
+  const fixtureSpecPath = path.join(ROOT, 'test/e2e/fixture-spec-demo.json');
+  fs.copyFileSync(fixtureSpecPath, tmpSpecPath);
   let originalSpecRaw = fs.readFileSync(tmpSpecPath, 'utf8');
-  try {
-    const parsedTmp = JSON.parse(originalSpecRaw);
-    const totalSlides = Array.isArray(parsedTmp.topics)
-      ? parsedTmp.topics.reduce((acc, t) => acc + (Array.isArray(t.slides) ? t.slides.length : 0), 0)
-      : 0;
-    if (!Array.isArray(parsedTmp.topics) || parsedTmp.topics.length !== 3 || totalSlides !== 6 || (parsedTmp.topics[0]?.slides?.length || 0) < 2) {
-      const canonical = execFileSync('git', ['show', 'HEAD:examples/spec-demo/deck-spec.json'], { cwd: ROOT, encoding: 'utf8' });
-      fs.writeFileSync(tmpSpecPath, canonical, 'utf8');
-      originalSpecRaw = canonical;
-    }
-  } catch (_) {}
 
   // Isoliertes Temp-Git-Repo fuer /__git E2E-Tests (Repo im Workspace bleibt unberuehrt)
   execFileSync('git', ['init'], { cwd: tmpDir, stdio: 'ignore' });
@@ -3738,7 +3730,7 @@ async function main() {
     });
     await page.click('.ed-fav-card [data-fav-action="insert"] >> nth=0');
     await page.waitForTimeout(150);
-    const countAfterFavInsert = await page.locator('.ed-tab[data-tab="outline"]').count();
+    const countAfterFavInsert = await page.locator('.ed-slide-item').count();
 
     await page.goto(`${BASE}/?s=0`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#focusBtn', { timeout: 8000 });
@@ -3750,9 +3742,9 @@ async function main() {
     ok('12z: Multi-Slide Bulk-Aktionen, globale Favoriten-Folien (/__favorites) & Live-Fokus (#focusBtn)',
       countAfterDup === countBeforeDup + 2
       && countAfterDel === countBeforeDup
-      && favCountBefore >= 1 && favPersisted && countAfterFavInsert === 1
+      && favCountBefore >= 1 && favPersisted && countAfterFavInsert === countAfterDel + 1
       && focusActive && focusExited,
-      JSON.stringify({ countBeforeDup, countAfterDup, countAfterDel, favCountBefore, favPersisted, focusActive, focusExited }));
+      JSON.stringify({ countBeforeDup, countAfterDup, countAfterDel, favCountBefore, favPersisted, countAfterFavInsert, focusActive, focusExited }));
   }
 
   // 12za. Design-Sprachen (Consulting/Corporate/Editorial) & Modul-Varianten
@@ -3782,7 +3774,7 @@ async function main() {
     });
     await page.click('.ed-insp-tab[data-insp-tab="module"]');
     await page.waitForSelector('.ed-variant-chip', { timeout: 5000 });
-    await page.locator('.ed-inspector').screenshot({ path: '/tmp/showkit-inspector-fixed.png' });
+    await page.locator('.ed-inspector').screenshot({ path: path.join(tmpDir, 'showkit-inspector-fixed.png') });
     const chipStats = await page.evaluate(() => {
       const chips = Array.from(document.querySelectorAll('.ed-variant-chip'));
       const texts = chips.map((c) => c.textContent.trim());
@@ -3813,7 +3805,7 @@ async function main() {
         badge
       };
     });
-    await page.screenshot({ path: '/tmp/showkit-custom-design.png' });
+    await page.screenshot({ path: path.join(tmpDir, 'showkit-custom-design.png') });
     await page.click('.ed-cs-reset-btn[data-cs-reset="1"]');
     await page.waitForTimeout(120);
     const csAfterReset = await page.evaluate(() => Boolean(document.querySelector('.ed-live-stage [data-custom-style="1"]')));
@@ -3867,7 +3859,7 @@ async function main() {
     await page.waitForSelector('.ed-live-stage .mod-icon svg', { timeout: 5000 });
     await page.click('.ed-palette-item[data-kind="shape"]');
     await page.waitForSelector('.ed-live-stage .mod-shape svg', { timeout: 5000 });
-    await page.screenshot({ path: '/tmp/showkit-v3-wave1.png' });
+    await page.screenshot({ path: path.join(tmpDir, 'showkit-v3-wave1.png') });
 
     ok('12zb: Folien-Hintergrund (dark), SVG-Icon & Shape-Modul im Studio aktiv',
       hasDarkSlide,
@@ -3878,7 +3870,7 @@ async function main() {
   {
     await page.click('.ed-tab[data-tab="layers"]');
     await page.waitForSelector('.ed-layer-row', { timeout: 5000 });
-    await page.screenshot({ path: '/tmp/showkit-v3-layers.png' });
+    await page.screenshot({ path: path.join(tmpDir, 'showkit-v3-layers.png') });
     const layerCountBefore = await page.locator('.ed-layer-row').count();
     await page.locator('.ed-layer-eye').first().click();
     await page.waitForTimeout(120);
@@ -3927,11 +3919,14 @@ async function main() {
     const pptxRes = await fetch(`${BASE}/__export?format=pptx-editable`);
     const pptxBuf = Buffer.from(await pptxRes.arrayBuffer());
 
+    const pollObj = audState?.state?.polls?.['e2e-poll'] || audState?.polls?.['e2e-poll'];
     ok('12zd: Tabs-Modul, LAN Audience Vote (Anti-Double-Vote) & Editierbares PPTX aktiv',
       secondTabActive
       && voteRes1.ok && voteRes2.ok
+      && pollObj?.counts?.[0] === 1
+      && pollObj?.total === 1
       && pptxRes.status === 200 && pptxBuf.slice(0, 2).toString() === 'PK',
-      JSON.stringify({ secondTabActive, poll: audState?.polls?.['e2e-poll'], pptxStatus: pptxRes.status, pptxBytes: pptxBuf.length }));
+      JSON.stringify({ secondTabActive, poll: pollObj, pptxStatus: pptxRes.status, pptxBytes: pptxBuf.length }));
   }
 
   // 12ze. Bug-Hunt Regression: Format-Painter & present=1 URL
@@ -3961,6 +3956,110 @@ async function main() {
     ok('12ze: Format-Painter uebertraegt customStyle & #btn-present setzt present=1',
       fpCount >= 2 && presentUrlOk,
       JSON.stringify({ fpCount, url: page.url() }));
+  }
+
+  // 13. Phase 3 E2E: Real-Clickability Sweep, Draw-Mode Topbar, Auto-Tidy, Offline HTML & Spot-Checks
+  {
+    const assertHitTestable = async (selector, { click = false } = {}) => {
+      const loc = page.locator(selector);
+      const count = await loc.count();
+      if (count === 0) return { selector, ok: false, reason: 'not-found' };
+      const box = await loc.first().boundingBox();
+      if (!box || box.width <= 0 || box.height <= 0) return { selector, ok: false, reason: 'no-box' };
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      const hitOk = await page.evaluate(({ sel, x, y }) => {
+        const el = document.querySelector(sel);
+        const top = document.elementFromPoint(x, y);
+        return Boolean(el && top && (top === el || el.contains(top)));
+      }, { sel: selector, x: cx, y: cy });
+      if (!hitOk) return { selector, ok: false, reason: 'occluded' };
+      if (click) {
+        await page.mouse.click(cx, cy);
+      }
+      return { selector, ok: true };
+    };
+
+    // a) Presentation Mode (/?present=1): Topbar buttons hit-testable + Draw Mode (D) regression (T2-01)
+    await page.goto(`${BASE}/?present=1&s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#topbar', { timeout: 8000 });
+    const topbarBtns = ['#editBtn', '#presBtn', '#notesBtn', '#fsBtn', '#drawBtn', '#focusBtn', '#menuBtn'];
+    const presHits = [];
+    for (const sel of topbarBtns) {
+      presHits.push(await assertHitTestable(sel, { click: sel === '#notesBtn' }));
+    }
+    if (presHits.find((r) => r.selector === '#notesBtn')?.ok) {
+      await page.keyboard.press('Escape');
+    }
+
+    // Press D to enter Draw Mode and verify #topbar buttons are STILL hit-testable & clickable
+    await page.keyboard.press('d');
+    await page.waitForTimeout(150);
+    const drawHits = [];
+    for (const sel of topbarBtns) {
+      drawHits.push(await assertHitTestable(sel, { click: sel === '#focusBtn' }));
+    }
+    if (drawHits.find((r) => r.selector === '#focusBtn')?.ok) {
+      await page.keyboard.press('Escape');
+    }
+    await page.keyboard.press('d'); // exit Draw Mode
+    await page.waitForTimeout(100);
+
+    ok('13a: Presentation Mode Topbar Real-Clickability & Draw-Mode (D) Regression (T2-01)',
+      presHits.every((r) => r.ok) && drawHits.every((r) => r.ok),
+      JSON.stringify({ presHits, drawHits }));
+
+    // b) Studio Editor: Auto-Tidy (#btn-auto-tidy, T4-02) & Slide Hide Toggle (T4-01)
+    await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#btn-auto-tidy', { timeout: 8000 });
+    const tidyHit = await assertHitTestable('#btn-auto-tidy', { click: true });
+    await page.waitForTimeout(150);
+    const hideBtn = page.locator('.ed-slide-hide-btn, .ed-slide-vis, .ed-slide-item button[title*="ausblenden"], .ed-slide-item button[title*="einblenden"]').first();
+    let hideToggled = false;
+    if (await hideBtn.count() > 0) {
+      await hideBtn.click();
+      await page.waitForTimeout(100);
+      await hideBtn.click();
+      hideToggled = true;
+    }
+    ok('13b: Studio Auto-Tidy (#btn-auto-tidy, T4-02) & Slide Hide Toggle (T4-01)',
+      tidyHit.ok && hideToggled,
+      JSON.stringify({ tidyHit, hideToggled }));
+
+    // c) Offline HTML Export Chromium Load Test (T2-10)
+    const offlinePath = path.join(tmpDir, 'offline-e2e.html');
+    exportSpecHtml(path.join(ROOT, 'examples/spec-demo/deck-spec.json'), { outFile: offlinePath });
+    const offlinePage = await browser.newPage();
+    const offlinePageErrors = [];
+    const offlineConsoleErrors = [];
+    offlinePage.on('pageerror', (err) => offlinePageErrors.push(err.message));
+    offlinePage.on('console', (msg) => {
+      if (msg.type() === 'error') offlineConsoleErrors.push(msg.text());
+    });
+    await offlinePage.goto(`file://${offlinePath}`, { waitUntil: 'domcontentloaded' });
+    await offlinePage.waitForSelector('#show', { timeout: 8000 });
+    const editBtnCount = await offlinePage.locator('#editBtn').count();
+    const slideBefore = await offlinePage.locator('#cnt').textContent();
+    await offlinePage.click('#next');
+    await offlinePage.waitForTimeout(150);
+    const slideAfter = await offlinePage.locator('#cnt').textContent();
+    await offlinePage.close();
+    ok('13c: Offline HTML Export Chromium Load Test (0 errors, no #editBtn, ArrowRight advances)',
+      offlinePageErrors.length === 0 && offlineConsoleErrors.length === 0 && editBtnCount === 0 && slideAfter !== slideBefore,
+      JSON.stringify({ offlinePageErrors, offlineConsoleErrors, editBtnCount, slideBefore, slideAfter }));
+
+    // d) Spot-check screenshots
+    const shotDir = '/Users/tobiaspfitzner/.gemini/antigravity/brain/e416e40c-fcbe-4963-814b-d6337a258fb5/screenshots';
+    fs.mkdirSync(shotDir, { recursive: true });
+    await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#btn-auto-tidy', { timeout: 8000 });
+    await page.screenshot({ path: path.join(shotDir, 'studio-dark.png') });
+    await page.goto(`${BASE}/?present=1&s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#topbar', { timeout: 8000 });
+    await page.screenshot({ path: path.join(shotDir, 'pres-dark.png') });
+    await page.goto(`${BASE}/?presenter=1&s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(shotDir, 'presenter-mode.png') });
   }
 
   // 14. Abschliessender Fehler-Check

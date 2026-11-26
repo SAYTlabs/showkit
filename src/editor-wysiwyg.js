@@ -5545,8 +5545,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
                 restoreBtn.textContent = 'Wiederherstellen';
                 return;
               }
-              applyLoadedSpec(json.spec);
               closeGitModal();
+              await applyLoadedSpec(json.spec);
               showToast(`Version ${c.shortHash || (c.hash || '').slice(0, 7)} wiederhergestellt ✓`);
             } catch (err) {
               showToast(`Git-Fehler: ${err.message || 'Unbekannt'}`, 3500);
