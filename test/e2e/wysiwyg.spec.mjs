@@ -4048,18 +4048,32 @@ async function main() {
       offlinePageErrors.length === 0 && offlineConsoleErrors.length === 0 && editBtnCount === 0 && slideAfter !== slideBefore,
       JSON.stringify({ offlinePageErrors, offlineConsoleErrors, editBtnCount, slideBefore, slideAfter }));
 
-    // d) Spot-check screenshots
+    // d) Spot-check screenshots on clean fixture
+    fs.copyFileSync(path.join(ROOT, 'test/e2e/fixture-spec-demo.json'), tmpSpecPath);
     const shotDir = '/Users/tobiaspfitzner/.gemini/antigravity/brain/e416e40c-fcbe-4963-814b-d6337a258fb5/screenshots';
     fs.mkdirSync(shotDir, { recursive: true });
     await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#btn-auto-tidy', { timeout: 8000 });
+    await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(shotDir, 'studio-dark.png') });
     await page.goto(`${BASE}/?present=1&s=0`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#topbar', { timeout: 8000 });
+    await page.waitForSelector('.slide.active', { timeout: 8000 });
+    await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(shotDir, 'pres-dark.png') });
     await page.goto(`${BASE}/?presenter=1&s=0`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(shotDir, 'presenter-mode.png') });
+
+    // e) All-35-Modules Inspector + Canvas Smoke
+    await page.goto(`${BASE}/?edit=1&s=0`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.ed-tab[data-tab="modules"]', { timeout: 8000 });
+    await page.click('.ed-tab[data-tab="modules"]');
+    const paletteKinds = await page.locator('.ed-palette-item[data-kind]').evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')));
+    for (const k of paletteKinds) {
+      await page.click(`.ed-palette-item[data-kind="${k}"]`);
+      await page.waitForTimeout(20);
+    }
+    ok('13e: All-35-Modules Inspector + Canvas Smoke (0 errors)', paletteKinds.length === 35 && pageErrors.length === 0, JSON.stringify({ count: paletteKinds.length, pageErrors }));
   }
 
   // 14. Abschliessender Fehler-Check

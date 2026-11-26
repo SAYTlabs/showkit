@@ -2032,10 +2032,6 @@ export function createShow(o = {}) {
   }
 
   function clearFocus(skipBroadcast = false) {
-    if (audEs) { try { audEs.close(); } catch (_) {} audEs = null; }
-    rehearseActive = false;
-    rehearseSlideStartMs = 0;
-    rehearseTimings.clear();
     activeFocusState = null;
     applyActiveFocus(skipBroadcast);
   }
@@ -2396,13 +2392,6 @@ export function createShow(o = {}) {
     const committed = activeStroke;
     activeStroke = null;
     renderAnnotations();
-    if (audEs) {
-      try { audEs.close(); } catch (_) {}
-      audEs = null;
-    }
-    rehearseActive = false;
-    rehearseSlideStartMs = 0;
-    rehearseTimings.clear();
     if (bc) {
       try { bc.postMessage({ type: 'draw-add', key, stroke: committed, sender: syncId }); } catch (_) {}
     }
@@ -3067,6 +3056,13 @@ export function createShow(o = {}) {
     queue = [];
     curT = 0;
     curR = 0;
+    if (audEs) {
+      try { audEs.close(); } catch (_) {}
+      audEs = null;
+    }
+    rehearseActive = false;
+    rehearseSlideStartMs = 0;
+    rehearseTimings.clear();
     ready = false;
 
     if (engineActiveMounts === 0) {

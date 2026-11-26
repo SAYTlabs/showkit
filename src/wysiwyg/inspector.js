@@ -3945,7 +3945,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       parentEl.appendChild(row);
       if (tab && typeof tab === 'object') {
         if (!Array.isArray(tab.modules)) tab.modules = [];
-        buildNestedModulesEditor(parentEl, tab.modules, 'Tab ' + (idx + 1) + ' Module', () => notifyCfg(true, true));
+        buildNestedModulesEditor(parentEl, tab.modules, () => notifyCfg(true, true), chartCtx);
       }
     });
 
@@ -4014,10 +4014,6 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       });
       row.appendChild(rmBtn);
       parentEl.appendChild(row);
-      if (tab && typeof tab === 'object') {
-        if (!Array.isArray(tab.modules)) tab.modules = [];
-        buildNestedModulesEditor(parentEl, tab.modules, 'Tab ' + (idx + 1) + ' Module', () => notifyCfg(true, true));
-      }
     });
 
     const addBtn = mk('button', 'ed-btn ed-btn-add', '+ Option hinzufügen');
@@ -4332,95 +4328,6 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
     return;
   }
 
-  if (kind === 'icon') {
-    const searchField = mk('div', 'ed-field');
-    searchField.appendChild(mk('label', 'ed-field-label', 'Icon suchen & wählen'));
-    const searchInp = document.createElement('input');
-    searchInp.type = 'search';
-    searchInp.className = 'ed-input';
-    searchInp.placeholder = 'Icon-Name filtern (z.B. rocket, chart, shield)...';
-    searchField.appendChild(searchInp);
-
-    const grid = mk('div', 'ed-icon-picker-grid');
-    const renderGrid = (q = '') => {
-      grid.innerHTML = '';
-      const needle = q.trim().toLowerCase();
-      const list = needle ? ICON_NAMES.filter((n) => n.toLowerCase().includes(needle)) : ICON_NAMES;
-      list.forEach((name) => {
-        const btn = mk('button', 'ed-icon-picker-btn' + (cfg.name === name ? ' active' : ''));
-        btn.type = 'button';
-        btn.title = name;
-        btn.innerHTML = renderIconSvg(name, { size: 18, color: 'currentColor' });
-        btn.addEventListener('click', () => {
-          cfg.name = name;
-          grid.querySelectorAll('.ed-icon-picker-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          notifyCfg(true, false);
-        });
-        grid.appendChild(btn);
-      });
-    };
-    renderGrid('');
-    searchInp.addEventListener('input', () => renderGrid(searchInp.value));
-    searchField.appendChild(grid);
-    parentEl.appendChild(searchField);
-
-    parentEl.appendChild(
-      fieldSelect('Form (shape)', cfg.shape || 'none', [
-        ['none', 'Ohne Rahmen'],
-        ['circle', 'Kreis'],
-        ['rounded', 'Abgerundet'],
-        ['square', 'Quadrat']
-      ], (v) => {
-        cfg.shape = v;
-        notifyCfg(true, false);
-      })
-    );
-
-    const sizeRow = mk('div', 'ed-two-col');
-    sizeRow.appendChild(
-      fieldInput('Größe (px)', cfg.size ?? 48, 'number', (v, commit) => {
-        cfg.size = Math.max(12, Math.min(240, Number(v) || 48));
-        notifyCfg(commit, false);
-      })
-    );
-    sizeRow.appendChild(
-      fieldInput('Strichstärke', cfg.strokeWidth ?? 2, 'number', (v, commit) => {
-        cfg.strokeWidth = Math.max(1, Math.min(6, Number(v) || 2));
-        notifyCfg(commit, false);
-      })
-    );
-    parentEl.appendChild(sizeRow);
-
-    const colorRow = mk('div', 'ed-two-col');
-    colorRow.appendChild(
-      fieldInput('Icon-Farbe', cfg.color ?? '', 'text', (v, commit) => {
-        cfg.color = v || undefined;
-        notifyCfg(commit, false);
-      })
-    );
-    colorRow.appendChild(
-      fieldInput('Hintergrund', cfg.bg ?? '', 'text', (v, commit) => {
-        cfg.bg = v || undefined;
-        notifyCfg(commit, false);
-      })
-    );
-    parentEl.appendChild(colorRow);
-
-    parentEl.appendChild(
-      fieldInput('Label', cfg.label ?? '', 'text', (v, commit) => {
-        cfg.label = v;
-        notifyCfg(commit, false);
-      })
-    );
-    parentEl.appendChild(
-      fieldInput('Untertitel (sub)', cfg.sub ?? '', 'text', (v, commit) => {
-        cfg.sub = v;
-        notifyCfg(commit, false);
-      })
-    );
-    return;
-  }
 
   if (kind === 'shape') {
     parentEl.appendChild(
@@ -4564,7 +4471,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       parentEl.appendChild(row);
       if (tab && typeof tab === 'object') {
         if (!Array.isArray(tab.modules)) tab.modules = [];
-        buildNestedModulesEditor(parentEl, tab.modules, 'Tab ' + (idx + 1) + ' Module', () => notifyCfg(true, true));
+        buildNestedModulesEditor(parentEl, tab.modules, () => notifyCfg(true, true), chartCtx);
       }
     });
 
@@ -4635,7 +4542,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       parentEl.appendChild(row);
       if (tab && typeof tab === 'object') {
         if (!Array.isArray(tab.modules)) tab.modules = [];
-        buildNestedModulesEditor(parentEl, tab.modules, 'Tab ' + (idx + 1) + ' Module', () => notifyCfg(true, true));
+        buildNestedModulesEditor(parentEl, tab.modules, () => notifyCfg(true, true), chartCtx);
       }
     });
 

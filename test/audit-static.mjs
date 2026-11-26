@@ -113,7 +113,10 @@ function walkFiles(dir, extFilter = null) {
 
 // 5. Zero bundler syntax violations in bundled src/*.js (single-line named imports, export const/function only)
 {
-  const bundledFiles = ['engine.js', 'charts.js', 'modules.js', 'dom.js', 'icons.js', 'spec.js']
+  const bundledFiles = [
+    'engine.js', 'charts.js', 'modules.js', 'dom.js', 'icons.js', 'spec.js',
+    'spec-deck.js', 'style.js', 'components.js', 'chart-data.js', 'math-expr.js', 'qr.js'
+  ]
     .map((n) => path.join(ROOT, 'src', n))
     .filter((f) => fs.existsSync(f));
   const violations = [];
@@ -124,7 +127,7 @@ function walkFiles(dir, extFilter = null) {
       if (/^import\s+/.test(t) && !/^import\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];?$/.test(t)) {
         violations.push(`${path.relative(ROOT, f)}:${idx + 1} invalid import: ${t}`);
       }
-      if (/^export\s+/.test(t) && !/^export\s+(const|function|async\s+function)\b/.test(t)) {
+      if (/^export\s+/.test(t) && !/^export\s+(const|function|\{)\b/.test(t)) {
         violations.push(`${path.relative(ROOT, f)}:${idx + 1} invalid export: ${t}`);
       }
     });
