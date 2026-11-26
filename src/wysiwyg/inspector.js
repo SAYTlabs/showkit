@@ -6414,6 +6414,8 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
       { value: '', label: 'Auto (kollisionsfrei)' },
       { value: 'above', label: 'Darüber' },
       { value: 'below', label: 'Darunter' },
+      { value: 'left', label: 'Links' },
+      { value: 'right', label: 'Rechts' },
       { value: 'center', label: 'Auf Punkt' }
     ],
     (v) => {
@@ -6428,7 +6430,8 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
   parentEl.appendChild(showValsRow);
 
   const hasCustomLabels = (cc.labelOffsets && Object.keys(cc.labelOffsets).length > 0)
-    || (cc.hiddenLabels && Object.keys(cc.hiddenLabels).length > 0);
+    || (cc.hiddenLabels && Object.keys(cc.hiddenLabels).length > 0)
+    || (cc.labelPositions && Object.keys(cc.labelPositions).length > 0);
   if (hasCustomLabels) {
     const resetOffBtn = mk('button', 'ed-btn ed-btn-sm', 'Label-Positionen & ausgeblendete zurücksetzen');
     resetOffBtn.type = 'button';
@@ -6437,9 +6440,73 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     resetOffBtn.addEventListener('click', () => {
       delete cc.labelOffsets;
       delete cc.hiddenLabels;
+      delete cc.labelPositions;
       notifyCfg(true, true);
     });
     parentEl.appendChild(resetOffBtn);
+  }
+
+  if (Array.isArray(cc.series) && cc.series.length > 0) {
+    const detPerLabel = mk('details', 'ed-details');
+    detPerLabel.id = 'det-chart-per-label';
+    const sumPerLabel = mk('summary', '', 'Einzelne Zahlen-Labels (Sichtbar / Position)');
+    detPerLabel.appendChild(sumPerLabel);
+    const cats = Array.isArray(cc.categories) ? cc.categories : [];
+    const posOpts = [
+      { value: '', label: 'Standard' },
+      { value: 'above', label: 'Darüber' },
+      { value: 'below', label: 'Darunter' },
+      { value: 'left', label: 'Links' },
+      { value: 'right', label: 'Rechts' },
+      { value: 'center', label: 'Auf Punkt' }
+    ];
+    cc.series.forEach((s, si) => {
+      const sTitle = mk('div', 'ed-field-lbl', s.name || `Serie ${si + 1}`);
+      sTitle.style.cssText = 'margin:6px 0 2px;font-weight:600;';
+      detPerLabel.appendChild(sTitle);
+      const vals = Array.isArray(s.values) ? s.values : [];
+      vals.forEach((v, ci) => {
+        const key = `${si}:${ci}`;
+        const row = mk('div', 'ed-row');
+        row.style.cssText = 'align-items:center;gap:6px;margin-bottom:3px;';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !(cc.hiddenLabels && cc.hiddenLabels[key]);
+        cb.title = 'Label anzeigen';
+        cb.addEventListener('change', () => {
+          if (!cc.hiddenLabels || typeof cc.hiddenLabels !== 'object') cc.hiddenLabels = {};
+          if (cb.checked) delete cc.hiddenLabels[key];
+          else cc.hiddenLabels[key] = true;
+          if (Object.keys(cc.hiddenLabels).length === 0) delete cc.hiddenLabels;
+          notifyCfg(true, false);
+        });
+        const lblText = mk('span', '', `${cats[ci] ?? `#${ci + 1}`}: ${v ?? ''}`);
+        lblText.style.cssText = 'flex:1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        const sel = document.createElement('select');
+        sel.className = 'ed-inp';
+        sel.style.cssText = 'width:100px;padding:2px 4px;font-size:11px;';
+        const curPos = (cc.labelPositions && cc.labelPositions[key]) || '';
+        posOpts.forEach((o) => {
+          const opt = document.createElement('option');
+          opt.value = o.value;
+          opt.textContent = o.label;
+          if (o.value === curPos) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.addEventListener('change', () => {
+          if (!cc.labelPositions || typeof cc.labelPositions !== 'object') cc.labelPositions = {};
+          if (sel.value) cc.labelPositions[key] = sel.value;
+          else delete cc.labelPositions[key];
+          if (Object.keys(cc.labelPositions).length === 0) delete cc.labelPositions;
+          notifyCfg(true, false);
+        });
+        row.appendChild(cb);
+        row.appendChild(lblText);
+        row.appendChild(sel);
+        detPerLabel.appendChild(row);
+      });
+    });
+    parentEl.appendChild(detPerLabel);
   }
 
   if (curKind === 'bar' || curKind === 'donut' || curKind === 'pie' || curKind === 'line') {

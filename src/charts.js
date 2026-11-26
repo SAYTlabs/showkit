@@ -241,12 +241,19 @@ function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4, opts = {}) {
   sorted.forEach((e, idx) => {
     const fs = e.fontSize || 15;
     const h = Math.round(fs + 10);
-    const pos = e.labelPos || opts.labelPos || 'auto';
+    const pos = (opts.labelPositions && opts.labelPositions[e.key]) || e.labelPos || opts.labelPos || 'auto';
+    let lx = e.x;
     let ly;
     if (pos === 'above') {
       ly = e.dotY - 18;
     } else if (pos === 'below') {
       ly = e.dotY + 26;
+    } else if (pos === 'left') {
+      lx = e.x - Math.max(32, Math.round(e.text.length * fs * 0.35 + 22));
+      ly = e.dotY + 5;
+    } else if (pos === 'right') {
+      lx = e.x + Math.max(32, Math.round(e.text.length * fs * 0.35 + 22));
+      ly = e.dotY + 5;
     } else if (pos === 'center') {
       ly = e.dotY + 5;
     } else {
@@ -262,6 +269,7 @@ function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4, opts = {}) {
       }
     }
     e._h = h;
+    e._lx = lx;
     e._ly = Math.max(minY, Math.min(maxY, ly));
   });
 
@@ -295,7 +303,7 @@ function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4, opts = {}) {
   sorted.forEach((e) => {
     const dx = Number(e.offset?.dx) || 0;
     const dy = Number(e.offset?.dy) || 0;
-    const fx = e.x + dx;
+    const fx = e._lx + dx;
     const fy = e._ly + dy;
     if (Math.hypot(fx - e.x, (fy - 6) - e.dotY) > 26) {
       svg.appendChild(S('line', {
@@ -740,6 +748,7 @@ function lineMulti(cfg) {
   });
   colLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1, 4, {
     labelPos: cfg.labelPos,
+    labelPositions: cfg.labelPositions,
     hiddenLabels: cfg.hiddenLabels
   }));
   renderCategoryAnnotations(svg, cfg.annotations, {
@@ -2412,6 +2421,7 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
   });
   comboColLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1, 4, {
     labelPos: cfg.labelPos,
+    labelPositions: cfg.labelPositions,
     hiddenLabels: cfg.hiddenLabels
   }));
 
