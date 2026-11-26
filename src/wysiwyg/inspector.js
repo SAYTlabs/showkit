@@ -6509,6 +6509,16 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     parentEl.appendChild(detPerLabel);
   }
 
+  const openPlotDetailsBtn = mk('button', 'ed-btn ed-btn-sm', 'Labels & Details im Plot-Studio...');
+  openPlotDetailsBtn.type = 'button';
+  openPlotDetailsBtn.id = 'btn-chart-open-details';
+  openPlotDetailsBtn.style.cssText = 'width:100%;margin:4px 0 6px;';
+  openPlotDetailsBtn.addEventListener('click', () => {
+    const cid = chartCtx?.moduleId || chartCtx?.itemId || null;
+    if (cid) callbacks.onOpenChartEditor?.(cid, 'details');
+  });
+  parentEl.appendChild(openPlotDetailsBtn);
+
   if (curKind === 'bar' || curKind === 'donut' || curKind === 'pie' || curKind === 'line') {
     if (!Array.isArray(cc.data)) cc.data = getDefaultChartConfig(curKind).data;
     if (curKind === 'donut') {

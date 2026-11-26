@@ -237,9 +237,11 @@ function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4, opts = {}) {
   const minY = y0 + 22;
   const maxY = y1 - 12;
 
+  const baseFs = Number(opts.labelFontSize) > 0 ? Math.max(9, Math.min(28, Number(opts.labelFontSize))) : 0;
   let anyAuto = false;
   sorted.forEach((e, idx) => {
-    const fs = e.fontSize || 15;
+    const fs = baseFs || e.fontSize || 15;
+    e._fs = fs;
     const h = Math.round(fs + 10);
     const pos = (opts.labelPositions && opts.labelPositions[e.key]) || e.labelPos || opts.labelPos || 'auto';
     let lx = e.x;
@@ -321,7 +323,7 @@ function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4, opts = {}) {
     chartVlab(svg, fx, fy, e.text, e.i, {
       pill: true,
       pillColor: e.color,
-      fontSize: e.fontSize,
+      fontSize: e._fs || e.fontSize,
       minY: y0 + 18,
       maxY: y1 - 8,
       labelKey: e.key
@@ -749,7 +751,8 @@ function lineMulti(cfg) {
   colLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1, 4, {
     labelPos: cfg.labelPos,
     labelPositions: cfg.labelPositions,
-    hiddenLabels: cfg.hiddenLabels
+    hiddenLabels: cfg.hiddenLabels,
+    labelFontSize: cfg.labelFontSize
   }));
   renderCategoryAnnotations(svg, cfg.annotations, {
     labels,
@@ -2422,7 +2425,8 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
   comboColLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1, 4, {
     labelPos: cfg.labelPos,
     labelPositions: cfg.labelPositions,
-    hiddenLabels: cfg.hiddenLabels
+    hiddenLabels: cfg.hiddenLabels,
+    labelFontSize: cfg.labelFontSize
   }));
 
   renderCategoryAnnotations(svg, cfg.annotations, {

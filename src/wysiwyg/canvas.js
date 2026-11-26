@@ -2252,7 +2252,7 @@ export function createCanvasController(opts = {}) {
     inp.select();
   }
 
-  function openChartEditorByItem(item) {
+  function openChartEditorByItem(item, initialTab = 'data') {
     if (!item || item.kind !== 'chart') return false;
     closeInlineOverlay();
     const slideModSpecs = objects.map((o) => ({ type: o.kind, ...deepClone(o.cfg), _canvasId: o.id }));
@@ -2260,6 +2260,7 @@ export function createCanvasController(opts = {}) {
       kind: item.cfg?.kind || 'bar',
       cfg: item.cfg?.cfg || getDefaultConfig('chart').cfg,
       slideModules: slideModSpecs,
+      initialTab,
       onEnsureTableRefId: (tableIdx, tblMod) => {
         const tblObj = objects.find((o) => o.id === tblMod?._canvasId)
           || objects.filter((o) => o.kind === 'table')[tableIdx];
@@ -4910,9 +4911,9 @@ export function createCanvasController(opts = {}) {
     setSnapEnabled: (v) => { snapEnabled = !!v; },
     isSnapEnabled: () => snapEnabled,
     getObjects: () => objects,
-    openChartEditor: (id) => {
+    openChartEditor: (id, initialTab = 'data') => {
       const found = objects.find((o) => o.id === id);
-      return openChartEditorByItem(found);
+      return openChartEditorByItem(found, initialTab);
     },
     getSelectedModule: () => objects.find((o) => o.id === selectedId) || null,
     getSelectedObjects: () => {

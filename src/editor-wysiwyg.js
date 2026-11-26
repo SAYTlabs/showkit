@@ -3145,8 +3145,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           }
           if (rebuildInspector) refreshInspectorPanel();
         },
-        onOpenChartEditor: (id) => {
-          canvasCtrl.openChartEditor?.(id);
+        onOpenChartEditor: (id, initialTab) => {
+          canvasCtrl.openChartEditor?.(id, initialTab);
         },
         onMergeCharts: (aId, bId) => mergeChartsOnSlide(aId, bId),
         onAddParamControlsModule: (paramDefs, anchorChartId) => {
