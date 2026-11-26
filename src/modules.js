@@ -718,11 +718,52 @@ function attachChartHoverAndLegend({ wrap, getSvg, getCfg, seriesHiddenOverrides
   wrap.addEventListener('mouseleave', hideTip);
 }
 
+function extractChartLegendEntries(kind, spec, effCfg) {
+  if (Array.isArray(spec?.legend) && spec.legend.length) {
+    return spec.legend.map((item, idx) => {
+      if (Array.isArray(item)) return { n: String(item[0] ?? ''), c: item[1] || '#38bdf8', seriesIdx: idx };
+      if (item && typeof item === 'object') return { n: String(item.n ?? item.label ?? item.name ?? ''), c: item.c || item.color || '#38bdf8', seriesIdx: idx };
+      return { n: String(item ?? ''), c: '#38bdf8', seriesIdx: idx };
+    });
+  }
+  const cfg = effCfg || spec?.cfg || {};
+  if ((kind === 'lineMulti' || kind === 'groupedBars' || kind === 'stackedBar' || kind === 'combo' || kind === 'area' || kind === 'radar') && Array.isArray(cfg.series) && cfg.series.length > 1) {
+    return cfg.series.map((s, idx) => ({
+      n: (s && s.name) || `Serie ${idx + 1}`,
+      c: (s && s.color) || '#38bdf8',
+      seriesIdx: idx
+    }));
+  }
+  if (kind === 'comboBarLine' && (cfg.barLabel || cfg.lineLabel)) {
+    const out = [];
+    if (cfg.barLabel) out.push({ n: cfg.barLabel, c: cfg.barColor || '#38bdf8', seriesIdx: 0 });
+    if (cfg.lineLabel) out.push({ n: cfg.lineLabel, c: cfg.lineColor || '#fbbf24', seriesIdx: 1 });
+    return out;
+  }
+  if ((kind === 'donut' || kind === 'pie') && Array.isArray(cfg.data || cfg.segments)) {
+    return (cfg.data || cfg.segments).map((d, idx) => ({
+      n: String(d?.label ?? d?.name ?? `Segment ${idx + 1}`),
+      c: d?.color || '#38bdf8',
+      seriesIdx: idx
+    }));
+  }
+  return [];
+}
+
 registerModule('chart', {
   category: 'Data',
   schema: { kind: 'chartKind', cfg: 'chartCfg', legend: 'legendItems' },
   render(spec, ctx = null) {
     const wrap = el('div', 'mod-col chart-wrap-interactive');
+    const effAnim = spec.animate !== undefined ? spec.animate
+      : (spec.cfg?.animate !== undefined ? spec.cfg.animate : ctx?.chartAnimate);
+    if (effAnim === false || effAnim === 'none') {
+      if (wrap.dataset) wrap.dataset.chartAnimate = 'none';
+    } else if (effAnim === true) {
+      if (wrap.dataset) wrap.dataset.chartAnimate = 'on';
+    }
+    const legPos = spec.legendPos || spec.cfg?.legendPos || (spec.showLegend === false || spec.cfg?.showLegend === false ? 'none' : 'bottom');
+    if (legPos !== 'none' && wrap.dataset) wrap.dataset.legendPos = legPos;
     const seriesHiddenOverrides = {};
     const localParams = {};
     if (Array.isArray(spec.cfg?.controls)) {
@@ -764,6 +805,13 @@ registerModule('chart', {
       });
     };
 
+    const externalLegendSubs = new Set();
+    const notifyExternalLegends = () => {
+      externalLegendSubs.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
+    };
+
     const rerenderChart = () => {
       curEffCfg = computeCfg();
       const nextSvg = chart(spec.kind, curEffCfg);
@@ -781,24 +829,45 @@ registerModule('chart', {
         curSvg = nextSvg;
       }
       syncLegendAttrs();
+      notifyExternalLegends();
     };
 
     rerenderChart();
 
-    if (spec.legend && spec.legend.length) {
-      legEl = cmpLegend(spec.legend);
-      wrap.appendChild(legEl);
-      syncLegendAttrs();
-    } else if (!ctx?.staticOnly && (spec.kind === 'lineMulti' || spec.kind === 'groupedBars' || spec.kind === 'stackedBar' || spec.kind === 'combo' || spec.kind === 'area') && Array.isArray(curEffCfg.series) && curEffCfg.series.length > 1) {
-      const autoLeg = curEffCfg.series.map((s, idx) => [
-        (s && s.name) || `Serie ${idx + 1}`,
-        (s && s.color) || '#38bdf8'
-      ]);
-      legEl = cmpLegend(autoLeg);
-      if (legEl.classList) legEl.classList.add('chart-auto-legend');
-      else legEl.className += ' chart-auto-legend';
-      wrap.appendChild(legEl);
-      syncLegendAttrs();
+    if (legPos !== 'none') {
+      if (spec.legend && spec.legend.length) {
+        legEl = cmpLegend(spec.legend);
+        wrap.appendChild(legEl);
+        syncLegendAttrs();
+      } else {
+        const autoEntries = extractChartLegendEntries(spec.kind, { kind: spec.kind, cfg: curEffCfg }, curEffCfg);
+        if (autoEntries.length > 1 && (spec.kind === 'lineMulti' || spec.kind === 'groupedBars' || spec.kind === 'stackedBar' || spec.kind === 'combo' || spec.kind === 'area' || spec.kind === 'radar')) {
+          legEl = cmpLegend(autoEntries.map((e) => [e.n, e.c]));
+          if (legEl.classList) legEl.classList.add('chart-auto-legend');
+          else legEl.className += ' chart-auto-legend';
+          wrap.appendChild(legEl);
+          syncLegendAttrs();
+        }
+      }
+    }
+
+    const chartRefId = spec.refId || spec.cfg?.refId;
+    if (chartRefId && ctx && ctx.bodyEl) {
+      if (!ctx.bodyEl._showkitChartControllers) ctx.bodyEl._showkitChartControllers = {};
+      ctx.bodyEl._showkitChartControllers[chartRefId] = {
+        refId: chartRefId,
+        getEntries: () => extractChartLegendEntries(spec.kind, spec, curEffCfg),
+        getHiddenMap: () => Object.assign({}, seriesHiddenOverrides),
+        toggleSeries: (idx) => {
+          if (!Number.isInteger(idx) || idx < 0) return;
+          seriesHiddenOverrides[idx] = !seriesHiddenOverrides[idx];
+          rerenderChart();
+        },
+        subscribe: (fn) => {
+          externalLegendSubs.add(fn);
+          return () => externalLegendSubs.delete(fn);
+        }
+      };
     }
 
     if (Array.isArray(spec.cfg?.controls) && spec.cfg.controls.length > 0 && spec.cfg.showControls !== false) {
@@ -1143,7 +1212,58 @@ registerModule('stackCol', {
 registerModule('stackLegend', {
   category: 'Data',
   schema: { segs: 'stackSegs' },
-  render(spec) {
+  render(spec, ctx = null) {
+    if (spec.chartRefId) {
+      const slideMods = (ctx && (ctx.slideModules || ctx.modules)) || [];
+      const linked = slideMods.find((m) => m && m.type === 'chart' && (m.refId === spec.chartRefId || m.cfg?.refId === spec.chartRefId));
+      let entries = [];
+      if (linked) {
+        const eff = resolveChartEffectiveConfig(linked.kind, linked.cfg || {}, ctx || {});
+        entries = extractChartLegendEntries(linked.kind, linked, eff);
+      }
+      if (!entries.length && Array.isArray(spec.segs)) {
+        entries = spec.segs.map((sg, idx) => ({
+          n: sg?.n ?? sg?.label ?? sg?.title ?? '',
+          c: sg?.c || sg?.color || sg?.accent || 'var(--blue, #38bdf8)',
+          seriesIdx: idx
+        }));
+      }
+      const leg = cmpLegend(entries.map((e) => [e.n, e.c]));
+      if (leg.classList) leg.classList.add('detached-chart-legend');
+      else leg.className += ' detached-chart-legend';
+      if (leg.dataset) {
+        leg.dataset.chartRef = spec.chartRefId;
+        leg.dataset.legendLayout = spec.layout || 'horizontal';
+      }
+      const syncSwatches = (hiddenMap = {}) => {
+        const items = typeof leg.querySelectorAll === 'function' ? leg.querySelectorAll('.sw') : (leg.children || []);
+        items.forEach((sw, idx) => {
+          sw.setAttribute('data-series-toggle', String(idx));
+          sw.setAttribute('data-hidden', hiddenMap[idx] ? 'true' : 'false');
+        });
+      };
+      syncSwatches({});
+      if (!ctx?.staticOnly && ctx?.bodyEl) {
+        leg.addEventListener('click', (e) => {
+          const sw = e.target && typeof e.target.closest === 'function' ? e.target.closest('.sw[data-series-toggle]') : null;
+          if (!sw) return;
+          const idx = Number(sw.getAttribute('data-series-toggle'));
+          const ctrl = ctx.bodyEl._showkitChartControllers?.[spec.chartRefId];
+          if (ctrl && typeof ctrl.toggleSeries === 'function') {
+            ctrl.toggleSeries(idx);
+            syncSwatches(ctrl.getHiddenMap());
+          }
+        });
+        Promise.resolve().then(() => {
+          const ctrl = ctx.bodyEl?._showkitChartControllers?.[spec.chartRefId];
+          if (ctrl && typeof ctrl.subscribe === 'function') {
+            syncSwatches(ctrl.getHiddenMap());
+            ctrl.subscribe(() => syncSwatches(ctrl.getHiddenMap()));
+          }
+        });
+      }
+      return leg;
+    }
     const rawSegs = Array.isArray(spec.segs) ? spec.segs
       : (Array.isArray(spec.items) ? spec.items : []);
     const segs = rawSegs.map((sg) => {
@@ -1154,9 +1274,12 @@ registerModule('stackLegend', {
         c: sg.c || sg.color || sg.accent || 'var(--blue, #38bdf8)'
       };
     });
-    return stackLegend(segs);
+    const out = stackLegend(segs);
+    if (spec.layout && out.dataset) out.dataset.legendLayout = spec.layout;
+    return out;
   },
   validate(spec, path = 'stackLegend') {
+    if (typeof spec.chartRefId === 'string' && spec.chartRefId.trim()) return [];
     const segs = Array.isArray(spec.segs) ? spec.segs : (Array.isArray(spec.items) ? spec.items : null);
     if (!segs || !segs.length) {
       return [path + ': stackLegend erfordert nicht-leeres Array "segs"'];

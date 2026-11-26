@@ -849,7 +849,7 @@ h4.mod-heading { font-size: 14px; font-weight: 700; letter-spacing: .1em; text-t
 .slide.active .foot, .slide.active .notes { animation: fadeUp .6s ease .3s forwards }
 
 .slide:not(.active) .vlab { opacity: 0 }
-.slide.active .vlab { animation: fadeIn .5s ease both; animation-delay: calc(var(--i,0) * 55ms) }
+.slide.active .vlab { animation: fadeIn .32s ease .12s both }
 
 .hbar { width: 0; transition: width .8s cubic-bezier(.2,.8,.25,1) }
 .slide.active .hbar { width: var(--w, 0%) }
@@ -883,6 +883,25 @@ rect.hrect { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX
 
 .hints span { opacity: 0; display: inline-flex; align-items: center; gap: 8px }
 .slide.active .hints span { animation: fadeUp .5s ease both; animation-delay: calc(var(--si,0) * 80ms) }
+
+[data-chart-animate="none"] .vlab,
+[data-chart-animate="none"] .bar,
+[data-chart-animate="none"] rect.cbar,
+[data-chart-animate="none"] rect.hrect,
+[data-chart-animate="none"] path.donut-seg,
+[data-chart-animate="none"] .garc,
+[data-chart-animate="none"] .hbar,
+[data-chart-animate="none"] .pbar,
+[data-chart-animate="none"] .xbar,
+[data-chart-animate="none"] .stackcol div {
+  animation: none !important;
+  transition: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+[data-chart-animate="none"] .garc { stroke-dashoffset: var(--off, 0) !important; }
+[data-chart-animate="none"] .hbar { width: var(--w, 0%) !important; }
+[data-chart-animate="none"] .xbar { transform: scaleX(var(--x, 1)) !important; }
 
 /* ===== Komponenten ===== */
 
@@ -2383,6 +2402,63 @@ svg .axis { color: var(--mut) }
 
 .chart-wrap-interactive {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.chart-wrap-interactive > svg.chart,
+.wysiwyg-module-runtime .chart-wrap-interactive > svg.chart {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+.chart-wrap-interactive > .legend {
+  flex: 0 0 auto;
+  justify-content: center;
+  gap: 6px 14px;
+  padding: 2px 4px;
+  line-height: 1.25;
+}
+.chart-wrap-interactive[data-legend-pos="top"] {
+  flex-direction: column-reverse;
+}
+.chart-wrap-interactive[data-legend-pos="right"] {
+  flex-direction: row;
+  align-items: center;
+}
+.chart-wrap-interactive[data-legend-pos="left"] {
+  flex-direction: row-reverse;
+  align-items: center;
+}
+.chart-wrap-interactive[data-legend-pos="left"] > .legend,
+.chart-wrap-interactive[data-legend-pos="right"] > .legend {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  max-width: 34%;
+  gap: 6px;
+}
+.detached-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  width: 100%;
+  height: 100%;
+  align-content: center;
+}
+.detached-chart-legend[data-legend-layout="vertical"],
+.hints[data-legend-layout="vertical"] {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
 }
 .chart-svg-host {
   position: relative;

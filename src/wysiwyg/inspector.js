@@ -1557,6 +1557,20 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   deckTransRow.appendChild(deckTransSel);
   secMaster.appendChild(deckTransRow);
 
+  const deckChartAnimRow = mk('div', 'ed-field');
+  const deckChartAnimLbl = document.createElement('label');
+  deckChartAnimLbl.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;';
+  const deckChartAnimCb = document.createElement('input');
+  deckChartAnimCb.type = 'checkbox';
+  deckChartAnimCb.id = 'inp-deck-chart-animate';
+  deckChartAnimCb.checked = spec?.chartAnimate !== false && spec?.theme?.chartAnimate !== false;
+  deckChartAnimCb.addEventListener('change', () => {
+    callbacks.onUpdateDeckMeta?.({ chartAnimate: deckChartAnimCb.checked }, true);
+  });
+  deckChartAnimLbl.append(deckChartAnimCb, document.createTextNode('Diagramm-Animationen (Standard)'));
+  deckChartAnimRow.appendChild(deckChartAnimLbl);
+  secMaster.appendChild(deckChartAnimRow);
+
   const bkWrap = mk('div', 'ed-field');
   bkWrap.id = 'ed-brand-kits-section';
   bkWrap.style.cssText = 'margin-top:8px;padding-top:8px;border-top:1px solid var(--ui-border,#1e293b);display:flex;flex-direction:column;gap:6px;';
@@ -3496,6 +3510,38 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
   }
 
   if (kind === 'stackLegend') {
+    parentEl.appendChild(
+      fieldSelect(
+        'Ausrichtung',
+        cfg.layout || 'horizontal',
+        [
+          { value: 'horizontal', label: 'Horizontal (Zeile)' },
+          { value: 'vertical', label: 'Vertikal (Liste)' }
+        ],
+        (v) => {
+          if (v === 'vertical') cfg.layout = 'vertical';
+          else delete cfg.layout;
+          notifyCfg(true, false);
+        }
+      )
+    );
+
+    if (cfg.chartRefId) {
+      const linkBox = mk('div', 'ed-field');
+      const linkInfo = mk('div', 'ed-insp-hint', `Live verknüpft mit Diagramm (${cfg.chartRefId}) - Farben & Serien bleiben synchron.`);
+      linkInfo.style.marginBottom = '6px';
+      const unlinkBtn = mk('button', 'ed-btn ed-btn-sm', 'Entkoppeln (statisch bearbeiten)');
+      unlinkBtn.type = 'button';
+      unlinkBtn.id = 'btn-unlink-chart-legend';
+      unlinkBtn.addEventListener('click', () => {
+        delete cfg.chartRefId;
+        notifyCfg(true, true);
+      });
+      linkBox.append(linkInfo, unlinkBtn);
+      parentEl.appendChild(linkBox);
+      return;
+    }
+
     const segs = Array.isArray(cfg.segs) ? cfg.segs : (Array.isArray(cfg.items) ? cfg.items.map((x) => ({
       n: x.n ?? x.label ?? '',
       v: x.v ?? x.value ?? '',
@@ -5431,6 +5477,7 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
     );
     parentEl.appendChild(metaRow);
 
+
     const sideTitleRow = mk('div', 'ed-two-col');
     sideTitleRow.appendChild(
       fieldInput('Titel links', cfg.aktivaTitle ?? 'Aktiva', 'text', (v, commit) => {
@@ -6284,6 +6331,60 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     )
   );
   parentEl.appendChild(metaRow);
+
+  const legAnimRow = mk('div', 'ed-two-col');
+  const curLegPos = cfg.legendPos || cc.legendPos || (cfg.showLegend === false || cc.showLegend === false ? 'none' : 'bottom');
+  const legPosSel = fieldSelect(
+    'Legende',
+    curLegPos,
+    [
+      { value: 'bottom', label: 'Unten (Standard)' },
+      { value: 'top', label: 'Oben' },
+      { value: 'left', label: 'Links' },
+      { value: 'right', label: 'Rechts' },
+      { value: 'none', label: 'Ausgeblendet' }
+    ],
+    (v) => {
+      if (v === 'bottom') delete cfg.legendPos;
+      else cfg.legendPos = v;
+      notifyCfg(true, false);
+    }
+  );
+  const legSelEl = legPosSel.querySelector('select');
+  if (legSelEl) legSelEl.id = 'inp-chart-legend-pos';
+  legAnimRow.appendChild(legPosSel);
+
+  const curAnimVal = cfg.animate === true ? 'on' : (cfg.animate === false ? 'off' : '');
+  const animSel = fieldSelect(
+    'Animation',
+    curAnimVal,
+    [
+      { value: '', label: 'Standard (Deck)' },
+      { value: 'on', label: 'Ein (Sanft)' },
+      { value: 'off', label: 'Aus (Sofort)' }
+    ],
+    (v) => {
+      if (v === 'on') cfg.animate = true;
+      else if (v === 'off') cfg.animate = false;
+      else delete cfg.animate;
+      notifyCfg(true, false);
+    }
+  );
+  const animSelEl = animSel.querySelector('select');
+  if (animSelEl) animSelEl.id = 'inp-chart-animate';
+  legAnimRow.appendChild(animSel);
+  parentEl.appendChild(legAnimRow);
+
+  if (typeof chartCtx?.callbacks?.onDetachChartLegend === 'function') {
+    const detachBtn = mk('button', 'ed-btn ed-btn-sm', 'Legende frei auf Folie lösen');
+    detachBtn.type = 'button';
+    detachBtn.id = 'btn-detach-chart-legend';
+    detachBtn.style.cssText = 'width:100%;margin:4px 0 8px;';
+    detachBtn.addEventListener('click', () => {
+      chartCtx.callbacks.onDetachChartLegend(chartCtx.itemId || mod?.id || null);
+    });
+    parentEl.appendChild(detachBtn);
+  }
 
   if (curKind === 'bar' || curKind === 'donut' || curKind === 'pie' || curKind === 'line') {
     if (!Array.isArray(cc.data)) cc.data = getDefaultChartConfig(curKind).data;

@@ -3029,6 +3029,7 @@ export function createShow(o = {}) {
     const clearDocTheme = Boolean(rootEl && rootEl._appliedDocTheme);
     if (rootEl) {
       delete rootEl._appliedDocTheme;
+      if (rootEl.dataset) delete rootEl.dataset.chartAnimate;
       if (rootEl.classList) rootEl.classList.remove('show-fullscreen', 'show-laser', 'show-draw', 'show-focus', 'show-cursor-hidden');
       rootEl.innerHTML = '';
       if (Array.isArray(rootEl.children)) rootEl.children.length = 0;

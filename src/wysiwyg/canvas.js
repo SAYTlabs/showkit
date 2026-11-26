@@ -1934,7 +1934,7 @@ export function createCanvasController(opts = {}) {
     }
     syncLiveModuleRect(item, false);
     const liveCtx = {
-      modules: [],
+      modules: items.map((it) => Object.assign({ type: it.kind }, it.cfg || {})),
       bodyEl: liveStageModulesEl,
       params: liveStageModulesEl._showkitParams || {},
       staticOnly: true,

@@ -279,6 +279,7 @@ export function renderSlideBody(s, body, ctxMeta = null) {
     modules: mods,
     bodyEl: body,
     params: slideParams,
+    chartAnimate: ctxMeta?.chartAnimate,
     topics: ctxMeta?.topics || null,
     topicIdx: typeof ctxMeta?.topicIdx === 'number' ? ctxMeta.topicIdx : -1,
     slideIdx: typeof ctxMeta?.slideIdx === 'number' ? ctxMeta.slideIdx : -1

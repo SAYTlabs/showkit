@@ -3177,6 +3177,47 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           refreshInspectorPanel();
           showToast('Parameter-Regler auf Folie hinzugefügt');
         },
+        onDetachChartLegend: (chartCanvasId) => {
+          const objs = canvasCtrl.getObjects?.() || [];
+          const chartItem = objs.find((o) => o.id === chartCanvasId) || objs.find((o) => o.kind === 'chart');
+          if (!chartItem) return;
+          if (!chartItem.cfg || typeof chartItem.cfg !== 'object') chartItem.cfg = {};
+          const cc = (chartItem.cfg.cfg && typeof chartItem.cfg.cfg === 'object') ? chartItem.cfg.cfg : chartItem.cfg;
+          let refId = chartItem.cfg.refId || cc.refId;
+          if (!refId) {
+            refId = `chart-${Date.now().toString(36).slice(-4)}`;
+            chartItem.cfg.refId = refId;
+          }
+          const existingLeg = objs.find((o) => o.kind === 'stackLegend' && o.cfg?.chartRefId === refId);
+          if (existingLeg) {
+            chartItem.cfg.legendPos = 'none';
+            canvasCtrl.updateModuleVisual(chartItem.id, null, { cfgChanged: true });
+            canvasCtrl.selectModuleById?.(existingLeg.id);
+            refreshInspectorPanel();
+            showToast('Verknüpfte Legende ausgewählt');
+            return;
+          }
+          const segs = Array.isArray(cc.series) && cc.series.length
+            ? cc.series.map((s, idx) => ({ n: s?.name || `Serie ${idx + 1}`, c: s?.color || '#38bdf8' }))
+            : (Array.isArray(chartItem.cfg.legend)
+              ? chartItem.cfg.legend.map((l) => Array.isArray(l) ? { n: l[0] || '', c: l[1] || '#38bdf8' } : { n: l?.n || l?.label || '', c: l?.c || l?.color || '#38bdf8' })
+              : (Array.isArray(cc.data || cc.segments) ? (cc.data || cc.segments).map((d, idx) => ({ n: d?.label || d?.name || `Teil ${idx + 1}`, c: d?.color || '#38bdf8' })) : []));
+          chartItem.cfg.legendPos = 'none';
+          canvasCtrl.updateModuleVisual(chartItem.id, null, { cfgChanged: true });
+          const cBox = chartItem.box || { x: 40, y: 120, w: 480, h: 280 };
+          const legW = Math.min(Math.max(220, Math.round(cBox.w)), 480);
+          const legH = 42;
+          const legX = Math.max(16, Math.min(960 - legW - 16, Math.round(cBox.x)));
+          const legY = Math.max(54, Math.min(540 - legH - 12, Math.round(cBox.y + cBox.h + 8)));
+          const newLeg = canvasCtrl.addModule?.('stackLegend', {
+            cfg: { chartRefId: refId, layout: 'horizontal', segs },
+            box: { x: legX, y: legY, w: legW, h: legH }
+          });
+          commitSlideHistory?.(true, 'Legende gelöst');
+          if (newLeg?.id) canvasCtrl.selectModuleById?.(newLeg.id);
+          refreshInspectorPanel();
+          showToast('Legende gelöst - frei auf der Folie platzierbar');
+        },
         onEnsureTableRefId: (tableCanvasId, tblIdx = 0) => {
           const objs = canvasCtrl.getObjects?.() || [];
           const tblObj = (tableCanvasId && objs.find((o) => o.id === tableCanvasId))

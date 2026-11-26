@@ -924,5 +924,52 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
 
 /* ------------------------------------------------ Zusammenfassung */
 
+
+  // Chart Animation & Detached Live-Linked Legend
+  {
+    const multiMod = renderModule({
+      type: 'chart',
+      kind: 'lineMulti',
+      refId: 'ch-anim-1',
+      animate: false,
+      legendPos: 'top',
+      cfg: {
+        categories: ['Q1', 'Q2'],
+        series: [
+          { name: 'Umsatz', color: '#38bdf8', values: [10, 20] },
+          { name: 'Marge', color: '#34d399', values: [5, 12] }
+        ]
+      }
+    }, { staticOnly: true });
+    A('chart rendert Auto-Legende auch bei staticOnly:true (1:1 Editor)',
+      !!multiMod.querySelector('.legend')
+      && multiMod.dataset.chartAnimate === 'none'
+      && multiMod.dataset.legendPos === 'top');
+
+    const bodyEl = mkEl('div');
+    const chartSpec = {
+      type: 'chart',
+      kind: 'lineMulti',
+      refId: 'ch-link-1',
+      legendPos: 'none',
+      cfg: {
+        categories: ['Q1', 'Q2'],
+        series: [
+          { name: 'A', color: '#38bdf8', values: [10, 20] },
+          { name: 'B', color: '#34d399', values: [5, 12] }
+        ]
+      }
+    };
+    const legSpec = { type: 'stackLegend', chartRefId: 'ch-link-1', layout: 'vertical' };
+    const ctx = { bodyEl, modules: [chartSpec, legSpec] };
+    const chEl = renderModule(chartSpec, ctx);
+    const lgEl = renderModule(legSpec, ctx);
+    A('stackLegend mit chartRefId synct Serien & respektiert layout:vertical',
+      !chEl.querySelector('.legend')
+      && lgEl.classList.contains('detached-chart-legend')
+      && lgEl.dataset.legendLayout === 'vertical'
+      && lgEl.querySelectorAll('.sw').length === 2);
+  }
+
 console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');
 process.exit(failCount ? 1 : 0);
