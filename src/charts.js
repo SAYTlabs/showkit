@@ -183,7 +183,7 @@ function chartVlab(svg, x, y, str, i, opts = {}) {
     const rx = Math.max(6, Math.min(CW - w - 6, Math.round(safeX - w / 2)));
     const ry = Math.round(safeY - fs * 0.86 - 4);
     textX = rx + w / 2;
-    svg.appendChild(S('rect', {
+    const rectAttrs = {
       class: 'vlab vlab-bg',
       x: rx,
       y: ry,
@@ -195,7 +195,9 @@ function chartVlab(svg, x, y, str, i, opts = {}) {
       stroke: opts.pillColor || GRID,
       'stroke-width': 1.5,
       style: '--i:' + i
-    }));
+    };
+    if (opts.labelKey) rectAttrs['data-label-key'] = opts.labelKey;
+    svg.appendChild(S('rect', rectAttrs));
   }
 
   const textAttrs = {
@@ -209,6 +211,7 @@ function chartVlab(svg, x, y, str, i, opts = {}) {
     'font-variant-numeric': 'tabular-nums',
     style: '--i:' + i
   };
+  if (opts.labelKey) textAttrs['data-label-key'] = opts.labelKey;
   if (!opts.pill) {
     textAttrs.stroke = BGCOL;
     textAttrs['stroke-width'] = Math.max(3, Math.round(fs * 0.28));
@@ -219,6 +222,87 @@ function chartVlab(svg, x, y, str, i, opts = {}) {
   t.textContent = txt;
   svg.appendChild(t);
   return t;
+}
+
+/**
+ * Kollisionsfreie vertikale Verteilung von Werte-Pills innerhalb einer X-Spalte.
+ */
+function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4) {
+  if (!entries || !entries.length) return;
+  const sorted = [...entries].sort((a, b) => a.dotY - b.dotY);
+  const count = sorted.length;
+  const minY = y0 + 22;
+  const maxY = y1 - 12;
+
+  sorted.forEach((e, idx) => {
+    const fs = e.fontSize || 15;
+    const h = Math.round(fs + 10);
+    let ly;
+    if (count === 1) {
+      ly = e.dotY < y0 + 36 ? e.dotY + 26 : e.dotY - 18;
+    } else if (idx === 0) {
+      ly = e.dotY - 18;
+    } else if (idx === count - 1) {
+      ly = e.dotY + 26;
+    } else {
+      ly = e.dotY - 14;
+    }
+    e._h = h;
+    e._ly = Math.max(minY, Math.min(maxY, ly));
+  });
+
+  // Pass 1: top -> bottom separation
+  for (let j = 1; j < sorted.length; j++) {
+    const prev = sorted[j - 1];
+    const cur = sorted[j];
+    const prevFs = prev.fontSize || 15;
+    const curFs = cur.fontSize || 15;
+    const prevBot = Math.round(prev._ly - prevFs * 0.86 - 4) + prev._h;
+    const curTop = Math.round(cur._ly - curFs * 0.86 - 4);
+    if (curTop < prevBot + gap) {
+      cur._ly = Math.min(maxY, prevBot + gap + Math.round(curFs * 0.86 + 4));
+    }
+  }
+  // Pass 2: bottom -> top separation (prevents bottom-clamped pileups)
+  for (let j = sorted.length - 2; j >= 0; j--) {
+    const cur = sorted[j];
+    const next = sorted[j + 1];
+    const curFs = cur.fontSize || 15;
+    const nextFs = next.fontSize || 15;
+    const nextTop = Math.round(next._ly - nextFs * 0.86 - 4);
+    const curBot = Math.round(cur._ly - curFs * 0.86 - 4) + cur._h;
+    if (curBot + gap > nextTop) {
+      cur._ly = Math.max(minY, nextTop - gap - cur._h + Math.round(curFs * 0.86 + 4));
+    }
+  }
+
+  sorted.forEach((e) => {
+    const dx = Number(e.offset?.dx) || 0;
+    const dy = Number(e.offset?.dy) || 0;
+    const fx = e.x + dx;
+    const fy = e._ly + dy;
+    if (Math.hypot(fx - e.x, (fy - 6) - e.dotY) > 26) {
+      svg.appendChild(S('line', {
+        x1: e.x.toFixed(1),
+        y1: e.dotY.toFixed(1),
+        x2: fx.toFixed(1),
+        y2: (fy - 6).toFixed(1),
+        stroke: e.color || GRID,
+        'stroke-width': 1,
+        'stroke-dasharray': '2 2',
+        opacity: 0.5,
+        'pointer-events': 'none'
+      }));
+    }
+    chartVlab(svg, fx, fy, e.text, e.i, {
+      pill: true,
+      pillColor: e.color,
+      fontSize: e.fontSize,
+      minY: y0 + 18,
+      maxY: y1 - 8,
+      labelKey: e.key
+    });
+  });
 }
 
 /**
@@ -589,6 +673,8 @@ function lineMulti(cfg) {
   });
 
   const m = Math.max(series.length, 1);
+  const colLabels = Array.from({ length: n }, () => []);
+  const offsets = cfg.labelOffsets && typeof cfg.labelOffsets === 'object' ? cfg.labelOffsets : {};
   series.forEach((s, k) => {
     s = s || {};
     if (s.hidden) return;
@@ -610,6 +696,7 @@ function lineMulti(cfg) {
         ...sAttrs
       }));
     }
+    const wantVals = cfg.showVals === false ? false : (cfg.showVals === true ? true : Boolean(s.showVals));
     pts.forEach((p, i) => {
       const v = (s.values && s.values[i]) || 0;
       svg.appendChild(S('circle', {
@@ -619,24 +706,23 @@ function lineMulti(cfg) {
         'data-series-idx': k, 'data-pt-idx': i,
         'data-label': String(labels[i] ?? ''), 'data-y': String(v)
       }));
-      if (s.showVals) {
+      if (wantVals) {
         const valDec = Math.abs(v % 1) > 1e-6 ? Math.max(1, yInfo.decimals) : 0;
-        let preferBelow = p[1] < y0 + 36;
-        if (!preferBelow && m > 1) {
-          const nearbyOther = seriesPts.some((oPts, ok) => ok !== k && oPts[i] && Math.abs(oPts[i][1] - p[1]) < 28 && ok < k);
-          if (nearbyOther) preferBelow = true;
-        }
-        const ly = preferBelow ? p[1] + 28 : p[1] - 18;
-        chartVlab(svg, p[0], ly, formatAxisTick(v, valDec) + (cfg.suffix || ''), i + k * 10, {
-          pill: true,
-          pillColor: color,
+        const key = `${k}:${i}`;
+        colLabels[i].push({
+          x: p[0],
+          dotY: p[1],
+          text: formatAxisTick(v, valDec) + (cfg.suffix || ''),
+          color,
           fontSize: n >= 8 ? 14 : 16,
-          minY: y0 + 22,
-          maxY: y1 - 12
+          i: i + k * 10,
+          key,
+          offset: offsets[key] || null
         });
       }
     });
   });
+  colLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1));
   renderCategoryAnnotations(svg, cfg.annotations, {
     labels,
     x0, x1, y0, y1,
@@ -2273,8 +2359,11 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
     }
   });
 
+  const comboColLabels = Array.from({ length: n }, () => []);
+  const comboOffsets = cfg.labelOffsets && typeof cfg.labelOffsets === 'object' ? cfg.labelOffsets : {};
   computedLinePts.forEach(({ s, pts }, lIdx) => {
     const unit = s.axis === 'right' ? (cfg.unitRight || '') : (cfg.unitLeft || cfg.unit || '');
+    const wantVals = cfg.showVals === false ? false : (cfg.showVals === true ? true : Boolean(s.showVals));
     pts.forEach((p, i) => {
       const v = p[2];
       const markerShape = s.type === 'scatter' ? 'diamond' : 'circle';
@@ -2285,24 +2374,24 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
         'data-label': String(labels[i] ?? ''),
         'data-y': String(v)
       });
-      if (s.showVals) {
+      if (wantVals) {
         const dec = Math.abs(v % 1) > 1e-6 ? 1 : 0;
-        let below = p[1] < y0 + 36;
-        if (!below && computedLinePts.length > 1) {
-          const closeOther = computedLinePts.some((o, oi) => oi < lIdx && o.pts[i] && Math.abs(o.pts[i][1] - p[1]) < 28);
-          if (closeOther) below = true;
-        }
-        const ly = below ? p[1] + 28 : p[1] - 18;
-        chartVlab(svg, p[0], ly, nf(v, dec) + (unit ? ' ' + unit : ''), i + s.idx * 8, {
-          pill: true,
-          pillColor: s.color,
+        const key = `${s.idx}:${i}`;
+        comboColLabels[i] = comboColLabels[i] || [];
+        comboColLabels[i].push({
+          x: p[0],
+          dotY: p[1],
+          text: nf(v, dec) + (unit ? ' ' + unit : ''),
+          color: s.color,
           fontSize: n >= 8 ? 14 : 16,
-          minY: y0 + 22,
-          maxY: y1 - 12
+          i: i + s.idx * 8,
+          key,
+          offset: comboOffsets[key] || null
         });
       }
     });
   });
+  comboColLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1));
 
   renderCategoryAnnotations(svg, cfg.annotations, {
     labels,

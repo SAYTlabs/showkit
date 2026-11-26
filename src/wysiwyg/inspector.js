@@ -6381,10 +6381,43 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     detachBtn.id = 'btn-detach-chart-legend';
     detachBtn.style.cssText = 'width:100%;margin:4px 0 8px;';
     detachBtn.addEventListener('click', () => {
-      chartCtx.callbacks.onDetachChartLegend(chartCtx.itemId || mod?.id || null);
+      chartCtx.callbacks.onDetachChartLegend(chartCtx.moduleId || chartCtx.itemId || null);
     });
     parentEl.appendChild(detachBtn);
   }
+
+  const curShowVals = cc.showVals === true ? 'on' : (cc.showVals === false ? 'off' : '');
+  const showValsRow = mk('div', 'ed-two-col');
+  const showValsSel = fieldSelect(
+    'Werte-Labels',
+    curShowVals,
+    [
+      { value: '', label: 'Auto (pro Serie)' },
+      { value: 'on', label: 'Alle anzeigen' },
+      { value: 'off', label: 'Alle ausblenden' }
+    ],
+    (v) => {
+      if (v === 'on') cc.showVals = true;
+      else if (v === 'off') cc.showVals = false;
+      else delete cc.showVals;
+      notifyCfg(true, false);
+    }
+  );
+  const svSelEl = showValsSel.querySelector('select');
+  if (svSelEl) svSelEl.id = 'inp-chart-show-vals';
+  showValsRow.appendChild(showValsSel);
+  if (cc.labelOffsets && Object.keys(cc.labelOffsets).length > 0) {
+    const resetOffBtn = mk('button', 'ed-btn ed-btn-sm', 'Label-Pos. zurücksetzen');
+    resetOffBtn.type = 'button';
+    resetOffBtn.id = 'btn-reset-chart-label-offsets';
+    resetOffBtn.style.alignSelf = 'end';
+    resetOffBtn.addEventListener('click', () => {
+      delete cc.labelOffsets;
+      notifyCfg(true, true);
+    });
+    showValsRow.appendChild(resetOffBtn);
+  }
+  parentEl.appendChild(showValsRow);
 
   if (curKind === 'bar' || curKind === 'donut' || curKind === 'pie' || curKind === 'line') {
     if (!Array.isArray(cc.data)) cc.data = getDefaultChartConfig(curKind).data;

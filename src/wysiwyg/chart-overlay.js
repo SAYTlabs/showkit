@@ -1153,6 +1153,25 @@ export function openChartStudioOverlay({
     const meta = svg && svg.__plotMeta;
     if (!svg || !meta) return;
 
+    const lblTarget = e.target.closest?.('[data-label-key]');
+    if (lblTarget) {
+      const key = lblTarget.getAttribute('data-label-key');
+      if (key) {
+        const loc = clientToSvgCoords(svg, e.clientX, e.clientY);
+        const curOff = (draftCfg.labelOffsets && draftCfg.labelOffsets[key]) || { dx: 0, dy: 0 };
+        dragState = {
+          type: 'labelDrag',
+          key,
+          startSvgX: loc.x,
+          startSvgY: loc.y,
+          baseDx: Number(curOff.dx) || 0,
+          baseDy: Number(curOff.dy) || 0
+        };
+        e.preventDefault();
+        return;
+      }
+    }
+
     let ptTarget = e.target.closest?.('.xy-pt, rect.bar[data-pt-idx], rect.cbar[data-pt-idx]');
     if (!ptTarget && draftKind === 'xyPlot') {
       let bestDist = 8;
@@ -1202,6 +1221,15 @@ export function openChartStudioOverlay({
     const meta = svg && svg.__plotMeta;
     if (!svg || !meta) return;
     const loc = clientToSvgCoords(svg, e.clientX, e.clientY);
+    if (dragState && dragState.type === 'labelDrag') {
+      if (!draftCfg.labelOffsets || typeof draftCfg.labelOffsets !== 'object') draftCfg.labelOffsets = {};
+      draftCfg.labelOffsets[dragState.key] = {
+        dx: Math.round(dragState.baseDx + (loc.x - dragState.startSvgX)),
+        dy: Math.round(dragState.baseDy + (loc.y - dragState.startSvgY))
+      };
+      renderPreview();
+      return;
+    }
     if (loc.x >= meta.x0 && loc.x <= meta.x1 && loc.y >= meta.y0 && loc.y <= meta.y1) {
       const coords = invertPlotCoords(meta, loc.x, loc.y);
       if (draftKind === 'xyPlot') {

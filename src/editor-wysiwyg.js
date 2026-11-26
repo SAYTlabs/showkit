@@ -3204,17 +3204,18 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
               : (Array.isArray(cc.data || cc.segments) ? (cc.data || cc.segments).map((d, idx) => ({ n: d?.label || d?.name || `Teil ${idx + 1}`, c: d?.color || '#38bdf8' })) : []));
           chartItem.cfg.legendPos = 'none';
           canvasCtrl.updateModuleVisual(chartItem.id, null, { cfgChanged: true });
-          const cBox = chartItem.box || { x: 40, y: 120, w: 480, h: 280 };
-          const legW = Math.min(Math.max(220, Math.round(cBox.w)), 480);
+          const dims = chartItem.fabricObj ? calcScaledDimensions(chartItem.fabricObj) : { w: 480, h: 280 };
+          const cLeft = chartItem.fabricObj ? Math.round(chartItem.fabricObj.left ?? 40) : 40;
+          const cTop = chartItem.fabricObj ? Math.round(chartItem.fabricObj.top ?? 120) : 120;
+          const legW = Math.min(Math.max(220, Math.round(dims.w)), 480);
           const legH = 42;
-          const legX = Math.max(16, Math.min(960 - legW - 16, Math.round(cBox.x)));
-          const legY = Math.max(54, Math.min(540 - legH - 12, Math.round(cBox.y + cBox.h + 8)));
-          const newLeg = canvasCtrl.addModule?.('stackLegend', {
-            cfg: { chartRefId: refId, layout: 'horizontal', segs },
-            box: { x: legX, y: legY, w: legW, h: legH }
-          });
-          commitSlideHistory?.(true, 'Legende gelöst');
-          if (newLeg?.id) canvasCtrl.selectModuleById?.(newLeg.id);
+          const legX = Math.max(16, Math.min(STAGE_WIDTH - legW - 16, cLeft));
+          const legY = Math.max(54, Math.min(STAGE_HEIGHT - legH - 12, Math.round(cTop + dims.h + 8)));
+          const newLeg = canvasCtrl.addModuleObject('stackLegend', { chartRefId: refId, layout: 'horizontal', segs }, { x: legX, y: legY, w: legW, h: legH });
+          refreshOutlinePanel();
+          refreshLinkedCharts();
+          commitSlideHistory(true);
+          if (newLeg?.id) canvasCtrl.selectModuleById(newLeg.id);
           refreshInspectorPanel();
           showToast('Legende gelöst - frei auf der Folie platzierbar');
         },

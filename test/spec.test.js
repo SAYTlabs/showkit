@@ -971,5 +971,39 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
       && lgEl.querySelectorAll('.sw').length === 2);
   }
 
+
+  // Collision-free value pills + showVals:false + labelOffsets
+  {
+    const overlapSvg = renderModule({
+      type: 'chart',
+      kind: 'lineMulti',
+      cfg: {
+        labels: ['P1', 'P2'],
+        series: [
+          { name: 'S1', color: '#111111', showVals: true, values: [241, 241] },
+          { name: 'S2', color: '#c2410c', showVals: true, values: [230, 230] }
+        ]
+      }
+    });
+    const rects = overlapSvg.querySelectorAll('rect.vlab-bg');
+    const r0 = rects[0], r1 = rects[1];
+    const y0 = Number(r0?.getAttribute('y')), h0 = Number(r0?.getAttribute('height'));
+    const y1 = Number(r1?.getAttribute('y')), h1 = Number(r1?.getAttribute('height'));
+    const noOverlap = rects.length === 4 && (y0 + h0 <= y1 || y1 + h1 <= y0);
+    A('lineMulti Werte-Pills (241 & 230) ueberlappen sich nicht', noOverlap);
+
+    const hiddenVals = renderModule({
+      type: 'chart',
+      kind: 'lineMulti',
+      cfg: {
+        showVals: false,
+        labels: ['P1', 'P2'],
+        series: [{ name: 'S1', showVals: true, values: [241, 241] }]
+      }
+    });
+    A('chart cfg.showVals=false blendet alle Werte-Pills aus',
+      hiddenVals.querySelectorAll('.vlab').length === 0);
+  }
+
 console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');
 process.exit(failCount ? 1 : 0);

@@ -1925,7 +1925,7 @@ export function createCanvasController(opts = {}) {
       return;
     }
     const hasLinkedDeps = objects.some(
-      (o) => o.kind === 'table' || o.kind === 'paramControls' || (o.kind === 'chart' && o.cfg?.cfg?.source?.type === 'table')
+      (o) => o.kind === 'table' || o.kind === 'paramControls' || (o.kind === 'chart' && o.cfg?.cfg?.source?.type === 'table') || (o.kind === 'stackLegend' && o.cfg?.chartRefId)
     );
     const wrap = liveModuleEls.get(item.id);
     if (hasLinkedDeps || !wrap) {
@@ -1934,7 +1934,7 @@ export function createCanvasController(opts = {}) {
     }
     syncLiveModuleRect(item, false);
     const liveCtx = {
-      modules: items.map((it) => Object.assign({ type: it.kind }, it.cfg || {})),
+      modules: objects.map((it) => Object.assign({ type: it.kind }, it.cfg || {})),
       bodyEl: liveStageModulesEl,
       params: liveStageModulesEl._showkitParams || {},
       staticOnly: true,
