@@ -4301,6 +4301,8 @@ export function createCanvasController(opts = {}) {
         slideIdx: meta.slideIdx !== undefined ? meta.slideIdx : currentMeta.slideIdx,
         speaker: meta.speaker !== undefined ? meta.speaker : '',
         speakerColor: meta.speakerColor !== undefined ? meta.speakerColor : '',
+        footerText: meta.footerText !== undefined ? meta.footerText : (slide?.footerText ?? slide?.footer ?? ''),
+        hideFooter: meta.hideFooter !== undefined ? Boolean(meta.hideFooter) : Boolean(slide?.hideFooter),
         designStyle: meta.designStyle !== undefined ? meta.designStyle : (slide?.designStyle || ''),
         background: meta.background !== undefined ? meta.background : (slide?.background || null)
       };
@@ -4381,6 +4383,8 @@ export function createCanvasController(opts = {}) {
     if (meta.designStyle !== undefined) currentMeta.designStyle = meta.designStyle;
     if (meta.speaker !== undefined) currentMeta.speaker = meta.speaker;
     if (meta.speakerColor !== undefined) currentMeta.speakerColor = meta.speakerColor;
+    if (meta.footerText !== undefined) currentMeta.footerText = meta.footerText;
+    if (meta.hideFooter !== undefined) currentMeta.hideFooter = Boolean(meta.hideFooter);
     if (meta.background !== undefined) currentMeta.background = meta.background;
     renderLiveStage();
   }
