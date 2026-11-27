@@ -7,6 +7,7 @@
 
 import { BASE_CSS, THEME_DEFAULTS, THEME_DESIGN_STYLES, THEME_HEADER_STYLES, MODULE_VARIANTS, applyTheme } from './style.js';
 import { renderNotesMarkdown, resolveSlideSpeaker } from './dom.js';
+import { mergeDeckSpecs } from './merge-spec.js';
 import {
   STAGE_WIDTH,
   STAGE_HEIGHT,
@@ -3451,8 +3452,22 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     return saveQueue;
   }
 
+  let lastDiskHash = '';
+  let conflictPromptOpen = false;
+  async function syncDiskHash() {
+    if (window.location?.protocol === 'file:' || typeof fetch !== 'function') return;
+    try {
+      const r = await fetch('/__spec-status');
+      if (!r.ok) return;
+      const j = await r.json().catch(() => null);
+      if (j && typeof j.hash === 'string') lastDiskHash = j.hash;
+    } catch (_) {}
+  }
+  syncDiskHash();
+
   async function runSaveDeck(opts = {}) {
     const isAuto = !!(opts && opts.isAuto);
+    const forceSave = !!(opts && opts.force);
     saveInFlight = true;
     const seqAtStart = editSeq;
     const loadSeqAtStart = deckLoadSeq;
@@ -3470,14 +3485,51 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             autoGitSnapshot &&
             (!isAuto || (now - lastAutoGitCommitAt >= 30000))
           );
-          const saveEndpoint = canAutoCommit
-            ? `/__save?autoCommit=1&reason=${isAuto ? 'auto' : 'manual'}`
-            : '/__save';
+          const qp = [];
+          if (canAutoCommit) qp.push(`autoCommit=1&reason=${isAuto ? 'auto' : 'manual'}`);
+          if (forceSave) qp.push('force=1');
+          else if (lastDiskHash) qp.push(`baseHash=${encodeURIComponent(lastDiskHash)}`);
+          const saveEndpoint = qp.length ? `/__save?${qp.join('&')}` : '/__save';
           const res = await fetch(saveEndpoint, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: payload
           });
+          if (res.status === 409) {
+            const cJson = await res.json().catch(() => ({}));
+            if (cJson.diskSpec && !conflictPromptOpen) {
+              conflictPromptOpen = true;
+              const doMerge = window.confirm(
+                'Achtung: deck-spec.json wurde auf der Festplatte geaendert (z. B. durch git pull).\n\n'
+                + 'OK = Folien intelligent zusammenfuehren (Merge)\n'
+                + 'Abbrechen = Menue zum Neu-Laden oder Ueberschreiben'
+              );
+              if (doMerge) {
+                const resMerge = mergeDeckSpecs({ ours: spec, theirs: cJson.diskSpec, conflictStrategy: 'keep-both' });
+                lastDiskHash = cJson.diskHash || lastDiskHash;
+                applyLoadedSpec(resMerge.spec, { resetPosition: false });
+                setDirty(true);
+                conflictPromptOpen = false;
+                showToast(`Merge: +${resMerge.addedFromTheirs} neu, ${resMerge.updatedFromTheirs} aktualisiert`);
+                await runSaveDeck({ isAuto: false, force: true });
+                return;
+              }
+              const doReload = window.confirm(
+                'OK = Stand von Festplatte neu laden (eigene ungespeicherte Aenderungen verwerfen)\n'
+                + 'Abbrechen = Meinen Stand behalten & Festplatte ueberschreiben'
+              );
+              conflictPromptOpen = false;
+              if (doReload) {
+                lastDiskHash = cJson.diskHash || lastDiskHash;
+                applyLoadedSpec(cJson.diskSpec, { resetPosition: false });
+                setDirty(false);
+                showToast('Stand von Festplatte geladen ✓');
+                return;
+              }
+              await runSaveDeck({ isAuto: false, force: true });
+              return;
+            }
+          }
           if (res.ok) {
             let ok = true;
             let committed = false;
@@ -3485,6 +3537,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
               const json = await res.json();
               if (json && json.ok === false) ok = false;
               if (json && json.committed) committed = true;
+              if (json && typeof json.diskHash === 'string') lastDiskHash = json.diskHash;
               if (json && json.git) {
                 updateDeckBadge({ ...(deckMeta || {}), isRepo: !!json.git.isRepo, isOwnRepo: !!json.git.isOwnRepo });
               }
@@ -4480,6 +4533,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     clearTimeout(autoSaveTimer);
     autoSaveTimer = null;
     setDirty(false);
+    lastDiskHash = typeof opts.diskHash === 'string' ? opts.diskHash : '';
+    if (!lastDiskHash) syncDiskHash();
     canvasCtrl?.updateThemeColors?.(resolveCanvasColors(spec.theme));
     syncDeckThemeUi();
     const nextTi = resetPosition ? 0 : Math.max(0, Math.min(spec.topics.length - 1, curTopic));
@@ -5260,9 +5315,15 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           return;
         }
         if (json.spec) {
+          if (typeof json.diskHash === 'string') lastDiskHash = json.diskHash;
           applyLoadedSpec(json.spec);
         }
-        showToast(`Branch "${sourceBranch}" gemerged ✓`);
+        if (json.smartMerged && json.mergeReport) {
+          const r = json.mergeReport;
+          showToast(`Smart-Merge "${sourceBranch}": +${r.addedFromTheirs} neu, ${r.updatedFromTheirs} aktualisiert, ${r.conflicts?.length || 0} Konflikt-Kopien`, 4000);
+        } else {
+          showToast(`Branch "${sourceBranch}" gemerged ✓`);
+        }
         renderGitBody(json);
       } catch (err) {
         showToast(`Git-Fehler: ${err.message || 'Unbekannt'}`, 3500);
@@ -5308,6 +5369,75 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
         pathEl.textContent = data.specRelPath;
         statusBar.appendChild(pathEl);
       }
+      if (data.hasRemote) {
+        const remPill = document.createElement('span');
+        remPill.className = 'ed-git-pill';
+        remPill.title = data.remoteUrl || 'Remote';
+        remPill.textContent = `Remote${data.behind ? ` ↓${data.behind}` : ''}${data.ahead ? ` ↑${data.ahead}` : ''}`;
+        statusBar.appendChild(remPill);
+
+        const pullBtn = document.createElement('button');
+        pullBtn.type = 'button';
+        pullBtn.id = 'git-pull-btn';
+        pullBtn.className = 'ed-btn ed-btn-sm';
+        pullBtn.textContent = '⬇ Pull';
+        pullBtn.addEventListener('click', async () => {
+          pullBtn.disabled = true;
+          try {
+            const r = await fetch('/__git', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'pull' })
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || j.ok === false) {
+              showToast(`Pull fehlgeschlagen: ${j.error || r.status}`, 3500);
+              return;
+            }
+            if (j.spec) {
+              if (typeof j.diskHash === 'string') lastDiskHash = j.diskHash;
+              applyLoadedSpec(j.spec);
+            }
+            if (j.smartMerged && j.mergeReport) {
+              const mr = j.mergeReport;
+              showToast(`Pull + Smart-Merge: +${mr.addedFromTheirs} neu, ${mr.updatedFromTheirs} aktualisiert`, 4000);
+            } else {
+              showToast('Git Pull erfolgreich ✓');
+            }
+            renderGitBody(j);
+          } finally {
+            pullBtn.disabled = false;
+          }
+        });
+        statusBar.appendChild(pullBtn);
+
+        const pushBtn = document.createElement('button');
+        pushBtn.type = 'button';
+        pushBtn.id = 'git-push-btn';
+        pushBtn.className = 'ed-btn ed-btn-sm';
+        pushBtn.textContent = '⬆ Push';
+        pushBtn.addEventListener('click', async () => {
+          pushBtn.disabled = true;
+          try {
+            const r = await fetch('/__git', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'push' })
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || j.ok === false) {
+              showToast(`Push fehlgeschlagen: ${j.error || r.status}`, 3500);
+              return;
+            }
+            showToast('Git Push erfolgreich ✓');
+            renderGitBody(j);
+          } finally {
+            pushBtn.disabled = false;
+          }
+        });
+        statusBar.appendChild(pushBtn);
+      }
+
       if (data.isOwnRepo) {
         const autoLbl = document.createElement('label');
         autoLbl.className = 'ed-git-auto-row';

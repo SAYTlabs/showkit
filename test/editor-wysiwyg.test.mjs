@@ -758,6 +758,48 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && inspSrc.includes('ed-mod-variant-bar')
     && inspSrc.includes('inp-theme-header-style')
     && inspSrc.includes('inp-slide-design-style'));
+
+  const { ensureSlideIds, mergeDeckSpecs } = await import('../src/merge-spec.js');
+  const baseSpec = ensureSlideIds({
+    title: 'Team-Deck',
+    topics: [{
+      name: 'Kapitel 1',
+      slides: [
+        { id: 's1', title: 'Folie 1', modules: [{ type: 'heading', text: 'Alt 1' }] },
+        { id: 's2', title: 'Folie 2', modules: [{ type: 'heading', text: 'Alt 2' }] }
+      ]
+    }]
+  });
+  const ourSpec = JSON.parse(JSON.stringify(baseSpec));
+  ourSpec.topics[0].slides[0].modules[0].text = 'Von uns geaendert';
+  const theirSpec = JSON.parse(JSON.stringify(baseSpec));
+  theirSpec.topics[0].slides[1].modules[0].text = 'Von Freund geaendert';
+  theirSpec.topics[0].slides.push({ id: 's3', title: 'Folie 3', modules: [{ type: 'heading', text: 'Neu' }] });
+  const mRes = mergeDeckSpecs({ base: baseSpec, ours: ourSpec, theirs: theirSpec });
+  A('Smart-Merge fuehrt getrennte Folien-Edits + neue Folien konfliktfrei zusammen',
+    mRes.spec.topics[0].slides.length === 3
+    && mRes.spec.topics[0].slides[0].modules[0].text === 'Von uns geaendert'
+    && mRes.spec.topics[0].slides[1].modules[0].text === 'Von Freund geaendert'
+    && mRes.conflicts.length === 0
+    && mRes.addedFromTheirs === 1
+    && mRes.updatedFromTheirs === 1);
+
+  const theirConflict = JSON.parse(JSON.stringify(baseSpec));
+  theirConflict.topics[0].slides[0].modules[0].text = 'Auch vom Freund geaendert';
+  const cRes = mergeDeckSpecs({ base: baseSpec, ours: ourSpec, theirs: theirConflict, conflictStrategy: 'keep-both' });
+  A('Smart-Merge behaelt bei Konflikt auf derselben Folie beide Versionen sauber ohne JSON-Bruch',
+    cRes.conflicts.length === 1
+    && cRes.spec.topics[0].slides.length === 3
+    && cRes.spec.topics[0].slides[1].title.includes('(Team-Version)'));
+
+  A('Multi-Edit Schutz (baseHash / 409) & Git Pull/Push im Server/Studio verdrahtet',
+    devSrc2.includes('/__spec-status')
+    && devSrc2.includes('baseHash')
+    && devSrc2.includes("action === 'pull'")
+    && devSrc2.includes("action === 'push'")
+    && edMainSrc2.includes('git-pull-btn')
+    && edMainSrc2.includes('git-push-btn')
+    && edMainSrc2.includes('res.status === 409'));
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

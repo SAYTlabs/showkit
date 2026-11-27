@@ -16,11 +16,13 @@
  */
 
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
+import { ensureSlideIds, mergeDeckSpecs } from '../src/merge-spec.js';
 import {
   buildEditablePptxBuffer,
   exportDeckHtml,
@@ -552,9 +554,19 @@ function serveStatic(req, res, urlPath) {
 
 /* ------------------------------------------------------------ Speichern */
 
+function getSpecDiskHash() {
+  try {
+    if (!fs.existsSync(specFile)) return '';
+    return crypto.createHash('sha256').update(fs.readFileSync(specFile)).digest('hex').slice(0, 16);
+  } catch (_) {
+    return '';
+  }
+}
+
 /**
  * PUT /__save: speichert die Spec als deck-spec.json im aktiven Deck-Ordner
  * (fester Zielpfad, kein Client-Pfad). Optional ?autoCommit=1 bei eigenem Deck-Git-Repo.
+ * Prueft optional ?baseHash=<sha16> gegen externe Disk-Aenderungen (409 Conflict).
  */
 function handleSave(req, res, urlObj) {
   let body = '';
@@ -592,6 +604,25 @@ function handleSave(req, res, urlObj) {
       res.end(JSON.stringify({ ok: false, error: 'Spec ohne topics-Array' }));
       return;
     }
+    const baseHash = urlObj && urlObj.searchParams.get('baseHash');
+    const forceSave = urlObj && urlObj.searchParams.get('force') === '1';
+    if (baseHash && !forceSave) {
+      const curHash = getSpecDiskHash();
+      if (curHash && curHash !== baseHash) {
+        let diskSpec = null;
+        try { diskSpec = JSON.parse(fs.readFileSync(specFile, 'utf8')); } catch (_) {}
+        res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({
+          ok: false,
+          conflict: true,
+          diskHash: curHash,
+          diskSpec,
+          error: 'deck-spec.json wurde auf Disk extern geaendert (z. B. durch git pull).'
+        }));
+        return;
+      }
+    }
+    ensureSlideIds(spec);
     const serialized = JSON.stringify(spec, null, 2);
     fs.writeFile(specFile, serialized, (err) => {
       if (err) {
@@ -637,6 +668,7 @@ function handleSave(req, res, urlObj) {
       res.end(JSON.stringify({
         ok: true,
         bytes: Buffer.byteLength(serialized),
+        diskHash: getSpecDiskHash(),
         committed,
         ...(gitError ? { gitError } : {}),
         commitHash,
@@ -1272,6 +1304,25 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
     })
     .filter((c) => HASH_RE.test(c.hash));
 
+  let hasRemote = false;
+  let remoteUrl = '';
+  let ahead = 0;
+  let behind = 0;
+  try {
+    const rem = runGit(ctx.gitRoot, ['remote']).trim().split(/\r?\n/).filter(Boolean);
+    if (rem.length) {
+      hasRemote = true;
+      try { remoteUrl = runGit(ctx.gitRoot, ['remote', 'get-url', rem[0]]).trim(); } catch (_) {}
+      try {
+        const counts = runGit(ctx.gitRoot, ['rev-list', '--left-right', '--count', '@{u}...HEAD']).trim().split(/\s+/);
+        if (counts.length >= 2) {
+          behind = Number(counts[0]) || 0;
+          ahead = Number(counts[1]) || 0;
+        }
+      } catch (_) {}
+    }
+  } catch (_) {}
+
   return {
     ok: true,
     isRepo: true,
@@ -1279,6 +1330,10 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
     branch,
     branches,
     dirty,
+    hasRemote,
+    remoteUrl,
+    ahead,
+    behind,
     specRelPath: ctx.specRelPath,
     commits
   };
@@ -1627,6 +1682,27 @@ async function handleGit(req, res) {
     return;
   }
 
+  function smartMergeGitSpec(ctx, conflictStrategy = 'keep-both') {
+    const rel = ctx.specRelPath;
+    if (!rel) return null;
+    const readStageJson = (stage) => {
+      try {
+        const raw = runGit(ctx.gitRoot, ['show', `:${stage}:${rel}`]);
+        return JSON.parse(raw);
+      } catch (_) {
+        return null;
+      }
+    };
+    const base = readStageJson(1);
+    const ours = readStageJson(2);
+    const theirs = readStageJson(3);
+    if (!ours || !theirs) return null;
+    const merged = mergeDeckSpecs({ base, ours, theirs, conflictStrategy });
+    fs.writeFileSync(specFile, JSON.stringify(ensureSlideIds(merged.spec), null, 2), 'utf8');
+    runGit(ctx.gitRoot, ['add', '--', rel]);
+    return merged;
+  }
+
   if (action === 'branch-merge') {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     if (!isValidBranchName(name)) {
@@ -1635,7 +1711,27 @@ async function handleGit(req, res) {
     }
 
     try {
-      runGit(ctx.gitRoot, ['merge', '--no-edit', '-X', 'theirs', name]);
+      ensureGitIdentity(ctx.gitRoot);
+      let smartMerged = false;
+      let mergeReport = null;
+      try {
+        runGit(ctx.gitRoot, ['merge', '--no-edit', name]);
+      } catch (mergeErr) {
+        const unmerged = runGit(ctx.gitRoot, ['diff', '--name-only', '--diff-filter=U']).trim().split(/\r?\n/).filter(Boolean);
+        if (ctx.specRelPath && unmerged.includes(ctx.specRelPath)) {
+          const resMerge = smartMergeGitSpec(ctx, body.conflictStrategy || 'keep-both');
+          if (!resMerge) throw mergeErr;
+          smartMerged = true;
+          mergeReport = {
+            addedFromTheirs: resMerge.addedFromTheirs,
+            updatedFromTheirs: resMerge.updatedFromTheirs,
+            conflicts: resMerge.conflicts
+          };
+          runGit(ctx.gitRoot, ['commit', '--no-edit']);
+        } else {
+          throw mergeErr;
+        }
+      }
       let spec = null;
       try {
         spec = JSON.parse(fs.readFileSync(specFile, 'utf8'));
@@ -1646,6 +1742,9 @@ async function handleGit(req, res) {
       sendJson(res, 200, {
         ok: true,
         mergedBranch: name,
+        smartMerged,
+        mergeReport,
+        diskHash: getSpecDiskHash(),
         spec,
         ...getGitStatusAndLog(ctx)
       });
@@ -1658,7 +1757,68 @@ async function handleGit(req, res) {
     return;
   }
 
-  sendJson(res, 400, { ok: false, error: 'Unbekannte Git-Aktion (erlaubt: init, commit, restore, branch-create, branch-switch, branch-merge)' });
+  if (action === 'pull') {
+    try {
+      ensureGitIdentity(ctx.gitRoot);
+      runGit(ctx.gitRoot, ['fetch']);
+      let smartMerged = false;
+      let mergeReport = null;
+      try {
+        runGit(ctx.gitRoot, ['merge', '--no-edit', '@{u}']);
+      } catch (mergeErr) {
+        const unmerged = runGit(ctx.gitRoot, ['diff', '--name-only', '--diff-filter=U']).trim().split(/\r?\n/).filter(Boolean);
+        if (ctx.specRelPath && unmerged.includes(ctx.specRelPath)) {
+          const resMerge = smartMergeGitSpec(ctx, body.conflictStrategy || 'keep-both');
+          if (!resMerge) throw mergeErr;
+          smartMerged = true;
+          mergeReport = {
+            addedFromTheirs: resMerge.addedFromTheirs,
+            updatedFromTheirs: resMerge.updatedFromTheirs,
+            conflicts: resMerge.conflicts
+          };
+          runGit(ctx.gitRoot, ['commit', '--no-edit']);
+        } else {
+          throw mergeErr;
+        }
+      }
+      let spec = null;
+      try { spec = JSON.parse(fs.readFileSync(specFile, 'utf8')); } catch (_) { spec = null; }
+      sendJson(res, 200, {
+        ok: true,
+        pulled: true,
+        smartMerged,
+        mergeReport,
+        diskHash: getSpecDiskHash(),
+        spec,
+        ...getGitStatusAndLog(ctx)
+      });
+    } catch (err) {
+      try { runGit(ctx.gitRoot, ['merge', '--abort']); } catch (_) {}
+      sendJson(res, 400, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (action === 'push') {
+    try {
+      const curBranch = runGit(ctx.gitRoot, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+      try {
+        runGit(ctx.gitRoot, ['push']);
+      } catch (_) {
+        runGit(ctx.gitRoot, ['push', '-u', 'origin', curBranch]);
+      }
+      sendJson(res, 200, {
+        ok: true,
+        pushed: true,
+        ...getGitStatusAndLog(ctx)
+      });
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  sendJson(res, 400, { ok: false, error: 'Unbekannte Git-Aktion (erlaubt: init, commit, restore, branch-create, branch-switch, branch-merge, pull, push)' });
 }
 
 /* ----------------------------------------------------- Multi-Deck & Start */
@@ -2222,7 +2382,7 @@ function startWatch() {
 /* --------------------------------------------------------------- Server */
 
 function isProtectedStudioRoute(u, p) {
-  if (p === '/__save' || p === '/__git' || p === '/__export' || p === '/__assets/delete' || p === '/__assets/promote') return true;
+  if (p === '/__save' || p === '/__spec-status' || p === '/__git' || p === '/__export' || p === '/__assets/delete' || p === '/__assets/promote') return true;
   if (p.startsWith('/__decks') || p.startsWith('/__favorites') || p.startsWith('/__assets/upload') || p.startsWith('/__import') || p.startsWith('/__sdk/')) return true;
   if (p === '/' || p === '/index.html') {
     if (u.searchParams.has('edit') || u.searchParams.has('home')) return true;
@@ -2245,6 +2405,15 @@ const server = http.createServer((req, res) => {
   }
   if (remoteSession && !isLoopbackRequest(req) && isProtectedStudioRoute(u, p)) {
     sendJson(res, 403, { ok: false, error: 'Studio/FS/Git/Export-Routen sind ueber --remote gesperrt (nur Loopback)' });
+    return;
+  }
+
+  if (p === '/__spec-status') {
+    let diskSpec = null;
+    if (u.searchParams.get('includeSpec') === '1') {
+      try { diskSpec = JSON.parse(fs.readFileSync(specFile, 'utf8')); } catch (_) {}
+    }
+    sendJson(res, 200, { ok: true, hash: getSpecDiskHash(), ...(diskSpec ? { spec: diskSpec } : {}) });
     return;
   }
 

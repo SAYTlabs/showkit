@@ -364,3 +364,32 @@ npm run test:wysiwyg
 # Browser-E2E-Tests mit Playwright (benötigt npm install)
 npm run test:e2e
 ```
+
+---
+
+## Team-Setup & Paket-Weitergabe (npm / Git)
+
+### 1. ShowKit als Paket an Freunde weitergeben
+- **Per npm-Archiv (`.tgz`):**
+  ```bash
+  npm pack   # erzeugt z. B. showkit-3.0.0.tgz
+  ```
+  Freunde installieren das Paket einmalig global (Node.js `>= 20` vorausgesetzt, 0 Runtime-Dependencies):
+  ```bash
+  npm i -g ./showkit-3.0.0.tgz
+  showkit studio
+  ```
+- **Per Git-Repository:**
+  ```bash
+  git clone <dein-repo-url>
+  cd showkit
+  npm i -g .
+  showkit studio
+  ```
+
+### 2. Gemeinsam an einem Deck arbeiten (Multi-Edit via Git)
+1. Ein gemeinsames Git-Repo für euren Deck-Ordner anlegen (oder im Studio über **Git → Repository initialisieren** starten und `git remote add origin <url>` setzen).
+2. Im Studio-Git-Modal stehen **`⬇ Pull`**, **`⬆ Push`**, Branches und **Smart-Merge** bereit:
+   - Bearbeiten zwei Personen unterschiedliche Folien, führt ShowKit `deck-spec.json` beim Pull/Merge automatisch pro Folie zusammen.
+   - Wird dieselbe Folie gleichzeitig geändert, legt ShowKit sauber eine `(Team-Version)`-Kopie an, statt die JSON-Datei mit Konfliktmarkern zu zerstören.
+   - Wurde `deck-spec.json` extern (z. B. per `git pull` im Terminal) aktualisiert, erkennt `PUT /__save` dies über `baseHash` (`409 Conflict`) und bietet direkt **Smart-Merge**, **Neu laden** oder **Überschreiben** an.

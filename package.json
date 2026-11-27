@@ -13,6 +13,7 @@
     "./sdk/schema": "./src/sdk/showkit.schema.json"
   },
   "bin": {
+    "showkit": "bin/showkit.js",
     "showkit-dev": "bin/showkit-dev.js",
     "showkit-export": "bin/showkit-export.js",
     "showkit-sdk": "bin/showkit-sdk.js",
