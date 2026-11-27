@@ -717,6 +717,23 @@ function renderSlideTopicInspector(container, spec, ti, si, slideCanvasModified,
     slideSpInp.placeholder = topic.speaker ? `Erbt von Thema: ${topic.speaker}` : 'z.B. Anna';
   }
   secSlide.appendChild(slideSpeakerField);
+
+  const slideFooterField = fieldInput('Footer-Override (Folie, optional)', slide.footerText || '', 'text', (v, commit) => {
+    callbacks.onUpdateSlideProps({ footerText: v || undefined }, commit);
+  });
+  const slideFtInp = slideFooterField.querySelector('input');
+  if (slideFtInp) {
+    slideFtInp.id = 'inp-slide-footer';
+    const mFt = (spec.master && (spec.master.footerText || spec.master.footer)) || '';
+    slideFtInp.placeholder = mFt ? `Erbt von Master: ${mFt}` : 'z.B. Vertraulich · Abschnitt A';
+  }
+  secSlide.appendChild(slideFooterField);
+  const hideFooterRow = fieldCheckbox('Footer auf dieser Folie ausblenden', !!slide.hideFooter, (checked) => {
+    callbacks.onUpdateSlideProps({ hideFooter: checked }, true);
+  });
+  const hideFtChk = hideFooterRow.querySelector('input');
+  if (hideFtChk) hideFtChk.id = 'inp-slide-hide-footer';
+  secSlide.appendChild(hideFooterRow);
   secSlide.appendChild(
     fieldCheckbox('Zentriertes Layout (centered)', !!slide.centered, (checked) => {
       callbacks.onUpdateSlideProps({ centered: checked }, true);

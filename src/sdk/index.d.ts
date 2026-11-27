@@ -271,6 +271,8 @@ export interface DeckOptions {
 export interface TopicOptions {
   speaker?: string;
   speakerColor?: string;
+  footerText?: string;
+  hideFooter?: boolean;
   durationMin?: number;
 }
 
@@ -281,6 +283,8 @@ export interface SlideOptions {
   countUp?: boolean;
   speaker?: string;
   speakerColor?: string;
+  footerText?: string;
+  hideFooter?: boolean;
   transition?: SlideTransition;
   designStyle?: DesignStyle | 'auto';
   hidden?: boolean;

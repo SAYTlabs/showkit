@@ -1805,13 +1805,15 @@ export function createCanvasController(opts = {}) {
     body.appendChild(stage);
     fit.append(header, body);
     sec.appendChild(fit);
-    if (currentMeta.master || currentMeta.speaker) {
+    if (currentMeta.master || currentMeta.speaker || currentMeta.footerText) {
       const mLayer = renderMasterLayer(currentMeta.master || {}, {
         slideNum: currentMeta.slideNum || 1,
         totalSlides: currentMeta.totalSlides || 1,
         isTitleSlide: currentSlideCentered,
         speaker: currentMeta.speaker || '',
-        speakerColor: currentMeta.speakerColor || ''
+        speakerColor: currentMeta.speakerColor || '',
+        footerText: currentMeta.footerText || '',
+        hideFooter: Boolean(currentMeta.hideFooter)
       });
       if (mLayer) sec.appendChild(mLayer);
     }

@@ -261,7 +261,9 @@ export function renderMasterLayer(master, opts = {}) {
   const hideOnTitle = m.hideOnTitleSlides !== false && Boolean(opts.isTitleSlide);
 
   const rawLogo = typeof m.logoSrc === 'string' && m.logoSrc.trim() ? m.logoSrc : (typeof m.logo === 'string' ? m.logo : '');
-  const rawFooter = typeof m.footerText === 'string' && m.footerText.trim() ? m.footerText : (typeof m.footer === 'string' ? m.footer : '');
+  const masterFooter = typeof m.footerText === 'string' && m.footerText.trim() ? m.footerText : (typeof m.footer === 'string' ? m.footer : '');
+  const slideFooter = typeof opts.footerText === 'string' && opts.footerText.trim() ? opts.footerText : '';
+  const rawFooter = opts.hideFooter === true ? '' : (slideFooter || masterFooter);
   const hasLogo = !hideOnTitle && rawLogo.trim().length > 0;
   const hasFooter = !hideOnTitle && rawFooter.trim().length > 0;
   const showNum = !hideOnTitle && m.showSlideNumbers === true;

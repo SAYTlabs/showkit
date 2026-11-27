@@ -324,7 +324,9 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
       totalSlides: Math.max(1, totalSlides),
       isTitleSlide: Boolean(slide.centered),
       speaker: sp.name,
-      speakerColor: sp.color
+      speakerColor: sp.color,
+      footerText: slide.footerText ?? slide.footer,
+      hideFooter: Boolean(slide.hideFooter)
     });
     if (mLayer) sec.appendChild(mLayer);
   }

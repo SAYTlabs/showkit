@@ -278,6 +278,8 @@ export function getJsonSchema(opts = {}) {
                   countUp: { type: 'boolean' },
                   speaker: { type: 'string', description: 'Optionaler Folien-spezifischer Sprecher-Override.' },
                   speakerColor: { type: 'string' },
+                  footerText: { type: 'string', description: 'Optionaler Folien-spezifischer Footer-Override.' },
+                  hideFooter: { type: 'boolean' },
                   transition: { type: 'string', enum: allTransitions },
                   layout: { type: 'string', enum: allLayouts },
                   layoutPreset: { type: 'string', enum: LAYOUT_PRESETS.map((l) => l.id) },

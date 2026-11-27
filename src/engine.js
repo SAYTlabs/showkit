@@ -350,13 +350,15 @@ export function createShow(o = {}) {
         }
 
         const spInfo = resolveSlideSpeaker(t, sl);
-        if (opts.master || spInfo.name) {
+        if (opts.master || spInfo.name || sl.footerText || sl.footer) {
           const masterEl = renderMasterLayer(opts.master || {}, {
             slideNum: gi + 1,
             totalSlides: totalSlides(),
             isTitleSlide: Boolean(sl.centered),
             speaker: spInfo.name,
-            speakerColor: spInfo.color
+            speakerColor: spInfo.color,
+            footerText: sl.footerText ?? sl.footer,
+            hideFooter: Boolean(sl.hideFooter)
           });
           if (masterEl) sec.appendChild(masterEl);
         }

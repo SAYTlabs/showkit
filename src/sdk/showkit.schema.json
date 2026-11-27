@@ -306,6 +306,12 @@
                 "menuTitle": {
                   "type": "string"
                 },
+                "footerText": {
+                  "type": "string"
+                },
+                "hideFooter": {
+                  "type": "boolean"
+                },
                 "centered": {
                   "type": "boolean"
                 },
@@ -318,6 +324,13 @@
                 },
                 "speakerColor": {
                   "type": "string"
+                },
+                "footerText": {
+                  "type": "string",
+                  "description": "Optionaler Folien-spezifischer Footer-Override."
+                },
+                "hideFooter": {
+                  "type": "boolean"
                 },
                 "transition": {
                   "type": "string",

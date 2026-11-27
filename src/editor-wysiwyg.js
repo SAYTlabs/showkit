@@ -1593,6 +1593,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       slideIdx: curSlide,
       speaker: sp.name,
       speakerColor: sp.color,
+      footerText: s?.footerText ?? s?.footer ?? '',
+      hideFooter: Boolean(s?.hideFooter),
       background: s?.background || null,
       designStyle: s?.designStyle || spec.theme?.designStyle || null
     };
@@ -2841,6 +2843,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           if (patch.notes === undefined && 'notes' in patch) delete slide.notes;
           if ((patch.speaker === undefined || patch.speaker === '') && 'speaker' in patch) delete slide.speaker;
           if ((patch.speakerColor === undefined || patch.speakerColor === '') && 'speakerColor' in patch) delete slide.speakerColor;
+          if ((patch.footerText === undefined || patch.footerText === '') && 'footerText' in patch) delete slide.footerText;
+          if ((patch.hideFooter === undefined || patch.hideFooter === false) && 'hideFooter' in patch) delete slide.hideFooter;
           if ((patch.designStyle === undefined || patch.designStyle === '' || patch.designStyle === 'auto') && 'designStyle' in patch) delete slide.designStyle;
           if ((patch.hidden === undefined || patch.hidden === false) && 'hidden' in patch) delete slide.hidden;
           if ((patch.status === undefined || patch.status === '') && 'status' in patch) delete slide.status;
@@ -2857,6 +2861,8 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             designStyle: slide.designStyle || '',
             speaker: sp.name,
             speakerColor: sp.color,
+            footerText: slide.footerText ?? slide.footer ?? '',
+            hideFooter: Boolean(slide.hideFooter),
             background: slide.background || null,
             topics: (patch.title !== undefined || patch.menuTitle !== undefined || patch.speaker !== undefined) ? spec.topics : undefined
           });
