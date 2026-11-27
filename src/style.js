@@ -1519,7 +1519,7 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   height: 20px;
   border-radius: 999px;
   background: var(--blue, #38bdf8);
-  color: var(--accent-ink, #061325);
+  color: var(--bg, #ffffff);
   display: inline-flex;
   align-items: center;
   justify-content: center;

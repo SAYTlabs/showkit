@@ -288,7 +288,18 @@ export function renderMasterLayer(master, opts = {}) {
     const sPos = MASTER_CORNERS.has(m.speakerBadgePos) ? m.speakerBadgePos : 'top-right';
     const spEl = el('div', 'slide-speaker-badge master-pos-' + sPos + (hasLogo && sPos === lPos ? ' has-logo-offset' : ''));
     const av = el('span', 'slide-speaker-avatar'); av.textContent = getSpeakerInitials(speakerName);
-    if (opts.speakerColor) av.style.background = opts.speakerColor;
+    if (opts.speakerColor) {
+      av.style.background = opts.speakerColor;
+      const hx = String(opts.speakerColor).trim().replace(/^#/, '');
+      if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hx)) {
+        const full = hx.length === 3 ? hx.split('').map((c) => c + c).join('') : hx;
+        const r = parseInt(full.slice(0, 2), 16) / 255;
+        const g = parseInt(full.slice(2, 4), 16) / 255;
+        const b = parseInt(full.slice(4, 6), 16) / 255;
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        av.style.color = lum > 0.45 ? '#0f172a' : '#ffffff';
+      }
+    }
     const nm = el('span', 'slide-speaker-name'); nm.textContent = speakerName;
     spEl.append(av, nm);
     layer.appendChild(spEl);
