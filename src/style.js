@@ -1514,6 +1514,23 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
 }
 .slide-speaker-badge.master-pos-top-right.has-logo-offset { top: 44px; }
 .slide-speaker-badge.master-pos-top-left.has-logo-offset { top: 44px; }
+.slide-speaker-badge.master-pos-bottom-left.has-num-offset,
+.slide-speaker-badge.master-pos-bottom-right.has-num-offset { bottom: 38px; }
+#show:not(.show-fullscreen) #deck .slide .slide-speaker-badge.master-pos-bottom-left.has-num-offset,
+#show:not(.show-fullscreen) #deck .slide .slide-speaker-badge.master-pos-bottom-right.has-num-offset { bottom: 82px; }
+.slide-speaker-badge.is-avatar-only { padding: 3px; }
+.slide-speaker-badge.is-text-only { padding: 4px 10px; }
+.slide-speaker-badge.is-footer {
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mut);
+  opacity: 0.88;
+}
 .slide-speaker-avatar {
   width: 20px;
   height: 20px;

@@ -1367,6 +1367,7 @@ function renderDeckThemeInspector(container, spec, callbacks) {
     ['top-right', 'Oben rechts'],
     ['top-left', 'Oben links'],
     ['bottom-left', 'Unten links'],
+    ['bottom-right', 'Unten rechts'],
     ['header', 'Im Header (oben rechts)']
   ].forEach(([v, l]) => {
     const o = document.createElement('option');
@@ -1378,6 +1379,34 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   spPosSel.addEventListener('change', () => emitMaster({ speakerBadgePos: spPosSel.value }, true));
   spPosRow.appendChild(spPosSel);
   secMaster.appendChild(spPosRow);
+
+  const spStyleRow = mk('div', 'ed-field');
+  spStyleRow.appendChild(mk('label', 'ed-field-label', 'Stil Sprecher-Anzeige'));
+  const spStyleSel = document.createElement('select');
+  spStyleSel.className = 'ed-input';
+  spStyleSel.id = 'inp-master-speaker-style';
+  [
+    ['auto', 'Auto (Pill, ohne Doppelung)'],
+    ['text', 'Nur Name (kompakt)'],
+    ['avatar', 'Nur Initialen-Kreis'],
+    ['footer', 'Schlicht unten (wie Seitenzahl / Word)']
+  ].forEach(([v, l]) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = l;
+    spStyleSel.appendChild(o);
+  });
+  spStyleSel.value = master.speakerBadgeStyle || 'auto';
+  spStyleSel.addEventListener('change', () => {
+    const patch = { speakerBadgeStyle: spStyleSel.value === 'auto' ? undefined : spStyleSel.value };
+    if (spStyleSel.value === 'footer' && (!master.speakerBadgePos || master.speakerBadgePos === 'top-right' || master.speakerBadgePos === 'top-left' || master.speakerBadgePos === 'header')) {
+      patch.speakerBadgePos = 'bottom-left';
+      spPosSel.value = 'bottom-left';
+    }
+    emitMaster(patch, true);
+  });
+  spStyleRow.appendChild(spStyleSel);
+  secMaster.appendChild(spStyleRow);
 
   const targetDurField = fieldInput('Gesamtzielzeit (Min., Referenten-Pacing)', master.targetDurationMin != null ? String(master.targetDurationMin) : '', 'number', (v, commit) => {
     const n = Number(v);

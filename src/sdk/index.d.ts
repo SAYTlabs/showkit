@@ -152,7 +152,8 @@ export interface MasterConfig {
   hideOnTitleSlides?: boolean;
   topicTagMode?: 'subtle' | 'titleOnly' | 'hidden';
   showSpeakerBadge?: boolean;
-  speakerBadgePos?: 'top-right' | 'top-left' | 'bottom-left' | 'header';
+  speakerBadgePos?: 'top-right' | 'top-left' | 'bottom-left' | 'bottom-right' | 'header';
+  speakerBadgeStyle?: 'auto' | 'pill' | 'text' | 'avatar' | 'footer';
   targetDurationMin?: number;
 }
 

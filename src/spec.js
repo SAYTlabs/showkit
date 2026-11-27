@@ -164,6 +164,10 @@ export function validateSpec(spec) {
       if (spec.master.speakerBadgePos != null && !validSpeakerPos.has(spec.master.speakerBadgePos)) {
         add('master.speakerBadgePos', 'ungueltige Position "' + spec.master.speakerBadgePos + '"');
       }
+      const validSpeakerStyles = new Set(['auto', 'pill', 'text', 'avatar', 'footer']);
+      if (spec.master.speakerBadgeStyle != null && !validSpeakerStyles.has(spec.master.speakerBadgeStyle)) {
+        add('master.speakerBadgeStyle', 'ungueltiger Stil "' + spec.master.speakerBadgeStyle + '"');
+      }
       if (spec.master.targetDurationMin != null && (typeof spec.master.targetDurationMin !== 'number' || !Number.isFinite(spec.master.targetDurationMin) || spec.master.targetDurationMin < 0)) {
         add('master.targetDurationMin', 'targetDurationMin muss eine nicht-negative Zahl sein');
       }

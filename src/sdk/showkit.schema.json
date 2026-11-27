@@ -244,6 +244,16 @@
             "header"
           ]
         },
+        "speakerBadgeStyle": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "pill",
+            "text",
+            "avatar",
+            "footer"
+          ]
+        },
         "targetDurationMin": {
           "type": "number",
           "minimum": 0

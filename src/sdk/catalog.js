@@ -248,6 +248,7 @@ export function getJsonSchema(opts = {}) {
           topicTagMode: { type: 'string', enum: ['subtle', 'titleOnly', 'hidden'] },
           showSpeakerBadge: { type: 'boolean' },
           speakerBadgePos: { type: 'string', enum: ['top-right', 'top-left', 'bottom-left', 'bottom-right', 'header'] },
+          speakerBadgeStyle: { type: 'string', enum: ['auto', 'pill', 'text', 'avatar', 'footer'] },
           targetDurationMin: { type: 'number', minimum: 0 }
         },
         additionalProperties: !strict
