@@ -339,6 +339,11 @@ export function renderMasterLayer(master, opts = {}) {
     const cur = Math.max(1, Number(opts.slideNum) || 1);
     const tot = Math.max(cur, Number(opts.totalSlides) || cur);
     numEl.textContent = cur + ' / ' + tot;
+    const ox = Number(m.slideNumberOffsetX);
+    const oy = Number(m.slideNumberOffsetY);
+    if ((Number.isFinite(ox) && ox !== 0) || (Number.isFinite(oy) && oy !== 0)) {
+      numEl.style.transform = `translate(${Number.isFinite(ox) ? Math.round(ox) : 0}px, ${Number.isFinite(oy) ? Math.round(oy) : 0}px)`;
+    }
     layer.appendChild(numEl);
   }
   return layer;

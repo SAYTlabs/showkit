@@ -767,6 +767,10 @@ h4.mod-heading { font-size: 14px; font-weight: 700; letter-spacing: .1em; text-t
   position: absolute; font-size: 12px; font-weight: 600;
   color: var(--mut); opacity: 0.88; font-variant-numeric: tabular-nums;
 }
+.show-master-num.master-pos-bottom-right { bottom: 12px; right: 24px }
+.show-master-num.master-pos-bottom-left { bottom: 12px; left: 24px }
+.show-master-num.master-pos-top-right { top: 14px; right: 24px }
+.show-master-num.master-pos-top-left { top: 14px; left: 24px }
 .master-pos-top-left { top: 18px; left: 52px }
 .master-pos-top-right { top: 18px; right: 52px }
 .master-pos-bottom-left { bottom: 18px; left: 52px }

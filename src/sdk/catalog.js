@@ -244,6 +244,8 @@ export function getJsonSchema(opts = {}) {
           footerText: { type: 'string' },
           showSlideNumbers: { type: 'boolean' },
           slideNumberPos: { type: 'string', enum: ['top-left', 'top-right', 'bottom-left', 'bottom-right'] },
+          slideNumberOffsetX: { type: 'number' },
+          slideNumberOffsetY: { type: 'number' },
           hideOnTitleSlides: { type: 'boolean' },
           topicTagMode: { type: 'string', enum: ['subtle', 'titleOnly', 'hidden'] },
           showSpeakerBadge: { type: 'boolean' },

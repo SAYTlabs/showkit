@@ -1355,6 +1355,22 @@ function renderDeckThemeInspector(container, spec, callbacks) {
   posRow.appendChild(numPosSel);
   secMaster.appendChild(posRow);
 
+  const numOffRow = mk('div', 'ed-two-col');
+  const numOxField = fieldInput('Seitenzahl X-Versatz (px)', master.slideNumberOffsetX != null ? String(master.slideNumberOffsetX) : '', 'number', (v, commit) => {
+    const n = Number(v);
+    emitMaster({ slideNumberOffsetX: (v !== '' && Number.isFinite(n)) ? Math.round(n) : undefined }, commit);
+  });
+  const numOxInp = numOxField.querySelector('input');
+  if (numOxInp) { numOxInp.id = 'inp-master-num-ox'; numOxInp.placeholder = '0'; }
+  const numOyField = fieldInput('Seitenzahl Y-Versatz (px)', master.slideNumberOffsetY != null ? String(master.slideNumberOffsetY) : '', 'number', (v, commit) => {
+    const n = Number(v);
+    emitMaster({ slideNumberOffsetY: (v !== '' && Number.isFinite(n)) ? Math.round(n) : undefined }, commit);
+  });
+  const numOyInp = numOyField.querySelector('input');
+  if (numOyInp) { numOyInp.id = 'inp-master-num-oy'; numOyInp.placeholder = '0'; }
+  numOffRow.append(numOxField, numOyField);
+  secMaster.appendChild(numOffRow);
+
   const hideTitleRow = mk('label', 'ed-checkbox-row');
   hideTitleRow.style.cssText = 'display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 8px; cursor: pointer;';
   const hideTitleChk = document.createElement('input');

@@ -220,6 +220,12 @@
             "bottom-right"
           ]
         },
+        "slideNumberOffsetX": {
+          "type": "number"
+        },
+        "slideNumberOffsetY": {
+          "type": "number"
+        },
         "hideOnTitleSlides": {
           "type": "boolean"
         },

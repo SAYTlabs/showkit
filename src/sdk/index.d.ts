@@ -149,6 +149,8 @@ export interface MasterConfig {
   footer?: string;
   showSlideNumbers?: boolean;
   slideNumberPos?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  slideNumberOffsetX?: number;
+  slideNumberOffsetY?: number;
   hideOnTitleSlides?: boolean;
   topicTagMode?: 'subtle' | 'titleOnly' | 'hidden';
   showSpeakerBadge?: boolean;
