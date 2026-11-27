@@ -408,8 +408,10 @@ export function renderOutline(containerEl, state, callbacks) {
       const hideS = iconBtn(slide.hidden ? '🙈' : '👁', slide.hidden ? 'Folie einblenden' : 'Folie ausblenden', () => callbacks.onToggleSlideHidden?.(ti, si));
       hideS.dataset.slideHide = '1';
       if (slide.hidden) hideS.classList.add('active');
-      const favS = iconBtn('★', 'Folie als globalen Favoriten speichern', () => callbacks.onSaveSlideAsFavorite?.(ti, si));
+      const isFav = Boolean(callbacks.isSlideFavorite?.(slide));
+      const favS = iconBtn(isFav ? '★' : '☆', isFav ? 'Aus Favoriten entfernen' : 'Folie als globalen Favoriten speichern', () => callbacks.onSaveSlideAsFavorite?.(ti, si));
       favS.classList.add('ed-slide-fav-btn');
+      if (isFav) favS.classList.add('active');
       const upS = iconBtn('↑', 'Folie nach oben', () => callbacks.onMoveSlide(ti, si, -1), si === 0);
       const dnS = iconBtn('↓', 'Folie nach unten', () => callbacks.onMoveSlide(ti, si, 1), si >= slides.length - 1);
       const dupS = iconBtn('⧉', 'Folie duplizieren', () => callbacks.onDuplicateSlideAt(ti, si));

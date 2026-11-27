@@ -512,6 +512,7 @@ const EDITOR_CSS = `
   .ed-topic-header:hover .ed-outline-tools,
   .ed-slide-item:hover .ed-outline-tools,
   .ed-nested-sum:hover .ed-outline-tools { opacity: 1; }
+  .ed-slide-fav-btn.active { color: #fbbf24; }
   .ed-mini-btn {
     background: var(--ui-border, #1e293b); border: 1px solid var(--ui-border-strong, #334155); color: var(--ui-txt, #cbd5e1);
     width: 18px; height: 18px; border-radius: 4px; font-size: 11px; line-height: 1;
@@ -2612,10 +2613,19 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           });
           if (blocked) showToast('Mindestens eine Folie muss im Deck bleiben');
         },
+        isSlideFavorite: (slideObj) => Boolean(findFavoriteForSlide(slideObj)),
         onSaveSlideAsFavorite: (ti, si) => {
           if (ti === curTopic && si === curSlide) syncCanvasToSlide(slideHasEditor);
           const targetSlide = spec.topics[ti]?.slides?.[si];
-          if (targetSlide) saveSlideAsFavorite(targetSlide);
+          if (!targetSlide) return;
+          const existing = findFavoriteForSlide(targetSlide);
+          if (existing) {
+            deleteFavoriteById(existing.id);
+            showToast(`Favorit "${existing.name}" entfernt ☆`);
+          } else {
+            saveSlideAsFavorite(targetSlide);
+          }
+          refreshOutlinePanel();
         },
         onAddTopic: () => {
           runDeckUndoable('Thema hinzufügen', () => {
@@ -4515,6 +4525,21 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     return 'Allgemein';
   }
 
+  function slideFavSignature(slideObj) {
+    if (!slideObj || typeof slideObj !== 'object') return '';
+    try {
+      return `${String(slideObj.title || '').trim()}::${JSON.stringify(slideObj.modules || [])}`;
+    } catch (_) {
+      return String(slideObj.title || '').trim();
+    }
+  }
+
+  function findFavoriteForSlide(slideObj) {
+    const sig = slideFavSignature(slideObj);
+    if (!sig) return null;
+    return customTemplates.find((f) => f && f.slide && slideFavSignature(f.slide) === sig) || null;
+  }
+
   function mergeGlobalFavorites(remoteList) {
     if (!Array.isArray(remoteList) || !remoteList.length) return;
     const byId = new Map();
@@ -4526,6 +4551,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     });
     customTemplates = [...byId.values()].slice(0, 60);
     saveCustomTemplates(customTemplates);
+    refreshOutlinePanel();
     if (leftTab === 'favorites') renderFavoritesPanel();
   }
 
@@ -4542,6 +4568,13 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
   function saveSlideAsFavorite(slideObj, opts = {}) {
     if (!slideObj || typeof slideObj !== 'object') return null;
     const baseName = (opts.name || slideObj.title || 'Eigene Folie').trim() || 'Eigene Folie';
+    const existing = !opts.allowDuplicate ? findFavoriteForSlide(slideObj) : null;
+    if (existing && (!opts.name || existing.name === baseName)) {
+      showToast(`Favorit "${existing.name}" bereits gespeichert ★`);
+      refreshOutlinePanel();
+      if (leftTab === 'favorites') renderFavoritesPanel();
+      return existing;
+    }
     const cat = opts.category && opts.category !== 'Auto' ? opts.category : inferFavoriteCategory(slideObj);
     const modCount = (slideObj.modules || []).length;
     const entry = {
@@ -4556,6 +4589,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     customTemplates.unshift(entry);
     saveCustomTemplates(customTemplates);
     showToast(`Favorit "${baseName}" global gespeichert ★`);
+    refreshOutlinePanel();
     if (leftTab === 'favorites') renderFavoritesPanel();
     if (templateModalEl?.classList.contains('open')) openTemplateModal();
     if (window.location?.protocol !== 'file:' && typeof fetch === 'function') {
@@ -4574,6 +4608,7 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     if (!id) return;
     customTemplates = customTemplates.filter((x) => x.id !== id);
     saveCustomTemplates(customTemplates);
+    refreshOutlinePanel();
     if (leftTab === 'favorites') renderFavoritesPanel();
     if (templateModalEl?.classList.contains('open')) openTemplateModal();
     if (window.location?.protocol !== 'file:' && typeof fetch === 'function') {
