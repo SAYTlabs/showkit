@@ -1360,7 +1360,12 @@ registerModule('image', {
     const wrap = el('figure', 'mod-image');
     const frame = typeof spec.frame === 'string' && spec.frame !== 'none' ? spec.frame.trim() : '';
     if (frame) wrap.classList.add('mod-image-frame-' + frame);
-    wrap.style.cssText = 'margin:0;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:110px;border-radius:' + (spec.rounded === false ? '0' : '10px') + ';overflow:hidden;background:rgba(15,23,42,0.55);border:1px solid var(--line, #22304d);box-sizing:border-box;';
+    const src = typeof spec.src === 'string' ? spec.src.trim() : '';
+    const hasBox = !src || Boolean(frame) || spec.bordered === true;
+    wrap.style.cssText = 'margin:0;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:110px;border-radius:'
+      + (spec.rounded === false ? '0' : '10px')
+      + ';overflow:hidden;background:' + (hasBox ? 'rgba(15,23,42,0.55)' : 'transparent')
+      + ';border:' + (hasBox ? '1px solid var(--line, #22304d)' : 'none') + ';box-sizing:border-box;';
     if (frame === 'browser') {
       const chrome = el('div', 'mod-image-chrome');
       chrome.innerHTML = '<span></span><span></span><span></span>';
@@ -1371,7 +1376,6 @@ registerModule('image', {
     const mediaBox = el('div', 'mod-image-media');
     mediaBox.style.cssText = 'position:relative;flex:1;min-height:80px;display:flex;align-items:center;justify-content:center;overflow:hidden;';
 
-    const src = typeof spec.src === 'string' ? spec.src.trim() : '';
     if (src) {
       const img = el('img', 'mod-image-el');
       img.src = src;
