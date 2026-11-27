@@ -30,7 +30,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "studio": "node bin/showkit-dev.js --home --open",
+    "studio": "node bin/showkit.js studio",
     "dev": "node bin/showkit-dev.js examples/demo",
     "dev:spec": "node bin/showkit-dev.js examples/spec-demo",
     "export": "node bin/showkit-export.js examples/demo --out dist/demo.html",

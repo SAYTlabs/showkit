@@ -67,22 +67,30 @@ function checkForUpdatesNonBlocking() {
 
 function ensureTeamDataRepo({ pull = true } = {}) {
   if (process.env.SHOWKIT_DECKS_DIR) return path.resolve(process.env.SHOWKIT_DECKS_DIR);
-  if (!fs.existsSync(DEFAULT_DATA_DIR)) {
+  const dirExists = fs.existsSync(DEFAULT_DATA_DIR);
+  const hasGit = dirExists && fs.existsSync(path.join(DEFAULT_DATA_DIR, '.git'));
+  const isEmptyDir = dirExists && !hasGit && fs.readdirSync(DEFAULT_DATA_DIR).filter((n) => n !== '.DS_Store').length === 0;
+
+  if (!dirExists || isEmptyDir) {
+    if (isEmptyDir) {
+      try { fs.rmSync(DEFAULT_DATA_DIR, { recursive: true, force: true }); } catch (_) {}
+    }
     try {
       console.log(`Klone Team-Decks nach ${DEFAULT_DATA_DIR}...`);
-      execFileSync('git', ['clone', DATA_REPO_URL, DEFAULT_DATA_DIR], { stdio: 'inherit', timeout: 20000 });
-    } catch (_) {
+      execFileSync('git', ['clone', DATA_REPO_URL, DEFAULT_DATA_DIR], { stdio: 'inherit', timeout: 60000 });
+    } catch (err) {
+      console.warn(`⚠️  Team-Decks konnten nicht geklont werden (${DATA_REPO_URL}): ${err?.message || err}`);
       fs.mkdirSync(DEFAULT_DATA_DIR, { recursive: true });
     }
-  } else if (pull && fs.existsSync(path.join(DEFAULT_DATA_DIR, '.git'))) {
+  } else if (pull && hasGit) {
     try {
       execFileSync('git', ['-C', DEFAULT_DATA_DIR, 'pull', '--rebase', '--autostash'], {
         stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 8000
+        timeout: 15000
       });
       console.log(`✓ Team-Decks synchronisiert (${DEFAULT_DATA_DIR})`);
-    } catch (_) {
-      // Offline oder Konflikt wird im Studio-Git-Modal behandelt
+    } catch (err) {
+      console.warn(`⚠️  Team-Decks Pull fehlgeschlagen: ${err?.stderr?.toString?.().trim() || err?.message || err}`);
     }
   }
   return DEFAULT_DATA_DIR;
