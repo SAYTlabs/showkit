@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * @file showkit.js: Einheitliche Haupt-CLI fuer ShowKit
- * (showkit studio | dev | export | sdk | mcp | update | --version).
+ * (showkit studio | dev | sync | export | sdk | mcp | update | --version).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, execFile, execFileSync } from 'node:child_process';
@@ -11,13 +12,16 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const REPO_URL = 'https://github.com/SAYTlabs/showkit.git';
+const DATA_REPO_URL = process.env.SHOWKIT_DATA_REPO || 'https://github.com/SAYTlabs/showkit-data.git';
+const DEFAULT_DATA_DIR = path.join(os.homedir(), '.showkit-data');
 const [, , subcmdRaw, ...rest] = process.argv;
 const subcmd = String(subcmdRaw || '').trim();
 
 const HELP = `ShowKit CLI
 
 Befehle:
-  showkit studio [ordner]   Studio-Editor + Startscreen im Browser oeffnen
+  showkit studio [ordner]   Studio-Editor + Team-Decks (~/.showkit-data) oeffnen
+  showkit sync              Team-Decks (~/.showkit-data) mit Git pullen & pushen
   showkit dev [ordner]      Deck-Server direkt fuer einen Ordner starten
   showkit export ...        Offline-HTML, PDF oder PPTX exportieren
   showkit sdk ...           Agent-/Automation-CLI (catalog, validate, repair, export)
@@ -27,8 +31,7 @@ Befehle:
 
 Beispiele:
   showkit studio
-  showkit dev ./mein-deck --open
-  showkit export ./mein-deck --out dist/deck.html
+  showkit sync
   showkit update
 `;
 
@@ -62,6 +65,29 @@ function checkForUpdatesNonBlocking() {
   } catch (_) {}
 }
 
+function ensureTeamDataRepo({ pull = true } = {}) {
+  if (process.env.SHOWKIT_DECKS_DIR) return path.resolve(process.env.SHOWKIT_DECKS_DIR);
+  if (!fs.existsSync(DEFAULT_DATA_DIR)) {
+    try {
+      console.log(`Klone Team-Decks nach ${DEFAULT_DATA_DIR}...`);
+      execFileSync('git', ['clone', DATA_REPO_URL, DEFAULT_DATA_DIR], { stdio: 'inherit', timeout: 20000 });
+    } catch (_) {
+      fs.mkdirSync(DEFAULT_DATA_DIR, { recursive: true });
+    }
+  } else if (pull && fs.existsSync(path.join(DEFAULT_DATA_DIR, '.git'))) {
+    try {
+      execFileSync('git', ['-C', DEFAULT_DATA_DIR, 'pull', '--rebase', '--autostash'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 8000
+      });
+      console.log(`✓ Team-Decks synchronisiert (${DEFAULT_DATA_DIR})`);
+    } catch (_) {
+      // Offline oder Konflikt wird im Studio-Git-Modal behandelt
+    }
+  }
+  return DEFAULT_DATA_DIR;
+}
+
 if (subcmd === '--help' || subcmd === '-h' || subcmd === 'help') {
   console.log(HELP);
   process.exit(0);
@@ -73,7 +99,28 @@ if (subcmd === '--version' || subcmd === '-v' || subcmd === 'version') {
   process.exit(0);
 }
 
-if (subcmd === 'update') {
+if (subcmd === 'sync') {
+  const dir = ensureTeamDataRepo({ pull: false });
+  if (!fs.existsSync(path.join(dir, '.git'))) {
+    console.error(`Kein Git-Repo in ${dir}.`);
+    process.exit(1);
+  }
+  try {
+    const st = execFileSync('git', ['-C', dir, 'status', '--porcelain'], { encoding: 'utf8' }).trim();
+    if (st) {
+      execFileSync('git', ['-C', dir, 'add', '-A'], { stdio: 'inherit' });
+      execFileSync('git', ['-C', dir, 'commit', '-m', 'chore: sync decks'], { stdio: 'inherit' });
+    }
+    try {
+      execFileSync('git', ['-C', dir, 'pull', '--rebase', '--autostash'], { stdio: 'inherit' });
+    } catch (_) {}
+    execFileSync('git', ['-C', dir, 'push', '-u', 'origin', 'main'], { stdio: 'inherit' });
+    console.log('✓ Team-Decks erfolgreich synchronisiert.');
+  } catch (err) {
+    console.error('Sync fehlgeschlagen:', err.message || err);
+    process.exit(1);
+  }
+} else if (subcmd === 'update') {
   const hasGit = fs.existsSync(path.join(ROOT, '.git'));
   const cmd = hasGit ? 'git' : (process.platform === 'win32' ? 'npm.cmd' : 'npm');
   const cmdArgs = hasGit
@@ -91,11 +138,15 @@ if (subcmd === 'update') {
 } else {
   let targetScript = 'showkit-dev.js';
   let args = [];
+  const childEnv = { ...process.env };
 
   if (!subcmd || subcmd === 'studio') {
     targetScript = 'showkit-dev.js';
     const hasHome = rest.includes('--home') || rest.some((a) => !a.startsWith('-'));
     args = [...(hasHome ? [] : ['--home']), ...(rest.includes('--open') ? [] : ['--open']), ...rest];
+    if (!process.env.SHOWKIT_DECKS_DIR) {
+      childEnv.SHOWKIT_DECKS_DIR = ensureTeamDataRepo({ pull: true });
+    }
     checkForUpdatesNonBlocking();
   } else if (subcmd === 'dev') {
     targetScript = 'showkit-dev.js';
@@ -117,7 +168,8 @@ if (subcmd === 'update') {
   }
 
   const child = spawn(process.execPath, [path.join(HERE, targetScript), ...args], {
-    stdio: 'inherit'
+    stdio: 'inherit',
+    env: childEnv
   });
   child.on('exit', (code, signal) => {
     if (signal) process.kill(process.pid, signal);

@@ -27,10 +27,13 @@ showkit studio
 npm i -g ./showkit-3.0.0.tgz
 showkit studio
 
-# Später jederzeit auf den neuesten Stand aktualisieren:
+# Später jederzeit auf den neuesten Stand aktualisieren & Team-Decks syncen:
 showkit update
+showkit sync
 showkit --version
 ```
+
+> **Automatische Team-Decks:** `showkit studio` klont und synchronisiert `https://github.com/SAYTlabs/showkit-data.git` automatisch nach `~/.showkit-data` – alle Freunde sehen sofort alle gemeinsamen Präsentationen.
 
 > **Optional für PDF-/PPTX-Export & E2E-Tests:** Einmalig `npm install` (installiert `playwright`) und `npx playwright install chromium` ausführen.
 

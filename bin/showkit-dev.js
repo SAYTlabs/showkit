@@ -1139,8 +1139,11 @@ function initDeckGitRepo(targetDir, commitMsg = 'Initiale Präsentation erstellt
   if (normPath(realTarget) === normPath(fs.realpathSync(ROOT))) {
     throw new Error('Framework-Wurzelordner kann nicht neu initialisiert werden');
   }
+  const existingCtx = resolveGitContext(realTarget);
+  const useParentDecksRepo = existingCtx.isRepo && existingCtx.isOwnRepo && existingCtx.gitRoot && normPath(existingCtx.gitRoot) !== normPath(realTarget);
+  const gitCwd = useParentDecksRepo ? existingCtx.gitRoot : realTarget;
   const hasOwnGit = fs.existsSync(path.join(realTarget, '.git'));
-  if (!hasOwnGit) {
+  if (!hasOwnGit && !useParentDecksRepo) {
     try {
       runGit(realTarget, ['init', '-b', 'main']);
     } catch (_) {
@@ -1148,20 +1151,22 @@ function initDeckGitRepo(targetDir, commitMsg = 'Initiale Präsentation erstellt
       try { runGit(realTarget, ['symbolic-ref', 'HEAD', 'refs/heads/main']); } catch (_2) {}
     }
   }
-  ensureGitIdentity(realTarget);
+  ensureGitIdentity(gitCwd);
   const gitignorePath = path.join(realTarget, '.gitignore');
   if (!fs.existsSync(gitignorePath)) {
     fs.writeFileSync(gitignorePath, '.DS_Store\n', 'utf8');
   }
+  const prefix = useParentDecksRepo ? path.relative(gitCwd, realTarget).split(path.sep).join('/') : '';
+  const rel = (f) => (prefix ? `${prefix}/${f}` : f);
   const filesToAdd = [];
-  if (fs.existsSync(path.join(realTarget, 'deck-spec.json'))) filesToAdd.push('deck-spec.json');
-  if (fs.existsSync(path.join(realTarget, 'deck.js'))) filesToAdd.push('deck.js');
-  if (fs.existsSync(gitignorePath)) filesToAdd.push('.gitignore');
+  if (fs.existsSync(path.join(realTarget, 'deck-spec.json'))) filesToAdd.push(rel('deck-spec.json'));
+  if (fs.existsSync(path.join(realTarget, 'deck.js'))) filesToAdd.push(rel('deck.js'));
+  if (fs.existsSync(gitignorePath)) filesToAdd.push(rel('.gitignore'));
   if (filesToAdd.length) {
-    runGit(realTarget, ['add', '--', ...filesToAdd]);
-    const st = runGit(realTarget, ['status', '--porcelain']).trim();
+    runGit(gitCwd, ['add', '--', ...filesToAdd]);
+    const st = runGit(gitCwd, ['status', '--porcelain', '--', ...filesToAdd]).trim();
     if (st) {
-      runGit(realTarget, ['commit', '-m', commitMsg]);
+      runGit(gitCwd, ['commit', '-m', commitMsg, '--', ...filesToAdd]);
     }
   }
 }
@@ -1196,8 +1201,9 @@ function resolveGitContext(targetDir = deckDir) {
   try { realGitRoot = fs.realpathSync(gitRoot); } catch (_) {}
   const normDeckDir = normPath(realDeckDir);
   const normGitRoot = normPath(realGitRoot);
-  const isOwnRepo = normGitRoot === normDeckDir;
-  if (isOwnRepo) realGitRoot = realDeckDir;
+  const normAppRoot = normPath(fs.realpathSync(ROOT));
+  const isOwnRepo = normGitRoot === normDeckDir || (normGitRoot !== normAppRoot && isInsideDir(realDeckDir, realGitRoot));
+  if (normGitRoot === normDeckDir) realGitRoot = realDeckDir;
 
   let specRelPath = '';
   if (specExists) {
