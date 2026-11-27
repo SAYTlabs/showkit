@@ -8,6 +8,29 @@
 
 ---
 
+## Installation
+
+**Voraussetzung:** Node.js `>= 20` (inkl. `npm`) und optional `git`. ShowKit hat **0 Runtime-Dependencies**.
+
+```bash
+# Option A: Aus diesem Git-Repository global installieren (empfohlen fürs Team)
+git clone https://github.com/SAYTlabs/showkit.git
+cd showkit
+npm i -g .
+showkit studio
+
+# Option B: Direkt aus dem gepackten Archiv (.tgz) installieren
+npm i -g ./showkit-3.0.0.tgz
+showkit studio
+
+# Option C: Direkt aus dem geklonten Ordner ohne globale Installation starten
+npm run studio
+```
+
+> **Optional für PDF-/PPTX-Export & E2E-Tests:** Einmalig `npm install` (installiert `playwright`) und `npx playwright install chromium` ausführen.
+
+---
+
 ## Schnellstart
 
 ```bash
