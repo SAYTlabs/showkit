@@ -84,13 +84,25 @@ function ensureTeamDataRepo({ pull = true } = {}) {
     }
   } else if (pull && hasGit) {
     try {
-      execFileSync('git', ['-C', DEFAULT_DATA_DIR, 'pull', '--rebase', '--autostash'], {
+      execFileSync('git', ['-C', DEFAULT_DATA_DIR, 'fetch', '--all', '--prune'], {
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: 15000
       });
-      console.log(`✓ Team-Decks synchronisiert (${DEFAULT_DATA_DIR})`);
+      const curBr = execFileSync('git', ['-C', DEFAULT_DATA_DIR, 'rev-parse', '--abbrev-ref', 'HEAD'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore']
+      }).trim();
+      if (curBr === 'main') {
+        try {
+          execFileSync('git', ['-C', DEFAULT_DATA_DIR, 'pull', '--ff-only', 'origin', 'main'], {
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 15000
+          });
+        } catch (_) {}
+      }
+      console.log(`✓ Team-Decks synchronisiert (${DEFAULT_DATA_DIR}, Branch: ${curBr || 'main'})`);
     } catch (err) {
-      console.warn(`⚠️  Team-Decks Pull fehlgeschlagen: ${err?.stderr?.toString?.().trim() || err?.message || err}`);
+      console.warn(`⚠️  Team-Decks Sync fehlgeschlagen: ${err?.stderr?.toString?.().trim() || err?.message || err}`);
     }
   }
   return DEFAULT_DATA_DIR;

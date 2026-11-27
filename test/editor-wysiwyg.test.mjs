@@ -759,7 +759,7 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && inspSrc.includes('inp-theme-header-style')
     && inspSrc.includes('inp-slide-design-style'));
 
-  const { ensureSlideIds, mergeDeckSpecs } = await import('../src/merge-spec.js');
+  const { ensureSlideIds, mergeDeckSpecs, diffDeckSpecs } = await import('../src/merge-spec.js');
   const baseSpec = ensureSlideIds({
     title: 'Team-Deck',
     topics: [{
@@ -775,6 +775,9 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
   const theirSpec = JSON.parse(JSON.stringify(baseSpec));
   theirSpec.topics[0].slides[1].modules[0].text = 'Von Freund geaendert';
   theirSpec.topics[0].slides.push({ id: 's3', title: 'Folie 3', modules: [{ type: 'heading', text: 'Neu' }] });
+  const dRes = diffDeckSpecs({ base: baseSpec, ours: ourSpec, theirs: theirSpec });
+  A('diffDeckSpecs erkennt neue, geaenderte und konfliktbehaftete Folien exakt',
+    dRes.added.length === 1 && dRes.updated.length === 1 && dRes.conflicts.length === 0);
   const mRes = mergeDeckSpecs({ base: baseSpec, ours: ourSpec, theirs: theirSpec });
   A('Smart-Merge fuehrt getrennte Folien-Edits + neue Folien konfliktfrei zusammen',
     mRes.spec.topics[0].slides.length === 3
@@ -791,14 +794,24 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     cRes.conflicts.length === 1
     && cRes.spec.topics[0].slides.length === 3
     && cRes.spec.topics[0].slides[1].title.includes('(Team-Version)'));
+  const cResTheirs = mergeDeckSpecs({ base: baseSpec, ours: ourSpec, theirs: theirConflict, conflictChoices: { 'id:s1': 'theirs' } });
+  A('Smart-Merge respektiert per-Folie conflictChoices (theirs/ours)',
+    cResTheirs.spec.topics[0].slides.length === 2
+    && cResTheirs.spec.topics[0].slides[0].modules[0].text === 'Auch vom Freund geaendert');
 
-  A('Multi-Edit Schutz (baseHash / 409) & Git Pull/Push im Server/Studio verdrahtet',
+  A('Multi-Edit Schutz (baseHash / 409), Auto-Push, Fetch & Branch-Diff im Server/Studio verdrahtet',
     devSrc2.includes('/__spec-status')
     && devSrc2.includes('baseHash')
+    && devSrc2.includes('triggerAutoPushAsync')
+    && devSrc2.includes("action === 'branch-compare'")
+    && devSrc2.includes("action === 'fetch'")
     && devSrc2.includes("action === 'pull'")
     && devSrc2.includes("action === 'push'")
     && edMainSrc2.includes('git-pull-btn')
     && edMainSrc2.includes('git-push-btn')
+    && edMainSrc2.includes('git-fetch-btn')
+    && edMainSrc2.includes('git-autopush-chk')
+    && edMainSrc2.includes('git-branch-diff-host')
     && edMainSrc2.includes('res.status === 409'));
 }
 

@@ -21,8 +21,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn, execFileSync } from 'node:child_process';
-import { ensureSlideIds, mergeDeckSpecs } from '../src/merge-spec.js';
+import { spawn, execFile, execFileSync } from 'node:child_process';
+import { ensureSlideIds, mergeDeckSpecs, diffDeckSpecs } from '../src/merge-spec.js';
 import {
   buildEditablePptxBuffer,
   exportDeckHtml,
@@ -554,6 +554,88 @@ function serveStatic(req, res, urlPath) {
 
 /* ------------------------------------------------------------ Speichern */
 
+let lastPushState = { state: 'idle', error: '', at: '', branch: '' };
+let autoPushInFlight = false;
+let autoPushQueued = false;
+
+function triggerAutoPushAsync(ctx) {
+  if (!ctx || !ctx.isRepo || !ctx.isOwnRepo || !ctx.gitRoot) return;
+  if (autoPushInFlight) {
+    autoPushQueued = true;
+    return;
+  }
+  let rem = '';
+  try {
+    rem = runGit(ctx.gitRoot, ['remote']).trim().split(/\r?\n/).filter(Boolean)[0] || '';
+  } catch (_) {
+    rem = '';
+  }
+  if (!rem) return;
+  let curBranch = 'main';
+  try {
+    curBranch = runGit(ctx.gitRoot, ['rev-parse', '--abbrev-ref', 'HEAD']).trim() || 'main';
+  } catch (_) {}
+
+  autoPushInFlight = true;
+  autoPushQueued = false;
+  lastPushState = { state: 'pushing', error: '', at: new Date().toISOString(), branch: curBranch };
+
+  const done = (ok, errMsg = '') => {
+    autoPushInFlight = false;
+    lastPushState = {
+      state: ok ? 'synced' : 'error',
+      error: ok ? '' : errMsg,
+      at: new Date().toISOString(),
+      branch: curBranch
+    };
+    if (autoPushQueued) {
+      autoPushQueued = false;
+      triggerAutoPushAsync(ctx);
+    }
+  };
+
+  execFile('git', ['-C', ctx.gitRoot, 'push', '-u', rem, curBranch], { timeout: 20000 }, (err, _out, stderr) => {
+    if (!err) {
+      done(true);
+      return;
+    }
+    const errTxt = String(stderr || err.message || '').trim();
+    if (/rejected|non-fast-forward|fetch first/i.test(errTxt)) {
+      try {
+        ensureGitIdentity(ctx.gitRoot);
+        runGit(ctx.gitRoot, ['fetch', rem]);
+        try {
+          runGit(ctx.gitRoot, ['merge', '--no-edit', `${rem}/${curBranch}`]);
+        } catch (mErr) {
+          const unmerged = runGit(ctx.gitRoot, ['diff', '--name-only', '--diff-filter=U']).trim().split(/\r?\n/).filter(Boolean);
+          if (ctx.specRelPath && unmerged.includes(ctx.specRelPath)) {
+            const readStage = (st) => {
+              try { return JSON.parse(runGit(ctx.gitRoot, ['show', `:${st}:${ctx.specRelPath}`])); } catch (_) { return null; }
+            };
+            const ours = readStage(2);
+            const theirs = readStage(3);
+            if (!ours || !theirs) throw mErr;
+            const resM = mergeDeckSpecs({ base: readStage(1), ours, theirs, conflictStrategy: 'keep-both' });
+            fs.writeFileSync(specFile, JSON.stringify(ensureSlideIds(resM.spec), null, 2), 'utf8');
+            runGit(ctx.gitRoot, ['add', '--', ctx.specRelPath]);
+            runGit(ctx.gitRoot, ['commit', '--no-edit']);
+          } else {
+            throw mErr;
+          }
+        }
+        execFile('git', ['-C', ctx.gitRoot, 'push', '-u', rem, curBranch], { timeout: 20000 }, (err2, _o2, se2) => {
+          done(!err2, err2 ? String(se2 || err2.message || '').trim() : '');
+        });
+      } catch (eMerge) {
+        try { runGit(ctx.gitRoot, ['merge', '--abort']); } catch (_) {}
+        done(false, eMerge?.message || errTxt);
+      }
+      return;
+    }
+    done(false, errTxt);
+  });
+}
+
 function getSpecDiskHash() {
   try {
     if (!fs.existsSync(specFile)) return '';
@@ -659,6 +741,10 @@ function handleSave(req, res, urlObj) {
               } catch (_) {}
             }
             gitState = getGitStatusAndLog(ctx);
+            if (urlObj && urlObj.searchParams.get('autoPush') === '1') {
+              triggerAutoPushAsync(ctx);
+              gitState.pushState = lastPushState;
+            }
           } catch (err) {
             gitError = err && err.message ? err.message : String(err);
           }
@@ -669,6 +755,7 @@ function handleSave(req, res, urlObj) {
         ok: true,
         bytes: Buffer.byteLength(serialized),
         diskHash: getSpecDiskHash(),
+        pushState: lastPushState,
         committed,
         ...(gitError ? { gitError } : {}),
         commitHash,
@@ -1201,8 +1288,8 @@ function resolveGitContext(targetDir = deckDir) {
   try { realGitRoot = fs.realpathSync(gitRoot); } catch (_) {}
   const normDeckDir = normPath(realDeckDir);
   const normGitRoot = normPath(realGitRoot);
-  const normAppRoot = normPath(fs.realpathSync(ROOT));
-  const isOwnRepo = normGitRoot === normDeckDir || (normGitRoot !== normAppRoot && isInsideDir(realDeckDir, realGitRoot));
+  const decksHasOwnGit = fs.existsSync(path.join(DECKS_DIR, '.git'));
+  const isOwnRepo = normGitRoot === normDeckDir || (decksHasOwnGit && normGitRoot === normPath(fs.realpathSync(DECKS_DIR)));
   if (normGitRoot === normDeckDir) realGitRoot = realDeckDir;
 
   let specRelPath = '';
@@ -1329,17 +1416,31 @@ function getGitStatusAndLog(ctx = resolveGitContext()) {
     }
   } catch (_) {}
 
+  let remoteBranches = [];
+  if (hasRemote) {
+    try {
+      remoteBranches = runGit(ctx.gitRoot, ['branch', '-r', '--format=%(refname:short)'])
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter((s) => s && !s.endsWith('/HEAD') && s !== `origin/${branch}`);
+    } catch (_) {
+      remoteBranches = [];
+    }
+  }
+
   return {
     ok: true,
     isRepo: true,
     isOwnRepo: !!ctx.isOwnRepo,
     branch,
     branches,
+    remoteBranches,
     dirty,
     hasRemote,
     remoteUrl,
     ahead,
     behind,
+    pushState: lastPushState,
     specRelPath: ctx.specRelPath,
     commits
   };
@@ -1688,7 +1789,7 @@ async function handleGit(req, res) {
     return;
   }
 
-  function smartMergeGitSpec(ctx, conflictStrategy = 'keep-both') {
+  function smartMergeGitSpec(ctx, conflictStrategy = 'keep-both', conflictChoices = null) {
     const rel = ctx.specRelPath;
     if (!rel) return null;
     const readStageJson = (stage) => {
@@ -1703,10 +1804,58 @@ async function handleGit(req, res) {
     const ours = readStageJson(2);
     const theirs = readStageJson(3);
     if (!ours || !theirs) return null;
-    const merged = mergeDeckSpecs({ base, ours, theirs, conflictStrategy });
+    const merged = mergeDeckSpecs({ base, ours, theirs, conflictStrategy, conflictChoices });
     fs.writeFileSync(specFile, JSON.stringify(ensureSlideIds(merged.spec), null, 2), 'utf8');
     runGit(ctx.gitRoot, ['add', '--', rel]);
     return merged;
+  }
+
+  if (action === 'fetch') {
+    try {
+      runGit(ctx.gitRoot, ['fetch', '--all', '--prune']);
+      sendJson(res, 200, { ok: true, fetched: true, ...getGitStatusAndLog(ctx) });
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (action === 'branch-compare') {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!isValidBranchName(name)) {
+      sendJson(res, 400, { ok: false, error: 'Ungueltiger Branch-Name zum Vergleichen' });
+      return;
+    }
+    if (!ctx.specRelPath) {
+      sendJson(res, 400, { ok: false, error: 'Keine deck-spec.json im Git-Kontext' });
+      return;
+    }
+    try {
+      const readAtRef = (ref) => {
+        try {
+          return JSON.parse(runGit(ctx.gitRoot, ['show', `${ref}:${ctx.specRelPath}`]));
+        } catch (_) {
+          return null;
+        }
+      };
+      let baseRef = '';
+      try {
+        baseRef = runGit(ctx.gitRoot, ['merge-base', 'HEAD', name]).trim();
+      } catch (_) {}
+      const baseSpec = baseRef ? readAtRef(baseRef) : null;
+      let oursSpec = null;
+      try { oursSpec = JSON.parse(fs.readFileSync(specFile, 'utf8')); } catch (_) { oursSpec = readAtRef('HEAD'); }
+      const theirsSpec = readAtRef(name);
+      if (!oursSpec || !theirsSpec) {
+        sendJson(res, 404, { ok: false, error: `deck-spec.json auf Branch "${name}" nicht gefunden` });
+        return;
+      }
+      const diff = diffDeckSpecs({ base: baseSpec, ours: oursSpec, theirs: theirsSpec });
+      sendJson(res, 200, { ok: true, branch: name, diff });
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err && err.message ? err.message : String(err) });
+    }
+    return;
   }
 
   if (action === 'branch-merge') {
@@ -1720,12 +1869,19 @@ async function handleGit(req, res) {
       ensureGitIdentity(ctx.gitRoot);
       let smartMerged = false;
       let mergeReport = null;
+      const hasCustomChoices = body.conflictChoices && typeof body.conflictChoices === 'object' && Object.keys(body.conflictChoices).length > 0;
       try {
-        runGit(ctx.gitRoot, ['merge', '--no-edit', name]);
+        if (hasCustomChoices) {
+          runGit(ctx.gitRoot, ['merge', '--no-commit', '--no-ff', name]);
+          // If clean merge but user had explicit choices, commit directly
+          try { runGit(ctx.gitRoot, ['commit', '--no-edit']); } catch (_) {}
+        } else {
+          runGit(ctx.gitRoot, ['merge', '--no-edit', name]);
+        }
       } catch (mergeErr) {
         const unmerged = runGit(ctx.gitRoot, ['diff', '--name-only', '--diff-filter=U']).trim().split(/\r?\n/).filter(Boolean);
         if (ctx.specRelPath && unmerged.includes(ctx.specRelPath)) {
-          const resMerge = smartMergeGitSpec(ctx, body.conflictStrategy || 'keep-both');
+          const resMerge = smartMergeGitSpec(ctx, body.conflictStrategy || 'keep-both', body.conflictChoices || null);
           if (!resMerge) throw mergeErr;
           smartMerged = true;
           mergeReport = {
@@ -2419,7 +2575,7 @@ const server = http.createServer((req, res) => {
     if (u.searchParams.get('includeSpec') === '1') {
       try { diskSpec = JSON.parse(fs.readFileSync(specFile, 'utf8')); } catch (_) {}
     }
-    sendJson(res, 200, { ok: true, hash: getSpecDiskHash(), ...(diskSpec ? { spec: diskSpec } : {}) });
+    sendJson(res, 200, { ok: true, hash: getSpecDiskHash(), pushState: lastPushState, ...(diskSpec ? { spec: diskSpec } : {}) });
     return;
   }
 

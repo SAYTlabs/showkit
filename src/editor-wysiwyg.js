@@ -1572,6 +1572,16 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
     return true;
   })();
 
+  const AUTO_PUSH_KEY = 'showkit_auto_push_v1';
+  let autoPushEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(AUTO_PUSH_KEY) : null;
+      if (saved === '0') return false;
+      if (saved === '1') return true;
+    } catch (_) {}
+    return true;
+  })();
+
   const historyBySlide = new Map();
   const deckUndo = createDeckUndoManager(25);
   const slideKey = (ti = curTopic, si = curSlide) => `${ti}:${si}`;
@@ -3486,7 +3496,10 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             (!isAuto || (now - lastAutoGitCommitAt >= 30000))
           );
           const qp = [];
-          if (canAutoCommit) qp.push(`autoCommit=1&reason=${isAuto ? 'auto' : 'manual'}`);
+          if (canAutoCommit) {
+            qp.push(`autoCommit=1&reason=${isAuto ? 'auto' : 'manual'}`);
+            if (autoPushEnabled) qp.push('autoPush=1');
+          }
           if (forceSave) qp.push('force=1');
           else if (lastDiskHash) qp.push(`baseHash=${encodeURIComponent(lastDiskHash)}`);
           const saveEndpoint = qp.length ? `/__save?${qp.join('&')}` : '/__save';
@@ -5299,15 +5312,17 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
       }
     };
 
-    const mergeBranchIntoCurrent = async (sourceBranch) => {
+    const mergeBranchIntoCurrent = async (sourceBranch, conflictChoices = null) => {
       if (!sourceBranch) return;
       try {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
+        const payload = { action: 'branch-merge', name: sourceBranch };
+        if (conflictChoices && typeof conflictChoices === 'object') payload.conflictChoices = conflictChoices;
         const res = await fetch('/__git', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'branch-merge', name: sourceBranch })
+          body: JSON.stringify(payload)
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || json.ok === false) {
@@ -5436,6 +5451,45 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           }
         });
         statusBar.appendChild(pushBtn);
+
+        const fetchBtn = document.createElement('button');
+        fetchBtn.type = 'button';
+        fetchBtn.id = 'git-fetch-btn';
+        fetchBtn.className = 'ed-btn ed-btn-sm';
+        fetchBtn.title = 'Team-Branches vom Remote laden (ohne eigenen Stand zu ueberschreiben)';
+        fetchBtn.textContent = '↻ Fetch';
+        fetchBtn.addEventListener('click', async () => {
+          fetchBtn.disabled = true;
+          try {
+            const r = await fetch('/__git', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'fetch' })
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || j.ok === false) {
+              showToast(`Fetch fehlgeschlagen: ${j.error || r.status}`, 3500);
+              return;
+            }
+            showToast('Team-Branches aktualisiert ✓');
+            renderGitBody(j);
+          } finally {
+            fetchBtn.disabled = false;
+          }
+        });
+        statusBar.appendChild(fetchBtn);
+
+        if (data.pushState && data.pushState.state && data.pushState.state !== 'idle') {
+          const psPill = document.createElement('span');
+          psPill.className = 'ed-git-pill';
+          if (data.pushState.state === 'synced') psPill.textContent = '☁️ Synced';
+          else if (data.pushState.state === 'pushing') psPill.textContent = '☁️ Pushing...';
+          else if (data.pushState.state === 'error') {
+            psPill.textContent = '⚠️ Push-Fehler';
+            psPill.title = data.pushState.error || '';
+          }
+          statusBar.appendChild(psPill);
+        }
       }
 
       if (data.isOwnRepo) {
@@ -5452,9 +5506,28 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
           showToast(autoGitSnapshot ? 'Git Auto-Snapshot aktiviert ✓' : 'Git Auto-Snapshot pausiert');
         });
         const autoTxt = document.createElement('span');
-        autoTxt.textContent = 'Auto-Snapshot bei Auto-Save';
+        autoTxt.textContent = 'Auto-Snapshot';
         autoLbl.append(autoChk, autoTxt);
         statusBar.appendChild(autoLbl);
+
+        if (data.hasRemote) {
+          const apLbl = document.createElement('label');
+          apLbl.className = 'ed-git-auto-row';
+          apLbl.title = 'Pusht nach jedem Snapshot automatisch im Hintergrund (wie PowerPoint Cloud-Sync)';
+          const apChk = document.createElement('input');
+          apChk.type = 'checkbox';
+          apChk.id = 'git-autopush-chk';
+          apChk.checked = autoPushEnabled;
+          apChk.addEventListener('change', () => {
+            autoPushEnabled = apChk.checked;
+            try { localStorage.setItem(AUTO_PUSH_KEY, autoPushEnabled ? '1' : '0'); } catch (_) {}
+            showToast(autoPushEnabled ? 'Auto-Push (Cloud-Sync) aktiviert ✓' : 'Auto-Push deaktiviert');
+          });
+          const apTxt = document.createElement('span');
+          apTxt.textContent = '☁️ Auto-Push';
+          apLbl.append(apChk, apTxt);
+          statusBar.appendChild(apLbl);
+        }
       }
       body.appendChild(statusBar);
 
@@ -5554,6 +5627,14 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             swBtn.textContent = 'Wechseln';
             swBtn.addEventListener('click', () => switchBranch(b.name));
 
+            const cmpBtn = document.createElement('button');
+            cmpBtn.type = 'button';
+            cmpBtn.className = 'ed-btn ed-btn-xs ed-git-compare-btn';
+            cmpBtn.dataset.compareBranch = b.name;
+            cmpBtn.title = `Folien-Diff mit "${b.name}" vor dem Merge pruefen`;
+            cmpBtn.textContent = '🔍 Diff';
+            cmpBtn.addEventListener('click', () => openBranchCompareView(b.name));
+
             const mgBtn = document.createElement('button');
             mgBtn.type = 'button';
             mgBtn.className = 'ed-btn ed-btn-xs ed-git-merge-btn';
@@ -5562,11 +5643,127 @@ export async function mountWysiwygEditor(rawSpec, specUrl = '/deck-spec.json') {
             mgBtn.textContent = 'Mergen';
             mgBtn.addEventListener('click', () => mergeBranchIntoCurrent(b.name));
 
-            chip.append(swBtn, mgBtn);
+            chip.append(swBtn, cmpBtn, mgBtn);
           }
           chipsWrap.appendChild(chip);
         });
+        const remoteList = Array.isArray(data.remoteBranches) ? data.remoteBranches : [];
+        remoteList.forEach((rb) => {
+          const chip = document.createElement('div');
+          chip.className = 'ed-git-branch-chip';
+          chip.dataset.branchName = rb;
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = `☁️ ${rb}`;
+          const cmpBtn = document.createElement('button');
+          cmpBtn.type = 'button';
+          cmpBtn.className = 'ed-btn ed-btn-xs ed-git-compare-btn';
+          cmpBtn.dataset.compareBranch = rb;
+          cmpBtn.textContent = '🔍 Diff';
+          cmpBtn.addEventListener('click', () => openBranchCompareView(rb));
+          const mgBtn = document.createElement('button');
+          mgBtn.type = 'button';
+          mgBtn.className = 'ed-btn ed-btn-xs ed-git-merge-btn';
+          mgBtn.dataset.mergeBranch = rb;
+          mgBtn.textContent = 'Mergen';
+          mgBtn.addEventListener('click', () => mergeBranchIntoCurrent(rb));
+          chip.append(nameSpan, cmpBtn, mgBtn);
+          chipsWrap.appendChild(chip);
+        });
         body.appendChild(chipsWrap);
+
+        const diffHost = document.createElement('div');
+        diffHost.id = 'git-branch-diff-host';
+        body.appendChild(diffHost);
+      }
+
+      async function openBranchCompareView(targetBranch) {
+        const diffHost = body.querySelector('#git-branch-diff-host');
+        if (!diffHost) return;
+        diffHost.innerHTML = '<div style="padding:8px;font-size:12px;color:#94a3b8;">Vergleiche Folien mit ' + targetBranch + '...</div>';
+        try {
+          const r = await fetch('/__git', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'branch-compare', name: targetBranch })
+          });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.ok || !j.diff) {
+            diffHost.innerHTML = `<div style="padding:8px;font-size:12px;color:#f87171;">Vergleich fehlgeschlagen: ${j.error || r.status}</div>`;
+            return;
+          }
+          const d = j.diff;
+          diffHost.innerHTML = '';
+          const box = document.createElement('div');
+          box.style.cssText = 'margin:6px 0 10px;padding:10px;border-radius:8px;background:#09101f;border:1px solid #334155;display:flex;flex-direction:column;gap:6px;';
+          const hdr = document.createElement('div');
+          hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#f8fafc;';
+          hdr.textContent = `Folien-Diff: ${targetBranch} -> ${data.branch || 'HEAD'} (+${d.added.length} neu, ~${d.updated.length} geändert, ${d.conflicts.length} Konflikte)`;
+          box.appendChild(hdr);
+
+          d.added.forEach((it) => {
+            const row = document.createElement('div');
+            row.style.cssText = 'font-size:11.5px;color:#4ade80;';
+            row.textContent = `+ Neu: ${it.topic} / ${it.title} (${it.modulesCount} Module)`;
+            box.appendChild(row);
+          });
+          d.updated.forEach((it) => {
+            const row = document.createElement('div');
+            row.style.cssText = 'font-size:11.5px;color:#fbbf24;';
+            row.textContent = `~ Geändert: ${it.topic} / ${it.title} (${it.ourModules} -> ${it.theirModules} Module)`;
+            box.appendChild(row);
+          });
+
+          const conflictChoices = {};
+          d.conflicts.forEach((it) => {
+            conflictChoices[it.key] = 'keep-both';
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:11.5px;color:#f87171;';
+            const lbl = document.createElement('span');
+            lbl.style.flex = '1';
+            lbl.textContent = `! Konflikt: ${it.topic} / ${it.title}`;
+            const sel = document.createElement('select');
+            sel.className = 'ed-select';
+            sel.style.cssText = 'width:auto;padding:2px 6px;font-size:11px;';
+            [
+              ['keep-both', 'Beide behalten (Team-Version)'],
+              ['theirs', 'Team-Version nehmen'],
+              ['ours', 'Meine behalten']
+            ].forEach(([val, txt]) => {
+              const o = document.createElement('option');
+              o.value = val;
+              o.textContent = txt;
+              sel.appendChild(o);
+            });
+            sel.addEventListener('change', () => { conflictChoices[it.key] = sel.value; });
+            row.append(lbl, sel);
+            box.appendChild(row);
+          });
+
+          if (!d.added.length && !d.updated.length && !d.conflicts.length) {
+            const eq = document.createElement('div');
+            eq.style.cssText = 'font-size:11.5px;color:#94a3b8;';
+            eq.textContent = 'Keine Folien-Unterschiede gefunden.';
+            box.appendChild(eq);
+          }
+
+          const actRow = document.createElement('div');
+          actRow.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:4px;';
+          const closeDiff = document.createElement('button');
+          closeDiff.type = 'button';
+          closeDiff.className = 'ed-btn ed-btn-xs';
+          closeDiff.textContent = 'Schließen';
+          closeDiff.addEventListener('click', () => { diffHost.innerHTML = ''; });
+          const doMerge = document.createElement('button');
+          doMerge.type = 'button';
+          doMerge.className = 'ed-btn ed-btn-xs ed-primary';
+          doMerge.textContent = '✓ Jetzt zusammenführen';
+          doMerge.addEventListener('click', () => mergeBranchIntoCurrent(targetBranch, conflictChoices));
+          actRow.append(closeDiff, doMerge);
+          box.appendChild(actRow);
+          diffHost.appendChild(box);
+        } catch (err) {
+          diffHost.innerHTML = `<div style="padding:8px;font-size:12px;color:#f87171;">Fehler: ${err.message}</div>`;
+        }
       }
 
       const commitRow = document.createElement('div');
