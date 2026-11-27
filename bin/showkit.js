@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
  * @file showkit.js: Einheitliche Haupt-CLI fuer ShowKit
- * (showkit studio | dev | export | sdk | mcp).
+ * (showkit studio | dev | export | sdk | mcp | update | --version).
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const REPO_URL = 'https://github.com/SAYTlabs/showkit.git';
 const [, , subcmdRaw, ...rest] = process.argv;
 const subcmd = String(subcmdRaw || '').trim();
 
@@ -19,47 +22,105 @@ Befehle:
   showkit export ...        Offline-HTML, PDF oder PPTX exportieren
   showkit sdk ...           Agent-/Automation-CLI (catalog, validate, repair, export)
   showkit mcp               MCP-Server ueber STDIO starten
+  showkit update            ShowKit auf neuesten main-Stand aktualisieren
+  showkit --version         Installierte Version & Commit anzeigen
 
 Beispiele:
   showkit studio
   showkit dev ./mein-deck --open
   showkit export ./mein-deck --out dist/deck.html
+  showkit update
 `;
+
+function getLocalVersionInfo() {
+  let version = '3.0.0';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    if (pkg && pkg.version) version = pkg.version;
+  } catch (_) {}
+  let commit = '';
+  try {
+    if (fs.existsSync(path.join(ROOT, '.git'))) {
+      commit = execFileSync('git', ['-C', ROOT, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    }
+  } catch (_) {}
+  return { version, commit };
+}
+
+function checkForUpdatesNonBlocking() {
+  try {
+    if (!fs.existsSync(path.join(ROOT, '.git'))) return;
+    const localFull = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (!localFull) return;
+    execFile('git', ['ls-remote', REPO_URL, 'refs/heads/main'], { timeout: 2200 }, (err, stdout) => {
+      if (err || !stdout) return;
+      const remoteHash = String(stdout).trim().split(/\s+/)[0] || '';
+      if (remoteHash && remoteHash !== localFull) {
+        console.log('\n🔔 Neue ShowKit-Version auf main verfuegbar – fuehre "showkit update" aus.\n');
+      }
+    });
+  } catch (_) {}
+}
 
 if (subcmd === '--help' || subcmd === '-h' || subcmd === 'help') {
   console.log(HELP);
   process.exit(0);
 }
 
-let targetScript = 'showkit-dev.js';
-let args = [];
-
-if (!subcmd || subcmd === 'studio') {
-  targetScript = 'showkit-dev.js';
-  const hasHome = rest.includes('--home') || rest.some((a) => !a.startsWith('-'));
-  args = [...(hasHome ? [] : ['--home']), ...(rest.includes('--open') ? [] : ['--open']), ...rest];
-} else if (subcmd === 'dev') {
-  targetScript = 'showkit-dev.js';
-  args = rest;
-} else if (subcmd === 'export') {
-  targetScript = 'showkit-export.js';
-  args = rest;
-} else if (subcmd === 'sdk') {
-  targetScript = 'showkit-sdk.js';
-  args = rest;
-} else if (subcmd === 'mcp') {
-  targetScript = 'showkit-mcp.js';
-  args = rest;
-} else {
-  // Direkt ein Deck-Pfad oder Flag an showkit-dev.js weiterreichen
-  targetScript = 'showkit-dev.js';
-  args = [subcmd, ...rest];
+if (subcmd === '--version' || subcmd === '-v' || subcmd === 'version') {
+  const info = getLocalVersionInfo();
+  console.log(`showkit v${info.version}${info.commit ? ` (${info.commit})` : ''}`);
+  process.exit(0);
 }
 
-const child = spawn(process.execPath, [path.join(HERE, targetScript), ...args], {
-  stdio: 'inherit'
-});
-child.on('exit', (code, signal) => {
-  if (signal) process.kill(process.pid, signal);
-  process.exit(code ?? 0);
-});
+if (subcmd === 'update') {
+  const hasGit = fs.existsSync(path.join(ROOT, '.git'));
+  const cmd = hasGit ? 'git' : (process.platform === 'win32' ? 'npm.cmd' : 'npm');
+  const cmdArgs = hasGit
+    ? ['-C', ROOT, 'pull', '--ff-only', 'origin', 'main']
+    : ['install', '-g', `git+${REPO_URL}`];
+  console.log(hasGit ? 'Aktualisiere ShowKit per git pull...' : 'Aktualisiere ShowKit global per npm...');
+  const child = spawn(cmd, cmdArgs, { stdio: 'inherit' });
+  child.on('exit', (code) => {
+    if (code === 0) {
+      const info = getLocalVersionInfo();
+      console.log(`✓ ShowKit ist aktuell: v${info.version}${info.commit ? ` (${info.commit})` : ''}`);
+    }
+    process.exit(code ?? 0);
+  });
+} else {
+  let targetScript = 'showkit-dev.js';
+  let args = [];
+
+  if (!subcmd || subcmd === 'studio') {
+    targetScript = 'showkit-dev.js';
+    const hasHome = rest.includes('--home') || rest.some((a) => !a.startsWith('-'));
+    args = [...(hasHome ? [] : ['--home']), ...(rest.includes('--open') ? [] : ['--open']), ...rest];
+    checkForUpdatesNonBlocking();
+  } else if (subcmd === 'dev') {
+    targetScript = 'showkit-dev.js';
+    args = rest;
+    checkForUpdatesNonBlocking();
+  } else if (subcmd === 'export') {
+    targetScript = 'showkit-export.js';
+    args = rest;
+  } else if (subcmd === 'sdk') {
+    targetScript = 'showkit-sdk.js';
+    args = rest;
+  } else if (subcmd === 'mcp') {
+    targetScript = 'showkit-mcp.js';
+    args = rest;
+  } else {
+    targetScript = 'showkit-dev.js';
+    args = [subcmd, ...rest];
+    checkForUpdatesNonBlocking();
+  }
+
+  const child = spawn(process.execPath, [path.join(HERE, targetScript), ...args], {
+    stdio: 'inherit'
+  });
+  child.on('exit', (code, signal) => {
+    if (signal) process.kill(process.pid, signal);
+    process.exit(code ?? 0);
+  });
+}
