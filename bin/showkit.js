@@ -142,19 +142,38 @@ if (subcmd === 'sync') {
   }
 } else if (subcmd === 'update') {
   const hasGit = fs.existsSync(path.join(ROOT, '.git'));
-  const cmd = hasGit ? 'git' : (process.platform === 'win32' ? 'npm.cmd' : 'npm');
-  const cmdArgs = hasGit
-    ? ['-C', ROOT, 'pull', '--ff-only', 'origin', 'main']
-    : ['install', '-g', `git+${REPO_URL}`];
-  console.log(hasGit ? 'Aktualisiere ShowKit per git pull...' : 'Aktualisiere ShowKit global per npm...');
-  const child = spawn(cmd, cmdArgs, { stdio: 'inherit' });
-  child.on('exit', (code) => {
-    if (code === 0) {
-      const info = getLocalVersionInfo();
-      console.log(`✓ ShowKit ist aktuell: v${info.version}${info.commit ? ` (${info.commit})` : ''}`);
+  if (hasGit) {
+    console.log('Aktualisiere ShowKit per git pull...');
+    const child = spawn('git', ['-C', ROOT, 'pull', '--ff-only', 'origin', 'main'], { stdio: 'inherit' });
+    child.on('exit', (code) => {
+      if (code === 0) {
+        const info = getLocalVersionInfo();
+        console.log(`✓ ShowKit ist aktuell: v${info.version}${info.commit ? ` (${info.commit})` : ''}`);
+      }
+      process.exit(code ?? 0);
+    });
+  } else {
+    const appDir = path.join(os.homedir(), '.showkit-app');
+    try {
+      if (fs.existsSync(path.join(appDir, '.git'))) {
+        console.log(`Aktualisiere ${appDir}...`);
+        execFileSync('git', ['-C', appDir, 'pull', '--ff-only', 'origin', 'main'], { stdio: 'inherit' });
+      } else {
+        if (fs.existsSync(appDir)) fs.rmSync(appDir, { recursive: true, force: true });
+        console.log(`Klone ShowKit nach ${appDir}...`);
+        execFileSync('git', ['clone', REPO_URL, appDir], { stdio: 'inherit' });
+      }
+      const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+      const child = spawn(npmCmd, ['install', '-g', appDir], { stdio: 'inherit' });
+      child.on('exit', (code) => {
+        if (code === 0) console.log('✓ ShowKit global aktualisiert.');
+        process.exit(code ?? 0);
+      });
+    } catch (err) {
+      console.error('Update fehlgeschlagen:', err?.message || err);
+      process.exit(1);
     }
-    process.exit(code ?? 0);
-  });
+  }
 } else {
   let targetScript = 'showkit-dev.js';
   let args = [];

@@ -13,11 +13,12 @@
 **Voraussetzung:** Node.js `>= 20` (inkl. `npm`) und optional `git`. ShowKit hat **0 Runtime-Dependencies**.
 
 ```bash
-# Option A: Direkt per Git-URL global installieren (empfohlen fürs Team, Rolling Release)
-npm i -g git+https://github.com/SAYTlabs/showkit.git
+# Option A: Aus Git-Repository klonen & global installieren (empfohlen fürs Team, Rolling Release)
+git clone https://github.com/SAYTlabs/showkit.git ~/.showkit-app
+npm i -g ~/.showkit-app
 showkit studio
 
-# Option B: Repo klonen & lokal verknüpfen
+# Option B: Direkt aus diesem Ordner lokal verknüpfen (für Entwickler)
 git clone https://github.com/SAYTlabs/showkit.git
 cd showkit
 npm i -g .
