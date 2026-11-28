@@ -420,9 +420,31 @@ registerModule('kpiCards', {
         const tone = it.tone === 'up' || it.tone === 'down' || it.tone === 'mut' ? it.tone : '';
         subHtml = (!deltaHtml && tone) ? '<span class="chip ' + tone + '">' + rawSub + '</span>' : rawSub;
       }
-      const extra = (deltaHtml && subHtml)
-        ? deltaHtml + ' <span class="kpi-sub" style="opacity:.82">' + subHtml + '</span>'
-        : (deltaHtml || subHtml);
+      const extraText = (deltaHtml && subHtml)
+        ? deltaHtml + '<span class="kpi-sub">' + subHtml + '</span>'
+        : (deltaHtml || (subHtml ? '<span class="kpi-sub">' + subHtml + '</span>' : ''));
+      const sparkNums = Array.isArray(it.sparkline)
+        ? it.sparkline.map(Number).filter(isFinite)
+        : (typeof it.sparkline === 'string' && it.sparkline.trim()
+            ? it.sparkline.split(/[,;\s]+/).map(Number).filter(isFinite)
+            : []);
+      let sparkHtml = '';
+      if (sparkNums.length >= 2) {
+        const sMin = Math.min(...sparkNums);
+        const sMax = Math.max(...sparkNums);
+        const sSpan = (sMax - sMin) || 1;
+        const pts = sparkNums.map((sv, si) => {
+          const sx = (si / (sparkNums.length - 1)) * 120;
+          const sy = 22 - ((sv - sMin) / sSpan) * 18;
+          return sx.toFixed(1) + ',' + sy.toFixed(1);
+        });
+        const lastPt = pts[pts.length - 1].split(',');
+        sparkHtml = '<svg class="kpi-spark" viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true">' +
+          '<polyline fill="none" stroke="var(--blue, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="' + pts.join(' ') + '"/>' +
+          '<circle cx="' + lastPt[0] + '" cy="' + lastPt[1] + '" r="2.6" fill="var(--blue, #38bdf8)"/>' +
+          '</svg>';
+      }
+      const extra = sparkHtml + extraText;
       const labelHtml = (it.icon && ICON_CATALOG[it.icon])
         ? '<span class="sk-inline-icon">' + renderIconSvg(it.icon, { size: 18 }) + '</span>' + String(it.label || '')
         : (it.label || '');

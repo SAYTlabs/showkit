@@ -3340,6 +3340,19 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
         })
       );
       card.appendChild(
+        fieldInput(
+          'Trend / Sparkline (Komma-Werte)',
+          Array.isArray(item.sparkline) ? item.sparkline.join(', ') : (item.sparkline ?? ''),
+          'text',
+          (v, c) => {
+            const nums = String(v || '').split(/[,;\s]+/).map(Number).filter(Number.isFinite);
+            if (nums.length >= 2) item.sparkline = nums;
+            else delete item.sparkline;
+            notifyCfg(c, false);
+          }
+        )
+      );
+      card.appendChild(
         fieldSelect(
           'Badge-Stil (tone)',
           item.tone || '',

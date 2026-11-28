@@ -1003,6 +1003,14 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
     });
     A('chart cfg.showVals=false blendet alle Werte-Pills aus',
       hiddenVals.querySelectorAll('.vlab').length === 0);
+
+    const kpiEl = renderModule({
+      type: 'kpiCards',
+      items: [{ label: 'Bilanzsumme', value: 8527, unit: 'TEUR', delta: 6030, sub: 'zu Vorperiode', sparkline: [4525, 5986, 8527] }]
+    });
+    const cxHtml = kpiEl.querySelector('.cx')?.innerHTML || '';
+    A('kpiCards rendert Mini-Sparkline (.kpi-spark) & .kpi-sub Footer',
+      cxHtml.includes('kpi-spark') && cxHtml.includes('kpi-sub') && cxHtml.includes('zu Vorperiode'));
   }
 
 console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');

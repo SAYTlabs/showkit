@@ -934,13 +934,18 @@ rect.hrect { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX
 }
 .card {
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-  padding: 13px 15px;
-  display: flex; flex-direction: column; gap: 3px;
+  padding: 14px 16px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  min-height: 0;
 }
-.card .cl { color: var(--mut); font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em;
+.card .cl { color: var(--mut); font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.card .cv { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2 }
-.card .cx { min-height: 18px; font-size: 12.5px }
+.card .cv { font-size: 27px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.18; margin: 2px 0 }
+.card .cx { min-height: 18px; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px;
+  padding-top: 8px; margin-top: 4px; border-top: 1px solid color-mix(in srgb, var(--line) 68%, transparent) }
+.card .cx:empty { display: none; min-height: 0; padding-top: 0; margin-top: 0; border-top: none }
+.card .kpi-sub { font-size: 12px; font-weight: 600; color: var(--mut); letter-spacing: .01em }
+.card .kpi-spark { display: block; width: 100%; height: 26px; margin: 2px 0 0 }
 .cards[data-cols="5"] { gap: 9px }
 .cards[data-cols="5"] .card { padding: 10px 11px; gap: 2px; border-radius: 10px }
 .cards[data-cols="5"] .card .cl { font-size: 11px; letter-spacing: .04em }
