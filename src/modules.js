@@ -405,17 +405,24 @@ registerModule('kpiCards', {
         val = '<span data-v="' + v + '" data-d="' + dec + '">' + nf(v, dec) + '</span>' +
           (it.unit ? ' ' + it.unit : '');
       }
-      let extra;
+      let deltaHtml = '';
       if (it.delta != null && isFinite(Number(it.delta)) && isFinite(Number(it.value))) {
-        extra = chip(Number(it.value), Number(it.delta), !!it.invert);
-      } else if (it.extra != null) {
-        extra = String(it.extra);
-      } else if (it.sub != null) {
-        const tone = it.tone === 'up' || it.tone === 'down' || it.tone === 'mut' ? it.tone : '';
-        extra = tone ? '<span class="chip ' + tone + '">' + String(it.sub) + '</span>' : String(it.sub);
-      } else {
-        extra = '';
+        deltaHtml = chip(Number(it.value), Number(it.delta), !!it.invert);
+        if (it.tone === 'none') {
+          deltaHtml = deltaHtml.replace(/class="chip[^"]*"/, 'style="font-weight:600"');
+        } else if (it.tone === 'up' || it.tone === 'down' || it.tone === 'mut') {
+          deltaHtml = deltaHtml.replace(/class="chip[^"]*"/, 'class="chip ' + it.tone + '"');
+        }
       }
+      const rawSub = it.extra != null ? String(it.extra) : (it.sub != null ? String(it.sub) : '');
+      let subHtml = '';
+      if (rawSub) {
+        const tone = it.tone === 'up' || it.tone === 'down' || it.tone === 'mut' ? it.tone : '';
+        subHtml = (!deltaHtml && tone) ? '<span class="chip ' + tone + '">' + rawSub + '</span>' : rawSub;
+      }
+      const extra = (deltaHtml && subHtml)
+        ? deltaHtml + ' <span class="kpi-sub" style="opacity:.82">' + subHtml + '</span>'
+        : (deltaHtml || subHtml);
       const labelHtml = (it.icon && ICON_CATALOG[it.icon])
         ? '<span class="sk-inline-icon">' + renderIconSvg(it.icon, { size: 18 }) + '</span>' + String(it.label || '')
         : (it.label || '');

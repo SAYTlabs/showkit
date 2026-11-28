@@ -3344,7 +3344,8 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
           'Badge-Stil (tone)',
           item.tone || '',
           [
-            { value: '', label: 'Ohne' },
+            { value: '', label: 'Auto (Standard)' },
+            { value: 'none', label: 'Ohne (nur Text)' },
             { value: 'up', label: 'Positiv (up)' },
             { value: 'down', label: 'Negativ (down)' },
             { value: 'mut', label: 'Neutral (mut)' }
