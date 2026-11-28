@@ -1006,11 +1006,11 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
 
     const kpiEl = renderModule({
       type: 'kpiCards',
-      items: [{ label: 'Bilanzsumme', value: 8527, unit: 'TEUR', delta: 6030, sub: 'zu Vorperiode', sparkline: [4525, 5986, 8527] }]
+      items: [{ label: 'Bilanzsumme', value: 8527, unit: 'TEUR', delta: 6030, tone: 'down', sub: 'zu Vorperiode', sparkline: [4525, 5986, 8527] }]
     });
     const cxHtml = kpiEl.querySelector('.cx')?.innerHTML || '';
-    A('kpiCards rendert Mini-Sparkline (.kpi-spark) & .kpi-sub Footer',
-      cxHtml.includes('kpi-spark') && cxHtml.includes('kpi-sub') && cxHtml.includes('zu Vorperiode'));
+    A('kpiCards rendert Mini-Sparkline (.kpi-spark), .kpi-sub & ▼ bei tone=down',
+      cxHtml.includes('kpi-spark') && cxHtml.includes('kpi-sub') && cxHtml.includes('zu Vorperiode') && cxHtml.includes('\u25BC'));
   }
 
 console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');

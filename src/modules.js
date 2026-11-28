@@ -412,6 +412,8 @@ registerModule('kpiCards', {
           deltaHtml = deltaHtml.replace(/class="chip[^"]*"/, 'style="font-weight:600"');
         } else if (it.tone === 'up' || it.tone === 'down' || it.tone === 'mut') {
           deltaHtml = deltaHtml.replace(/class="chip[^"]*"/, 'class="chip ' + it.tone + '"');
+          if (it.tone === 'down') deltaHtml = deltaHtml.replace('\u25B2', '\u25BC');
+          else if (it.tone === 'up') deltaHtml = deltaHtml.replace('\u25BC', '\u25B2');
         }
       }
       const rawSub = it.extra != null ? String(it.extra) : (it.sub != null ? String(it.sub) : '');
