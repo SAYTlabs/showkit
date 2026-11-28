@@ -293,6 +293,15 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
     && barScaledTexts.includes('Periode')
     && barScaledTexts.some((t) => t === '10.000'));
 
+  const barZeroMinSvg = withSvgAttrs(() => chart('bar', {
+    yMin: 0,
+    data: [{ label: 'P0', value: -50 }, { label: 'P1', value: 8527 }]
+  }));
+  A('7c bar yMin=0 sperrt Untergrenze bei 0 und rundet Auto-Max sauber',
+    barZeroMinSvg.__plotMeta
+    && barZeroMinSvg.__plotMeta.yMin === 0
+    && barZeroMinSvg.__plotMeta.yMax >= 9000);
+
   const barSvg3 = withSvgAttrs(() => chart('bar', {
     categories: ['Jan', 'Feb'],
     series: [{ name: 'A', values: [10, 20] }, { name: 'B', values: [15, 25] }]

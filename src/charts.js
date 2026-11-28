@@ -184,7 +184,7 @@ function resolveAxisScale(vals, minOverride, maxOverride, opts = {}) {
     };
   }
   const count = Math.max(2, Math.min(12, Math.round(Number(opts.tickCount) || 5)));
-  const ticksInfo = computeNiceTicks(lo, hi, count, { lockBounds: hasMin || hasMax || !clean.length });
+  const ticksInfo = computeNiceTicks(lo, hi, count, { lockMin: hasMin, lockMax: hasMax || !clean.length });
   return { min: ticksInfo.min, max: ticksInfo.max, ticksInfo };
 }
 
@@ -796,30 +796,27 @@ function lineMulti(cfg) {
   const labels = cfg.labels || [];
   const series = cfg.series || [];
   const n = Math.max(labels.length, 1);
-  const myMin = Number.isFinite(Number(cfg.min)) ? Number(cfg.min) : 0;
-  const myMaxV = Number.isFinite(Number(cfg.max)) ? Number(cfg.max) : 1;
-  const yInfo = computeNiceTicks(myMin, myMaxV, 5, { lockBounds: true });
-  const span = (myMaxV - myMin) || 1;
   const svg = chartBase(480);
   const { x0, x1, y0, y1 } = PLOT;
-
-  yInfo.ticks.forEach((tv) => {
-    const frac = (tv - myMin) / span;
-    const y = y1 - (y1 - y0) * frac;
-    const isZero = Math.abs(tv) < span * 1e-6 && myMin < 0 && myMaxV > 0;
-    svg.appendChild(S('line', {
-      x1: x0, y1: y, x2: x1, y2: y,
-      stroke: isZero ? AXTXT : GRID,
-      'stroke-width': isZero ? 1.5 : 1,
-      opacity: isZero ? 0.65 : 1
-    }));
-    chartTxt(svg, x0 - 12, y + 6, formatAxisTick(tv, yInfo.decimals), 'end', AXTXT, 16, 600);
+  const allVals = [];
+  series.forEach((s) => {
+    if (!s || s.hidden) return;
+    (s.values || []).forEach((v) => {
+      const num = Number(v);
+      if (isFinite(num)) allVals.push(num);
+    });
   });
-
-  const slot = (x1 - x0) / n;
-  labels.forEach((lb, i) => {
-    chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
+  const frame = renderCartesianFrame(svg, {
+    ...cfg,
+    yMin: cfg.yMin ?? cfg.min,
+    yMax: cfg.yMax ?? cfg.max
+  }, {
+    x0, x1, y0, y1, labels, leftVals: allVals
   });
+  const myMin = frame.left.min;
+  const myMaxV = frame.left.max;
+  const span = (myMaxV - myMin) || 1;
+  const slot = frame.slot;
 
   const seriesPts = [];
   series.forEach((s, k) => {
@@ -872,7 +869,7 @@ function lineMulti(cfg) {
         'data-label': String(labels[i] ?? ''), 'data-y': String(v)
       }));
       if (wantVals) {
-        const valDec = Math.abs(v % 1) > 1e-6 ? Math.max(1, yInfo.decimals) : 0;
+        const valDec = Math.abs(v % 1) > 1e-6 ? Math.max(1, frame.left.ticksInfo.decimals) : 0;
         const key = `${k}:${i}`;
         colLabels[i].push({
           x: p[0],

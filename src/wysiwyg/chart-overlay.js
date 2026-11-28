@@ -781,6 +781,19 @@ export function openChartStudioOverlay({
       axHead.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:6px;';
       const axTitle = document.createElement('span');
       axTitle.textContent = 'Achsen & Skala';
+      const axBtns = document.createElement('span');
+      axBtns.style.cssText = 'display:inline-flex; gap:4px; align-items:center;';
+      const zeroMinBtn = document.createElement('button');
+      zeroMinBtn.type = 'button';
+      zeroMinBtn.className = `ed-chart-btn${Number(draftCfg.yMin) === 0 ? ' active' : ''}`;
+      zeroMinBtn.style.cssText = 'font-size:10.5px; padding:2px 6px;';
+      zeroMinBtn.textContent = 'Ab 0';
+      zeroMinBtn.title = 'Y-Achse fest bei 0 starten (keine negativen Werte)';
+      zeroMinBtn.addEventListener('click', () => {
+        draftCfg.yMin = 0;
+        renderDetailsSection();
+        renderPreviewSvg();
+      });
       const axResetBtn = document.createElement('button');
       axResetBtn.type = 'button';
       axResetBtn.className = 'ed-chart-btn';
@@ -794,7 +807,8 @@ export function openChartStudioOverlay({
         renderDetailsSection();
         renderPreviewSvg();
       });
-      axHead.append(axTitle, axResetBtn);
+      axBtns.append(zeroMinBtn, axResetBtn);
+      axHead.append(axTitle, axBtns);
       axisBox.appendChild(axHead);
 
       const mkNumOpt = (lbl, key, fallbackKey) => {
