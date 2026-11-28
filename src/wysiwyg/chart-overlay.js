@@ -812,8 +812,46 @@ export function openChartStudioOverlay({
       barSplitBox.className = 'ed-chart-section-box';
       const bsHead = document.createElement('div');
       bsHead.className = 'ed-chart-section-lbl';
-      bsHead.textContent = 'Balken-Farben & 2-Gruppen-Teilung (Split-Bar)';
+      bsHead.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:6px;';
+      const bsTitle = document.createElement('span');
+      bsTitle.textContent = 'Balken-Farben & 2-Gruppen-Teilung (Split-Bar)';
+      const resetColsBtn = document.createElement('button');
+      resetColsBtn.type = 'button';
+      resetColsBtn.className = 'ed-chart-btn';
+      resetColsBtn.style.cssText = 'font-size:10.5px; padding:2px 6px;';
+      resetColsBtn.textContent = '↺ Theme-Farben';
+      resetColsBtn.title = 'Einzelne Balkenfarben zurücksetzen und Theme-Palette nutzen';
+      resetColsBtn.addEventListener('click', () => {
+        delete draftCfg.color;
+        delete draftCfg.colors;
+        draftCfg.data.forEach((item) => {
+          if (item && typeof item === 'object') delete item.color;
+        });
+        renderDetailsSection();
+        renderPreviewSvg();
+      });
+      bsHead.append(bsTitle, resetColsBtn);
       barSplitBox.appendChild(bsHead);
+
+      const modeSel = document.createElement('select');
+      modeSel.className = 'ed-chart-sel';
+      modeSel.style.marginBottom = '6px';
+      [
+        ['uniform', 'Einheitlich (Theme-Hauptfarbe)'],
+        ['shades', 'Abgestuft (Monochrom)'],
+        ['palette', 'Theme-Palette (Mehrfarbig)']
+      ].forEach(([val, lbl]) => {
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = lbl;
+        modeSel.appendChild(o);
+      });
+      modeSel.value = draftCfg.colorMode === 'shades' || draftCfg.colorMode === 'palette' ? draftCfg.colorMode : 'uniform';
+      modeSel.addEventListener('change', () => {
+        draftCfg.colorMode = modeSel.value;
+        renderPreviewSvg();
+      });
+      barSplitBox.appendChild(mkField('Farbgebung (Theme)', modeSel));
       draftCfg.data.forEach((d, bi) => {
         if (!d || typeof d !== 'object') return;
         const row = document.createElement('div');

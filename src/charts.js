@@ -95,13 +95,12 @@ const VLAB = 'var(--txt, #e6edf7)';           // Werte-Labels
 const BGCOL = 'var(--bg, #070d1a)';           // Theme-Hintergrund fuer Kontrast-Halos/Pills
 const PLOT = { x0: 84, x1: 1156, y0: 36, y1: 394 };
 const CHART_PALETTE = [
-  'var(--blue, #38bdf8)',
-  'var(--purple, #c084fc)',
-  'var(--green, #34d399)',
-  'var(--amber, #fbbf24)',
-  'var(--red, #f87171)',
-  'var(--lime, #a3e635)',
-  'var(--slate, #64748b)'
+  'var(--chart1, var(--blue, #38bdf8))',
+  'var(--chart2, var(--purple, #818cf8))',
+  'var(--chart3, var(--green, #34d399))',
+  'var(--chart4, var(--amber, #fbbf24))',
+  'var(--chart5, var(--red, #f472b6))',
+  'var(--chart6, var(--slate, #94a3b8))'
 ];
 
 function resolveFmt(cfg, dec, unit) {
@@ -527,8 +526,8 @@ function comboBarLine(cfg) {
   const line = cfg.line || {};
   const maxBar = cfg.maxBar || 1;
   const maxLine = cfg.maxLine || 1;
-  const barColor = bars.color || 'var(--blue, #38bdf8)';
-  const lineColor = line.color || 'var(--amber, #fbbf24)';
+  const barColor = bars.color || CHART_PALETTE[0];
+  const lineColor = line.color || CHART_PALETTE[1];
   const hasHeader = Boolean(bars.name || line.name);
   const svg = chartBase(480);
   const x0 = PLOT.x0, x1 = PLOT.x1, y0 = hasHeader ? 48 : PLOT.y0, y1 = PLOT.y1;
@@ -1037,9 +1036,24 @@ function bar(cfg) {
   }
 
   let items = [];
+  const colorMode = cfg.colorMode === 'palette' || cfg.colorMode === 'shades' ? cfg.colorMode : 'uniform';
+  const baseBarColor = cfg.color || CHART_PALETTE[0];
+  const resolveBarColor = (idx, explicitColor) => {
+    if (explicitColor) return explicitColor;
+    if (colorMode === 'palette') return CHART_PALETTE[idx % CHART_PALETTE.length];
+    if (colorMode === 'shades') {
+      const pct = Math.max(32, 100 - (idx % 6) * 12);
+      return pct >= 99
+        ? baseBarColor
+        : 'color-mix(in srgb, ' + baseBarColor + ' ' + pct + '%, var(--panel, #f8fafc))';
+    }
+    return baseBarColor;
+  };
+
   if (Array.isArray(cfg.data)) {
     items = cfg.data.map((d, i) => {
       d = d || {};
+      const barCol = resolveBarColor(i, d.color);
       const segs = Array.isArray(d.segments) && d.segments.length >= 2
         ? d.segments.map((sg, si) => ({
             value: Math.max(0, Number(sg?.value ?? sg?.v) || 0),
@@ -1047,15 +1061,15 @@ function bar(cfg) {
           }))
         : (d.splitValue != null && Number(d.splitValue) > 0
             ? [
-                { value: Math.max(0, Number(d.value ?? d.v) || 0), color: d.color || cfg.color || CHART_PALETTE[i % CHART_PALETTE.length] },
-                { value: Math.max(0, Number(d.splitValue) || 0), color: d.splitColor || CHART_PALETTE[(i + 1) % CHART_PALETTE.length] }
+                { value: Math.max(0, Number(d.value ?? d.v) || 0), color: barCol },
+                { value: Math.max(0, Number(d.splitValue) || 0), color: d.splitColor || CHART_PALETTE[1] }
               ]
             : null);
       const val = segs ? segs.reduce((acc, sg) => acc + sg.value, 0) : Number(d.value != null ? d.value : d.v);
       return {
         label: d.label != null ? String(d.label) : '',
         value: isFinite(val) ? val : 0,
-        color: d.color || cfg.color || CHART_PALETTE[i % CHART_PALETTE.length],
+        color: barCol,
         segments: segs
       };
     });
@@ -1068,7 +1082,7 @@ function bar(cfg) {
       return {
         label: lb != null ? String(lb) : '',
         value: isFinite(val) ? val : 0,
-        color: s0.color || cfg.color || CHART_PALETTE[0]
+        color: s0.color || resolveBarColor(i, null)
       };
     });
   } else {
@@ -1079,7 +1093,7 @@ function bar(cfg) {
       return {
         label: lb != null ? String(lb) : '',
         value: isFinite(val) ? val : 0,
-        color: (cfg.colors && cfg.colors[i]) || cfg.color || CHART_PALETTE[i % CHART_PALETTE.length]
+        color: resolveBarColor(i, cfg.colors && cfg.colors[i])
       };
     });
   }

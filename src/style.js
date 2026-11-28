@@ -21,7 +21,13 @@ export const THEME_DEFAULTS = {
   red: '#f87171',
   purple: '#c084fc',
   slate: '#64748b',
-  accentInk: '#04121f'
+  accentInk: '#04121f',
+  chart1: '#38bdf8',
+  chart2: '#818cf8',
+  chart3: '#34d399',
+  chart4: '#fbbf24',
+  chart5: '#f472b6',
+  chart6: '#94a3b8'
 };
 
 export const THEME_PATTERNS = [
@@ -4108,6 +4114,15 @@ export function applyTheme(root, theme) {
     } else if (Object.prototype.hasOwnProperty.call(THEME_ALIASES, k)) {
       root.style.setProperty('--' + THEME_ALIASES[k], theme[k]);
     }
+  }
+  const customAccent = theme.blue || theme.accent;
+  if (customAccent && !theme.chart1) {
+    root.style.setProperty('--chart1', customAccent);
+    root.style.setProperty('--chart2', `color-mix(in srgb, ${customAccent} 74%, var(--txt, #e6edf7))`);
+    root.style.setProperty('--chart3', `color-mix(in srgb, ${customAccent} 58%, var(--bg, #070d1a))`);
+    root.style.setProperty('--chart4', `color-mix(in srgb, ${customAccent} 45%, var(--mut, #94a3b8))`);
+    root.style.setProperty('--chart5', `color-mix(in srgb, ${customAccent} 30%, var(--txt, #e6edf7))`);
+    root.style.setProperty('--chart6', theme.slate || 'var(--slate, #64748b)');
   }
   const pat = typeof theme.pattern === 'string' && THEME_PATTERN_IDS.has(theme.pattern)
     ? theme.pattern

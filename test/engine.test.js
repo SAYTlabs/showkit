@@ -240,8 +240,31 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
     categories: ['Jan', 'Feb'],
     values: [10, 20]
   }));
-  A('7c bar (categories+values) erzeugt 2 rect.bar',
-    findAll(barSvg2, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'bar').length === 2);
+  const barRects2 = findAll(barSvg2, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'bar');
+  A('7c bar (categories+values) erzeugt 2 rect.bar mit einheitlicher Theme-Farbe (uniform)',
+    barRects2.length === 2
+    && barRects2[0].attrs.fill === barRects2[1].attrs.fill
+    && String(barRects2[0].attrs.fill).includes('--chart1'));
+
+  const barSvgShades = withSvgAttrs(() => chart('bar', {
+    categories: ['Jan', 'Feb'],
+    values: [10, 20],
+    colorMode: 'shades'
+  }));
+  const barRectsShades = findAll(barSvgShades, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'bar');
+  A('7c bar colorMode=shades stuft Theme-Farbe abgestuft ab',
+    barRectsShades.length === 2 && barRectsShades[0].attrs.fill !== barRectsShades[1].attrs.fill);
+
+  const barSvgPal = withSvgAttrs(() => chart('bar', {
+    categories: ['Jan', 'Feb'],
+    values: [10, 20],
+    colorMode: 'palette'
+  }));
+  const barRectsPal = findAll(barSvgPal, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'bar');
+  A('7c bar colorMode=palette nutzt Theme-Palette (--chart1, --chart2)',
+    barRectsPal.length === 2
+    && String(barRectsPal[0].attrs.fill).includes('--chart1')
+    && String(barRectsPal[1].attrs.fill).includes('--chart2'));
 
   const barSvg3 = withSvgAttrs(() => chart('bar', {
     categories: ['Jan', 'Feb'],

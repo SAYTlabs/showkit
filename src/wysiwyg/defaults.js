@@ -1255,7 +1255,14 @@ export function adaptChartConfig(oldKind, oldCfg, newKind) {
   return next;
 }
 
-const COMBO_MERGE_PALETTE = ['#38bdf8', '#fbbf24', '#34d399', '#c084fc', '#f87171', '#a3e635'];
+const COMBO_MERGE_PALETTE = [
+  'var(--chart1, #38bdf8)',
+  'var(--chart2, #818cf8)',
+  'var(--chart3, #34d399)',
+  'var(--chart4, #fbbf24)',
+  'var(--chart5, #f472b6)',
+  'var(--chart6, #94a3b8)'
+];
 
 /**
  * Fuehrt zwei beliebige Chart-Modul-Konfigurationen verlustfrei in ein gemeinsames
@@ -2737,7 +2744,13 @@ export const DECK_THEMES = [
       red: '#f87171',
       purple: '#c084fc',
       slate: '#64748b',
-      accentInk: '#04121f'
+      accentInk: '#04121f',
+      chart1: '#38bdf8',
+      chart2: '#818cf8',
+      chart3: '#34d399',
+      chart4: '#fbbf24',
+      chart5: '#f472b6',
+      chart6: '#94a3b8'
     }
   },
   {
@@ -2758,7 +2771,13 @@ export const DECK_THEMES = [
       red: '#b91c1c',
       purple: '#46484b',
       slate: '#8c8e90',
-      accentInk: '#ffffff'
+      accentInk: '#ffffff',
+      chart1: '#111315',
+      chart2: '#3f434a',
+      chart3: '#6b7280',
+      chart4: '#9ca3af',
+      chart5: '#cbd5e1',
+      chart6: '#1e293b'
     }
   },
   {
@@ -2779,7 +2798,13 @@ export const DECK_THEMES = [
       red: '#dc2626',
       purple: '#7c3aed',
       slate: '#64748b',
-      accentInk: '#ffffff'
+      accentInk: '#ffffff',
+      chart1: '#0284c7',
+      chart2: '#2563eb',
+      chart3: '#0d9488',
+      chart4: '#6366f1',
+      chart5: '#64748b',
+      chart6: '#0369a1'
     }
   },
   {
@@ -2800,7 +2825,13 @@ export const DECK_THEMES = [
       red: '#be123c',
       purple: '#475569',
       slate: '#64748b',
-      accentInk: '#ffffff'
+      accentInk: '#ffffff',
+      chart1: '#0f766e',
+      chart2: '#1e3a5f',
+      chart3: '#334155',
+      chart4: '#854d0e',
+      chart5: '#64748b',
+      chart6: '#115e59'
     }
   },
   {
@@ -2821,7 +2852,13 @@ export const DECK_THEMES = [
       red: '#fb7185',
       purple: '#38bdf8',
       slate: '#64748b',
-      accentInk: '#041f18'
+      accentInk: '#041f18',
+      chart1: '#34d399',
+      chart2: '#38bdf8',
+      chart3: '#2dd4bf',
+      chart4: '#a7f3d0',
+      chart5: '#818cf8',
+      chart6: '#64748b'
     }
   },
   {
@@ -2842,7 +2879,13 @@ export const DECK_THEMES = [
       red: '#f472b6',
       purple: '#f472b6',
       slate: '#7c7399',
-      accentInk: '#160d2e'
+      accentInk: '#160d2e',
+      chart1: '#a78bfa',
+      chart2: '#f472b6',
+      chart3: '#60a5fa',
+      chart4: '#c4b5fd',
+      chart5: '#38bdf8',
+      chart6: '#7c7399'
     }
   },
   {
@@ -2863,7 +2906,13 @@ export const DECK_THEMES = [
       red: '#fb7185',
       purple: '#fb923c',
       slate: '#8c7666',
-      accentInk: '#1f1204'
+      accentInk: '#1f1204',
+      chart1: '#f59e0b',
+      chart2: '#fb923c',
+      chart3: '#fbbf24',
+      chart4: '#f87171',
+      chart5: '#d97706',
+      chart6: '#a8a29e'
     }
   },
   {
@@ -2884,7 +2933,13 @@ export const DECK_THEMES = [
       red: '#f43f5e',
       purple: '#38bdf8',
       slate: '#64748b',
-      accentInk: '#1f060d'
+      accentInk: '#1f060d',
+      chart1: '#fb7185',
+      chart2: '#38bdf8',
+      chart3: '#f43f5e',
+      chart4: '#fda4af',
+      chart5: '#818cf8',
+      chart6: '#94a3b8'
     }
   },
   {
@@ -2908,7 +2963,13 @@ export const DECK_THEMES = [
       red: '#b91c1c',
       purple: '#4338ca',
       slate: '#64748b',
-      accentInk: '#ffffff'
+      accentInk: '#ffffff',
+      chart1: '#0f2942',
+      chart2: '#1d4ed8',
+      chart3: '#0f766e',
+      chart4: '#475569',
+      chart5: '#94a3b8',
+      chart6: '#334155'
     }
   },
   {
@@ -2932,7 +2993,13 @@ export const DECK_THEMES = [
       red: '#dc2626',
       purple: '#6d28d9',
       slate: '#64748b',
-      accentInk: '#ffffff'
+      accentInk: '#ffffff',
+      chart1: '#1d4ed8',
+      chart2: '#0f766e',
+      chart3: '#4338ca',
+      chart4: '#0284c7',
+      chart5: '#64748b',
+      chart6: '#1e40af'
     }
   },
   {
@@ -2956,7 +3023,13 @@ export const DECK_THEMES = [
       red: '#b91c1c',
       purple: '#6d28d9',
       slate: '#78716c',
-      accentInk: '#ffffff'
+      accentInk: '#ffffff',
+      chart1: '#0f766e',
+      chart2: '#374151',
+      chart3: '#b45309',
+      chart4: '#6d28d9',
+      chart5: '#78716c',
+      chart6: '#115e59'
     }
   },
   {
@@ -2980,7 +3053,13 @@ export const DECK_THEMES = [
       red: '#f87171',
       purple: '#c084fc',
       slate: '#71717a',
-      accentInk: '#111214'
+      accentInk: '#111214',
+      chart1: '#d4a373',
+      chart2: '#e4e4e7',
+      chart3: '#94a3b8',
+      chart4: '#a3a3a3',
+      chart5: '#fbbf24',
+      chart6: '#52525b'
     }
   }
 ];

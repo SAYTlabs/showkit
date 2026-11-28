@@ -119,6 +119,30 @@
               "type": "string",
               "description": "Hex-Farbe fuer Theme-Token \"accentInk\" (Default: #04121f)"
             },
+            "chart1": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"chart1\" (Default: #38bdf8)"
+            },
+            "chart2": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"chart2\" (Default: #818cf8)"
+            },
+            "chart3": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"chart3\" (Default: #34d399)"
+            },
+            "chart4": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"chart4\" (Default: #fbbf24)"
+            },
+            "chart5": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"chart5\" (Default: #f472b6)"
+            },
+            "chart6": {
+              "type": "string",
+              "description": "Hex-Farbe fuer Theme-Token \"chart6\" (Default: #94a3b8)"
+            },
             "pattern": {
               "type": "string",
               "enum": [

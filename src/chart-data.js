@@ -6,13 +6,12 @@
 import { evaluateMathExpr } from './math-expr.js';
 
 const DATA_SERIES_PALETTE = [
-  '#38bdf8',
-  '#34d399',
-  '#c084fc',
-  '#fbbf24',
-  '#f87171',
-  '#a3e635',
-  '#64748b'
+  'var(--chart1, var(--blue, #38bdf8))',
+  'var(--chart2, var(--purple, #818cf8))',
+  'var(--chart3, var(--green, #34d399))',
+  'var(--chart4, var(--amber, #fbbf24))',
+  'var(--chart5, var(--red, #f472b6))',
+  'var(--chart6, var(--slate, #94a3b8))'
 ];
 
 export function parseChartNumber(raw) {
