@@ -1648,7 +1648,17 @@ export function createCanvasController(opts = {}) {
   const genId = () => 'm' + (nextId++);
 
   function resolveStageTheme() {
-    return Object.assign({}, THEME_DEFAULTS, currentMeta.theme || {}, themeColors || {});
+    const raw = Object.assign({}, currentMeta.theme || {}, themeColors || {});
+    const out = Object.assign({}, THEME_DEFAULTS, raw);
+    if (!raw.chart1 && (raw.blue || raw.accent)) {
+      delete out.chart1;
+      delete out.chart2;
+      delete out.chart3;
+      delete out.chart4;
+      delete out.chart5;
+      delete out.chart6;
+    }
+    return out;
   }
 
   function renderLiveStage() {

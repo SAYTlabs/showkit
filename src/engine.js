@@ -2848,6 +2848,14 @@ export function createShow(o = {}) {
     }
     engineActiveMounts++;
     const resolvedTheme = opts.theme ? Object.assign({}, THEME_DEFAULTS, opts.theme) : null;
+    if (resolvedTheme && !opts.theme.chart1 && (opts.theme.blue || opts.theme.accent)) {
+      delete resolvedTheme.chart1;
+      delete resolvedTheme.chart2;
+      delete resolvedTheme.chart3;
+      delete resolvedTheme.chart4;
+      delete resolvedTheme.chart5;
+      delete resolvedTheme.chart6;
+    }
     if (resolvedTheme) {
       applyTheme(root, resolvedTheme);
       if (typeof document !== 'undefined' && document.documentElement && (root.id === 'show' || root === document.body)) {
