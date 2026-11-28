@@ -276,6 +276,23 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
     && String(barRectsHl[0].attrs.fill).includes('--chart1')
     && barRectsHl[1].attrs.fill === '#111315');
 
+  const barScaledSvg = withSvgAttrs(() => chart('bar', {
+    yMin: 2000,
+    yMax: 10000,
+    yStep: 2000,
+    yLabel: 'TEUR',
+    xLabel: 'Periode',
+    data: [{ label: 'P0', value: 4525 }, { label: 'P5', value: 8527 }]
+  }));
+  const barScaledTexts = findAll(barScaledSvg, (n) => n.tag === 'text').map((t) => t.textContent);
+  A('7c bar nutzt einheitliches Kartesisch-Framework (yMin/yMax/yStep/Achsentitel)',
+    barScaledSvg.__plotMeta
+    && barScaledSvg.__plotMeta.yMin === 2000
+    && barScaledSvg.__plotMeta.yMax === 10000
+    && barScaledTexts.includes('TEUR')
+    && barScaledTexts.includes('Periode')
+    && barScaledTexts.some((t) => t === '10.000'));
+
   const barSvg3 = withSvgAttrs(() => chart('bar', {
     categories: ['Jan', 'Feb'],
     series: [{ name: 'A', values: [10, 20] }, { name: 'B', values: [15, 25] }]

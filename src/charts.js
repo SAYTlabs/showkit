@@ -152,6 +152,128 @@ function chartGridRight(svg, myMax, y0, y1, xRight, dec, unit = '') {
   }
 }
 
+/**
+ * Einheitliche Achsen-Skala (Nice-Ticks, yMin/yMax/yStep, gezoomte & negative Bereiche).
+ */
+function resolveAxisScale(vals, minOverride, maxOverride, opts = {}) {
+  const clean = (Array.isArray(vals) ? vals : []).map(Number).filter((v) => isFinite(v));
+  const hasMin = minOverride != null && minOverride !== '' && isFinite(Number(minOverride));
+  const hasMax = maxOverride != null && maxOverride !== '' && isFinite(Number(maxOverride));
+  let lo = hasMin ? Number(minOverride) : (clean.length ? Math.min(0, ...clean) : 0);
+  let hi = hasMax ? Number(maxOverride) : (clean.length ? Math.max(...clean) : 10);
+  if (hi <= lo) hi = lo + (Math.abs(lo) * 0.2 || 1);
+  if (!hasMax && clean.length) {
+    const pad = (hi - lo) * 0.14 || 1;
+    hi += pad;
+    if (!hasMin && lo < 0) lo -= pad * 0.6;
+  }
+  const stepNum = opts.step != null && opts.step !== '' ? Number(opts.step) : NaN;
+  if (isFinite(stepNum) && stepNum > 0) {
+    const start = hasMin ? lo : Math.floor(lo / stepNum) * stepNum;
+    const end = hasMax ? hi : Math.ceil(hi / stepNum) * stepNum;
+    const ticks = [];
+    for (let v = start; v <= end + stepNum * 1e-6 && ticks.length < 24; v += stepNum) {
+      ticks.push(Math.round(v * 1e9) / 1e9);
+    }
+    if (ticks.length < 2) ticks.push(start, end);
+    const dec = stepNum < 0.1 ? 2 : (stepNum < 1 ? 1 : 0);
+    return {
+      min: start,
+      max: ticks[ticks.length - 1] > start ? ticks[ticks.length - 1] : end,
+      ticksInfo: { min: start, max: end, step: stepNum, ticks, decimals: dec }
+    };
+  }
+  const count = Math.max(2, Math.min(12, Math.round(Number(opts.tickCount) || 5)));
+  const ticksInfo = computeNiceTicks(lo, hi, count, { lockBounds: hasMin || hasMax || !clean.length });
+  return { min: ticksInfo.min, max: ticksInfo.max, ticksInfo };
+}
+
+function renderAxisTitles(svg, cfg, box) {
+  const { x0, x1, y0, y1 } = box;
+  if (cfg.xLabel) {
+    chartTxt(svg, (x0 + x1) / 2, y1 + 52, String(cfg.xLabel), 'middle', AXTXT, 14, 600);
+  }
+  if (cfg.yLabel) {
+    const midY = (y0 + y1) / 2;
+    const t = chartTxt(svg, 18, midY, String(cfg.yLabel), 'middle', AXTXT, 14, 600);
+    t.setAttribute('transform', 'rotate(-90 18 ' + midY + ')');
+  }
+  if (cfg.y2Label) {
+    const midY = (y0 + y1) / 2;
+    const t = chartTxt(svg, CW - 18, midY, String(cfg.y2Label), 'middle', AXTXT, 14, 600);
+    t.setAttribute('transform', 'rotate(90 ' + (CW - 18) + ' ' + midY + ')');
+  }
+}
+
+/**
+ * Gemeinsamer kartesischer Rahmen (Grid, linke/rechte Y-Achse, X-Labels, Achsentitel).
+ */
+function renderCartesianFrame(svg, cfg, opts = {}) {
+  const x0 = opts.x0 ?? PLOT.x0;
+  const x1 = opts.x1 ?? PLOT.x1;
+  const y0 = opts.y0 ?? PLOT.y0;
+  const y1 = opts.y1 ?? PLOT.y1;
+  const labels = opts.labels || [];
+  const n = Math.max(labels.length, 1);
+
+  const leftScale = opts.leftScale || resolveAxisScale(
+    opts.leftVals || [],
+    cfg.yMin ?? cfg.minLeft ?? cfg.min,
+    cfg.yMax ?? cfg.maxLeft ?? cfg.max,
+    { step: cfg.yStep, tickCount: cfg.yTicks }
+  );
+  const hasRight = Boolean(opts.hasRight);
+  const rightScale = hasRight
+    ? (opts.rightScale || resolveAxisScale(
+        opts.rightVals || [],
+        cfg.y2Min ?? cfg.minRight,
+        cfg.y2Max ?? cfg.maxRight,
+        { step: cfg.y2Step, tickCount: cfg.y2Ticks || cfg.yTicks }
+      ))
+    : leftScale;
+
+  const spanL = (leftScale.max - leftScale.min) || 1;
+  const spanR = (rightScale.max - rightScale.min) || 1;
+  const mapLeftY = (v) => y1 - (y1 - y0) * ((v - leftScale.min) / spanL);
+  const mapRightY = (v) => y1 - (y1 - y0) * ((v - rightScale.min) / spanR);
+  const showGrid = cfg.yGrid !== false;
+
+  leftScale.ticksInfo.ticks.forEach((tv) => {
+    const py = mapLeftY(tv);
+    if (py < y0 - 2 || py > y1 + 2) return;
+    const isZero = Math.abs(tv) < spanL * 1e-6 && leftScale.min < 0 && leftScale.max > 0;
+    if (showGrid || isZero) {
+      svg.appendChild(S('line', {
+        x1: x0, y1: py, x2: x1, y2: py,
+        stroke: isZero ? AXTXT : GRID,
+        'stroke-width': isZero ? 1.5 : 1,
+        opacity: isZero ? 0.75 : 1
+      }));
+    }
+    chartTxt(svg, x0 - 12, py + 6, formatAxisTick(tv, leftScale.ticksInfo.decimals), 'end', isZero ? VLAB : AXTXT, 16, 600);
+  });
+
+  if (hasRight) {
+    const unitR = opts.unitRight || cfg.unitRight || cfg.unitLine || '';
+    rightScale.ticksInfo.ticks.forEach((tv, ri) => {
+      const py = mapRightY(tv);
+      if (py < y0 - 2 || py > y1 + 2) return;
+      const u = unitR && ri === rightScale.ticksInfo.ticks.length - 1 ? ' ' + unitR : '';
+      chartTxt(svg, x1 + 14, py + 6, formatAxisTick(tv, rightScale.ticksInfo.decimals) + u, 'start', AXTXT, 16, 600);
+    });
+  }
+
+  svg.appendChild(S('line', { x1: x0, y1, x2: x1, y2: y1, stroke: AXTXT, 'stroke-width': 1.5 }));
+  const slot = (x1 - x0) / n;
+  if (opts.drawLabels !== false) {
+    labels.forEach((lb, i) => {
+      chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
+    });
+  }
+  renderAxisTitles(svg, cfg, { x0, x1, y0, y1 });
+  return { x0, x1, y0, y1, n, slot, left: leftScale, right: rightScale, mapLeftY, mapRightY };
+}
+
 function chartTxt(svg, x, y, str, anchor, fill, fs, weight) {
   const attrs = {
     x, y,
@@ -524,8 +646,6 @@ function comboBarLine(cfg) {
   const n = Math.max(labels.length, 1);
   const bars = cfg.bars || {};
   const line = cfg.line || {};
-  const maxBar = cfg.maxBar || 1;
-  const maxLine = cfg.maxLine || 1;
   const barColor = bars.color || CHART_PALETTE[0];
   const lineColor = line.color || CHART_PALETTE[1];
   const hasHeader = Boolean(bars.name || line.name);
@@ -547,18 +667,34 @@ function comboBarLine(cfg) {
     }));
   }
 
-  chartGrid(svg, maxBar, y0, y1, x0, x1, 0);
-  chartGridRight(svg, maxLine, y0, y1, x1 + 14, 0, cfg.unitLine || '');
+  const barVals = (bars.values || []).map((v) => Number(v) || 0);
+  const lineVals = (line.values || []).map((v) => Number(v) || 0);
+  const frame = renderCartesianFrame(svg, {
+    ...cfg,
+    yMax: cfg.yMax ?? cfg.maxLeft ?? cfg.max ?? cfg.maxBar,
+    yMin: cfg.yMin ?? cfg.minLeft ?? cfg.min,
+    y2Max: cfg.y2Max ?? cfg.maxRight ?? cfg.maxLine,
+    y2Min: cfg.y2Min ?? cfg.minRight
+  }, {
+    x0, x1, y0, y1, labels,
+    leftVals: barVals,
+    rightVals: lineVals,
+    hasRight: true,
+    unitRight: cfg.unitRight || cfg.unitLine || '',
+    drawLabels: false
+  });
+  const baseLineY = Math.max(y0, Math.min(y1, frame.mapLeftY(Math.max(frame.left.min, Math.min(frame.left.max, 0)))));
 
-  const slot = (x1 - x0) / n;
+  const slot = frame.slot;
   const bw = Math.min(slot * 0.5, 96);
   const barGeom = [];
   labels.forEach((lb, i) => {
     const rawV = bars.values && bars.values[i];
     const v = rawV || 0;
-    const h = Math.max((y1 - y0) * (v / maxBar), v ? 2 : 0);
+    const py = frame.mapLeftY(v);
+    const yTop = Math.min(py, baseLineY);
+    const h = Math.max(Math.abs(baseLineY - py), v ? 2 : 0);
     const x = x0 + slot * i + (slot - bw) / 2;
-    const yTop = y1 - h;
     svg.appendChild(S('rect', {
       class: 'cbar', x, y: yTop, width: bw, height: h, rx: 5,
       fill: barColor, style: '--i:' + i,
@@ -571,7 +707,7 @@ function comboBarLine(cfg) {
   const pts = [];
   for (let i = 0; i < n; i++) {
     const v = (line.values && line.values[i]) || 0;
-    pts.push([x0 + slot * i + slot / 2, y1 - (y1 - y0) * (v / maxLine)]);
+    pts.push([x0 + slot * i + slot / 2, frame.mapRightY(v)]);
   }
   const lineAttrs = lineStrokeAttrs(line, 3.5);
   if (line.smooth && pts.length >= 2) {
@@ -644,10 +780,10 @@ function comboBarLine(cfg) {
     labels,
     x0, x1, y0, y1,
     mapSlotX: (i) => x0 + slot * i + slot / 2,
-    mapY: (v) => y1 - (y1 - y0) * (v / maxBar),
-    mapRightY: (v) => y1 - (y1 - y0) * (v / maxLine)
+    mapY: frame.mapLeftY,
+    mapRightY: frame.mapRightY
   });
-  svg.__plotMeta = { kind: 'comboBarLine', x0, x1, y0, y1, yMin: 0, yMax: maxBar, yRightMin: 0, yRightMax: maxLine, hasRight: true, n };
+  svg.__plotMeta = { kind: 'comboBarLine', x0, x1, y0, y1, yMin: frame.left.min, yMax: frame.left.max, yRightMin: frame.right.min, yRightMax: frame.right.max, hasRight: true, n };
   return svg;
 }
 
@@ -777,30 +913,40 @@ function groupedBars(cfg) {
   const series = cfg.series || [];
   const n = Math.max(labels.length, 1);
   const m = Math.max(series.length, 1);
-  const max = cfg.max || 1;
   const fmt = cfg.fmt || ((v) => nf(v, 0));
   const svg = chartBase(480);
-  const { x0, x1, y0, y1 } = PLOT;
-
-  chartGrid(svg, max, y0, y1, x0, x1);
-
-  const slot = (x1 - x0) / n;
+  const allVals = [];
+  series.forEach((s) => {
+    if (!s || s.hidden) return;
+    (s.values || []).forEach((v) => {
+      const num = Number(v);
+      if (isFinite(num)) allVals.push(num);
+    });
+  });
+  const frame = renderCartesianFrame(svg, cfg, {
+    x0: PLOT.x0, x1: PLOT.x1, y0: PLOT.y0, y1: PLOT.y1,
+    labels, leftVals: allVals, drawLabels: false
+  });
+  const { x0, y0, y1, slot } = frame;
+  const baseLineY = Math.max(y0, Math.min(y1, frame.mapLeftY(Math.max(frame.left.min, Math.min(frame.left.max, 0)))));
   const bw = (slot * 0.72) / m;
   labels.forEach((lb, i) => {
     for (let k = 0; k < series.length; k++) {
       const s = series[k] || {};
       if (s.hidden) continue;
       const v = (s.values && s.values[i]) || 0;
-      const h = Math.max((y1 - y0) * (v / max), v ? 2 : 0);
+      const py = frame.mapLeftY(v);
+      const yTop = Math.min(py, baseLineY);
+      const h = Math.max(Math.abs(baseLineY - py), v ? 2 : 0);
       const x = x0 + slot * i + slot * 0.14 + k * bw;
       svg.appendChild(S('rect', {
-        class: 'cbar', x: x + 1, y: y1 - h, width: Math.max(bw - 2, 2), height: h,
-        rx: 4, fill: s.color || 'var(--blue, #38bdf8)', style: '--i:' + (i * m + k),
+        class: 'cbar', x: x + 1, y: yTop, width: Math.max(bw - 2, 2), height: h,
+        rx: 4, fill: s.color || CHART_PALETTE[k % CHART_PALETTE.length], style: '--i:' + (i * m + k),
         'data-series-idx': String(k), 'data-pt-idx': String(i),
         'data-label': String(lb ?? ''), 'data-y': String(v)
       }));
       if (m <= 3 && bw >= 26) {
-        chartVlab(svg, x + bw / 2, y1 - h - 10, fmt(v), i * m + k, {
+        chartVlab(svg, x + bw / 2, yTop - 10, fmt(v), i * m + k, {
           fontSize: m >= 3 ? 14 : (n >= 6 ? 14 : 16),
           minY: y0 + 18
         });
@@ -987,37 +1133,38 @@ function bar(cfg) {
     const series = cfg.series;
     const n = Math.max(cats.length, 1);
     const m = Math.max(series.length, 1);
-    let rawMax = 0;
+    const allVals = [];
     series.forEach((s) => {
+      if (s && s.hidden) return;
       const vals = (s && (s.values || s.data)) || [];
       for (let i = 0; i < cats.length; i++) {
-        const v = Number(vals[i]) || 0;
-        if (v > rawMax) rawMax = v;
+        const v = Number(vals[i]);
+        if (isFinite(v)) allVals.push(v);
       }
     });
-    const max = (typeof cfg.max === 'number' && cfg.max > 0) ? cfg.max : (rawMax ? rawMax * 1.15 : 1);
-
-    chartGrid(svg, max, y0, y1, x0, x1);
-    svg.appendChild(S('line', { x1: x0, y1, x2: x1, y2: y1, stroke: AXTXT, 'stroke-width': 1.5 }));
-
-    const slot = (x1 - x0) / n;
+    const frame = renderCartesianFrame(svg, cfg, {
+      x0, x1, y0, y1, labels: cats, leftVals: allVals, drawLabels: false
+    });
+    const baseLineY = Math.max(y0, Math.min(y1, frame.mapLeftY(Math.max(frame.left.min, Math.min(frame.left.max, 0)))));
+    const slot = frame.slot;
     const bw = (slot * 0.72) / m;
     cats.forEach((lb, i) => {
       for (let k = 0; k < series.length; k++) {
         const s = series[k] || {};
         if (s.hidden) continue;
         const vals = s.values || s.data || [];
-        const v = Math.max(0, Number(vals[i]) || 0);
-        const h = Math.max((y1 - y0) * (v / max), v > 0 ? 2 : 0);
+        const rawNum = Number(vals[i]) || 0;
+        const py = frame.mapLeftY(rawNum);
+        const y = Math.min(py, baseLineY);
+        const h = Math.max(Math.abs(baseLineY - py), rawNum !== 0 ? 2 : 0);
         const x = x0 + slot * i + slot * 0.14 + k * bw;
-        const y = y1 - h;
         svg.appendChild(S('rect', {
           class: 'bar', x: x + 1, y, width: Math.max(bw - 2, 2), height: h,
           rx: 4, fill: s.color || CHART_PALETTE[k % CHART_PALETTE.length], style: '--i:' + (i * m + k),
-          'data-series-idx': k, 'data-pt-idx': i, 'data-label': String(lb ?? ''), 'data-y': String(Number(vals[i]) || 0)
+          'data-series-idx': k, 'data-pt-idx': i, 'data-label': String(lb ?? ''), 'data-y': String(rawNum)
         }));
         if (m <= 3 && bw >= 26) {
-          chartVlab(svg, x + bw / 2, y - 10, fmtVal(Number(vals[i]) || 0), i * m + k, {
+          chartVlab(svg, x + bw / 2, y - 10, fmtVal(rawNum), i * m + k, {
             fontSize: m >= 3 ? 14 : (n >= 6 ? 14 : 16),
             minY: title ? 56 : 24
           });
@@ -1029,9 +1176,9 @@ function bar(cfg) {
       labels: cats,
       x0, x1, y0, y1,
       mapSlotX: (i) => x0 + slot * i + slot / 2,
-      mapY: (v) => y1 - (y1 - y0) * (v / max)
+      mapY: frame.mapLeftY
     });
-    svg.__plotMeta = { kind: 'bar', x0, x1, y0, y1, yMin: 0, yMax: max, n };
+    svg.__plotMeta = { kind: 'bar', x0, x1, y0, y1, yMin: frame.left.min, yMax: frame.left.max, n };
     return svg;
   }
 
@@ -1100,23 +1247,26 @@ function bar(cfg) {
     });
   }
 
-  const rawMax = items.reduce((mx, it) => Math.max(mx, Math.max(0, it.value)), 0);
-  const max = (typeof cfg.max === 'number' && cfg.max > 0) ? cfg.max : (rawMax ? rawMax * 1.15 : 1);
-
-  chartGrid(svg, max, y0, y1, x0, x1);
-  svg.appendChild(S('line', { x1: x0, y1, x2: x1, y2: y1, stroke: AXTXT, 'stroke-width': 1.5 }));
+  const frame = renderCartesianFrame(svg, cfg, {
+    x0, x1, y0, y1,
+    labels: items.map((it) => it.label),
+    leftVals: items.map((it) => it.value),
+    drawLabels: false
+  });
+  const baseLineY = Math.max(y0, Math.min(y1, frame.mapLeftY(Math.max(frame.left.min, Math.min(frame.left.max, 0)))));
 
   const n = Math.max(items.length, 1);
-  const slot = (x1 - x0) / n;
+  const slot = frame.slot;
   const bw = Math.min(slot * 0.54, 110);
   const colEntries = [];
   items.forEach((it, i) => {
-    const v = Math.max(0, it.value);
-    const h = Math.max((y1 - y0) * (v / max), v > 0 ? 2 : 0);
+    const v = Number(it.value) || 0;
+    const py = frame.mapLeftY(v);
+    const y = Math.min(py, baseLineY);
+    const h = Math.max(Math.abs(baseLineY - py), v !== 0 ? 2 : 0);
     const x = x0 + slot * i + (slot - bw) / 2;
-    const y = y1 - h;
     if (Array.isArray(it.segments) && it.segments.length >= 2 && v > 0) {
-      let curY = y1;
+      let curY = baseLineY;
       it.segments.forEach((sg, si) => {
         const sh = Math.max(0, h * (sg.value / v));
         curY -= sh;
@@ -1159,9 +1309,9 @@ function bar(cfg) {
     labels: items.map((it) => it.label),
     x0, x1, y0, y1,
     mapSlotX: (i) => x0 + slot * i + slot / 2,
-    mapY: (v) => y1 - (y1 - y0) * (v / max)
+    mapY: frame.mapLeftY
   });
-  svg.__plotMeta = { kind: 'bar', x0, x1, y0, y1, yMin: 0, yMax: max, n };
+  svg.__plotMeta = { kind: 'bar', x0, x1, y0, y1, yMin: frame.left.min, yMax: frame.left.max, n };
   return svg;
 }
 
@@ -1421,12 +1571,17 @@ function line(cfg) {
     });
   });
 
-  const min = cfg.min != null ? cfg.min : (allVals.length ? Math.min(0, ...allVals) : 0);
-  const rawMax = allVals.length ? Math.max(...allVals) : 0;
-  const max = cfg.max != null ? cfg.max : (rawMax > min ? rawMax + (rawMax - min) * 0.15 : min + 1);
+  const scale = resolveAxisScale(allVals, cfg.yMin ?? cfg.min, cfg.yMax ?? cfg.max, { step: cfg.yStep, tickCount: cfg.yTicks });
   const suffix = cfg.suffix != null ? cfg.suffix : (cfg.unit ? ' ' + cfg.unit : '');
 
-  return lineMulti({ labels, series, min, max, suffix, annotations: cfg.annotations });
+  return lineMulti({
+    ...cfg,
+    labels,
+    series,
+    min: scale.min,
+    max: scale.max,
+    suffix
+  });
 }
 
 /**
@@ -1489,26 +1644,24 @@ function stackedBar(cfg) {
   const totals = categories.map((_, i) =>
     series.reduce((acc, s) => acc + Math.max(0, Number(s.values && s.values[i]) || 0), 0)
   );
-  const rawMax = totals.reduce((mx, v) => Math.max(mx, v), 0);
-  const max = (typeof cfg.max === 'number' && cfg.max > 0) ? cfg.max : (rawMax ? rawMax * 1.15 : 1);
-
-  chartGrid(svg, max, y0, y1, x0, x1);
-  svg.appendChild(S('line', { x1: x0, y1, x2: x1, y2: y1, stroke: AXTXT, 'stroke-width': 1.5 }));
-
-  const slot = (x1 - x0) / n;
+  const frame = renderCartesianFrame(svg, cfg, {
+    x0, x1, y0, y1, labels: categories, leftVals: totals, drawLabels: false
+  });
+  const baseLineY = Math.max(y0, Math.min(y1, frame.mapLeftY(Math.max(frame.left.min, Math.min(frame.left.max, 0)))));
+  const slot = frame.slot;
   const bw = Math.min(slot * 0.54, 110);
 
   categories.forEach((lb, i) => {
     const x = x0 + slot * i + (slot - bw) / 2;
     let cum = 0;
-    let lastTop = y1;
+    let lastTop = baseLineY;
     series.forEach((s, k) => {
       if (s && s.hidden) return;
       const v = Math.max(0, Number(s.values && s.values[i]) || 0);
       if (v <= 0) return;
-      const yBot = y1 - (y1 - y0) * (cum / max);
+      const yBot = frame.mapLeftY(cum);
       cum += v;
-      const yTop = y1 - (y1 - y0) * (cum / max);
+      const yTop = frame.mapLeftY(cum);
       const h = Math.max(yBot - yTop, 2);
       lastTop = yTop;
       svg.appendChild(S('rect', {
@@ -2178,16 +2331,7 @@ function computeAxisDomain(seriesList, catCount, minOverride, maxOverride, opts 
     if (hasStackArea) vals.push(stackAreaSum);
   }
 
-  let lo = hasMin ? Number(minOverride) : (vals.length ? Math.min(0, ...vals) : 0);
-  let hi = hasMax ? Number(maxOverride) : (vals.length ? Math.max(...vals) : 10);
-  if (hi <= lo) hi = lo + (Math.abs(lo) * 0.2 || 1);
-  if (!hasMax && vals.length) {
-    const pad = (hi - lo) * 0.14 || 1;
-    hi += pad;
-    if (!hasMin && lo < 0) lo -= pad * 0.6;
-  }
-  const ticksInfo = computeNiceTicks(lo, hi, 5, { lockBounds: hasMin || hasMax || !vals.length });
-  return { min: ticksInfo.min, max: ticksInfo.max, ticksInfo };
+  return resolveAxisScale(vals, minOverride, maxOverride, { step: opts.step, tickCount: opts.tickCount });
 }
 
 function buildStepPath(pts) {
@@ -2255,12 +2399,12 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
   const leftDom = computeAxisDomain(
     leftList.length ? leftList : visible,
     labels.length,
-    cfg.minLeft ?? cfg.min,
-    cfg.maxLeft ?? cfg.max,
-    { stackedArea: opts.stackedArea }
+    cfg.yMin ?? cfg.minLeft ?? cfg.min,
+    cfg.yMax ?? cfg.maxLeft ?? cfg.max,
+    { stackedArea: opts.stackedArea, step: cfg.yStep, tickCount: cfg.yTicks }
   );
   const rightDom = hasRight
-    ? computeAxisDomain(rightList, labels.length, cfg.minRight, cfg.maxRight, { stackedArea: false })
+    ? computeAxisDomain(rightList, labels.length, cfg.y2Min ?? cfg.minRight, cfg.y2Max ?? cfg.maxRight, { stackedArea: false, step: cfg.y2Step, tickCount: cfg.y2Ticks || cfg.yTicks })
     : leftDom;
 
   const spanL = (leftDom.max - leftDom.min) || 1;
@@ -2268,17 +2412,20 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
   const mapLeftY = (v) => y1 - (y1 - y0) * ((v - leftDom.min) / spanL);
   const mapRightY = (v) => y1 - (y1 - y0) * ((v - rightDom.min) / spanR);
   const mapY = (s, v) => (s.axis === 'right' && hasRight ? mapRightY(v) : mapLeftY(v));
+  const showGrid = cfg.yGrid !== false;
 
   leftDom.ticksInfo.ticks.forEach((tv) => {
     const py = mapLeftY(tv);
     if (py < y0 - 2 || py > y1 + 2) return;
     const isZero = Math.abs(tv) < spanL * 1e-6 && leftDom.min < 0 && leftDom.max > 0;
-    svg.appendChild(S('line', {
-      x1: x0, y1: py, x2: x1, y2: py,
-      stroke: isZero ? AXTXT : GRID,
-      'stroke-width': isZero ? 1.5 : 1,
-      opacity: isZero ? 0.7 : 1
-    }));
+    if (showGrid || isZero) {
+      svg.appendChild(S('line', {
+        x1: x0, y1: py, x2: x1, y2: py,
+        stroke: isZero ? AXTXT : GRID,
+        'stroke-width': isZero ? 1.5 : 1,
+        opacity: isZero ? 0.7 : 1
+      }));
+    }
     chartTxt(svg, x0 - 12, py + 6, formatAxisTick(tv, leftDom.ticksInfo.decimals), 'end', isZero ? VLAB : AXTXT, 16, 600);
   });
 
@@ -2292,6 +2439,7 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
   }
 
   svg.appendChild(S('line', { x1: x0, y1, x2: x1, y2: y1, stroke: AXTXT, 'stroke-width': 1.5 }));
+  renderAxisTitles(svg, cfg, { x0, x1, y0, y1 });
   const slot = (x1 - x0) / n;
   labels.forEach((lb, i) => {
     chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);

@@ -549,6 +549,7 @@ export function openChartStudioOverlay({
 
   const svgHost = document.createElement('div');
   svgHost.className = 'ed-chart-live-svg';
+  svgHost.dataset.chartAnimate = 'none';
   right.append(plotBar, svgHost);
 
   // --- Render- & Sync-Logik ---
@@ -768,32 +769,120 @@ export function openChartStudioOverlay({
 
     dRow.append(mkField('Legende', legSel), mkField('Animation', animSel));
     dispBox.appendChild(dRow);
-
-    const yRow = document.createElement('div');
-    yRow.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:8px;';
-    const yMinInp = document.createElement('input');
-    yMinInp.type = 'number';
-    yMinInp.className = 'ed-chart-inp';
-    yMinInp.placeholder = 'Auto';
-    yMinInp.value = draftCfg.yMin != null ? String(draftCfg.yMin) : '';
-    yMinInp.addEventListener('input', () => {
-      if (yMinInp.value === '') delete draftCfg.yMin;
-      else if (isFinite(Number(yMinInp.value))) draftCfg.yMin = Number(yMinInp.value);
-      renderPreviewSvg();
-    });
-    const yMaxInp = document.createElement('input');
-    yMaxInp.type = 'number';
-    yMaxInp.className = 'ed-chart-inp';
-    yMaxInp.placeholder = 'Auto';
-    yMaxInp.value = draftCfg.yMax != null ? String(draftCfg.yMax) : '';
-    yMaxInp.addEventListener('input', () => {
-      if (yMaxInp.value === '') delete draftCfg.yMax;
-      else if (isFinite(Number(yMaxInp.value))) draftCfg.yMax = Number(yMaxInp.value);
-      renderPreviewSvg();
-    });
-    yRow.append(mkField('Min Y', yMinInp), mkField('Max Y', yMaxInp));
-    dispBox.appendChild(yRow);
     detailsPane.appendChild(dispBox);
+
+    // 2b. Universelles Achsen- & Skalen-Panel (fuer alle kartesischen Diagramme)
+    const isCartesianKind = ['bar', 'stackedBar', 'groupedBars', 'line', 'lineMulti', 'area', 'comboBarLine', 'combo', 'xyPlot'].includes(draftKind);
+    if (isCartesianKind) {
+      const axisBox = document.createElement('div');
+      axisBox.className = 'ed-chart-section-box';
+      const axHead = document.createElement('div');
+      axHead.className = 'ed-chart-section-lbl';
+      axHead.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:6px;';
+      const axTitle = document.createElement('span');
+      axTitle.textContent = 'Achsen & Skala';
+      const axResetBtn = document.createElement('button');
+      axResetBtn.type = 'button';
+      axResetBtn.className = 'ed-chart-btn';
+      axResetBtn.style.cssText = 'font-size:10.5px; padding:2px 6px;';
+      axResetBtn.textContent = '↺ Auto-Skala';
+      axResetBtn.title = 'Manuelle Min/Max/Schrittweite zurücksetzen';
+      axResetBtn.addEventListener('click', () => {
+        ['yMin', 'yMax', 'yStep', 'y2Min', 'y2Max', 'y2Step', 'xMin', 'xMax', 'min', 'max', 'maxBar', 'maxLine', 'minLeft', 'maxLeft', 'minRight', 'maxRight'].forEach((k) => {
+          delete draftCfg[k];
+        });
+        renderDetailsSection();
+        renderPreviewSvg();
+      });
+      axHead.append(axTitle, axResetBtn);
+      axisBox.appendChild(axHead);
+
+      const mkNumOpt = (lbl, key, fallbackKey) => {
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.step = 'any';
+        inp.className = 'ed-chart-inp';
+        inp.placeholder = 'Auto';
+        const curV = draftCfg[key] ?? (fallbackKey ? draftCfg[fallbackKey] : undefined);
+        inp.value = curV != null && curV !== '' ? String(curV) : '';
+        inp.addEventListener('input', () => {
+          if (inp.value === '') {
+            delete draftCfg[key];
+            if (fallbackKey) delete draftCfg[fallbackKey];
+          } else if (isFinite(Number(inp.value))) {
+            draftCfg[key] = Number(inp.value);
+          }
+          renderPreviewSvg();
+        });
+        return mkField(lbl, inp);
+      };
+
+      const mkTxtOpt = (lbl, key, ph) => {
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'ed-chart-inp';
+        inp.placeholder = ph;
+        inp.value = draftCfg[key] != null ? String(draftCfg[key]) : '';
+        inp.addEventListener('input', () => {
+          if (!inp.value.trim()) delete draftCfg[key];
+          else draftCfg[key] = inp.value;
+          renderPreviewSvg();
+        });
+        return mkField(lbl, inp);
+      };
+
+      const yRow1 = document.createElement('div');
+      yRow1.style.cssText = 'display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;';
+      yRow1.append(
+        mkNumOpt('Min Y', 'yMin', 'min'),
+        mkNumOpt('Max Y', 'yMax', 'max'),
+        mkNumOpt('Schritt (Step)', 'yStep')
+      );
+      axisBox.appendChild(yRow1);
+
+      const axLblRow = document.createElement('div');
+      axLblRow.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px;';
+      axLblRow.append(
+        mkTxtOpt('Titel Y-Achse', 'yLabel', 'z. B. TEUR'),
+        mkTxtOpt('Titel X-Achse', 'xLabel', 'z. B. Periode')
+      );
+      axisBox.appendChild(axLblRow);
+
+      if (draftKind === 'xyPlot') {
+        const xRow = document.createElement('div');
+        xRow.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px;';
+        xRow.append(mkNumOpt('Min X', 'xMin'), mkNumOpt('Max X', 'xMax'));
+        axisBox.appendChild(xRow);
+      }
+
+      const hasRightAxis = draftKind === 'comboBarLine'
+        || (draftKind === 'combo' && Array.isArray(draftCfg.series) && draftCfg.series.some((s) => s && s.axis === 'right'));
+      if (hasRightAxis) {
+        const y2Row = document.createElement('div');
+        y2Row.style.cssText = 'display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:6px;';
+        y2Row.append(
+          mkNumOpt('Min Y2 (Rechts)', 'y2Min', 'minRight'),
+          mkNumOpt('Max Y2 (Rechts)', 'y2Max', 'maxRight'),
+          mkTxtOpt('Titel Y2', 'y2Label', 'z. B. %')
+        );
+        axisBox.appendChild(y2Row);
+      }
+
+      const gridRow = document.createElement('label');
+      gridRow.style.cssText = 'display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--ui-muted, #94a3b8); margin-top:6px; cursor:pointer;';
+      const gridChk = document.createElement('input');
+      gridChk.type = 'checkbox';
+      gridChk.checked = draftCfg.yGrid !== false;
+      gridChk.addEventListener('change', () => {
+        if (gridChk.checked) delete draftCfg.yGrid;
+        else draftCfg.yGrid = false;
+        renderPreviewSvg();
+      });
+      gridRow.append(gridChk, document.createTextNode('Horizontale Gitterlinien anzeigen'));
+      axisBox.appendChild(gridRow);
+
+      detailsPane.appendChild(axisBox);
+    }
 
     // 3. Einzelne Zahlen-Labels pro Datenpunkt (alle kartesischen Typen inkl. comboBarLine & bar/line)
     const perLabelSeries = Array.isArray(draftCfg.series) && draftCfg.series.length > 0
