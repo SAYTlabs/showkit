@@ -690,8 +690,83 @@ export function openChartStudioOverlay({
     dispBox.appendChild(yRow);
     detailsPane.appendChild(dispBox);
 
-    // 3. Einzelne Zahlen-Labels pro Datenpunkt
-    if (Array.isArray(draftCfg.series) && draftCfg.series.length > 0) {
+    // 3. Einzelne Zahlen-Labels pro Datenpunkt (alle kartesischen Typen inkl. comboBarLine & bar/line)
+    const perLabelSeries = Array.isArray(draftCfg.series) && draftCfg.series.length > 0
+      ? draftCfg.series
+      : (draftKind === 'comboBarLine' && (draftCfg.bars || draftCfg.line)
+          ? [
+              ...(draftCfg.bars ? [{ name: draftCfg.bars.name || 'Balken', values: draftCfg.bars.values || [] }] : []),
+              ...(draftCfg.line ? [{ name: draftCfg.line.name || 'Linie', values: draftCfg.line.values || [] }] : [])
+            ]
+          : (Array.isArray(draftCfg.data) && draftCfg.data.length > 0
+              ? [{ name: draftCfg.title || 'Werte', values: draftCfg.data.map((d) => d?.value ?? d?.v ?? 0) }]
+              : []));
+
+    if (draftKind === 'bar' && Array.isArray(draftCfg.data) && draftCfg.data.length > 0) {
+      const barSplitBox = document.createElement('div');
+      barSplitBox.className = 'ed-chart-section-box';
+      const bsHead = document.createElement('div');
+      bsHead.className = 'ed-chart-section-lbl';
+      bsHead.textContent = 'Balken-Farben & 2-Gruppen-Teilung (Split-Bar)';
+      barSplitBox.appendChild(bsHead);
+      draftCfg.data.forEach((d, bi) => {
+        if (!d || typeof d !== 'object') return;
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex; align-items:center; gap:6px; padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.05);';
+        const lbl = document.createElement('span');
+        lbl.style.cssText = 'flex:1; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+        lbl.textContent = String(d.label ?? `Balken ${bi + 1}`);
+
+        const col1 = document.createElement('input');
+        col1.type = 'color';
+        col1.title = 'Hauptfarbe Balken';
+        col1.style.cssText = 'width:24px; height:22px; padding:0; border:none; background:none; cursor:pointer;';
+        col1.value = /^#[0-9a-f]{6}$/i.test(String(d.color || '')) ? d.color : '#38bdf8';
+        col1.addEventListener('input', () => {
+          d.color = col1.value;
+          renderPreviewSvg();
+        });
+
+        const spInp = document.createElement('input');
+        spInp.type = 'number';
+        spInp.className = 'ed-chart-inp';
+        spInp.style.cssText = 'width:68px; padding:2px 5px; font-size:11px;';
+        spInp.placeholder = '+ Teil 2';
+        spInp.title = 'Optionaler 2. Gruppen-Wert (teilt den Balken zweifarbig)';
+        spInp.value = d.splitValue != null ? String(d.splitValue) : '';
+        spInp.addEventListener('input', () => {
+          if (spInp.value === '' || Number(spInp.value) <= 0) {
+            delete d.splitValue;
+            delete d.splitColor;
+          } else {
+            d.splitValue = Number(spInp.value);
+            if (!d.splitColor) d.splitColor = col2.value;
+          }
+          renderPreviewSvg();
+        });
+
+        const col2 = document.createElement('input');
+        col2.type = 'color';
+        col2.title = 'Farbe 2. Gruppe';
+        col2.style.cssText = 'width:24px; height:22px; padding:0; border:none; background:none; cursor:pointer;';
+        col2.value = /^#[0-9a-f]{6}$/i.test(String(d.splitColor || '')) ? d.splitColor : '#fbbf24';
+        col2.addEventListener('input', () => {
+          d.splitColor = col2.value;
+          if (d.splitValue == null) {
+            const baseV = Number(d.value ?? d.v) || 10;
+            d.splitValue = Math.round(baseV * 0.5);
+            spInp.value = String(d.splitValue);
+          }
+          renderPreviewSvg();
+        });
+
+        row.append(lbl, col1, spInp, col2);
+        barSplitBox.appendChild(row);
+      });
+      detailsPane.appendChild(barSplitBox);
+    }
+
+    if (perLabelSeries.length > 0) {
       const ptBox = document.createElement('div');
       ptBox.className = 'ed-chart-section-box';
       const ptHead = document.createElement('div');
@@ -699,7 +774,9 @@ export function openChartStudioOverlay({
       ptHead.textContent = 'Einzelne Zahlen-Labels (Sichtbar / Position)';
       ptBox.appendChild(ptHead);
 
-      const cats = Array.isArray(draftCfg.categories) ? draftCfg.categories : [];
+      const cats = Array.isArray(draftCfg.categories) ? draftCfg.categories
+        : (Array.isArray(draftCfg.labels) ? draftCfg.labels
+          : (Array.isArray(draftCfg.data) ? draftCfg.data.map((d) => d?.label ?? '') : []));
       const posOpts = [
         ['', 'Std'],
         ['above', '↑ Oben'],
@@ -709,7 +786,7 @@ export function openChartStudioOverlay({
         ['center', '● Punkt']
       ];
 
-      draftCfg.series.forEach((s, si) => {
+      perLabelSeries.forEach((s, si) => {
         const sLbl = document.createElement('div');
         sLbl.style.cssText = 'font-size:11.5px; font-weight:700; color:var(--ui-txt-strong, #f8fafc); margin-top:4px;';
         sLbl.textContent = s.name || `Serie ${si + 1}`;
@@ -1280,6 +1357,24 @@ export function openChartStudioOverlay({
     comboLayerBox.appendChild(listEl);
   }
 
+  function remapLabelMetaByIndex(mapIndexFn) {
+    ['labelPositions', 'hiddenLabels', 'labelOffsets'].forEach((prop) => {
+      const obj = draftCfg[prop];
+      if (!obj || typeof obj !== 'object') return;
+      const next = {};
+      Object.entries(obj).forEach(([k, val]) => {
+        const parts = k.split(':');
+        if (parts.length !== 2) return;
+        const si = Number(parts[0]);
+        const pi = Number(parts[1]);
+        const nextPi = mapIndexFn(pi);
+        if (nextPi != null && nextPi >= 0) next[`${si}:${nextPi}`] = val;
+      });
+      if (Object.keys(next).length) draftCfg[prop] = next;
+      else delete draftCfg[prop];
+    });
+  }
+
   function renderGridTable() {
     const isLinked = draftCfg.source?.type === 'table';
     dataBox.style.opacity = isLinked ? '0.62' : '1';
@@ -1310,7 +1405,7 @@ export function openChartStudioOverlay({
       hTr.appendChild(th);
     });
     const actTh = document.createElement('th');
-    actTh.style.width = '28px';
+    actTh.style.width = '98px';
     hTr.appendChild(actTh);
     thead.appendChild(hTr);
     tbl.appendChild(thead);
@@ -1343,18 +1438,82 @@ export function openChartStudioOverlay({
       });
 
       const actTd = document.createElement('td');
+      actTd.style.cssText = 'white-space:nowrap;display:flex;gap:2px;align-items:center;';
+
+      const insBtn = document.createElement('button');
+      insBtn.type = 'button';
+      insBtn.className = 'ed-chart-btn';
+      insBtn.style.padding = '2px 5px';
+      insBtn.title = 'Zwischenpunkt darunter einfügen';
+      insBtn.textContent = '+';
+      insBtn.disabled = isLinked;
+      insBtn.addEventListener('click', () => {
+        const nextRow = gridState.rows[ri + 1];
+        const newRow = gridState.headers.map((_, ci) => {
+          if (ci === 0) return `${String(row[0] ?? '').trim() || 'Punkt'}b`;
+          const a = parseChartNumber(row[ci]);
+          const b = nextRow ? parseChartNumber(nextRow[ci]) : null;
+          if (a != null && b != null) return String(roundNiceDataVal((a + b) / 2));
+          if (a != null) return String(a);
+          return '0';
+        });
+        gridState.rows.splice(ri + 1, 0, newRow);
+        remapLabelMetaByIndex((pi) => (pi > ri ? pi + 1 : pi));
+        applyGridStateToDraft();
+        renderGridTable();
+        renderDetailsSection();
+      });
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'ed-chart-btn';
+      upBtn.style.padding = '2px 5px';
+      upBtn.title = 'Zeile nach oben verschieben';
+      upBtn.textContent = '↑';
+      upBtn.disabled = isLinked || ri === 0;
+      upBtn.addEventListener('click', () => {
+        if (ri <= 0) return;
+        const tmp = gridState.rows[ri - 1];
+        gridState.rows[ri - 1] = gridState.rows[ri];
+        gridState.rows[ri] = tmp;
+        remapLabelMetaByIndex((pi) => (pi === ri ? ri - 1 : (pi === ri - 1 ? ri : pi)));
+        applyGridStateToDraft();
+        renderGridTable();
+        renderDetailsSection();
+      });
+
+      const dnBtn = document.createElement('button');
+      dnBtn.type = 'button';
+      dnBtn.className = 'ed-chart-btn';
+      dnBtn.style.padding = '2px 5px';
+      dnBtn.title = 'Zeile nach unten verschieben';
+      dnBtn.textContent = '↓';
+      dnBtn.disabled = isLinked || ri >= gridState.rows.length - 1;
+      dnBtn.addEventListener('click', () => {
+        if (ri >= gridState.rows.length - 1) return;
+        const tmp = gridState.rows[ri + 1];
+        gridState.rows[ri + 1] = gridState.rows[ri];
+        gridState.rows[ri] = tmp;
+        remapLabelMetaByIndex((pi) => (pi === ri ? ri + 1 : (pi === ri + 1 ? ri : pi)));
+        applyGridStateToDraft();
+        renderGridTable();
+        renderDetailsSection();
+      });
+
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
       rmBtn.className = 'ed-chart-btn danger';
-      rmBtn.style.padding = '2px 6px';
+      rmBtn.style.padding = '2px 5px';
       rmBtn.textContent = '×';
       rmBtn.disabled = isLinked || gridState.rows.length <= 1;
       rmBtn.addEventListener('click', () => {
         gridState.rows.splice(ri, 1);
+        remapLabelMetaByIndex((pi) => (pi === ri ? -1 : (pi > ri ? pi - 1 : pi)));
         applyGridStateToDraft();
         renderGridTable();
+        renderDetailsSection();
       });
-      actTd.appendChild(rmBtn);
+      actTd.append(insBtn, upBtn, dnBtn, rmBtn);
       tr.appendChild(actTd);
       tbody.appendChild(tr);
     });
@@ -1833,6 +1992,7 @@ export function openChartStudioOverlay({
         renderGridTable();
         renderFormulaSection();
         renderComboLayerSection();
+        renderDetailsSection();
         renderPreviewSvg();
       }
     });

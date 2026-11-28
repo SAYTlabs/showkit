@@ -6511,12 +6511,25 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
     parentEl.appendChild(resetOffBtn);
   }
 
-  if (Array.isArray(cc.series) && cc.series.length > 0) {
+  const inspPerLabelSeries = Array.isArray(cc.series) && cc.series.length > 0
+    ? cc.series
+    : (curKind === 'comboBarLine' && (cc.bars || cc.line)
+        ? [
+            ...(cc.bars ? [{ name: cc.bars.name || 'Balken', values: cc.bars.values || [] }] : []),
+            ...(cc.line ? [{ name: cc.line.name || 'Linie', values: cc.line.values || [] }] : [])
+          ]
+        : (Array.isArray(cc.data) && cc.data.length > 0
+            ? [{ name: cc.title || 'Werte', values: cc.data.map((d) => d?.value ?? d?.v ?? 0) }]
+            : []));
+
+  if (inspPerLabelSeries.length > 0) {
     const detPerLabel = mk('details', 'ed-details');
     detPerLabel.id = 'det-chart-per-label';
     const sumPerLabel = mk('summary', '', 'Einzelne Zahlen-Labels (Sichtbar / Position)');
     detPerLabel.appendChild(sumPerLabel);
-    const cats = Array.isArray(cc.categories) ? cc.categories : [];
+    const cats = Array.isArray(cc.categories) ? cc.categories
+      : (Array.isArray(cc.labels) ? cc.labels
+        : (Array.isArray(cc.data) ? cc.data.map((d) => d?.label ?? '') : []));
     const posOpts = [
       { value: '', label: 'Standard' },
       { value: 'above', label: 'Darüber' },
@@ -6525,7 +6538,7 @@ function buildVisualChartEditor(parentEl, cfg, notifyCfg, chartCtx = null) {
       { value: 'right', label: 'Rechts' },
       { value: 'center', label: 'Auf Punkt' }
     ];
-    cc.series.forEach((s, si) => {
+    inspPerLabelSeries.forEach((s, si) => {
       const sTitle = mk('div', 'ed-field-lbl', s.name || `Serie ${si + 1}`);
       sTitle.style.cssText = 'margin:6px 0 2px;font-weight:600;';
       detPerLabel.appendChild(sTitle);

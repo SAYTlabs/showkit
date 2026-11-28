@@ -321,7 +321,7 @@ function layoutColumnValueLabels(svg, entries, y0, y1, gap = 4, opts = {}) {
       }));
     }
     chartVlab(svg, fx, fy, e.text, e.i, {
-      pill: true,
+      pill: opts.pill !== false,
       pillColor: e.color,
       fontSize: e._fs || e.fontSize,
       minY: y0 + 18,
@@ -591,33 +591,25 @@ function comboBarLine(cfg) {
     }));
   }
 
-  const lineLabelYs = pts.map((p) => (p[1] - 18 < y0 + 22 ? p[1] + 28 : p[1] - 18));
+  const colLabels = Array.from({ length: n }, () => []);
+  const showBar = cfg.showVals === false ? false : (cfg.showBarVals !== false && (cfg.showVals === true || n <= 8));
+  const showLine = cfg.showVals !== false;
 
-  if (cfg.showBarVals !== false && n <= 8) {
+  if (showBar) {
     barGeom.forEach((bg, i) => {
       if (bg.rawV == null || !isFinite(Number(bg.rawV))) return;
       const numV = Number(bg.rawV);
       const decBar = Math.abs(numV % 1) > 1e-6 ? 1 : 0;
       const barTxt = nf(numV, decBar) + (cfg.unitBar && n <= 5 ? ' ' + cfg.unitBar : '');
-      const lineP = pts[i] || [bg.cx, y1];
-      const lineLy = lineLabelYs[i] ?? y0;
-      let by = bg.yTop - 13;
-      const hitsLine = Math.abs(by - lineLy) < 34 || Math.abs(by - lineP[1]) < 26 || by < y0 + 22;
-      if (hitsLine) {
-        if (bg.h >= 54 && Math.abs((y1 - 20) - lineP[1]) >= 28 && Math.abs((y1 - 20) - lineLy) >= 34) {
-          by = y1 - 20;
-        } else if (bg.yTop >= y0 + 50 && Math.abs((bg.yTop - 36) - lineLy) >= 30) {
-          by = bg.yTop - 14;
-        } else {
-          return;
-        }
-      }
-      chartVlab(svg, bg.cx, by, barTxt, i, {
-        pill: true,
-        pillColor: barColor,
+      colLabels[i].push({
+        x: bg.cx,
+        dotY: bg.yTop + 5,
+        text: barTxt,
+        color: barColor,
         fontSize: n >= 6 ? 14 : 16,
-        minY: y0 + 20,
-        maxY: y1 - 12
+        i,
+        key: `0:${i}`,
+        offset: cfg.labelOffsets?.[`0:${i}`]
       });
     });
   }
@@ -630,14 +622,25 @@ function comboBarLine(cfg) {
       stroke: BGCOL, 'stroke-width': 2.5,
       'data-series-idx': '1', 'data-pt-idx': String(i), 'data-label': String(labels[i] ?? ''), 'data-y': String(v)
     }));
-    chartVlab(svg, p[0], lineLabelYs[i], nf(v, decLine) + (cfg.unitLine ? ' ' + cfg.unitLine : ''), i, {
-      pill: true,
-      pillColor: lineColor,
-      fontSize: n >= 7 ? 15 : 17,
-      minY: y0 + 22,
-      maxY: y1 - 12
-    });
+    if (showLine) {
+      colLabels[i].push({
+        x: p[0],
+        dotY: p[1],
+        text: nf(v, decLine) + (cfg.unitLine ? ' ' + cfg.unitLine : ''),
+        color: lineColor,
+        fontSize: n >= 7 ? 15 : 17,
+        i,
+        key: `1:${i}`,
+        offset: cfg.labelOffsets?.[`1:${i}`]
+      });
+    }
   });
+  colLabels.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1, 4, {
+    labelPos: cfg.labelPos,
+    labelPositions: cfg.labelPositions,
+    hiddenLabels: cfg.hiddenLabels,
+    labelFontSize: cfg.labelFontSize
+  }));
   renderCategoryAnnotations(svg, cfg.annotations, {
     labels,
     x0, x1, y0, y1,
@@ -645,6 +648,7 @@ function comboBarLine(cfg) {
     mapY: (v) => y1 - (y1 - y0) * (v / maxBar),
     mapRightY: (v) => y1 - (y1 - y0) * (v / maxLine)
   });
+  svg.__plotMeta = { kind: 'comboBarLine', x0, x1, y0, y1, yMin: 0, yMax: maxBar, yRightMin: 0, yRightMax: maxLine, hasRight: true, n };
   return svg;
 }
 
@@ -1036,11 +1040,23 @@ function bar(cfg) {
   if (Array.isArray(cfg.data)) {
     items = cfg.data.map((d, i) => {
       d = d || {};
-      const val = Number(d.value != null ? d.value : d.v);
+      const segs = Array.isArray(d.segments) && d.segments.length >= 2
+        ? d.segments.map((sg, si) => ({
+            value: Math.max(0, Number(sg?.value ?? sg?.v) || 0),
+            color: sg?.color || CHART_PALETTE[(i + si) % CHART_PALETTE.length]
+          }))
+        : (d.splitValue != null && Number(d.splitValue) > 0
+            ? [
+                { value: Math.max(0, Number(d.value ?? d.v) || 0), color: d.color || cfg.color || CHART_PALETTE[i % CHART_PALETTE.length] },
+                { value: Math.max(0, Number(d.splitValue) || 0), color: d.splitColor || CHART_PALETTE[(i + 1) % CHART_PALETTE.length] }
+              ]
+            : null);
+      const val = segs ? segs.reduce((acc, sg) => acc + sg.value, 0) : Number(d.value != null ? d.value : d.v);
       return {
         label: d.label != null ? String(d.label) : '',
         value: isFinite(val) ? val : 0,
-        color: d.color || cfg.color || CHART_PALETTE[i % CHART_PALETTE.length]
+        color: d.color || cfg.color || CHART_PALETTE[i % CHART_PALETTE.length],
+        segments: segs
       };
     });
   } else if (Array.isArray(cfg.series) && cfg.series.length === 1) {
@@ -1077,22 +1093,52 @@ function bar(cfg) {
   const n = Math.max(items.length, 1);
   const slot = (x1 - x0) / n;
   const bw = Math.min(slot * 0.54, 110);
+  const colEntries = [];
   items.forEach((it, i) => {
     const v = Math.max(0, it.value);
     const h = Math.max((y1 - y0) * (v / max), v > 0 ? 2 : 0);
     const x = x0 + slot * i + (slot - bw) / 2;
     const y = y1 - h;
-    svg.appendChild(S('rect', {
-      class: 'bar', x, y, width: bw, height: h, rx: 5,
-      fill: it.color, style: '--i:' + i,
-      'data-series-idx': 0, 'data-pt-idx': i, 'data-label': String(it.label ?? ''), 'data-y': String(it.value)
-    }));
-    chartVlab(svg, x + bw / 2, y - 10, fmtVal(it.value), i, {
-      fontSize: n >= 8 ? 15 : 17,
-      minY: title ? 56 : 24
-    });
+    if (Array.isArray(it.segments) && it.segments.length >= 2 && v > 0) {
+      let curY = y1;
+      it.segments.forEach((sg, si) => {
+        const sh = Math.max(0, h * (sg.value / v));
+        curY -= sh;
+        svg.appendChild(S('rect', {
+          class: 'bar', x, y: curY, width: bw, height: Math.max(sh - (si > 0 ? 1.5 : 0), 1),
+          rx: si === it.segments.length - 1 ? 5 : 1,
+          fill: sg.color, style: '--i:' + i,
+          'data-series-idx': 0, 'data-pt-idx': i, 'data-label': String(it.label ?? ''), 'data-y': String(it.value)
+        }));
+      });
+    } else {
+      svg.appendChild(S('rect', {
+        class: 'bar', x, y, width: bw, height: h, rx: 5,
+        fill: it.color, style: '--i:' + i,
+        'data-series-idx': 0, 'data-pt-idx': i, 'data-label': String(it.label ?? ''), 'data-y': String(it.value)
+      }));
+    }
+    if (cfg.showVals !== false) {
+      colEntries.push([{
+        x: x + bw / 2,
+        dotY: y + 8,
+        text: fmtVal(it.value),
+        color: it.color,
+        fontSize: n >= 8 ? 15 : 17,
+        i,
+        key: `0:${i}`,
+        offset: cfg.labelOffsets?.[`0:${i}`]
+      }]);
+    }
     chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, it.label, 'middle', AXTXT, 16, 600);
   });
+  colEntries.forEach((entries) => layoutColumnValueLabels(svg, entries, y0, y1, 4, {
+    pill: false,
+    labelPos: cfg.labelPos,
+    labelPositions: cfg.labelPositions,
+    hiddenLabels: cfg.hiddenLabels,
+    labelFontSize: cfg.labelFontSize
+  }));
   renderCategoryAnnotations(svg, cfg.annotations, {
     labels: items.map((it) => it.label),
     x0, x1, y0, y1,

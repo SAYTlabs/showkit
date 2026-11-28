@@ -1027,6 +1027,28 @@ setTimeout(() => {
               && BASE_CSS.includes('.slide:not(.active) .vlab')
               && BASE_CSS.includes('.slide .vlab'));
 
+            const splitBarSvg = chart('bar', {
+              data: [
+                { label: 'P1', value: 60, color: '#38bdf8', splitValue: 40, splitColor: '#fbbf24' },
+                { label: 'P2', value: 80, color: '#38bdf8' }
+              ]
+            });
+            const cblCustomSvg = chart('comboBarLine', {
+              labels: ['Q1', 'Q2'],
+              maxBar: 150,
+              maxLine: 150,
+              bars: { name: 'Umsatz', values: [100, 120] },
+              line: { name: 'Ziel', values: [90, 110] },
+              hiddenLabels: { '0:0': true },
+              labelPositions: { '1:0': 'left' }
+            });
+            const splitBars = collect(splitBarSvg, (n) => n.tag === 'rect' && String(n.attrs?.class || '').includes('bar'));
+            const cblVlabs = collect(cblCustomSvg, (n) => n.tag === 'text' && String(n.attrs?.class || '').includes('vlab'));
+            A('20b Split-Color Balken (splitValue/splitColor) & comboBarLine Label-Controls',
+              splitBars.length === 3
+              && cblVlabs.length === 3
+              && !cblVlabs.some((n) => n.attrs?.['data-label-key'] === '0:0'));
+
             // 21) Modularer Layer-Kombi-Chart (combo) + 4 neue Typen (area, radar, bubble, bullet)
             const all17 = chartKinds();
             const has5New = ['combo', 'area', 'radar', 'bubble', 'bullet'].every((k) => all17.includes(k));

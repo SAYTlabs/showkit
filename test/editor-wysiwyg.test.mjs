@@ -813,6 +813,24 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && edMainSrc2.includes('git-autopush-chk')
     && edMainSrc2.includes('git-branch-diff-host')
     && edMainSrc2.includes('res.status === 409'));
+
+  const { adaptChartConfig } = await import('../src/wysiwyg/defaults.js');
+  const comboCfg = {
+    title: 'Umsatz & Marge',
+    labels: ['P1', 'P2', 'P3'],
+    labelPos: 'above',
+    series: [
+      { name: 'Umsatz', type: 'bar', axis: 'left', color: '#38bdf8', values: [100, 120, 140] },
+      { name: 'Marge', type: 'line', axis: 'right', color: '#fbbf24', values: [12, 14, 18] }
+    ]
+  };
+  const asBar = adaptChartConfig('combo', comboCfg, 'bar');
+  const backToCombo = adaptChartConfig('bar', asBar, 'combo');
+  A('adaptChartConfig konvertiert combo -> bar -> combo verlustfrei inkl. Serien & Label-Position',
+    Array.isArray(asBar.series) && asBar.series.length === 2
+    && asBar.labelPos === 'above'
+    && backToCombo.series.length === 2
+    && backToCombo.series[1].values[2] === 18);
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);

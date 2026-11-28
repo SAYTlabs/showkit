@@ -906,12 +906,45 @@ export function adaptChartConfig(oldKind, oldCfg, newKind) {
     return deepClone(oldCfg);
   }
   const next = getDefaultChartConfig(newKind);
-  if (oldCfg?.title) next.title = oldCfg.title;
+  const preserveKeys = [
+    'title', 'showVals', 'labelPos', 'labelPositions', 'hiddenLabels',
+    'labelOffsets', 'labelFontSize', 'legendPos', 'legend', 'animate',
+    'yMin', 'yMax', 'unit', 'format', 'source', 'annotations'
+  ];
+  preserveKeys.forEach((k) => {
+    if (oldCfg && oldCfg[k] !== undefined) next[k] = deepClone(oldCfg[k]);
+  });
 
   const singlePointKinds = new Set(['bar', 'donut', 'pie', 'line']);
-  if (singlePointKinds.has(oldKind) && singlePointKinds.has(newKind) && Array.isArray(oldCfg?.data)) {
-    next.data = deepClone(oldCfg.data);
-    return next;
+  const multiSeriesKinds = new Set(['stackedBar', 'lineMulti', 'groupedBars', 'combo', 'area', 'radar']);
+
+  if (singlePointKinds.has(oldKind) && singlePointKinds.has(newKind)) {
+    if (Array.isArray(oldCfg?.data)) {
+      next.data = deepClone(oldCfg.data);
+      if (oldCfg._savedSeries) next._savedSeries = deepClone(oldCfg._savedSeries);
+      if (oldCfg._savedLabels) next._savedLabels = deepClone(oldCfg._savedLabels);
+      return next;
+    }
+    if (Array.isArray(oldCfg?.series) && oldCfg.series.length) {
+      const cats = oldCfg.categories || oldCfg.labels || [];
+      if (newKind === 'bar') {
+        next.categories = deepClone(cats);
+        next.series = deepClone(oldCfg.series);
+        delete next.data;
+        return next;
+      }
+      const s0 = oldCfg.series[0] || {};
+      next.data = (s0.values || []).map((v, i) => ({
+        label: String(cats[i] ?? `P${i + 1}`),
+        value: Number(v) || 0,
+        ...(s0.color ? { color: s0.color } : {})
+      }));
+      if (oldCfg.series.length > 1) {
+        next._savedSeries = deepClone(oldCfg.series);
+        next._savedLabels = deepClone(cats);
+      }
+      return next;
+    }
   }
 
   if (singlePointKinds.has(oldKind) && newKind === 'hbars' && Array.isArray(oldCfg?.data) && oldCfg.data.length) {
@@ -997,7 +1030,103 @@ export function adaptChartConfig(oldKind, oldCfg, newKind) {
     }
   }
 
-  const multiSeriesKinds = new Set(['stackedBar', 'lineMulti', 'groupedBars', 'combo', 'area', 'radar']);
+  if (multiSeriesKinds.has(oldKind) && singlePointKinds.has(newKind)) {
+    const oldCats = oldCfg?.categories || oldCfg?.labels || oldCfg?.axes || [];
+    const oldSer = Array.isArray(oldCfg?.series) ? oldCfg.series : [];
+    if (oldSer.length > 1 && newKind === 'bar') {
+      // bar unterstuetzt direkt categories + series ohne Datenverlust!
+      delete next.data;
+      next.categories = deepClone(oldCats);
+      next.series = deepClone(oldSer).map((s) => {
+        const c = { ...s };
+        delete c.type;
+        delete c.axis;
+        return c;
+      });
+      return next;
+    }
+    if (oldSer.length) {
+      const s0 = oldSer[0] || {};
+      const vals = Array.isArray(s0.values) ? s0.values : [];
+      next.data = vals.map((v, i) => ({
+        label: String(oldCats[i] ?? `P${i + 1}`),
+        value: Number(v) || 0,
+        ...(s0.color ? { color: s0.color } : {})
+      }));
+      if (oldSer.length > 1) {
+        next._savedSeries = deepClone(oldSer);
+        next._savedLabels = deepClone(oldCats);
+      }
+      return next;
+    }
+  }
+
+  if (oldKind === 'comboBarLine' && singlePointKinds.has(newKind)) {
+    const oldCats = Array.isArray(oldCfg?.labels) ? oldCfg.labels : [];
+    const sList = [];
+    if (oldCfg?.bars) sList.push({ name: oldCfg.bars.name || 'Balken', type: 'bar', axis: 'left', color: oldCfg.bars.color || '#38bdf8', values: deepClone(oldCfg.bars.values || []) });
+    if (oldCfg?.line) sList.push({ name: oldCfg.line.name || 'Linie', type: 'line', axis: 'right', color: oldCfg.line.color || '#fbbf24', values: deepClone(oldCfg.line.values || []) });
+    if (newKind === 'bar' && sList.length) {
+      delete next.data;
+      next.categories = deepClone(oldCats);
+      next.series = sList;
+      return next;
+    }
+    if (sList.length) {
+      next.data = (sList[0].values || []).map((v, i) => ({ label: String(oldCats[i] ?? `P${i + 1}`), value: Number(v) || 0, color: sList[0].color }));
+      if (sList.length > 1) {
+        next._savedSeries = sList;
+        next._savedLabels = deepClone(oldCats);
+      }
+      return next;
+    }
+  }
+
+  if (singlePointKinds.has(oldKind) && multiSeriesKinds.has(newKind)) {
+    if (Array.isArray(oldCfg?._savedSeries) && oldCfg._savedSeries.length) {
+      const cats = Array.isArray(oldCfg._savedLabels) ? deepClone(oldCfg._savedLabels) : (oldCfg?.data || []).map((d, i) => String(d?.label ?? `K${i + 1}`));
+      if (newKind === 'stackedBar') next.categories = cats;
+      else if (newKind === 'radar') next.axes = cats;
+      else next.labels = cats;
+      next.series = deepClone(oldCfg._savedSeries).map((s) => {
+        if (newKind === 'combo' && !s.type) {
+          s.type = 'line';
+          if (!s.axis) s.axis = 'left';
+        }
+        return s;
+      });
+      return next;
+    }
+    if (Array.isArray(oldCfg?.series) && oldCfg.series.length) {
+      const cats = deepClone(oldCfg.categories || oldCfg.labels || []);
+      if (newKind === 'stackedBar') next.categories = cats;
+      else if (newKind === 'radar') next.axes = cats;
+      else next.labels = cats;
+      next.series = deepClone(oldCfg.series).map((s) => {
+        if (newKind === 'combo' && !s.type) {
+          s.type = oldKind === 'line' ? 'line' : 'bar';
+          if (!s.axis) s.axis = 'left';
+        }
+        return s;
+      });
+      return next;
+    }
+    if (Array.isArray(oldCfg?.data) && oldCfg.data.length) {
+      const cats = oldCfg.data.map((d, i) => String(d?.label ?? `K${i + 1}`));
+      if (newKind === 'stackedBar') next.categories = cats;
+      else if (newKind === 'radar') next.axes = cats;
+      else next.labels = cats;
+      next.series = [{
+        name: oldCfg.title || 'Werte',
+        ...(newKind === 'combo' ? { type: oldKind === 'line' ? 'line' : 'bar', axis: 'left' } : {}),
+        color: oldCfg.data[0]?.color || '#38bdf8',
+        showVals: true,
+        values: oldCfg.data.map((d) => Number(d?.value ?? d?.v) || 0)
+      }];
+      return next;
+    }
+  }
+
   if (oldKind === 'comboBarLine' && multiSeriesKinds.has(newKind)) {
     const labels = Array.isArray(oldCfg?.labels) ? deepClone(oldCfg.labels) : ['Q1', 'Q2', 'Q3', 'Q4'];
     if (newKind === 'stackedBar') next.categories = labels;
