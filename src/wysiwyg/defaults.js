@@ -2772,12 +2772,12 @@ export const DECK_THEMES = [
       purple: '#46484b',
       slate: '#8c8e90',
       accentInk: '#ffffff',
-      chart1: '#111315',
-      chart2: '#3f434a',
-      chart3: '#6b7280',
-      chart4: '#9ca3af',
-      chart5: '#cbd5e1',
-      chart6: '#1e293b'
+      chart1: '#8c8e90',
+      chart2: '#111315',
+      chart3: '#46484b',
+      chart4: '#b4b8be',
+      chart5: '#d2d5db',
+      chart6: '#272a2e'
     }
   },
   {

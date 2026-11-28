@@ -266,6 +266,16 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
     && String(barRectsPal[0].attrs.fill).includes('--chart1')
     && String(barRectsPal[1].attrs.fill).includes('--chart2'));
 
+  const barSvgHl = withSvgAttrs(() => chart('bar', {
+    highlightColor: '#111315',
+    data: [{ label: 'P1', value: 10 }, { label: 'P2', value: 25, highlight: true }]
+  }));
+  const barRectsHl = findAll(barSvgHl, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'bar');
+  A('7c bar highlight hebt einzelnen Balken mit highlightColor hervor',
+    barRectsHl.length === 2
+    && String(barRectsHl[0].attrs.fill).includes('--chart1')
+    && barRectsHl[1].attrs.fill === '#111315');
+
   const barSvg3 = withSvgAttrs(() => chart('bar', {
     categories: ['Jan', 'Feb'],
     series: [{ name: 'A', values: [10, 20] }, { name: 'B', values: [15, 25] }]

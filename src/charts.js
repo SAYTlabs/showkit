@@ -1038,8 +1038,10 @@ function bar(cfg) {
   let items = [];
   const colorMode = cfg.colorMode === 'palette' || cfg.colorMode === 'shades' ? cfg.colorMode : 'uniform';
   const baseBarColor = cfg.color || CHART_PALETTE[0];
-  const resolveBarColor = (idx, explicitColor) => {
+  const highlightColor = cfg.highlightColor || CHART_PALETTE[1];
+  const resolveBarColor = (idx, explicitColor, isHighlighted) => {
     if (explicitColor) return explicitColor;
+    if (isHighlighted) return highlightColor;
     if (colorMode === 'palette') return CHART_PALETTE[idx % CHART_PALETTE.length];
     if (colorMode === 'shades') {
       const pct = Math.max(32, 100 - (idx % 6) * 12);
@@ -1053,7 +1055,7 @@ function bar(cfg) {
   if (Array.isArray(cfg.data)) {
     items = cfg.data.map((d, i) => {
       d = d || {};
-      const barCol = resolveBarColor(i, d.color);
+      const barCol = resolveBarColor(i, d.color, Boolean(d.highlight));
       const segs = Array.isArray(d.segments) && d.segments.length >= 2
         ? d.segments.map((sg, si) => ({
             value: Math.max(0, Number(sg?.value ?? sg?.v) || 0),

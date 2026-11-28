@@ -824,8 +824,12 @@ export function openChartStudioOverlay({
       resetColsBtn.addEventListener('click', () => {
         delete draftCfg.color;
         delete draftCfg.colors;
+        delete draftCfg.highlightColor;
         draftCfg.data.forEach((item) => {
-          if (item && typeof item === 'object') delete item.color;
+          if (item && typeof item === 'object') {
+            delete item.color;
+            delete item.highlight;
+          }
         });
         renderDetailsSection();
         renderPreviewSvg();
@@ -852,6 +856,58 @@ export function openChartStudioOverlay({
         renderPreviewSvg();
       });
       barSplitBox.appendChild(mkField('Farbgebung (Theme)', modeSel));
+
+      const swatchRow = document.createElement('div');
+      swatchRow.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:4px 0 8px;';
+      const swatchLbl = document.createElement('span');
+      swatchLbl.style.cssText = 'font-size:11px; color:var(--ui-muted, #94a3b8); margin-right:2px;';
+      swatchLbl.textContent = 'Basis:';
+      swatchRow.appendChild(swatchLbl);
+      [
+        ['', 'Theme', 'var(--chart1, #8c8e90)'],
+        ['#8c8e90', 'Grau', '#8c8e90'],
+        ['#111315', 'Schwarz', '#111315'],
+        ['#0f766e', 'Petrol', '#0f766e'],
+        ['#1d4ed8', 'Blau', '#1d4ed8'],
+        ['#15803d', 'Grün', '#15803d'],
+        ['#d97706', 'Amber', '#d97706'],
+        ['#dc2626', 'Rot', '#dc2626']
+      ].forEach(([hex, titleTxt, bgCss]) => {
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.title = `Alle Balken: ${titleTxt}`;
+        sw.style.cssText = `width:18px; height:18px; border-radius:4px; border:1px solid rgba(255,255,255,0.28); background:${bgCss}; cursor:pointer; padding:0;`;
+        sw.addEventListener('click', () => {
+          if (!hex) delete draftCfg.color;
+          else draftCfg.color = hex;
+          renderPreviewSvg();
+        });
+        swatchRow.appendChild(sw);
+      });
+      const basePick = document.createElement('input');
+      basePick.type = 'color';
+      basePick.title = 'Eigene Basis-Farbe wählen';
+      basePick.style.cssText = 'width:22px; height:20px; padding:0; border:none; background:none; cursor:pointer;';
+      basePick.value = /^#[0-9a-f]{6}$/i.test(String(draftCfg.color || '')) ? draftCfg.color : '#8c8e90';
+      basePick.addEventListener('input', () => {
+        draftCfg.color = basePick.value;
+        renderPreviewSvg();
+      });
+      const hlLbl = document.createElement('span');
+      hlLbl.style.cssText = 'font-size:11px; color:var(--ui-muted, #94a3b8); margin-left:6px;';
+      hlLbl.textContent = '★:';
+      const hlPick = document.createElement('input');
+      hlPick.type = 'color';
+      hlPick.title = 'Highlight-Farbe für ★-Balken';
+      hlPick.style.cssText = 'width:22px; height:20px; padding:0; border:none; background:none; cursor:pointer;';
+      hlPick.value = /^#[0-9a-f]{6}$/i.test(String(draftCfg.highlightColor || '')) ? draftCfg.highlightColor : '#111315';
+      hlPick.addEventListener('input', () => {
+        draftCfg.highlightColor = hlPick.value;
+        renderPreviewSvg();
+      });
+      swatchRow.append(basePick, hlLbl, hlPick);
+      barSplitBox.appendChild(swatchRow);
+
       draftCfg.data.forEach((d, bi) => {
         if (!d || typeof d !== 'object') return;
         const row = document.createElement('div');
@@ -860,13 +916,28 @@ export function openChartStudioOverlay({
         lbl.style.cssText = 'flex:1; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
         lbl.textContent = String(d.label ?? `Balken ${bi + 1}`);
 
+        const starBtn = document.createElement('button');
+        starBtn.type = 'button';
+        starBtn.className = `ed-chart-btn${d.highlight ? ' active' : ''}`;
+        starBtn.style.cssText = 'padding:1px 6px; font-size:11px; line-height:1.2;';
+        starBtn.title = 'Diesen Balken hervorheben (★)';
+        starBtn.textContent = '★';
+        starBtn.addEventListener('click', () => {
+          d.highlight = !d.highlight;
+          if (d.highlight) delete d.color;
+          starBtn.classList.toggle('active', Boolean(d.highlight));
+          renderPreviewSvg();
+        });
+
         const col1 = document.createElement('input');
         col1.type = 'color';
-        col1.title = 'Hauptfarbe Balken';
+        col1.title = 'Eigene Balkenfarbe';
         col1.style.cssText = 'width:24px; height:22px; padding:0; border:none; background:none; cursor:pointer;';
-        col1.value = /^#[0-9a-f]{6}$/i.test(String(d.color || '')) ? d.color : '#38bdf8';
+        col1.value = /^#[0-9a-f]{6}$/i.test(String(d.color || '')) ? d.color : '#8c8e90';
         col1.addEventListener('input', () => {
           d.color = col1.value;
+          delete d.highlight;
+          starBtn.classList.remove('active');
           renderPreviewSvg();
         });
 
@@ -903,7 +974,7 @@ export function openChartStudioOverlay({
           renderPreviewSvg();
         });
 
-        row.append(lbl, col1, spInp, col2);
+        row.append(lbl, starBtn, col1, spInp, col2);
         barSplitBox.appendChild(row);
       });
       detailsPane.appendChild(barSplitBox);
