@@ -14,6 +14,18 @@ import {
   parseChartNumber,
   stripTableCellText
 } from '../chart-data.js';
+import {
+  colIndexToLetter,
+  formatCellRef,
+  evaluateSheetGrid,
+  autoFillColumn,
+  transposeGrid,
+  sortGridByCol,
+  transformColumn,
+  pasteBlockAtCell,
+  computeColumnStats,
+  gridToDelimitedCsv
+} from '../sheet-engine.js';
 import { CHART_KIND_NAMES, CHART_LINE_STYLES, resolveLineStyle, getDefaultChartConfig, adaptChartConfig } from './defaults.js';
 import { deepClone } from './history.js';
 import { openChartGalleryModal } from './chart-gallery.js';
@@ -169,6 +181,37 @@ function ensureChartOverlayStyles() {
 }
 .ed-chart-pill-popover .ed-chart-btn {
   padding: 3px 7px; font-size: 11px; min-width: 24px; justify-content: center;
+}
+.ed-chart-fx-bar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 6px; border-radius: 6px;
+  background: var(--ui-bg, #09101f); border: 1px solid var(--ui-border, #1e293b);
+}
+.ed-chart-fx-ref {
+  font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700;
+  padding: 2px 6px; border-radius: 4px; min-width: 28px; text-align: center;
+  background: var(--ui-surface, #16223a); color: var(--ui-accent, #38bdf8);
+}
+.ed-chart-fx-lbl {
+  font-family: Georgia, serif; font-style: italic; font-weight: 700;
+  font-size: 12px; color: var(--ui-mut, #94a3b8);
+}
+.ed-chart-row-num {
+  width: 26px; text-align: center; font-size: 10.5px; font-family: ui-monospace, monospace;
+  color: var(--ui-mut, #64748b); background: var(--ui-surface, #111c33); user-select: none;
+}
+.ed-chart-col-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 2px;
+  padding: 1px 4px; font-size: 10px; font-family: ui-monospace, monospace;
+  color: var(--ui-mut, #94a3b8); background: var(--ui-bg, #0b1220);
+  border-bottom: 1px solid var(--ui-border, #1e293b);
+}
+.ed-chart-grid-cell.is-formula { color: #38bdf8; font-weight: 600; }
+.ed-chart-grid-cell.is-err { color: #f87171; font-weight: 700; }
+.ed-chart-grid-sum-row td {
+  background: var(--ui-surface, #111c33); font-size: 10.5px;
+  font-family: ui-monospace, monospace; color: var(--ui-mut, #94a3b8);
+  padding: 3px 6px; white-space: nowrap;
 }
 `;
   document.head.appendChild(style);
@@ -382,6 +425,25 @@ export function openChartStudioOverlay({
   addColBtn.className = 'ed-chart-btn';
   addColBtn.textContent = '+ Serie';
 
+  const transposeBtn = document.createElement('button');
+  transposeBtn.type = 'button';
+  transposeBtn.className = 'ed-chart-btn';
+  transposeBtn.title = 'Zeilen und Spalten tauschen (Transponieren)';
+  transposeBtn.textContent = '⇄ Drehen';
+
+  let showSummaryRow = true;
+  const sumToggleBtn = document.createElement('button');
+  sumToggleBtn.type = 'button';
+  sumToggleBtn.className = 'ed-chart-btn active';
+  sumToggleBtn.title = 'Live-Summen & Durchschnitt ein-/ausblenden';
+  sumToggleBtn.textContent = 'Σ';
+
+  const copyCsvBtn = document.createElement('button');
+  copyCsvBtn.type = 'button';
+  copyCsvBtn.className = 'ed-chart-btn';
+  copyCsvBtn.title = 'Datengitter als CSV in Zwischenablage kopieren';
+  copyCsvBtn.textContent = 'CSV';
+
   const csvToggleBtn = document.createElement('button');
   csvToggleBtn.type = 'button';
   csvToggleBtn.className = 'ed-chart-btn ed-chart-btn-csv';
@@ -396,7 +458,31 @@ export function openChartStudioOverlay({
   fileInp.accept = '.csv,.tsv,.txt,text/csv,text/tab-separated-values';
   fileInp.style.display = 'none';
 
-  gridToolRow.append(addRowBtn, addColBtn, csvToggleBtn, fileBtn, fileInp);
+  gridToolRow.append(addRowBtn, addColBtn, transposeBtn, sumToggleBtn, copyCsvBtn, csvToggleBtn, fileBtn, fileInp);
+
+  // Excel Formelleiste (fx)
+  let activeCell = { row: 0, col: 1 };
+  let lastEvalGrid = evaluateSheetGrid(gridState.headers, gridState.rows);
+  const fxBar = document.createElement('div');
+  fxBar.className = 'ed-chart-fx-bar';
+  const fxRefBadge = document.createElement('span');
+  fxRefBadge.className = 'ed-chart-fx-ref';
+  fxRefBadge.textContent = 'B2';
+  const fxLbl = document.createElement('span');
+  fxLbl.className = 'ed-chart-fx-lbl';
+  fxLbl.textContent = 'fx';
+  const fxInp = document.createElement('input');
+  fxInp.type = 'text';
+  fxInp.className = 'ed-chart-inp';
+  fxInp.style.cssText = 'flex:1;padding:3px 7px;font-family:ui-monospace,monospace;font-size:11.5px;';
+  fxInp.placeholder = 'Wert oder Formel (=SUM(B2:B5), =B2*1.1, =AVG(B2:B4))';
+  const fxSumChip = document.createElement('button');
+  fxSumChip.type = 'button';
+  fxSumChip.className = 'ed-chart-btn';
+  fxSumChip.style.cssText = 'padding:2px 6px;font-size:10.5px;';
+  fxSumChip.textContent = '=SUM';
+  fxSumChip.title = 'Summen-Formel ueber obige Zellen der Spalte einfuegen';
+  fxBar.append(fxRefBadge, fxLbl, fxInp, fxSumChip);
 
   const csvBox = document.createElement('div');
   csvBox.style.cssText = 'display:none; flex-direction:column; gap:6px; padding:8px; border-radius:6px; background:var(--ui-bg, #09101f); border:1px solid var(--ui-border-strong, #334155);';
@@ -418,7 +504,7 @@ export function openChartStudioOverlay({
 
   const gridWrap = document.createElement('div');
   gridWrap.className = 'ed-chart-grid-wrap';
-  dataBox.append(dataLbl, gridToolRow, csvBox, gridWrap);
+  dataBox.append(dataLbl, gridToolRow, fxBar, csvBox, gridWrap);
   dataPane.appendChild(dataBox);
 
   // --- Rechte Spalte: Tool-Leiste & Live SVG ---
@@ -1014,7 +1100,18 @@ export function openChartStudioOverlay({
   }
 
   function applyGridStateToDraft() {
-    draftCfg = applyTabularDataToChartCfg(draftKind, draftCfg, gridState.headers, gridState.rows, {
+    lastEvalGrid = evaluateSheetGrid(gridState.headers, gridState.rows);
+    const formulas = {};
+    gridState.rows.forEach((r, ri) => {
+      (r || []).forEach((cellVal, ci) => {
+        if (typeof cellVal === 'string' && cellVal.trim().startsWith('=')) {
+          formulas[`${ri}:${ci}`] = cellVal.trim();
+        }
+      });
+    });
+    if (Object.keys(formulas).length) draftCfg.gridFormulas = formulas;
+    else delete draftCfg.gridFormulas;
+    draftCfg = applyTabularDataToChartCfg(draftKind, draftCfg, gridState.headers, lastEvalGrid.valuesRows, {
       preserveFormulas: true
     });
     renderPreviewSvg();
@@ -1375,6 +1472,12 @@ export function openChartStudioOverlay({
     });
   }
 
+  function syncFxBarForCell(ri, ci) {
+    activeCell = { row: Math.max(0, ri), col: Math.max(0, ci) };
+    fxRefBadge.textContent = formatCellRef(activeCell.row, activeCell.col);
+    fxInp.value = String(gridState.rows[activeCell.row]?.[activeCell.col] ?? '');
+  }
+
   function renderGridTable() {
     const isLinked = draftCfg.source?.type === 'table';
     dataBox.style.opacity = isLinked ? '0.62' : '1';
@@ -1383,12 +1486,127 @@ export function openChartStudioOverlay({
       tblMapInfo.textContent = 'Chart bezieht Daten live aus der verknüpften Folien-Tabelle. Zum manuellen Bearbeiten Quelle wieder auf "Eigenes Datengitter" stellen.';
     }
 
+    lastEvalGrid = evaluateSheetGrid(gridState.headers, gridState.rows);
+    fxInp.disabled = isLinked;
+    fxSumChip.disabled = isLinked;
+    transposeBtn.disabled = isLinked;
+
     gridWrap.innerHTML = '';
     const tbl = document.createElement('table');
     tbl.className = 'ed-chart-grid-tbl';
 
     const thead = document.createElement('thead');
+    // Zeile 0: Excel Spaltenbuchstaben + Sortierung + Spalten-Aktionen
+    const metaTr = document.createElement('tr');
+    const cornerTh = document.createElement('th');
+    cornerTh.className = 'ed-chart-row-num';
+    cornerTh.textContent = '1';
+    metaTr.appendChild(cornerTh);
+
+    const sortDirByCol = {};
+    gridState.headers.forEach((_, ci) => {
+      const th = document.createElement('th');
+      th.style.padding = '0';
+      const metaDiv = document.createElement('div');
+      metaDiv.className = 'ed-chart-col-meta';
+      const letterSpan = document.createElement('span');
+      letterSpan.textContent = colIndexToLetter(ci);
+
+      const actWrap = document.createElement('span');
+      actWrap.style.cssText = 'display:inline-flex;gap:2px;align-items:center;';
+
+      const sortBtn = document.createElement('button');
+      sortBtn.type = 'button';
+      sortBtn.className = 'ed-chart-btn';
+      sortBtn.style.cssText = 'padding:0 4px;font-size:10px;border-radius:3px;';
+      sortBtn.title = 'Nach dieser Spalte sortieren';
+      sortBtn.textContent = '↕';
+      sortBtn.disabled = isLinked;
+      sortBtn.addEventListener('click', () => {
+        const nextDir = sortDirByCol[ci] === 'desc' ? 'asc' : 'desc';
+        sortDirByCol[ci] = nextDir;
+        const sorted = sortGridByCol(gridState.headers, gridState.rows, lastEvalGrid.valuesRows, ci, nextDir);
+        gridState.rows = sorted.rows;
+        applyGridStateToDraft();
+        renderGridTable();
+        renderDetailsSection();
+      });
+
+      const colActSel = document.createElement('select');
+      colActSel.className = 'ed-chart-sel';
+      colActSel.style.cssText = 'width:20px;padding:0;font-size:10px;border:none;background:transparent;cursor:pointer;';
+      colActSel.title = 'Spalten-Werkzeuge (Auto-Fill, Verschieben, Umrechnen, Löschen)';
+      colActSel.disabled = isLinked;
+      [
+        ['', '⋮'],
+        ['autofill', 'Auto-Fill ↓'],
+        ['div1000', '÷ 1000'],
+        ['mul1000', '× 1000'],
+        ['pctShare', 'Anteile %'],
+        ['index100', 'Index = 100'],
+        ['cumsum', 'Kumuliert Σ'],
+        ['round1', 'Runden (0.1)'],
+        ...(ci > 0 ? [['left', '← Links'], ['right', '→ Rechts'], ['dup', 'Duplizieren'], ['del', '× Spalte löschen']] : [])
+      ].forEach(([val, lbl]) => {
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = lbl;
+        colActSel.appendChild(o);
+      });
+      colActSel.addEventListener('change', () => {
+        const op = colActSel.value;
+        colActSel.value = '';
+        if (!op) return;
+        if (op === 'autofill') {
+          gridState.rows = autoFillColumn(gridState.rows, ci);
+        } else if (['div1000', 'mul1000', 'pctShare', 'index100', 'cumsum', 'round1'].includes(op)) {
+          gridState.rows = transformColumn(gridState.rows, lastEvalGrid.valuesRows, ci, op);
+        } else if (op === 'left' && ci > 1) {
+          const tmpH = gridState.headers[ci - 1];
+          gridState.headers[ci - 1] = gridState.headers[ci];
+          gridState.headers[ci] = tmpH;
+          gridState.rows.forEach((r) => {
+            const t = r[ci - 1];
+            r[ci - 1] = r[ci];
+            r[ci] = t;
+          });
+        } else if (op === 'right' && ci < gridState.headers.length - 1) {
+          const tmpH = gridState.headers[ci + 1];
+          gridState.headers[ci + 1] = gridState.headers[ci];
+          gridState.headers[ci] = tmpH;
+          gridState.rows.forEach((r) => {
+            const t = r[ci + 1];
+            r[ci + 1] = r[ci];
+            r[ci] = t;
+          });
+        } else if (op === 'dup') {
+          gridState.headers.splice(ci + 1, 0, `${gridState.headers[ci]} (Kopie)`);
+          gridState.rows.forEach((r) => r.splice(ci + 1, 0, String(r[ci] ?? '0')));
+        } else if (op === 'del' && gridState.headers.length > 2) {
+          gridState.headers.splice(ci, 1);
+          gridState.rows.forEach((r) => r.splice(ci, 1));
+        }
+        applyGridStateToDraft();
+        renderGridTable();
+        renderDetailsSection();
+      });
+
+      actWrap.append(sortBtn, colActSel);
+      metaDiv.append(letterSpan, actWrap);
+      th.appendChild(metaDiv);
+      metaTr.appendChild(th);
+    });
+    const actMetaTh = document.createElement('th');
+    actMetaTh.style.width = '98px';
+    metaTr.appendChild(actMetaTh);
+    thead.appendChild(metaTr);
+
+    // Zeile 1: Editierbare Spaltentitel
     const hTr = document.createElement('tr');
+    const hdrRowNum = document.createElement('th');
+    hdrRowNum.className = 'ed-chart-row-num';
+    hdrRowNum.textContent = '';
+    hTr.appendChild(hdrRowNum);
     gridState.headers.forEach((hTxt, ci) => {
       const th = document.createElement('th');
       const hInp = document.createElement('input');
@@ -1410,27 +1628,90 @@ export function openChartStudioOverlay({
     thead.appendChild(hTr);
     tbl.appendChild(thead);
 
+    const focusCell = (r, c) => {
+      const target = gridWrap.querySelector(`input[data-row="${r}"][data-col="${c}"]`);
+      if (target) {
+        target.focus();
+        target.select?.();
+      }
+    };
+
     const tbody = document.createElement('tbody');
     gridState.rows.forEach((row, ri) => {
       const tr = document.createElement('tr');
+      const rNumTd = document.createElement('td');
+      rNumTd.className = 'ed-chart-row-num';
+      rNumTd.textContent = String(ri + 2);
+      tr.appendChild(rNumTd);
+
       gridState.headers.forEach((_, ci) => {
         const td = document.createElement('td');
+        const rawVal = String(row[ci] ?? '');
+        const isFormula = rawVal.trim().startsWith('=');
+        const evalVal = String(lastEvalGrid.valuesRows[ri]?.[ci] ?? rawVal);
+        const isErr = Boolean(lastEvalGrid.errors?.[`${ri}:${ci}`]);
+
         const cInp = document.createElement('input');
         cInp.type = 'text';
-        cInp.className = 'ed-chart-grid-cell';
+        cInp.className = 'ed-chart-grid-cell' + (isFormula ? ' is-formula' : '') + (isErr ? ' is-err' : '');
         cInp.dataset.row = String(ri);
         cInp.dataset.col = String(ci);
-        cInp.value = String(row[ci] ?? '');
+        cInp.value = isFormula ? evalVal : rawVal;
+        if (isFormula) cInp.title = isErr ? `${rawVal} -> ${lastEvalGrid.errors[`${ri}:${ci}`]}` : `Formel: ${rawVal}`;
         cInp.disabled = isLinked;
+
+        cInp.addEventListener('focus', () => {
+          syncFxBarForCell(ri, ci);
+          const curRaw = String(row[ci] ?? '');
+          if (curRaw.trim().startsWith('=')) cInp.value = curRaw;
+        });
+        cInp.addEventListener('blur', () => {
+          const curRaw = String(row[ci] ?? '');
+          if (curRaw.trim().startsWith('=')) {
+            const ev = evaluateSheetGrid(gridState.headers, gridState.rows);
+            lastEvalGrid = ev;
+            cInp.value = String(ev.valuesRows[ri]?.[ci] ?? curRaw);
+            cInp.classList.toggle('is-formula', true);
+            cInp.classList.toggle('is-err', Boolean(ev.errors?.[`${ri}:${ci}`]));
+          } else {
+            cInp.classList.remove('is-formula', 'is-err');
+          }
+        });
         cInp.addEventListener('input', () => {
           row[ci] = cInp.value;
+          fxInp.value = cInp.value;
           applyGridStateToDraft();
+        });
+        cInp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            if (ri + 1 < gridState.rows.length) {
+              focusCell(ri + 1, ci);
+            } else if (!isLinked) {
+              const newRow = gridState.headers.map((_, colI) => (colI === 0 ? `P${gridState.rows.length + 1}` : '0'));
+              gridState.rows.push(newRow);
+              applyGridStateToDraft();
+              renderGridTable();
+              focusCell(ri + 1, ci);
+            }
+          } else if (ev.key === 'ArrowDown' && ri + 1 < gridState.rows.length) {
+            ev.preventDefault();
+            focusCell(ri + 1, ci);
+          } else if (ev.key === 'ArrowUp' && ri > 0) {
+            ev.preventDefault();
+            focusCell(ri - 1, ci);
+          }
         });
         cInp.addEventListener('paste', (ev) => {
           const clip = ev.clipboardData?.getData('text/plain') || '';
           if (clip.includes('\n') || clip.includes('\t')) {
             ev.preventDefault();
-            importRawCsvText(clip);
+            const pasted = pasteBlockAtCell(gridState.headers, gridState.rows, ri, ci, clip);
+            gridState.headers = pasted.headers;
+            gridState.rows = pasted.rows;
+            applyGridStateToDraft();
+            renderGridTable();
+            renderDetailsSection();
           }
         });
         td.appendChild(cInp);
@@ -1451,8 +1732,8 @@ export function openChartStudioOverlay({
         const nextRow = gridState.rows[ri + 1];
         const newRow = gridState.headers.map((_, ci) => {
           if (ci === 0) return `${String(row[0] ?? '').trim() || 'Punkt'}b`;
-          const a = parseChartNumber(row[ci]);
-          const b = nextRow ? parseChartNumber(nextRow[ci]) : null;
+          const a = parseChartNumber(lastEvalGrid.valuesRows[ri]?.[ci] ?? row[ci]);
+          const b = nextRow ? parseChartNumber(lastEvalGrid.valuesRows[ri + 1]?.[ci] ?? nextRow[ci]) : null;
           if (a != null && b != null) return String(roundNiceDataVal((a + b) / 2));
           if (a != null) return String(a);
           return '0';
@@ -1518,8 +1799,94 @@ export function openChartStudioOverlay({
       tbody.appendChild(tr);
     });
     tbl.appendChild(tbody);
+
+    if (showSummaryRow && gridState.rows.length > 0) {
+      const tfoot = document.createElement('tfoot');
+      const sumTr = document.createElement('tr');
+      sumTr.className = 'ed-chart-grid-sum-row';
+      const sumLblTd = document.createElement('td');
+      sumLblTd.className = 'ed-chart-row-num';
+      sumLblTd.textContent = 'Σ';
+      sumTr.appendChild(sumLblTd);
+
+      gridState.headers.forEach((_, ci) => {
+        const td = document.createElement('td');
+        if (ci === 0) {
+          td.textContent = `${gridState.rows.length} Zeilen`;
+        } else {
+          const st = computeColumnStats(lastEvalGrid.valuesRows, ci);
+          if (st) {
+            td.textContent = `Σ ${st.sum} · Ø ${st.avg}`;
+            td.title = `Summe: ${st.sum} | Durchschnitt: ${st.avg} | Min: ${st.min} | Max: ${st.max}`;
+          } else {
+            td.textContent = '-';
+          }
+        }
+        sumTr.appendChild(td);
+      });
+      sumTr.appendChild(document.createElement('td'));
+      tfoot.appendChild(sumTr);
+      tbl.appendChild(tfoot);
+    }
+
     gridWrap.appendChild(tbl);
+    syncFxBarForCell(
+      Math.min(activeCell.row, Math.max(0, gridState.rows.length - 1)),
+      Math.min(activeCell.col, Math.max(0, gridState.headers.length - 1))
+    );
   }
+
+  fxInp.addEventListener('input', () => {
+    const r = activeCell.row;
+    const c = activeCell.col;
+    if (!gridState.rows[r]) return;
+    gridState.rows[r][c] = fxInp.value;
+    const cellEl = gridWrap.querySelector(`input[data-row="${r}"][data-col="${c}"]`);
+    if (cellEl) cellEl.value = fxInp.value;
+    applyGridStateToDraft();
+  });
+  fxInp.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      renderGridTable();
+    }
+  });
+  fxSumChip.addEventListener('click', () => {
+    const r = activeCell.row;
+    const c = activeCell.col;
+    if (r <= 0 || !gridState.rows[r]) return;
+    const colL = colIndexToLetter(c);
+    const expr = `=SUM(${colL}2:${colL}${r + 1})`;
+    gridState.rows[r][c] = expr;
+    fxInp.value = expr;
+    applyGridStateToDraft();
+    renderGridTable();
+  });
+
+  transposeBtn.addEventListener('click', () => {
+    if (draftCfg.source?.type === 'table') return;
+    const res = transposeGrid(gridState.headers, gridState.rows);
+    gridState.headers = res.headers;
+    gridState.rows = res.rows;
+    applyGridStateToDraft();
+    renderGridTable();
+    renderDetailsSection();
+  });
+
+  sumToggleBtn.addEventListener('click', () => {
+    showSummaryRow = !showSummaryRow;
+    sumToggleBtn.classList.toggle('active', showSummaryRow);
+    renderGridTable();
+  });
+
+  copyCsvBtn.addEventListener('click', () => {
+    const ev = evaluateSheetGrid(gridState.headers, gridState.rows);
+    const csv = gridToDelimitedCsv(gridState.headers, ev.valuesRows);
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(csv).catch(() => {});
+    }
+    coordBadge.textContent = 'CSV kopiert ✓';
+  });
 
   // Event-Bindings linke Spalte
   srcSel.addEventListener('change', () => {

@@ -378,8 +378,25 @@ export function applyTabularDataToChartCfg(kind, rawCfg, headers, rows, opts = {
 
 /**
  * Konvertiert eine bestehende Chart-Config in ein Mini-Excel Raster { headers, rows }.
+ * Ueberlagert gespeicherte Zell-Formeln aus cfg.gridFormulas.
  */
 export function chartCfgToTabularGrid(kind, cfg) {
+  const res = chartCfgToTabularGridRaw(kind, cfg);
+  const formulas = cfg && cfg.gridFormulas && typeof cfg.gridFormulas === 'object' ? cfg.gridFormulas : null;
+  if (formulas && Array.isArray(res.rows)) {
+    Object.entries(formulas).forEach(([k, expr]) => {
+      const [rs, cs] = String(k).split(':');
+      const r = Number(rs);
+      const c = Number(cs);
+      if (Number.isInteger(r) && Number.isInteger(c) && res.rows[r] && c >= 0 && c < res.rows[r].length && typeof expr === 'string' && expr.trim().startsWith('=')) {
+        res.rows[r][c] = expr;
+      }
+    });
+  }
+  return res;
+}
+
+function chartCfgToTabularGridRaw(kind, cfg) {
   cfg = cfg || {};
   if (kind === 'xyPlot') {
     const allSeries = Array.isArray(cfg.series) ? cfg.series : [];

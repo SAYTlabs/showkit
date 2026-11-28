@@ -831,6 +831,67 @@ console.log('\n=== Phase 4: Markdown Import, Find/Replace & Command Palette ===\
     && asBar.labelPos === 'above'
     && backToCombo.series.length === 2
     && backToCombo.series[1].values[2] === 18);
+
+  const {
+    evaluateSheetGrid,
+    autoFillColumn,
+    transposeGrid,
+    sortGridByCol,
+    transformColumn,
+    pasteBlockAtCell,
+    computeColumnStats
+  } = await import('../src/sheet-engine.js');
+
+  const evalRes = evaluateSheetGrid(
+    ['Kategorie', 'Umsatz', 'Gesamt'],
+    [
+      ['P1', '100', '=SUM(B2:B3)'],
+      ['P2', '200', '=AVG(B2:B3)'],
+      ['P3', '=C4', '=B4']
+    ]
+  );
+  A('evaluateSheetGrid wertet =SUM und =AVG korrekt aus und erkennt Zirkelbezug',
+    evalRes.valuesRows[0][2] === '300'
+    && evalRes.valuesRows[1][2] === '150'
+    && evalRes.errors['2:1'] === '#ZIRKEL!'
+    && evalRes.errors['2:2'] === '#ZIRKEL!');
+
+  const filledLabels = autoFillColumn([['P1', '10'], ['P2', '20'], ['', '']], 0);
+  const filledFormulas = autoFillColumn([['P1', '10', '=B2*2'], ['P2', '20', '']], 2);
+  A('autoFillColumn setzt Muster (P1, P2 -> P3) und relative Formelbezuege fort',
+    filledLabels[2][0] === 'P3'
+    && filledFormulas[1][2] === '=B3*2');
+
+  const transposed = transposeGrid(['Kat', 'A', 'B'], [['Q1', '10', '20'], ['Q2', '30', '40']]);
+  A('transposeGrid dreht Zeilen und Spalten korrekt',
+    transposed.headers.join(',') === 'Kat,Q1,Q2'
+    && transposed.rows.length === 2
+    && transposed.rows[0].join(',') === 'A,10,30');
+
+  const sorted = sortGridByCol(
+    ['Kat', 'Wert'],
+    [['B', '50'], ['A', '10'], ['C', '30']],
+    [['B', '50'], ['A', '10'], ['C', '30']],
+    1,
+    'asc'
+  );
+  A('sortGridByCol sortiert numerisch aufsteigend',
+    sorted.rows.map((r) => r[0]).join(',') === 'A,C,B');
+
+  const divRows = transformColumn([['P1', '1500'], ['P2', '2500']], [['P1', '1500'], ['P2', '2500']], 1, 'div1000');
+  A('transformColumn div1000 teilt Werte durch 1000',
+    divRows[0][1] === '1.5' && divRows[1][1] === '2.5');
+
+  const pasted = pasteBlockAtCell(['Kat', 'A'], [['P1', '1']], 0, 1, '10\t20\n30\t40');
+  A('pasteBlockAtCell fuegt Tab-Block ein und erweitert Spalten/Zeilen',
+    pasted.pasted === 4
+    && pasted.headers.length === 3
+    && pasted.rows.length === 2
+    && pasted.rows[1][2] === '40');
+
+  const stats = computeColumnStats([['P1', '10'], ['P2', '30'], ['P3', '20']], 1);
+  A('computeColumnStats berechnet count, sum, avg, min, max',
+    stats && stats.count === 3 && stats.sum === 60 && stats.avg === 20 && stats.min === 10 && stats.max === 30);
 }
 
 console.log(`\n=== Zusammenfassung ===\nErgebnis: ${pass} PASS, ${fail} FAIL`);
