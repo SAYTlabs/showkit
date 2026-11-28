@@ -425,6 +425,20 @@ export function openChartStudioOverlay({
   addColBtn.className = 'ed-chart-btn';
   addColBtn.textContent = '+ Serie';
 
+  const undoGridBtn = document.createElement('button');
+  undoGridBtn.type = 'button';
+  undoGridBtn.className = 'ed-chart-btn';
+  undoGridBtn.title = 'Letzte Tabellen-Änderung rückgängig machen';
+  undoGridBtn.textContent = '↩ Rückgängig';
+  undoGridBtn.disabled = true;
+
+  const redoGridBtn = document.createElement('button');
+  redoGridBtn.type = 'button';
+  redoGridBtn.className = 'ed-chart-btn';
+  redoGridBtn.title = 'Rückgängig gemachte Tabellen-Änderung wiederholen';
+  redoGridBtn.textContent = '↪ Redo';
+  redoGridBtn.disabled = true;
+
   const transposeBtn = document.createElement('button');
   transposeBtn.type = 'button';
   transposeBtn.className = 'ed-chart-btn';
@@ -458,9 +472,14 @@ export function openChartStudioOverlay({
   fileInp.accept = '.csv,.tsv,.txt,text/csv,text/tab-separated-values';
   fileInp.style.display = 'none';
 
-  gridToolRow.append(addRowBtn, addColBtn, transposeBtn, sumToggleBtn, copyCsvBtn, csvToggleBtn, fileBtn, fileInp);
+  gridToolRow.append(addRowBtn, addColBtn, undoGridBtn, redoGridBtn, transposeBtn, sumToggleBtn, copyCsvBtn, csvToggleBtn, fileBtn, fileInp);
 
-  // Excel Formelleiste (fx)
+  // Excel Formelleiste (fx) & Tabellen-Historie
+  const sortDirByCol = {};
+  const gridUndoStack = [];
+  const gridRedoStack = [];
+  let lastCommittedGridJson = JSON.stringify({ headers: gridState.headers, rows: gridState.rows });
+  let isRestoringGridHistory = false;
   let activeCell = { row: 0, col: 1 };
   let lastEvalGrid = evaluateSheetGrid(gridState.headers, gridState.rows);
   const fxBar = document.createElement('div');
@@ -1099,7 +1118,25 @@ export function openChartStudioOverlay({
     formulaBox.appendChild(actRow);
   }
 
-  function applyGridStateToDraft() {
+  function syncGridHistoryButtons() {
+    const isLinked = draftCfg.source?.type === 'table';
+    undoGridBtn.disabled = isLinked || gridUndoStack.length === 0;
+    redoGridBtn.disabled = isLinked || gridRedoStack.length === 0;
+  }
+
+  function commitGridHistorySnapshot() {
+    if (isRestoringGridHistory) return;
+    const curJson = JSON.stringify({ headers: gridState.headers, rows: gridState.rows });
+    if (curJson === lastCommittedGridJson) return;
+    gridUndoStack.push(lastCommittedGridJson);
+    if (gridUndoStack.length > 60) gridUndoStack.shift();
+    gridRedoStack.length = 0;
+    lastCommittedGridJson = curJson;
+    syncGridHistoryButtons();
+  }
+
+  function applyGridStateToDraft(opts = {}) {
+    if (opts.recordHistory) commitGridHistorySnapshot();
     lastEvalGrid = evaluateSheetGrid(gridState.headers, gridState.rows);
     const formulas = {};
     gridState.rows.forEach((r, ri) => {
@@ -1117,12 +1154,54 @@ export function openChartStudioOverlay({
     renderPreviewSvg();
   }
 
+  function restoreGridHistorySnapshot(jsonStr) {
+    isRestoringGridHistory = true;
+    try {
+      const snap = JSON.parse(jsonStr);
+      gridState = {
+        headers: Array.isArray(snap.headers) ? snap.headers.map(String) : [],
+        rows: Array.isArray(snap.rows) ? snap.rows.map((r) => (Array.isArray(r) ? r.map(String) : [])) : []
+      };
+      lastCommittedGridJson = jsonStr;
+      applyGridStateToDraft();
+      renderGridTable();
+      renderDetailsSection();
+      renderFormulaSection();
+      renderComboLayerSection();
+    } finally {
+      isRestoringGridHistory = false;
+      syncGridHistoryButtons();
+    }
+  }
+
+  function undoGrid() {
+    if (draftCfg.source?.type === 'table') return;
+    const curJson = JSON.stringify({ headers: gridState.headers, rows: gridState.rows });
+    if (curJson !== lastCommittedGridJson) {
+      gridRedoStack.push(curJson);
+      restoreGridHistorySnapshot(lastCommittedGridJson);
+      return;
+    }
+    if (!gridUndoStack.length) return;
+    const prevJson = gridUndoStack.pop();
+    gridRedoStack.push(lastCommittedGridJson);
+    restoreGridHistorySnapshot(prevJson);
+  }
+
+  function redoGrid() {
+    if (draftCfg.source?.type === 'table' || !gridRedoStack.length) return;
+    const nextJson = gridRedoStack.pop();
+    gridUndoStack.push(lastCommittedGridJson);
+    restoreGridHistorySnapshot(nextJson);
+  }
+
   function importRawCsvText(text) {
     const parsed = parseDelimitedChartData(text);
     if (!parsed.rows.length) return;
     delete draftCfg.source;
     srcSel.value = '';
     gridState = { headers: parsed.headers, rows: parsed.rows };
+    commitGridHistorySnapshot();
     draftCfg = applyTabularDataToChartCfg(draftKind, draftCfg, gridState.headers, gridState.rows, {
       preserveFormulas: true,
       setAxisLabels: true
@@ -1490,6 +1569,16 @@ export function openChartStudioOverlay({
     fxInp.disabled = isLinked;
     fxSumChip.disabled = isLinked;
     transposeBtn.disabled = isLinked;
+    syncGridHistoryButtons();
+
+    const applyColSort = (ci, dir) => {
+      sortDirByCol[ci] = dir;
+      const sorted = sortGridByCol(gridState.headers, gridState.rows, lastEvalGrid.valuesRows, ci, dir);
+      gridState.rows = sorted.rows;
+      applyGridStateToDraft({ recordHistory: true });
+      renderGridTable();
+      renderDetailsSection();
+    };
 
     gridWrap.innerHTML = '';
     const tbl = document.createElement('table');
@@ -1503,7 +1592,6 @@ export function openChartStudioOverlay({
     cornerTh.textContent = '1';
     metaTr.appendChild(cornerTh);
 
-    const sortDirByCol = {};
     gridState.headers.forEach((_, ci) => {
       const th = document.createElement('th');
       th.style.padding = '0';
@@ -1515,30 +1603,33 @@ export function openChartStudioOverlay({
       const actWrap = document.createElement('span');
       actWrap.style.cssText = 'display:inline-flex;gap:2px;align-items:center;';
 
-      const sortBtn = document.createElement('button');
-      sortBtn.type = 'button';
-      sortBtn.className = 'ed-chart-btn';
-      sortBtn.style.cssText = 'padding:0 4px;font-size:10px;border-radius:3px;';
-      sortBtn.title = 'Nach dieser Spalte sortieren';
-      sortBtn.textContent = '↕';
-      sortBtn.disabled = isLinked;
-      sortBtn.addEventListener('click', () => {
-        const nextDir = sortDirByCol[ci] === 'desc' ? 'asc' : 'desc';
-        sortDirByCol[ci] = nextDir;
-        const sorted = sortGridByCol(gridState.headers, gridState.rows, lastEvalGrid.valuesRows, ci, nextDir);
-        gridState.rows = sorted.rows;
-        applyGridStateToDraft();
-        renderGridTable();
-        renderDetailsSection();
-      });
+      const sortAscBtn = document.createElement('button');
+      sortAscBtn.type = 'button';
+      sortAscBtn.className = `ed-chart-btn${sortDirByCol[ci] === 'asc' ? ' active' : ''}`;
+      sortAscBtn.style.cssText = 'padding:0 4px;font-size:10px;border-radius:3px;';
+      sortAscBtn.title = 'Aufsteigend sortieren (Klein → Groß)';
+      sortAscBtn.textContent = '↑';
+      sortAscBtn.disabled = isLinked;
+      sortAscBtn.addEventListener('click', () => applyColSort(ci, 'asc'));
+
+      const sortDescBtn = document.createElement('button');
+      sortDescBtn.type = 'button';
+      sortDescBtn.className = `ed-chart-btn${sortDirByCol[ci] === 'desc' ? ' active' : ''}`;
+      sortDescBtn.style.cssText = 'padding:0 4px;font-size:10px;border-radius:3px;';
+      sortDescBtn.title = 'Absteigend sortieren (Groß → Klein)';
+      sortDescBtn.textContent = '↓';
+      sortDescBtn.disabled = isLinked;
+      sortDescBtn.addEventListener('click', () => applyColSort(ci, 'desc'));
 
       const colActSel = document.createElement('select');
       colActSel.className = 'ed-chart-sel';
       colActSel.style.cssText = 'width:20px;padding:0;font-size:10px;border:none;background:transparent;cursor:pointer;';
-      colActSel.title = 'Spalten-Werkzeuge (Auto-Fill, Verschieben, Umrechnen, Löschen)';
+      colActSel.title = 'Spalten-Werkzeuge (Sortieren, Auto-Fill, Verschieben, Umrechnen, Löschen)';
       colActSel.disabled = isLinked;
       [
         ['', '⋮'],
+        ['sortAsc', '↑ Sortieren: Klein → Groß'],
+        ['sortDesc', '↓ Sortieren: Groß → Klein'],
         ['autofill', 'Auto-Fill ↓'],
         ['div1000', '÷ 1000'],
         ['mul1000', '× 1000'],
@@ -1557,6 +1648,14 @@ export function openChartStudioOverlay({
         const op = colActSel.value;
         colActSel.value = '';
         if (!op) return;
+        if (op === 'sortAsc') {
+          applyColSort(ci, 'asc');
+          return;
+        }
+        if (op === 'sortDesc') {
+          applyColSort(ci, 'desc');
+          return;
+        }
         if (op === 'autofill') {
           gridState.rows = autoFillColumn(gridState.rows, ci);
         } else if (['div1000', 'mul1000', 'pctShare', 'index100', 'cumsum', 'round1'].includes(op)) {
@@ -1586,12 +1685,12 @@ export function openChartStudioOverlay({
           gridState.headers.splice(ci, 1);
           gridState.rows.forEach((r) => r.splice(ci, 1));
         }
-        applyGridStateToDraft();
+        applyGridStateToDraft({ recordHistory: true });
         renderGridTable();
         renderDetailsSection();
       });
 
-      actWrap.append(sortBtn, colActSel);
+      actWrap.append(sortAscBtn, sortDescBtn, colActSel);
       metaDiv.append(letterSpan, actWrap);
       th.appendChild(metaDiv);
       metaTr.appendChild(th);
@@ -1619,6 +1718,7 @@ export function openChartStudioOverlay({
         gridState.headers[ci] = hInp.value;
         applyGridStateToDraft();
       });
+      hInp.addEventListener('change', commitGridHistorySnapshot);
       th.appendChild(hInp);
       hTr.appendChild(th);
     });
@@ -1682,15 +1782,17 @@ export function openChartStudioOverlay({
           fxInp.value = cInp.value;
           applyGridStateToDraft();
         });
+        cInp.addEventListener('change', commitGridHistorySnapshot);
         cInp.addEventListener('keydown', (ev) => {
           if (ev.key === 'Enter') {
             ev.preventDefault();
             if (ri + 1 < gridState.rows.length) {
+              commitGridHistorySnapshot();
               focusCell(ri + 1, ci);
             } else if (!isLinked) {
               const newRow = gridState.headers.map((_, colI) => (colI === 0 ? `P${gridState.rows.length + 1}` : '0'));
               gridState.rows.push(newRow);
-              applyGridStateToDraft();
+              applyGridStateToDraft({ recordHistory: true });
               renderGridTable();
               focusCell(ri + 1, ci);
             }
@@ -1709,7 +1811,7 @@ export function openChartStudioOverlay({
             const pasted = pasteBlockAtCell(gridState.headers, gridState.rows, ri, ci, clip);
             gridState.headers = pasted.headers;
             gridState.rows = pasted.rows;
-            applyGridStateToDraft();
+            applyGridStateToDraft({ recordHistory: true });
             renderGridTable();
             renderDetailsSection();
           }
@@ -1740,7 +1842,7 @@ export function openChartStudioOverlay({
         });
         gridState.rows.splice(ri + 1, 0, newRow);
         remapLabelMetaByIndex((pi) => (pi > ri ? pi + 1 : pi));
-        applyGridStateToDraft();
+        applyGridStateToDraft({ recordHistory: true });
         renderGridTable();
         renderDetailsSection();
       });
@@ -1758,7 +1860,7 @@ export function openChartStudioOverlay({
         gridState.rows[ri - 1] = gridState.rows[ri];
         gridState.rows[ri] = tmp;
         remapLabelMetaByIndex((pi) => (pi === ri ? ri - 1 : (pi === ri - 1 ? ri : pi)));
-        applyGridStateToDraft();
+        applyGridStateToDraft({ recordHistory: true });
         renderGridTable();
         renderDetailsSection();
       });
@@ -1776,7 +1878,7 @@ export function openChartStudioOverlay({
         gridState.rows[ri + 1] = gridState.rows[ri];
         gridState.rows[ri] = tmp;
         remapLabelMetaByIndex((pi) => (pi === ri ? ri + 1 : (pi === ri + 1 ? ri : pi)));
-        applyGridStateToDraft();
+        applyGridStateToDraft({ recordHistory: true });
         renderGridTable();
         renderDetailsSection();
       });
@@ -1790,7 +1892,7 @@ export function openChartStudioOverlay({
       rmBtn.addEventListener('click', () => {
         gridState.rows.splice(ri, 1);
         remapLabelMetaByIndex((pi) => (pi === ri ? -1 : (pi > ri ? pi - 1 : pi)));
-        applyGridStateToDraft();
+        applyGridStateToDraft({ recordHistory: true });
         renderGridTable();
         renderDetailsSection();
       });
@@ -1845,9 +1947,11 @@ export function openChartStudioOverlay({
     if (cellEl) cellEl.value = fxInp.value;
     applyGridStateToDraft();
   });
+  fxInp.addEventListener('change', commitGridHistorySnapshot);
   fxInp.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
+      commitGridHistorySnapshot();
       renderGridTable();
     }
   });
@@ -1859,16 +1963,19 @@ export function openChartStudioOverlay({
     const expr = `=SUM(${colL}2:${colL}${r + 1})`;
     gridState.rows[r][c] = expr;
     fxInp.value = expr;
-    applyGridStateToDraft();
+    applyGridStateToDraft({ recordHistory: true });
     renderGridTable();
   });
+
+  undoGridBtn.addEventListener('click', undoGrid);
+  redoGridBtn.addEventListener('click', redoGrid);
 
   transposeBtn.addEventListener('click', () => {
     if (draftCfg.source?.type === 'table') return;
     const res = transposeGrid(gridState.headers, gridState.rows);
     gridState.headers = res.headers;
     gridState.rows = res.rows;
-    applyGridStateToDraft();
+    applyGridStateToDraft({ recordHistory: true });
     renderGridTable();
     renderDetailsSection();
   });
@@ -1929,7 +2036,7 @@ export function openChartStudioOverlay({
       return '25';
     });
     gridState.rows.push(nextRow);
-    applyGridStateToDraft();
+    applyGridStateToDraft({ recordHistory: true });
     renderGridTable();
   });
 
@@ -1938,7 +2045,7 @@ export function openChartStudioOverlay({
     if (!['xyPlot', 'bar', 'line', 'lineMulti', 'stackedBar', 'groupedBars', 'comboBarLine', 'combo', 'area', 'radar'].includes(draftKind)) return;
     gridState.headers.push(`Serie ${gridState.headers.length}`);
     gridState.rows.forEach((r) => r.push('20'));
-    applyGridStateToDraft();
+    applyGridStateToDraft({ recordHistory: true });
     renderGridTable();
     renderFormulaSection();
     renderComboLayerSection();
