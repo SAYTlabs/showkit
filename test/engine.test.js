@@ -320,6 +320,19 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
   A('7c combo stapelt stackedBar pro Achse (Y-Links & Y-Rechts getrennt im sichtbaren Bereich)',
     comboBars.length === 4 && comboBars.every((b) => Number(b.attrs.y) >= 0 && Number(b.attrs.height) > 0));
 
+  const shareComboSvg = withSvgAttrs(() => chart('combo', {
+    labels: ['P0', 'P1'],
+    series: [
+      { name: 'Eigenkapital', type: 'bar', axis: 'left', values: [2798, 5399] },
+      { name: 'Periodenüberschuss', type: 'shareBar', axis: 'left', values: [128, 840], color: '#111315' }
+    ]
+  }));
+  const shareRects = findAll(shareComboSvg, (n) => n.tag === 'rect' && n.attrs && String(n.attrs.class || '').includes('share-bar'));
+  A('7c combo shareBar (Davon) zeichnet Teilmenge im Hauptbalken ohne Doppelzaehlung',
+    shareRects.length === 2
+    && shareComboSvg.__plotMeta
+    && shareComboSvg.__plotMeta.yMax === 8000);
+
   const barSvg3 = withSvgAttrs(() => chart('bar', {
     categories: ['Jan', 'Feb'],
     series: [{ name: 'A', values: [10, 20] }, { name: 'B', values: [15, 25] }]

@@ -452,7 +452,7 @@ export function getSystemPrompt(opts = {}) {
       header.push(
         '',
         'COMBO CHARTS (free layering):',
-        'Use `kind: "combo"` with `cfg: { title, labels: [...], unitLeft?, unitRight?, series: [{ name, type: "bar"|"stackedBar"|"line"|"area"|"step"|"scatter", axis: "left"|"right", values: [...], lineStyle?: "solid"|"dashed"|"shortDash"|"dotted"|"dashDot"|"longDash", smooth?: boolean, w?: number }] }`.',
+        'Use `kind: "combo"` with `cfg: { title, labels: [...], unitLeft?, unitRight?, series: [{ name, type: "bar"|"stackedBar"|"shareBar"|"line"|"area"|"step"|"scatter", axis: "left"|"right", values: [...], lineStyle?: "solid"|"dashed"|"shortDash"|"dotted"|"dashDot"|"longDash", smooth?: boolean, w?: number }] }`.',
         '',
         'QUALITY LOOP:',
         'Always verify with `result.ok` and `result.score >= 90`. If `previewPngs` / `showkit_preview_slides` is available, inspect rendered PNGs before finalizing.'

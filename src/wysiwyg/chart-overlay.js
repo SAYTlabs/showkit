@@ -1428,6 +1428,7 @@ export function openChartStudioOverlay({
   const COMBO_LAYER_TYPES = [
     ['bar', 'Balken'],
     ['stackedBar', 'Gestapelt'],
+    ['shareBar', 'Davon (Anteil)'],
     ['line', 'Linie'],
     ['area', 'Fläche'],
     ['step', 'Stufen'],

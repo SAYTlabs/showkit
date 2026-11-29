@@ -2276,7 +2276,7 @@ function normalizeCartesianSeries(cfg, defaultType = 'line') {
     labels = labels || [];
   }
 
-  const validTypes = new Set(['bar', 'stackedBar', 'line', 'area', 'step', 'scatter']);
+  const validTypes = new Set(['bar', 'stackedBar', 'shareBar', 'line', 'area', 'step', 'scatter']);
   const series = rawSeries.map((s, idx) => {
     s = s || {};
     const t = validTypes.has(s.type) ? s.type : defaultType;
@@ -2453,8 +2453,10 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
   const stackedLeft = visible.filter((s) => s.type === 'stackedBar' && s.axis !== 'right');
   const stackedRight = visible.filter((s) => s.type === 'stackedBar' && s.axis === 'right');
   const groupedBarsList = visible.filter((s) => s.type === 'bar');
+  const shareBars = visible.filter((s) => s.type === 'shareBar');
   const stackGroupCount = (stackedLeft.length ? 1 : 0) + (stackedRight.length ? 1 : 0);
   const barGroupCount = groupedBarsList.length + stackGroupCount;
+  const primaryBarBoxes = Array.from({ length: labels.length }, () => null);
 
   const drawStackedGroup = (stackList, groupIdx, isRightAxis) => {
     if (!stackList.length) return;
@@ -2479,6 +2481,9 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
           'data-label': String(labels[i] ?? ''), 'data-y': String(v)
         }));
       });
+      if (!isRightAxis && cum > 0 && !primaryBarBoxes[i]) {
+        primaryBarBoxes[i] = { x: bx + 1, w: Math.max(bw - 2, 2), baseVal: cum, s: stackList[0] };
+      }
       if (cum > 0 && stackList.some((s) => s.showVals !== false)) {
         const rawU = isRightAxis ? cfg.unitRight : cfg.unitLeft;
         const u = rawU ? ' ' + rawU : '';
@@ -2515,9 +2520,58 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
           'data-series-idx': String(s.idx), 'data-pt-idx': String(i),
           'data-label': String(labels[i] ?? ''), 'data-y': String(v)
         }));
+        if (gi === 0 && v > 0 && !primaryBarBoxes[i]) {
+          primaryBarBoxes[i] = { x: bx + 1, w: Math.max(bw - 2, 2), baseVal: v, s };
+        }
         barTopsPerSlot[i].push({ cx: bx + bw / 2, yTop, h, v, s });
       }
     });
+  }
+
+  // 2b) Davon-Anteil Layer (shareBar): hebt Teilmenge im Hauptbalken hervor, ohne doppelt zu zaehlen
+  if (shareBars.length) {
+    const fallbackBw = Math.min(slot * 0.56, 98);
+    for (let i = 0; i < labels.length; i++) {
+      let usedTop = 0;
+      const box = primaryBarBoxes[i];
+      shareBars.forEach((s) => {
+        const v = Math.max(0, Number(s.values[i]) || 0);
+        if (v <= 0) return;
+        const bx = box ? box.x : (x0 + slot * i + (slot - fallbackBw) / 2);
+        const bw = box ? box.w : fallbackBw;
+        let yTop;
+        let yBot;
+        if (box && box.baseVal > 0) {
+          const topVal = Math.max(0, box.baseVal - usedTop);
+          const botVal = Math.max(0, topVal - v);
+          yTop = mapY(box.s, topVal);
+          yBot = mapY(box.s, botVal);
+          usedTop += v;
+        } else {
+          yBot = mapY(s, 0);
+          yTop = mapY(s, v);
+        }
+        const h = Math.max(yBot - yTop, 2);
+        svg.appendChild(S('rect', {
+          class: 'cbar share-bar', x: bx, y: yTop, width: bw, height: h,
+          rx: 3, fill: s.color, style: '--i:' + (i * shareBars.length + s.idx),
+          'data-series-idx': String(s.idx), 'data-pt-idx': String(i),
+          'data-label': String(labels[i] ?? ''), 'data-y': String(v)
+        }));
+        if (s.showVals !== false && h >= 14) {
+          const dec = Math.abs(v % 1) > 1e-6 ? 1 : 0;
+          const lblTxt = nf(v, dec);
+          const cx = bx + bw / 2;
+          const cy = yTop + h / 2 + 5;
+          const pw = Math.max(36, lblTxt.length * 8 + 12);
+          svg.appendChild(S('rect', {
+            x: cx - pw / 2, y: cy - 13, width: pw, height: 18, rx: 5,
+            fill: BGCOL, stroke: s.color, 'stroke-width': 1, opacity: 0.92
+          }));
+          chartTxt(svg, cx, cy, lblTxt, 'middle', VLAB, 12.5, 700);
+        }
+      });
+    }
   }
 
   // 3) Area / Line / Step / Scatter Layers

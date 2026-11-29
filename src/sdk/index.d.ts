@@ -170,7 +170,7 @@ export interface KpiItem {
 
 export interface ComboSeriesLayer {
   name: string;
-  type: 'bar' | 'stackedBar' | 'line' | 'area' | 'step' | 'scatter';
+  type: 'bar' | 'stackedBar' | 'shareBar' | 'line' | 'area' | 'step' | 'scatter';
   values: number[];
   axis?: 'left' | 'right';
   color?: string;
