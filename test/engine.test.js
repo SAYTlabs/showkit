@@ -333,6 +333,19 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
     && shareComboSvg.__plotMeta
     && shareComboSvg.__plotMeta.yMax === 8000);
 
+  const comboLblHiddenSvg = withSvgAttrs(() => chart('combo', {
+    labels: ['P0', 'P1'],
+    hiddenLabels: { '0:1': true },
+    labelPositions: { '0:0': 'below' },
+    series: [
+      { name: 'EK', type: 'bar', axis: 'left', values: [2798, 5399] }
+    ]
+  }));
+  const comboLblTexts = findAll(comboLblHiddenSvg, (n) => n.tag === 'text').map((t) => t.textContent);
+  A('7c combo respektiert hiddenLabels & labelPositions auch bei Balken-Serien',
+    comboLblTexts.some((t) => t.includes('2.798'))
+    && !comboLblTexts.some((t) => t.includes('5.399')));
+
   const barSvg3 = withSvgAttrs(() => chart('bar', {
     categories: ['Jan', 'Feb'],
     series: [{ name: 'A', values: [10, 20] }, { name: 'B', values: [15, 25] }]

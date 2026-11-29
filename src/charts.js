@@ -2457,6 +2457,8 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
   const stackGroupCount = (stackedLeft.length ? 1 : 0) + (stackedRight.length ? 1 : 0);
   const barGroupCount = groupedBarsList.length + stackGroupCount;
   const primaryBarBoxes = Array.from({ length: labels.length }, () => null);
+  const comboColLabels = Array.from({ length: n }, () => []);
+  const comboOffsets = cfg.labelOffsets && typeof cfg.labelOffsets === 'object' ? cfg.labelOffsets : {};
 
   const drawStackedGroup = (stackList, groupIdx, isRightAxis) => {
     if (!stackList.length) return;
@@ -2484,12 +2486,19 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
       if (!isRightAxis && cum > 0 && !primaryBarBoxes[i]) {
         primaryBarBoxes[i] = { x: bx + 1, w: Math.max(bw - 2, 2), baseVal: cum, s: stackList[0] };
       }
-      if (cum > 0 && stackList.some((s) => s.showVals !== false)) {
+      if (cum > 0 && cfg.showVals !== false && stackList.some((s) => s.showVals !== false)) {
         const rawU = isRightAxis ? cfg.unitRight : cfg.unitLeft;
         const u = rawU ? ' ' + rawU : '';
-        chartVlab(svg, bx + bw / 2, lastTop - 10, formatAxisTick(cum, 0) + u, i, {
+        const key = `${stackList[0].idx}:${i}`;
+        comboColLabels[i].push({
+          x: bx + bw / 2,
+          dotY: lastTop + 8,
+          text: formatAxisTick(cum, 0) + u,
+          color: stackList[0].color,
           fontSize: n >= 8 ? 14 : 16,
-          minY: y0 + 18
+          i: i + stackList[0].idx * 8,
+          key,
+          offset: comboOffsets[key] || null
         });
       }
     }
@@ -2558,17 +2567,20 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
           'data-series-idx': String(s.idx), 'data-pt-idx': String(i),
           'data-label': String(labels[i] ?? ''), 'data-y': String(v)
         }));
-        if (s.showVals !== false && h >= 14) {
+        if (cfg.showVals !== false && s.showVals !== false && (h >= 12 || cfg.labelPositions?.[`${s.idx}:${i}`])) {
           const dec = Math.abs(v % 1) > 1e-6 ? 1 : 0;
-          const lblTxt = nf(v, dec);
-          const cx = bx + bw / 2;
-          const cy = yTop + h / 2 + 5;
-          const pw = Math.max(36, lblTxt.length * 8 + 12);
-          svg.appendChild(S('rect', {
-            x: cx - pw / 2, y: cy - 13, width: pw, height: 18, rx: 5,
-            fill: BGCOL, stroke: s.color, 'stroke-width': 1, opacity: 0.92
-          }));
-          chartTxt(svg, cx, cy, lblTxt, 'middle', VLAB, 12.5, 700);
+          const key = `${s.idx}:${i}`;
+          comboColLabels[i].push({
+            x: bx + bw / 2,
+            dotY: yTop + h / 2,
+            text: nf(v, dec),
+            color: s.color,
+            pill: true,
+            fontSize: 12.5,
+            i: i + s.idx * 8,
+            key,
+            offset: comboOffsets[key] || null
+          });
         }
       });
     }
@@ -2596,31 +2608,28 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
     computedLinePts.push({ s, pts, basePts });
   });
 
-  // Bar labels with collision avoidance against line points
+  // Bar labels via layoutColumnValueLabels (unterstuetzt labelPos, labelPositions, hiddenLabels & labelOffsets)
   if (groupedBarsList.length) {
     barTopsPerSlot.forEach((barEntries, i) => {
       barEntries.forEach((be) => {
-        if (!be.s.showVals || be.h < 2) return;
+        if (cfg.showVals === false || !be.s.showVals || be.h < 2) return;
         const unit = be.s.axis === 'right' ? (cfg.unitRight || '') : (cfg.unitLeft || cfg.unit || '');
         const dec = Math.abs(be.v % 1) > 1e-6 ? 1 : 0;
         const txt = nf(be.v, dec) + (unit && labels.length <= 5 ? ' ' + unit : '');
-        const lineNearby = computedLinePts.some((lp) => lp.pts[i] && Math.abs(lp.pts[i][1] - (be.yTop - 13)) < 32);
-        let ly = be.yTop - 12;
-        let usePill = false;
-        if (lineNearby || ly < y0 + 20) {
-          if (be.h >= 50) {
-            ly = y1 - 20;
-            usePill = true;
-          } else {
-            return;
-          }
-        }
-        chartVlab(svg, be.cx, ly, txt, i, {
+        const key = `${be.s.idx}:${i}`;
+        const hasExplicitPos = Boolean(cfg.labelPositions?.[key] || cfg.labelPos);
+        const lineNearby = !hasExplicitPos && computedLinePts.some((lp) => lp.pts[i] && Math.abs(lp.pts[i][1] - (be.yTop - 13)) < 32);
+        const usePill = lineNearby && be.h >= 50;
+        comboColLabels[i].push({
+          x: be.cx,
+          dotY: usePill ? (y1 - 24) : (be.yTop + 8),
+          text: txt,
+          color: be.s.color,
           pill: usePill,
-          pillColor: be.s.color,
           fontSize: barGroupCount > 1 ? 14 : (n >= 7 ? 14 : 16),
-          minY: y0 + 18,
-          maxY: y1 - 10
+          i: i + be.s.idx * 8,
+          key,
+          offset: comboOffsets[key] || null
         });
       });
     });
@@ -2665,8 +2674,6 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
     }
   });
 
-  const comboColLabels = Array.from({ length: n }, () => []);
-  const comboOffsets = cfg.labelOffsets && typeof cfg.labelOffsets === 'object' ? cfg.labelOffsets : {};
   computedLinePts.forEach(({ s, pts }, lIdx) => {
     const unit = s.axis === 'right' ? (cfg.unitRight || '') : (cfg.unitLeft || cfg.unit || '');
     const wantVals = cfg.showVals === false ? false : (cfg.showVals === true ? true : Boolean(s.showVals));
