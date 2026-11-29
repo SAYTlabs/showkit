@@ -1647,22 +1647,41 @@ export function openChartStudioOverlay({
       const colSel = document.createElement('select');
       colSel.className = 'ed-chart-sel';
       colSel.style.cssText = 'width:auto; padding:3px 5px; font-size:11.5px;';
-      COMBO_COLOR_OPTS.forEach(([v, t]) => {
+      const themeColorOpts = [
+        ['var(--chart1, var(--blue, #38bdf8))', 'Theme 1'],
+        ['var(--chart2, var(--purple, #818cf8))', 'Theme 2'],
+        ['var(--chart3, var(--green, #34d399))', 'Theme 3'],
+        ['var(--chart4, var(--amber, #fbbf24))', 'Theme 4'],
+        ...COMBO_COLOR_OPTS
+      ];
+      themeColorOpts.forEach(([v, t]) => {
         const o = document.createElement('option');
         o.value = v;
         o.textContent = t;
         colSel.appendChild(o);
       });
-      const curCol = ser.color || COMBO_COLOR_OPTS[sIdx % COMBO_COLOR_OPTS.length][0];
-      if (!COMBO_COLOR_OPTS.some(([v]) => v === curCol)) {
+      const curCol = ser.color || themeColorOpts[sIdx % themeColorOpts.length][0];
+      const matchedOpt = themeColorOpts.find(([v]) => v === curCol || (curCol.startsWith('var(--chart') && v.startsWith(curCol.slice(0, 12))));
+      if (!matchedOpt) {
         const customOpt = document.createElement('option');
         customOpt.value = curCol;
-        customOpt.textContent = curCol;
+        customOpt.textContent = /^#/.test(curCol) ? curCol : 'Eigene Farbe';
         colSel.appendChild(customOpt);
       }
-      colSel.value = curCol;
+      colSel.value = matchedOpt ? matchedOpt[0] : curCol;
+      const colPick = document.createElement('input');
+      colPick.type = 'color';
+      colPick.title = 'Eigene Serienfarbe wählen';
+      colPick.style.cssText = 'width:22px; height:22px; padding:0; border:none; background:none; cursor:pointer;';
+      colPick.value = /^#[0-9a-f]{6}$/i.test(curCol) ? curCol : '#8c8e90';
+      colPick.addEventListener('input', () => {
+        ser.color = colPick.value;
+        renderComboLayerSection();
+        renderPreviewSvg();
+      });
       colSel.addEventListener('change', () => {
         ser.color = colSel.value;
+        if (/^#[0-9a-f]{6}$/i.test(colSel.value)) colPick.value = colSel.value;
         renderPreviewSvg();
       });
 
@@ -1739,7 +1758,7 @@ export function openChartStudioOverlay({
         renderPreviewSvg();
       });
 
-      card.append(nameInp, typeSel, axisSel, colSel, styleSel, widthSel, smoothBtn, rmBtn);
+      card.append(nameInp, typeSel, axisSel, colSel, colPick, styleSel, widthSel, smoothBtn, rmBtn);
       listEl.appendChild(card);
     });
     comboLayerBox.appendChild(listEl);

@@ -302,6 +302,24 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
     && barZeroMinSvg.__plotMeta.yMin === 0
     && barZeroMinSvg.__plotMeta.yMax >= 9000);
 
+  const posBarSvg = withSvgAttrs(() => chart('bar', {
+    data: [{ label: 'P0', value: 2798 }, { label: 'P1', value: 5399 }]
+  }));
+  A('7c bar mit positiven Werten startet bei 0 (kein -2000 Tick-Bug)',
+    posBarSvg.__plotMeta && posBarSvg.__plotMeta.yMin === 0);
+
+  const comboSplitAxisSvg = withSvgAttrs(() => chart('combo', {
+    labels: ['P0', 'P1'],
+    series: [
+      { name: 'EK', type: 'stackedBar', axis: 'left', values: [2798, 5399] },
+      { name: 'PÜ', type: 'stackedBar', axis: 'right', values: [128, 840] },
+      { name: 'Quote', type: 'line', axis: 'right', values: [62, 63] }
+    ]
+  }));
+  const comboBars = findAll(comboSplitAxisSvg, (n) => n.tag === 'rect' && n.attrs && n.attrs.class === 'cbar');
+  A('7c combo stapelt stackedBar pro Achse (Y-Links & Y-Rechts getrennt im sichtbaren Bereich)',
+    comboBars.length === 4 && comboBars.every((b) => Number(b.attrs.y) >= 0 && Number(b.attrs.height) > 0));
+
   const barSvg3 = withSvgAttrs(() => chart('bar', {
     categories: ['Jan', 'Feb'],
     series: [{ name: 'A', values: [10, 20] }, { name: 'B', values: [15, 25] }]

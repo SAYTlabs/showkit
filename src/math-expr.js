@@ -570,8 +570,8 @@ export function computeNiceTicks(minVal, maxVal, targetCount = 5, opts = {}) {
   const step = niceStep125(rawStep);
   const lockMin = opts.lockMin != null ? Boolean(opts.lockMin) : Boolean(opts.lockBounds);
   const lockMax = opts.lockMax != null ? Boolean(opts.lockMax) : Boolean(opts.lockBounds);
-  const niceMin = lockMin ? lo : Math.floor(lo / step - 1e-9) * step;
-  const niceMax = lockMax ? hi : Math.ceil(hi / step + 1e-9) * step;
+  const niceMin = lockMin ? lo : Math.floor(lo / step + 1e-9) * step;
+  const niceMax = lockMax ? hi : Math.ceil(hi / step - 1e-9) * step;
 
   const firstTick = Math.ceil(niceMin / step - 1e-9) * step;
   const ticks = [];

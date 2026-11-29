@@ -2372,7 +2372,8 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
         } else {
           svg.appendChild(S('rect', { x: lx, y: 13, width: 12, height: 12, rx: 3, fill: s.color }));
         }
-        const lbl = s.name + (cfg.unitLeft ? ` (${cfg.unitLeft})` : '');
+        const sUnit = s.unit != null ? s.unit : cfg.unitLeft;
+        const lbl = s.name + (sUnit && !String(s.name || '').includes('(') ? ` (${sUnit})` : '');
         chartTxt(svg, lx + (isLineT ? 24 : 18), 24, lbl, 'start', VLAB, 14, 600);
         lx += Math.min(235, Math.max(88, lbl.length * 8 + 34));
       });
@@ -2380,14 +2381,20 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
     if (hasRight) {
       let rx = x1;
       rightList.slice(0, 2).reverse().forEach((s) => {
-        const lbl = s.name + (cfg.unitRight ? ` (${cfg.unitRight})` : '');
+        const isLineT = s.type === 'line' || s.type === 'area' || s.type === 'step';
+        const sUnit = s.unit != null ? s.unit : (isLineT ? cfg.unitRight : '');
+        const lbl = s.name + (sUnit && !String(s.name || '').includes('(') ? ` (${sUnit})` : '');
         const ld = resolveLineDasharray(s);
         chartTxt(svg, rx - 26, 24, lbl, 'end', VLAB, 14, 600);
-        svg.appendChild(S('line', {
-          x1: rx - 20, y1: 19, x2: rx - 2, y2: 19,
-          stroke: s.color, 'stroke-width': 3, 'stroke-linecap': 'round',
-          ...(ld ? { 'stroke-dasharray': ld } : {})
-        }));
+        if (isLineT) {
+          svg.appendChild(S('line', {
+            x1: rx - 20, y1: 19, x2: rx - 2, y2: 19,
+            stroke: s.color, 'stroke-width': 3, 'stroke-linecap': 'round',
+            ...(ld ? { 'stroke-dasharray': ld } : {})
+          }));
+        } else {
+          svg.appendChild(S('rect', { x: rx - 16, y: 13, width: 12, height: 12, rx: 3, fill: s.color }));
+        }
         rx -= Math.min(235, Math.max(88, lbl.length * 8 + 38));
       });
     }
@@ -2442,19 +2449,22 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
     chartTxt(svg, x0 + slot * i + slot / 2, y1 + 28, lb, 'middle', AXTXT, 16, 600);
   });
 
-  // 1) Stacked Bar Layer
-  const stackedBars = visible.filter((s) => s.type === 'stackedBar');
+  // 1) Stacked Bar Layer (strikt pro Achse gestapelt, damit Y-Links & Y-Rechts nie gemischt werden)
+  const stackedLeft = visible.filter((s) => s.type === 'stackedBar' && s.axis !== 'right');
+  const stackedRight = visible.filter((s) => s.type === 'stackedBar' && s.axis === 'right');
   const groupedBarsList = visible.filter((s) => s.type === 'bar');
-  const barGroupCount = groupedBarsList.length + (stackedBars.length ? 1 : 0);
+  const stackGroupCount = (stackedLeft.length ? 1 : 0) + (stackedRight.length ? 1 : 0);
+  const barGroupCount = groupedBarsList.length + stackGroupCount;
 
-  if (stackedBars.length) {
+  const drawStackedGroup = (stackList, groupIdx, isRightAxis) => {
+    if (!stackList.length) return;
     const bw = Math.min((slot * 0.72) / Math.max(barGroupCount, 1), 104);
-    const groupOffset = stackedBars.length && !groupedBarsList.length ? (slot - bw) / 2 : slot * 0.14;
+    const groupOffset = barGroupCount === 1 ? (slot - bw) / 2 : slot * 0.14 + groupIdx * bw;
     for (let i = 0; i < labels.length; i++) {
       let cum = 0;
       let lastTop = y1;
       const bx = x0 + slot * i + groupOffset;
-      stackedBars.forEach((s) => {
+      stackList.forEach((s) => {
         const v = Math.max(0, Number(s.values[i]) || 0);
         if (v <= 0) return;
         const yBot = mapY(s, cum);
@@ -2464,25 +2474,29 @@ function renderCartesianLayers(svg, labels, series, cfg, opts = {}) {
         lastTop = yTop;
         svg.appendChild(S('rect', {
           class: 'cbar', x: bx + 1, y: yTop, width: Math.max(bw - 2, 2), height: h,
-          rx: 3, fill: s.color, style: '--i:' + (i * stackedBars.length + s.idx),
+          rx: 3, fill: s.color, style: '--i:' + (i * stackList.length + s.idx),
           'data-series-idx': String(s.idx), 'data-pt-idx': String(i),
           'data-label': String(labels[i] ?? ''), 'data-y': String(v)
         }));
       });
-      if (cum > 0 && stackedBars.some((s) => s.showVals !== false)) {
-        const u = cfg.unitLeft ? ' ' + cfg.unitLeft : '';
+      if (cum > 0 && stackList.some((s) => s.showVals !== false)) {
+        const rawU = isRightAxis ? cfg.unitRight : cfg.unitLeft;
+        const u = rawU ? ' ' + rawU : '';
         chartVlab(svg, bx + bw / 2, lastTop - 10, formatAxisTick(cum, 0) + u, i, {
           fontSize: n >= 8 ? 14 : 16,
           minY: y0 + 18
         });
       }
     }
-  }
+  };
+  let nextStackGroup = 0;
+  if (stackedLeft.length) drawStackedGroup(stackedLeft, nextStackGroup++, false);
+  if (stackedRight.length) drawStackedGroup(stackedRight, nextStackGroup++, true);
 
   // 2) Grouped Bar Layer
   const barTopsPerSlot = Array.from({ length: labels.length }, () => []);
   if (groupedBarsList.length) {
-    const startIdx = stackedBars.length ? 1 : 0;
+    const startIdx = stackGroupCount;
     const bw = Math.min((slot * 0.74) / Math.max(barGroupCount, 1), 98);
     const totalW = bw * barGroupCount;
     const basePad = (slot - totalW) / 2;
