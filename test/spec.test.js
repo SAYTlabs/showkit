@@ -1011,6 +1011,16 @@ A('val  Modul ohne type erkannt', validateSpec({ topics: [{ name: 'X', slides: [
     const cxHtml = kpiEl.querySelector('.cx')?.innerHTML || '';
     A('kpiCards rendert Mini-Sparkline (.kpi-spark), .kpi-sub & ▼ bei tone=down',
       cxHtml.includes('kpi-spark') && cxHtml.includes('kpi-sub') && cxHtml.includes('zu Vorperiode') && cxHtml.includes('\u25BC'));
+
+    const agEl = renderModule({
+      type: 'agenda',
+      mode: 'manual',
+      columns: 2,
+      size: 'large',
+      items: [{ title: 'Punkt 1' }, { title: 'Punkt 2' }]
+    });
+    A('agenda rendert mod-agenda-2col & mod-agenda-large',
+      agEl.classList.contains('mod-agenda-2col') && agEl.classList.contains('mod-agenda-large'));
   }
 
 console.log('\nErgebnis: ' + passCount + ' PASS, ' + failCount + ' FAIL');

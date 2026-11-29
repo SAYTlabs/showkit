@@ -2137,7 +2137,8 @@ registerModule('agenda', {
       }
     }
 
-    const wrap = el('div', 'mod-agenda' + (cols === 2 ? ' mod-agenda-2col' : ''));
+    const sizeCls = spec.size === 'compact' ? ' mod-agenda-compact' : (spec.size === 'large' ? ' mod-agenda-large' : '');
+    const wrap = el('div', 'mod-agenda' + (cols === 2 ? ' mod-agenda-2col' : '') + sizeCls);
     if (spec.title) {
       const head = el('div', 'mod-agenda-head');
       const tEl = el('div', 'mod-agenda-title');

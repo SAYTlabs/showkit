@@ -5013,6 +5013,17 @@ function buildModuleCfgEditor(parentEl, kind, cfg, notifyCfg, chartCtx = null) {
       })
     );
     parentEl.appendChild(
+      fieldSelect('Karten-Größe (Vertikal)', cfg.size || '', [
+        { value: '', label: 'Standard (füllt Rahmen)' },
+        { value: 'compact', label: 'Kompakt' },
+        { value: 'large', label: 'Groß' }
+      ], (v) => {
+        if (v) cfg.size = v;
+        else delete cfg.size;
+        notifyCfg(true, false);
+      })
+    );
+    parentEl.appendChild(
       fieldCheckbox('Aktuelles Kapitel hervorheben', cfg.showActive !== false, (checked) => {
         cfg.showActive = checked;
         notifyCfg(true, false);

@@ -1414,6 +1414,8 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
 .mod-agenda-list {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -1422,12 +1424,15 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
 .mod-agenda-2col .mod-agenda-list {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-auto-rows: minmax(0, 1fr);
   gap: 8px 12px;
 }
 .mod-agenda-item {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
+  flex: 1;
+  min-height: 0;
   gap: 12px;
   padding: 10px 14px;
   border-radius: 10px;
@@ -1435,6 +1440,10 @@ ul.ed-list li, ol.ed-list li { margin: 4px 0 }
   border: 1px solid var(--line);
   transition: border-color 0.2s, background 0.2s;
 }
+.mod-agenda-compact .mod-agenda-item { padding: 7px 11px; gap: 9px; }
+.mod-agenda-large .mod-agenda-item { padding: 16px 20px; gap: 14px; }
+.mod-agenda-large .mod-agenda-item-title { font-size: 16.5px; }
+.mod-agenda-large .mod-agenda-detail { font-size: 13.5px; }
 .mod-agenda-item.is-active {
   border-color: var(--blue);
   background: color-mix(in srgb, var(--blue) 12%, var(--panel));
