@@ -169,6 +169,19 @@ A('1  21 Folien total', show.topics.reduce((a, t) => a + t.slides.length, 0) ===
   A('5  abgelaufenes animUntil: Korrektur erfolgt',
     sl.fit.style.transform === 'scale(' + (558 / 856 * 0.7).toFixed(4) + ')');
 
+  const cParent = mkEl('div');
+  cParent.clientWidth = 1920;
+  cParent.clientHeight = 1080;
+  const cFit = mkEl('div', 'slide-fit');
+  cFit.clientHeight = 540;
+  cFit.parentElement = cParent;
+  const cBody = mkEl('div', 'slide-body');
+  cBody.classList.add('wysiwyg-stage-runtime');
+  cFit.appendChild(cBody);
+  fitSlide({ fit: cFit, body: cBody });
+  A('5  Canvas-Folie (960x540) skaliert 1:1 proportional auf 1920x1080',
+    cFit.style.transform.startsWith('scale(1.9') && cFit.style.transformOrigin === '50% 50%');
+
   globalThis.__now = realNow;
 }
 

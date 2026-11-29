@@ -41,6 +41,19 @@ export function fitSlide(sl) {
   if (sl.animUntil && performance.now() < sl.animUntil) return;
   const avail = fit.clientHeight;
   if (!avail) { fit.style.transform = ''; return; }  // noch nicht layoutet; Beobachter holt nach
+  // 1b) Canvas-Folien (960x540 WYSIWYG): proportional auf Viewport skalieren (1:1 Paritaet mit Studio)
+  const isCanvasStage = Boolean(body.classList?.contains('wysiwyg-stage-runtime') || fit.querySelector?.('.wysiwyg-stage-runtime'));
+  if (isCanvasStage) {
+    const pr = fit.parentElement;
+    const pw = (pr && pr.clientWidth) ? pr.clientWidth : (typeof window !== 'undefined' ? window.innerWidth : 960);
+    const ph = (pr && pr.clientHeight) ? pr.clientHeight : (typeof window !== 'undefined' ? window.innerHeight : 540);
+    const padX = pr && pr.clientWidth > 120 ? 16 : 0;
+    const padY = pr && pr.clientHeight > 120 ? 16 : 0;
+    const s = Math.max(0.15, Math.min((pw - padX) / 960, (ph - padY) / 540));
+    fit.style.transformOrigin = '50% 50%';
+    fit.style.transform = (Math.abs(s - 1) > 0.001) ? ('scale(' + s.toFixed(4) + ')') : '';
+    return;
+  }
   // 2) Live-Messung: aktuell anliegende Skalierung herausrechnen,
   //    NICHT den Transform loeschen.
   const cur = fit.style.transform ? (parseFloat(fit.style.transform.replace('scale(', '')) || 1) : 1;

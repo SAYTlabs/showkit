@@ -254,13 +254,9 @@ function buildSlideSectionDom(spec, topicIdx, slideIdx, compact = false) {
 
   const h1 = document.createElement('h1');
   h1.textContent = slide.title || 'Ohne Titel';
-  if (compact) {
-    if (isCanvas) {
-      h1.style.fontSize = slide.centered ? '38px' : '22px';
-    } else if (!slide.centered) {
-      h1.style.fontSize = '22px';
-      h1.style.marginBottom = '10px';
-    }
+  if (compact && !isCanvas && !slide.centered) {
+    h1.style.fontSize = '22px';
+    h1.style.marginBottom = '10px';
   }
 
   const body = document.createElement('div');

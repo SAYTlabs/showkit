@@ -2354,16 +2354,23 @@ svg .axis { color: var(--mut) }
   width: 100%;
   aspect-ratio: 16 / 9;
 }
-.wysiwyg-preview-host .slide.canvas-slide {
-  padding: 0;
+.wysiwyg-preview-host .slide.canvas-slide,
+.slide:has(.wysiwyg-stage-runtime) {
+  padding: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .wysiwyg-preview-host .slide.canvas-slide .slide-fit,
 .slide:has(.wysiwyg-stage-runtime) .slide-fit {
   position: relative;
-  width: 100%;
-  height: 100%;
+  flex: none;
+  width: 960px;
+  height: 540px;
   max-width: none;
+  margin: 0;
   display: block;
+  transform-origin: 50% 50%;
 }
 .wysiwyg-preview-host .slide.canvas-slide > .slide-fit > .topic-tag,
 .slide:has(.wysiwyg-stage-runtime) > .slide-fit > .topic-tag {
